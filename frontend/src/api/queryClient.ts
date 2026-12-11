@@ -1,0 +1,29 @@
+import { QueryClient } from '@tanstack/react-query'
+import { ApiError } from './client'
+
+/** 자동 갱신 주기(ms). PRD 부록 A R-22 제안값이며 팀 결정에 따라 조정 */
+export const REFETCH_INTERVAL = {
+  readingStatus: 3_000,
+  reviewList: 15_000,
+  dashboard: 30_000,
+  mechanicStock: 60_000,
+} as const
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000,
+      // 창으로 돌아오면 다시 조회(R-22). 화면이 안 보일 때는 자동 갱신을 멈춤
+      refetchOnWindowFocus: true,
+      refetchIntervalInBackground: false,
+      // 4xx(권한·검증·충돌)는 다시 시도해도 같으므로 재시도하지 않음
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && error.status < 500) return false
+        return failureCount < 1
+      },
+    },
+    mutations: {
+      retry: false,
+    },
+  },
+})
