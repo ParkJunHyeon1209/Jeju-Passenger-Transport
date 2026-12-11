@@ -1,0 +1,225 @@
+import styled from '@emotion/styled'
+import { Link } from 'react-router'
+import { useCurrentShiftQuery, useMyDocumentsQuery, useStocksQuery } from '@/api/queries'
+import { REFETCH_INTERVAL } from '@/api/queryClient'
+import { Badge, DirectionLabel, ReadStatusBadge } from '@/components/ui/Badge'
+import { Icon } from '@/components/ui/Icon'
+import { EmptyState, Loading } from '@/components/ui/States'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { formatDateLong, formatDateTime } from '@/lib/format'
+import { CLOSING_RESULT_LABEL, SHIFT_LABEL } from '@/types/domain'
+import { ClosingButtons } from './ClosingButtons'
+import { MobileLead, MobileTitle, Panel, PanelHead, RowLink, RowText, Stack } from './mobileUi'
+
+/** 제목 아래 구분선. 바로 아래 목록 줄과 같은 선 */
+const DividedHead = styled(PanelHead)`
+  margin-bottom: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+`
+
+/** 문서 제목: 구분(출고·입고)과 서류 이름을 같은 크기로 */
+const DocTitle = styled.strong`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+
+  > span {
+    font-size: inherit;
+  }
+`
+
+/** 오른쪽 끝에 붙는 확인하기·판독 상태 */
+const RowAction = styled.span`
+  margin-left: auto;
+  flex-shrink: 0;
+`
+
+const RegisterGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+`
+
+const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWith('$') })<{ $direction: 'IN' | 'OUT' }>`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 140px;
+  padding: 18px 16px;
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: ${({ $direction }) => ($direction === 'IN' ? '#0067b1' : '#1f2933')};
+  color: #fff;
+  box-shadow: ${({ theme }) => theme.shadow.card};
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  strong {
+    font-size: 20px;
+    font-weight: 800;
+  }
+
+  small {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.78);
+  }
+`
+
+const TileIcon = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.16);
+`
+
+const Figures = styled.div`
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+`
+
+const Figure = styled.div<{ $alert?: boolean }>`
+  padding: 10px 12px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme, $alert }) => ($alert ? theme.status.danger.bg : theme.colors.surface)};
+
+  span {
+    display: block;
+    font-size: 12px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+
+  strong {
+    font-size: 20px;
+    color: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.text)};
+  }
+`
+
+export function MechanicHomePage() {
+  const user = useAuthStore((s) => s.user)
+  const shift = useCurrentShiftQuery()
+  const docs = useMyDocumentsQuery()
+  const lowStocks = useStocksQuery(['SHORTAGE', 'NEGATIVE'], undefined, REFETCH_INTERVAL.mechanicStock)
+
+  const pending = docs.data?.filter((d) => d.status === 'MECHANIC_PENDING') ?? []
+  const negative = lowStocks.data?.filter((s) => s.status === 'NEGATIVE').length ?? 0
+  const shortage = lowStocks.data?.filter((s) => s.status === 'SHORTAGE').length ?? 0
+
+  return (
+    <Stack>
+      <div>
+        <MobileTitle>{user?.name} 님, 안녕하세요</MobileTitle>
+        <MobileLead>
+          {formatDateLong(new Date())}
+          {shift.data && ` · ${SHIFT_LABEL[shift.data.shiftType]} ${shift.data.shiftTime}`}
+        </MobileLead>
+      </div>
+
+      <RegisterGrid>
+        <RegisterTile to="/mechanic/register/IN" $direction="IN">
+          <TileIcon>
+            <Icon name="boxIn" size={26} />
+          </TileIcon>
+          <strong>입고 등록</strong>
+          <small>거래명세서·영수증 촬영</small>
+        </RegisterTile>
+        <RegisterTile to="/mechanic/register/OUT" $direction="OUT">
+          <TileIcon>
+            <Icon name="boxOut" size={26} />
+          </TileIcon>
+          <strong>출고 등록</strong>
+          <small>정비일지 촬영</small>
+        </RegisterTile>
+      </RegisterGrid>
+
+      <Panel aria-labelledby="pending-title">
+        <DividedHead>
+          <h2 id="pending-title">확인이 필요한 문서</h2>
+          {pending.length > 0 && <Badge tone="info">{pending.length}건</Badge>}
+        </DividedHead>
+        {docs.isPending ? (
+          <Loading />
+        ) : pending.length === 0 ? (
+          <EmptyState>확인할 문서가 없습니다.</EmptyState>
+        ) : (
+          pending.map((d) => (
+            <RowLink key={d.id} to={`/mechanic/documents/${d.id}`}>
+              <RowText>
+                <DocTitle>
+                  <DirectionLabel direction={d.direction} /> {d.docType}
+                </DocTitle>
+                <small>
+                  {d.docNo} · {formatDateTime(d.registeredAt)}
+                </small>
+              </RowText>
+              <RowAction>
+                {d.readStatus === 'DONE' ? (
+                  <Badge tone="warning" icon="clipboard" strong>
+                    확인하기
+                  </Badge>
+                ) : (
+                  <ReadStatusBadge status={d.readStatus} />
+                )}
+              </RowAction>
+            </RowLink>
+          ))
+        )}
+      </Panel>
+
+      <Panel aria-labelledby="closing-title">
+        <PanelHead>
+          <h2 id="closing-title">
+            근무조 마감 <Link to="/mechanic/closing">자세히</Link>
+          </h2>
+          {shift.data?.result ? (
+            <Badge tone="success" icon="checkCircle">
+              {CLOSING_RESULT_LABEL[shift.data.result]}
+            </Badge>
+          ) : (
+            <Badge tone="warning" icon="clock">
+              마감 전
+            </Badge>
+          )}
+        </PanelHead>
+        {shift.data && (
+          <Figures>
+            <Figure>
+              <span>오늘 출고 등록</span>
+              <strong>{shift.data.outCount}건</strong>
+            </Figure>
+            <Figure $alert={shift.data.pendingConfirmCount > 0}>
+              <span>확인 대기</span>
+              <strong>{shift.data.pendingConfirmCount}건</strong>
+            </Figure>
+          </Figures>
+        )}
+        {shift.data && <ClosingButtons shift={shift.data} />}
+      </Panel>
+
+      <Panel aria-labelledby="stock-title">
+        <PanelHead>
+          <h2 id="stock-title">부족·음수 재고</h2>
+          <Link to="/mechanic/stock">표로 보기</Link>
+        </PanelHead>
+        <Figures>
+          <Figure $alert={negative > 0}>
+            <span>음수 재고</span>
+            <strong>{negative}품목</strong>
+          </Figure>
+          <Figure>
+            <span>부족 재고</span>
+            <strong>{shortage}품목</strong>
+          </Figure>
+        </Figures>
+      </Panel>
+    </Stack>
+  )
+}
