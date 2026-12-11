@@ -1,0 +1,698 @@
+/**
+ * 목업 서버(MSW)가 쓰는 메모리 DB. 새로고침하면 처음 상태로 돌아감.
+ * 부품·차량·거래처·설정은 프로토타입 시트(DB v2)를 옮겼고, 문서는 오늘을 기준으로 7일치를 만들어 냄.
+ * 모두 가상 데이터임.
+ */
+import doc01 from '../assets/doc01.jpg'
+import doc02 from '../assets/doc02.jpg'
+import doc03 from '../assets/doc03.jpg'
+import doc04 from '../assets/doc04.jpg'
+import doc05 from '../assets/doc05.jpg'
+import doc06 from '../assets/doc06.jpg'
+import { countDocumentIssues } from '@/lib/documentRules'
+import { toYmd } from '@/lib/format'
+import type {
+  Alias,
+  ClosingResult,
+  CodeCandidate,
+  Direction,
+  DocumentDetail,
+  DocumentItem,
+  DocumentSummary,
+  MappingMethod,
+  SettingItem,
+  ShiftType,
+  StockItem,
+  StockStatus,
+  User,
+  Vehicle,
+} from '@/types/domain'
+
+export const SAMPLE_PHOTOS = { doc01, doc02, doc03, doc04, doc05, doc06 }
+
+/* ---------- 날짜 ---------- */
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** 오늘 0시 기준 offset일 뒤의 hh:mm */
+export function dayAt(offset: number, hh = 0, mm = 0) {
+  const d = new Date()
+  d.setHours(hh, mm, 0, 0)
+  d.setDate(d.getDate() + offset)
+  return d
+}
+
+/** 타임존 없는 로컬 ISO 문자열. 화면에서 new Date()로 그대로 읽힘 */
+export function isoLocal(d: Date) {
+  return `${toYmd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`
+}
+
+/* ---------- 결정적 난수(새로고침해도 같은 데이터) ---------- */
+
+let seed = 20261210
+function rand() {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+const between = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1))
+const pick = <T,>(items: readonly T[]) => items[Math.floor(rand() * items.length)]
+
+/* ---------- 사용자 ---------- */
+
+export const users: User[] = [
+  { id: 1, name: '고동현', email: 'donghyun.ko@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 2, name: '강민수', email: 'minsu.kang@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 3, name: '부재원', email: 'jaewon.boo@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 4, name: '김태훈', email: 'taehoon.kim@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 5, name: '문성호', email: 'sungho.moon@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 6, name: '양승철', email: 'seungchul.yang@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 7, name: '현은지', email: 'eunji.hyun@jejubus.example', role: 'ADMIN', shiftType: null, isServerAdmin: false },
+  { id: 8, name: '오상우', email: 'sangwoo.oh@jejubus.example', role: 'ADMIN', shiftType: null, isServerAdmin: true },
+]
+
+export const mechanics = users.filter((u) => u.role === 'MECHANIC')
+export const userById = (id: number) => users.find((u) => u.id === id)!
+
+export const SHIFT_TIME: Record<ShiftType, string> = { DAY: '04:30~14:00', NIGHT: '14:00~24:00' }
+
+/* ---------- 차량·거래처 ---------- */
+
+export const vehicles: Vehicle[] = [
+  ['제주70자1234', '일반A', '일반', 2019],
+  ['제주70자2201', '일반A', '일반', 2017],
+  ['제주70자2202', '일반A', '일반', 2018],
+  ['제주70자2203', '일반A', '일반', 2020],
+  ['제주70자4401', '일반B', '일반', 2018],
+  ['제주70자4402', '일반B', '일반', 2020],
+  ['제주70자4403', '일반B', '일반', 2021],
+  ['제주70자5501', '일반C', '일반', 2017],
+  ['제주70자5502', '일반C', '일반', 2019],
+  ['제주70자5678', '전기A', '전기', 2021],
+  ['제주70자5679', '전기A', '전기', 2024],
+  ['제주70자6601', '전기B', '전기', 2021],
+  ['제주70자7701', '전기C', '전기', 2023],
+].map(([plateNo, vehicleType, powertrain, modelYear]) => ({
+  plateNo: plateNo as string,
+  vehicleType: vehicleType as string,
+  powertrain: powertrain as Vehicle['powertrain'],
+  modelYear: modelYear as number,
+}))
+
+export const vendors = [
+  { name: '한라부품상사', aliases: '(주)한라부품상사, 한라부품', active: true },
+  { name: '제일모터스', aliases: '(주)제일모터스, 제일모타스', active: true },
+  { name: '탐라오토파츠', aliases: '탐라오토', active: true },
+  { name: '대성유압', aliases: '대성유압상사', active: true },
+]
+
+/* ---------- 부품·재고 ---------- */
+
+interface PartRecord extends StockItem {
+  price: number
+}
+
+// [표준코드, 표준품명, 부품종류, 단위, 기초, 확정입고, 확정출고, 안전재고, 기준단가]
+const PART_ROWS: [string, string, string, string, number, number, number, number, number][] = [
+  ['BRK-EA-001', '브레이크 패드(전륜) 전기A 2019~2022', '브레이크 패드(전륜)', '개', 4, 12, 6, 2, 52000],
+  ['BRK-EA-004', '브레이크 패드(전륜) 전기A 2023~', '브레이크 패드(전륜)', '개', 3, 0, 0, 2, 54000],
+  ['BRK-EB-001', '브레이크 패드(전륜) 전기B', '브레이크 패드(전륜)', '개', 2, 2, 1, 1, 50000],
+  ['BRK-EC-001', '브레이크 패드(전륜) 전기C', '브레이크 패드(전륜)', '개', 2, 0, 0, 1, 53000],
+  ['BRK-NA-001', '브레이크 패드(전륜) 일반A', '브레이크 패드(전륜)', '개', 6, 0, 7, 3, 48000],
+  ['BRK-NB-001', '브레이크 패드(전륜) 일반B', '브레이크 패드(전륜)', '개', 4, 4, 2, 2, 48000],
+  ['BRK-NC-001', '브레이크 패드(전륜) 일반C', '브레이크 패드(전륜)', '개', 3, 0, 0, 2, 46000],
+  ['BRK-EA-002', '브레이크 패드(후륜) 전기A 2019~2022', '브레이크 패드(후륜)', '개', 4, 2, 0, 2, 52000],
+  ['BRK-EA-005', '브레이크 패드(후륜) 전기A 2023~', '브레이크 패드(후륜)', '개', 2, 0, 1, 2, 54000],
+  ['BRK-EB-002', '브레이크 패드(후륜) 전기B', '브레이크 패드(후륜)', '개', 2, 0, 0, 1, 50000],
+  ['BRK-EC-002', '브레이크 패드(후륜) 전기C', '브레이크 패드(후륜)', '개', 2, 0, 0, 1, 53000],
+  ['BRK-IC-002', '브레이크 패드(후륜) 일반버스', '브레이크 패드(후륜)', '개', 8, 4, 3, 4, 47000],
+  ['BRK-EA-007', '브레이크 디스크(전륜) 전기A 2019~2022', '브레이크 디스크(전륜)', '개', 2, 0, 0, 1, 128000],
+  ['BRK-EA-008', '브레이크 디스크(전륜) 전기A 2023~', '브레이크 디스크(전륜)', '개', 2, 0, 0, 1, 132000],
+  ['BRK-EB-007', '브레이크 디스크(전륜) 전기B', '브레이크 디스크(전륜)', '개', 1, 0, 0, 1, 125000],
+  ['BRK-EC-007', '브레이크 디스크(전륜) 전기C', '브레이크 디스크(전륜)', '개', 1, 0, 0, 1, 130000],
+  ['BRK-ALL-003', '브레이크 라이닝', '브레이크 라이닝', '개', 10, 6, 4, 4, 35000],
+  ['BRK-EA-006', '브레이크 호스 전기A', '브레이크 호스', '개', 2, 0, 0, 2, 28000],
+  ['BRK-EB-006', '브레이크 호스 전기B·전기C', '브레이크 호스', '개', 2, 0, 0, 1, 28000],
+  ['BRK-NA-006', '브레이크 호스 일반버스', '브레이크 호스', '개', 3, 2, 1, 2, 26000],
+  ['OIL-IC-001', '엔진오일 15W40', '엔진오일', 'L', 120, 60, 54, 60, 6500],
+  ['OIL-ALL-002', '그리스', '그리스', '통', 3, 8, 4, 5, 18000],
+  ['OIL-ALL-003', '냉각수(부동액)', '냉각수', 'L', 80, 20, 12, 40, 4200],
+  ['OIL-IC-004', '미션오일(ATF)', '미션오일', 'L', 24, 0, 10, 16, 7000],
+  ['OIL-EV-005', '감속기 오일', '감속기 오일', 'L', 12, 0, 2, 8, 12000],
+  ['OIL-EV-006', '배터리 냉각수', '배터리 냉각수', 'L', 30, 0, 4, 20, 9000],
+  ['FLT-NA-001', '오일필터 일반A', '오일필터', '개', 10, 0, 5, 6, 12000],
+  ['FLT-NB-001', '오일필터 일반B', '오일필터', '개', 6, 2, 2, 4, 12000],
+  ['FLT-NC-001', '오일필터 일반C', '오일필터', '개', 5, 0, 1, 3, 11000],
+  ['FLT-IC-002', '에어필터', '에어필터', '개', 9, 6, 5, 8, 23000],
+  ['FLT-EA-003', '에어컨 필터 전기A·전기B', '에어컨 필터', '개', 12, 0, 7, 6, 15000],
+  ['FLT-EC-003', '에어컨 필터 전기C', '에어컨 필터', '개', 4, 0, 0, 2, 15000],
+  ['FLT-IC-003', '에어컨 필터 일반버스', '에어컨 필터', '개', 14, 0, 3, 8, 14000],
+  ['FLT-IC-004', '연료필터', '연료필터', '개', 8, 0, 1, 6, 18000],
+  ['SUS-EA-001', '쇽업소버(전) 전기A', '쇽업소버(전)', '개', 3, 2, 0, 2, 185000],
+  ['SUS-EB-001', '쇽업소버(전) 전기B', '쇽업소버(전)', '개', 1, 0, 0, 1, 180000],
+  ['SUS-EC-001', '쇽업소버(전) 전기C', '쇽업소버(전)', '개', 1, 0, 0, 1, 182000],
+  ['SUS-NA-001', '쇽업소버(전) 일반A·일반B·일반C', '쇽업소버(전)', '개', 4, 0, 1, 2, 165000],
+  ['SUS-EA-002', '쇽업소버(후) 전기A', '쇽업소버(후)', '개', 1, 0, 2, 2, 190000],
+  ['SUS-EB-002', '쇽업소버(후) 전기B', '쇽업소버(후)', '개', 1, 0, 0, 1, 185000],
+  ['SUS-EC-002', '쇽업소버(후) 전기C', '쇽업소버(후)', '개', 1, 0, 0, 1, 186000],
+  ['SUS-NA-002', '쇽업소버(후) 일반A·일반B·일반C', '쇽업소버(후)', '개', 4, 0, 0, 2, 168000],
+  ['ELC-ALL-001', '전조등 전구 H7', '전조등 전구', '개', 25, 0, 4, 10, 7000],
+  ['ELC-ALL-002', '와이퍼 블레이드', '와이퍼 블레이드', '개', 12, 0, 2, 6, 15000],
+  ['ELC-IC-003', '배터리 150Ah(일반버스)', '배터리(12V)', '개', 4, 0, 3, 2, 210000],
+  ['ELC-EV-004', '보조배터리 100Ah(전기버스)', '배터리(12V)', '개', 3, 0, 0, 2, 260000],
+  ['ELC-ALL-005', '퓨즈 세트', '퓨즈 세트', '세트', 6, 0, 1, 3, 12000],
+  ['ELC-ALL-006', '실내등 LED', '실내등 LED', '개', 10, 0, 2, 6, 9000],
+  ['TIR-ALL-001', '타이어 275/70R22.5', '타이어', '개', 16, 0, 4, 8, 380000],
+  ['ETC-ALL-001', 'V벨트', 'V벨트', '개', 6, 2, 3, 4, 25000],
+  ['ETC-ALL-002', '에어드라이어 카트리지', '에어드라이어 카트리지', '개', 2, 0, 0, 3, 65000],
+  ['ETC-EA-003', '도어 실린더 전기A·전기B', '도어 실린더', '개', 2, 0, 0, 1, 140000],
+  ['ETC-EC-003', '도어 실린더 전기C', '도어 실린더', '개', 1, 0, 0, 1, 142000],
+  ['ETC-IC-003', '도어 실린더 일반버스', '도어 실린더', '개', 2, 0, 0, 2, 138000],
+  ['ETC-ALL-004', '에어컨 가스 R134a', '에어컨 가스', '통', 3, 0, 0, 2, 45000],
+  ['ETC-ALL-005', '워셔액', '워셔액', 'L', 40, 0, 6, 20, 2000],
+]
+
+function stockStatus(onHand: number, safety: number): StockStatus {
+  if (onHand < 0) return 'NEGATIVE'
+  if (onHand < safety) return 'SHORTAGE'
+  return 'NORMAL'
+}
+
+export const parts: PartRecord[] = PART_ROWS.map(
+  ([partCode, partName, partKind, unit, opening, confirmedIn, confirmedOut, safetyStock, price]) => {
+    const onHand = opening + confirmedIn - confirmedOut
+    return {
+      partCode,
+      partName,
+      partKind,
+      unit,
+      opening,
+      confirmedIn,
+      confirmedOut,
+      onHand,
+      safetyStock,
+      status: stockStatus(onHand, safetyStock),
+      price,
+    }
+  },
+)
+
+export const partByCode = (code: string) => parts.find((p) => p.partCode === code)
+
+/** 확정된 문서의 수량을 재고에 반영 */
+export function applyToStock(code: string, direction: Direction, qty: number) {
+  const part = partByCode(code)
+  if (!part) return
+  if (direction === 'IN') part.confirmedIn += qty
+  else part.confirmedOut += qty
+  part.onHand = part.opening + part.confirmedIn - part.confirmedOut
+  part.status = stockStatus(part.onHand, part.safetyStock)
+}
+
+export function toStockItem({ price: _price, ...item }: PartRecord): StockItem {
+  return item
+}
+
+const TYPE_BY_SEGMENT: Record<string, string> = {
+  EA: '전기A',
+  EB: '전기B',
+  EC: '전기C',
+  NA: '일반A',
+  NB: '일반B',
+  NC: '일반C',
+}
+
+/** 그 차량에 쓸 수 있는 코드인지(코드 앞부분·품명의 차종·연식으로 판단) */
+export function partFitsVehicle(part: StockItem, vehicle: Vehicle) {
+  const segment = part.partCode.split('-')[1]
+  let fits: boolean
+  if (segment === 'ALL') fits = true
+  else if (segment === 'IC') fits = vehicle.powertrain === '일반'
+  else if (segment === 'EV') fits = vehicle.powertrain === '전기'
+  else fits = TYPE_BY_SEGMENT[segment] === vehicle.vehicleType || part.partName.includes(vehicle.vehicleType)
+  if (!fits) return false
+
+  const years = part.partName.match(/(\d{4})~(\d{4})?/)
+  if (!years) return true
+  const from = Number(years[1])
+  const to = years[2] ? Number(years[2]) : 9999
+  return vehicle.modelYear >= from && vehicle.modelYear <= to
+}
+
+export const vehicleByPlate = (plate: string | null) => vehicles.find((v) => v.plateNo === plate)
+
+/* ---------- 별칭 ---------- */
+
+let aliasSeq = 0
+const alias = (text: string, partKind: string, fixedCode: string | null = null, source: Alias['source'] = 'INITIAL'): Alias => ({
+  id: ++aliasSeq,
+  alias: text,
+  partKind,
+  fixedCode,
+  fixedVendor: null,
+  source,
+  active: true,
+})
+
+export const aliases: Alias[] = [
+  alias('브레이크 패드 앞', '브레이크 패드(전륜)'),
+  alias('B/PAD FR', '브레이크 패드(전륜)'),
+  alias('PD(전)', '브레이크 패드(전륜)'),
+  alias('B패드 앞', '브레이크 패드(전륜)', null, 'OPERATION'),
+  alias('브레이크 패드 뒤', '브레이크 패드(후륜)'),
+  alias('B/PAD RR', '브레이크 패드(후륜)'),
+  alias('PD(후)', '브레이크 패드(후륜)'),
+  alias('브레이크패드 일반A', '브레이크 패드(전륜)', 'BRK-NA-001'),
+  alias('라이닝', '브레이크 라이닝'),
+  alias('엔진오일', '엔진오일'),
+  alias('E/OIL', '엔진오일'),
+  alias('엔오 15W-40', '엔진오일'),
+  alias('구리스', '그리스'),
+  alias('GREASE', '그리스'),
+  alias('COOLANT', '냉각수'),
+  alias('부동액', '냉각수'),
+  alias('쇼바 뒤', '쇽업소버(후)', null, 'OPERATION'),
+  alias('SHOCK ABS FR', '쇽업소버(전)'),
+  alias('에어컨 필타', '에어컨 필터', null, 'OPERATION'),
+  alias('밧데리', '배터리(12V)', null, 'OPERATION'),
+  alias('V-벨트', 'V벨트'),
+  alias('ATF', '미션오일'),
+]
+
+/* ---------- 문서 ---------- */
+
+export interface DocRecord extends DocumentDetail {
+  registeredById: number
+  /** 새로 등록한 문서의 판독 흉내용 */
+  createdAtMs: number | null
+  pendingTemplate: ItemSeed[] | null
+  pendingHeader: { vendorName: string | null; plateNo: string | null } | null
+}
+
+export interface ItemSeed {
+  raw: string
+  partNo?: string
+  method: MappingMethod
+  code?: string
+  kind?: string
+  qty: number | null
+  price?: number | null
+  recommend?: string[]
+  notPart?: boolean
+}
+
+let itemSeq = 0
+
+function candidatesFor(kind: string, direction: Direction, plateNo: string | null): CodeCandidate[] {
+  const vehicle = vehicleByPlate(plateNo)
+  return parts
+    .filter((p) => p.partKind === kind)
+    .map((p) => ({
+      code: p.partCode,
+      name: p.partName,
+      fitsVehicle: direction === 'OUT' && vehicle ? partFitsVehicle(p, vehicle) : null,
+    }))
+}
+
+export function buildItems(seeds: ItemSeed[], direction: Direction, plateNo: string | null): DocumentItem[] {
+  return seeds.map((s, index) => {
+    const part = s.code ? partByCode(s.code) : undefined
+    const kind = s.kind ?? part?.partKind ?? null
+    const needsCandidates = ['CANDIDATE_NEEDED', 'AI_RECOMMENDED', 'VEHICLE_UNKNOWN'].includes(s.method)
+    return {
+      id: ++itemSeq,
+      lineNo: index + 1,
+      rawName: s.raw,
+      rawPartNo: s.partNo ?? null,
+      partKind: kind,
+      partCode: part && !needsCandidates ? part.partCode : null,
+      partName: part && !needsCandidates ? part.partName : null,
+      mappingMethod: s.method,
+      recommendations: s.recommend ?? (s.method === 'AI_RECOMMENDED' && part ? [part.partCode] : []),
+      candidates: kind ? candidatesFor(kind, direction, plateNo) : [],
+      quantity: s.qty,
+      unitPrice: direction === 'IN' ? (s.price === undefined ? (part?.price ?? null) : s.price) : null,
+      notPart: s.notPart ?? false,
+      warnings: [],
+    }
+  })
+}
+
+export const docs: DocRecord[] = []
+const docSeqByDay = new Map<string, number>()
+
+function nextDocNo(date: Date) {
+  const key = toYmd(date)
+  const seq = (docSeqByDay.get(key) ?? 0) + 1
+  docSeqByDay.set(key, seq)
+  return `D${key.slice(2).replaceAll('-', '')}-${String(seq).padStart(3, '0')}`
+}
+
+export function docAmount(doc: Pick<DocumentDetail, 'direction' | 'items'>) {
+  if (doc.direction !== 'IN') return null
+  return doc.items.reduce((sum, i) => sum + (i.notPart ? 0 : (i.quantity ?? 0) * (i.unitPrice ?? 0)), 0)
+}
+
+interface NewDoc {
+  direction: Direction
+  docType: string
+  registeredById: number
+  registeredAt: Date
+  docDate?: Date
+  vendorName?: string | null
+  plateNo?: string | null
+  photoUrl: string
+  status: DocumentDetail['status']
+  readStatus?: DocumentDetail['readStatus']
+  items: ItemSeed[]
+  autoForwarded?: boolean
+  approvedAt?: Date
+}
+
+let docSeq = 0
+
+export function addDoc(input: NewDoc): DocRecord {
+  const plateNo = input.plateNo ?? null
+  const vehicle = vehicleByPlate(plateNo)
+  const items = buildItems(input.items, input.direction, plateNo)
+  const doc: DocRecord = {
+    id: ++docSeq,
+    docNo: nextDocNo(input.registeredAt),
+    direction: input.direction,
+    docType: input.docType,
+    vendorName: input.vendorName ?? null,
+    plateNo,
+    vehicleLabel: vehicle ? `${vehicle.vehicleType} · ${vehicle.modelYear}년식` : null,
+    docDate: toYmd(input.docDate ?? input.registeredAt),
+    registeredBy: userById(input.registeredById).name,
+    registeredById: input.registeredById,
+    registeredAt: isoLocal(input.registeredAt),
+    status: input.status,
+    readStatus: input.readStatus ?? 'DONE',
+    issueCount: 0,
+    autoForwarded: input.autoForwarded ?? false,
+    itemCount: 0,
+    amount: null,
+    photoUrl: input.photoUrl,
+    items,
+    approvedBy: input.status === 'CONFIRMED' ? '현은지' : null,
+    approvedAt: input.status === 'CONFIRMED' ? isoLocal(input.approvedAt ?? new Date(input.registeredAt.getTime() + 2 * 3600_000)) : null,
+    version: 1,
+    createdAtMs: null,
+    pendingTemplate: null,
+    pendingHeader: null,
+  }
+  refreshDerived(doc)
+  docs.push(doc)
+  return doc
+}
+
+/** 줄이 바뀔 때마다 다시 계산하는 값들 */
+export function refreshDerived(doc: DocRecord) {
+  doc.issueCount = countDocumentIssues(doc, doc.items)
+  doc.itemCount = doc.items.length
+  doc.amount = docAmount(doc)
+}
+
+export function toSummary(doc: DocRecord): DocumentSummary {
+  return {
+    id: doc.id,
+    docNo: doc.docNo,
+    direction: doc.direction,
+    docType: doc.docType,
+    vendorName: doc.vendorName,
+    plateNo: doc.plateNo,
+    vehicleLabel: doc.vehicleLabel,
+    docDate: doc.docDate,
+    registeredBy: doc.registeredBy,
+    registeredAt: doc.registeredAt,
+    status: doc.status,
+    readStatus: doc.readStatus,
+    issueCount: doc.issueCount,
+    autoForwarded: doc.autoForwarded,
+    itemCount: doc.itemCount,
+    amount: doc.amount,
+  }
+}
+
+export function toDetail(doc: DocRecord): DocumentDetail {
+  const {
+    registeredById: _registeredById,
+    createdAtMs: _createdAtMs,
+    pendingTemplate: _pendingTemplate,
+    pendingHeader: _pendingHeader,
+    ...detail
+  } = doc
+  return detail
+}
+
+/* ---------- 7일치 문서 만들기 ---------- */
+
+const PHOTOS_IN = [doc01, doc04, doc03]
+const PHOTOS_OUT = [doc05, doc06]
+const MECHANIC_WEIGHT: Record<number, number> = { 1: 3, 2: 4, 3: 2, 4: 3, 5: 1, 6: 2 }
+
+/** 정비원별 휴무일(offset). 휴무일에는 문서를 만들지 않음 */
+export const dayOffs: Record<number, number[]> = { 1: [-4], 2: [-6], 3: [-2, -3], 4: [-5], 5: [-1, -4], 6: [-3] }
+
+function weightedMechanic(offset: number) {
+  const pool = mechanics.filter((m) => !dayOffs[m.id]?.includes(offset)).flatMap((m) => Array(MECHANIC_WEIGHT[m.id]).fill(m))
+  return pick(pool) as User
+}
+
+const IN_KINDS = ['OIL-IC-001', 'OIL-ALL-003', 'FLT-IC-002', 'BRK-NB-001', 'BRK-EA-001', 'ETC-ALL-001', 'OIL-ALL-002', 'BRK-ALL-003', 'FLT-NB-001']
+
+function randomInItems(): ItemSeed[] {
+  const count = between(1, 3)
+  const codes = new Set<string>()
+  while (codes.size < count) codes.add(pick(IN_KINDS))
+  return [...codes].map((code) => {
+    const part = partByCode(code)!
+    const qty = part.unit === 'L' ? pick([20, 40]) : between(2, 6)
+    return { raw: part.partKind, method: pick(['ALIAS', 'PART_NO', 'ALIAS'] as const), code, qty, price: part.price }
+  })
+}
+
+function randomOutItems(plateNo: string): ItemSeed[] {
+  const vehicle = vehicleByPlate(plateNo)!
+  const usable = parts.filter((p) => partFitsVehicle(p, vehicle) && p.unit !== '통')
+  const count = between(1, 3)
+  const chosen = new Set<PartRecord>()
+  while (chosen.size < count) chosen.add(pick(usable))
+  return [...chosen].map((p) => ({
+    raw: p.partKind,
+    method: p.partCode.includes('-ALL-') ? ('ALIAS' as const) : ('ALIAS_VEHICLE' as const),
+    code: p.partCode,
+    qty: p.unit === 'L' ? pick([6, 12, 18]) : between(1, 2),
+  }))
+}
+
+function seedHistory() {
+  for (let offset = -6; offset <= -1; offset++) {
+    const inCount = between(1, 3)
+    for (let i = 0; i < inCount; i++) {
+      addDoc({
+        direction: 'IN',
+        docType: pick(['거래명세서', '거래명세서', '영수증']),
+        registeredById: weightedMechanic(offset).id,
+        registeredAt: dayAt(offset, between(7, 12), between(0, 59)),
+        vendorName: pick(vendors).name,
+        photoUrl: pick(PHOTOS_IN),
+        status: 'CONFIRMED',
+        items: randomInItems(),
+      })
+    }
+    const outCount = between(3, 6)
+    for (let i = 0; i < outCount; i++) {
+      const mechanic = weightedMechanic(offset)
+      const hour = mechanic.shiftType === 'DAY' ? between(5, 13) : between(14, 23)
+      const plateNo = pick(vehicles).plateNo
+      addDoc({
+        direction: 'OUT',
+        docType: '정비일지',
+        registeredById: mechanic.id,
+        registeredAt: dayAt(offset, hour, between(0, 59)),
+        plateNo,
+        photoUrl: pick(PHOTOS_OUT),
+        status: offset === -3 && i === 0 ? 'CANCELED' : 'CONFIRMED',
+        items: randomOutItems(plateNo),
+      })
+    }
+  }
+
+  // 어제 들어와 아직 검토 대기인 문서
+  addDoc({
+    direction: 'OUT',
+    docType: '정비일지',
+    registeredById: 4,
+    registeredAt: dayAt(-1, 21, 40),
+    plateNo: '제주70자9912',
+    photoUrl: doc05,
+    status: 'REVIEW_PENDING',
+    items: [
+      { raw: '브레이크 패드 뒤', method: 'VEHICLE_UNKNOWN', kind: '브레이크 패드(후륜)', qty: 2 },
+      { raw: '엔진오일', method: 'VEHICLE_UNKNOWN', kind: '엔진오일', qty: 18 },
+    ],
+  })
+  addDoc({
+    direction: 'IN',
+    docType: '거래명세서',
+    registeredById: 2,
+    registeredAt: dayAt(-1, 10, 5),
+    vendorName: '제일모터스',
+    photoUrl: doc02,
+    status: 'REVIEW_PENDING',
+    readStatus: 'FAILED',
+    autoForwarded: true,
+    items: [],
+  })
+}
+
+function seedToday() {
+  // 오늘 아침 승인까지 끝난 문서
+  addDoc({
+    direction: 'IN',
+    docType: '거래명세서',
+    registeredById: 2,
+    registeredAt: dayAt(0, 6, 40),
+    vendorName: '한라부품상사',
+    photoUrl: doc01,
+    status: 'CONFIRMED',
+    approvedAt: dayAt(0, 8, 55),
+    items: [
+      { raw: '엔오 15W-40', method: 'ALIAS', code: 'OIL-IC-001', qty: 40, price: 6500 },
+      { raw: '에어필터', method: 'ALIAS', code: 'FLT-IC-002', qty: 4, price: 23000 },
+    ],
+  })
+  addDoc({
+    direction: 'OUT',
+    docType: '정비일지',
+    registeredById: 3,
+    registeredAt: dayAt(0, 7, 15),
+    plateNo: '제주70자4402',
+    photoUrl: doc05,
+    status: 'CONFIRMED',
+    approvedAt: dayAt(0, 9, 10),
+    items: [{ raw: '브레이크 패드 앞', method: 'ALIAS_VEHICLE', code: 'BRK-NB-001', qty: 2 }],
+  })
+
+  // 가상 서류 사진 6장과 맞춘 문서
+  addDoc({
+    direction: 'IN',
+    docType: '거래명세서',
+    registeredById: 2,
+    registeredAt: dayAt(0, 8, 12),
+    docDate: new Date(2026, 10, 20),
+    vendorName: '한라부품상사',
+    photoUrl: doc01,
+    status: 'REVIEW_PENDING',
+    items: [
+      { raw: 'PD(전)', method: 'CANDIDATE_NEEDED', kind: '브레이크 패드(전륜)', qty: 4, price: 48000 },
+      { raw: '구리스', method: 'ALIAS', code: 'OIL-ALL-002', qty: 2, price: 18000 },
+      { raw: '에어 필타', method: 'AI_RECOMMENDED', code: 'FLT-IC-002', qty: 3, price: 23000 },
+      { raw: '운반비', method: 'NO_RECOMMENDATION', qty: 1, price: 5000 },
+    ],
+  })
+  addDoc({
+    direction: 'IN',
+    docType: '영수증',
+    registeredById: 3,
+    registeredAt: dayAt(0, 9, 3),
+    docDate: new Date(2026, 10, 20),
+    vendorName: '탐라오토파츠',
+    photoUrl: doc03,
+    status: 'REVIEW_PENDING',
+    items: [
+      { raw: '밧데리 150', method: 'CANDIDATE_NEEDED', kind: '배터리(12V)', qty: 1, price: 210000 },
+      { raw: '헤드라이트 전구', method: 'AI_RECOMMENDED', code: 'ELC-ALL-001', qty: null, price: 7000 },
+    ],
+  })
+  addDoc({
+    direction: 'IN',
+    docType: '거래명세서',
+    registeredById: 2,
+    registeredAt: dayAt(0, 9, 41),
+    docDate: new Date(2026, 10, 20),
+    vendorName: '대성유압',
+    photoUrl: doc04,
+    status: 'REVIEW_PENDING',
+    items: [
+      { raw: 'SHOCK ABS FR', partNo: '54660-EA500', method: 'PART_NO', code: 'SUS-EA-001', qty: 2, price: 185000 },
+      { raw: 'B/PAD RR', partNo: '58302-EA200', method: 'PART_NO', code: 'BRK-EA-002', qty: 2, price: 52000 },
+      { raw: 'COOLANT', method: 'ALIAS', code: 'OIL-ALL-003', qty: 20, price: 4200 },
+    ],
+  })
+  addDoc({
+    direction: 'OUT',
+    docType: '정비일지',
+    registeredById: 1,
+    registeredAt: dayAt(0, 10, 20),
+    docDate: new Date(2026, 10, 20),
+    plateNo: '제주70자1234',
+    photoUrl: doc05,
+    status: 'REVIEW_PENDING',
+    items: [
+      { raw: 'B패드 앞', method: 'ALIAS_VEHICLE', code: 'BRK-NA-001', qty: 2 },
+      { raw: '구리스', method: 'ALIAS', code: 'OIL-ALL-002', qty: 1 },
+      { raw: '엔진오일', method: 'ALIAS_VEHICLE', code: 'OIL-IC-001', qty: 18 },
+    ],
+  })
+  // 정비원(고동현)이 아직 확인하지 않은 문서 → 정비원 화면 M-06 시연용
+  addDoc({
+    direction: 'OUT',
+    docType: '정비일지',
+    registeredById: 1,
+    registeredAt: dayAt(0, 11, 5),
+    docDate: new Date(2026, 10, 20),
+    plateNo: '제주70자5678',
+    photoUrl: doc06,
+    status: 'MECHANIC_PENDING',
+    items: [
+      { raw: '쇼바 뒤', method: 'ALIAS_VEHICLE', code: 'SUS-EA-002', qty: 1 },
+      { raw: '에어컨 필타', method: 'ALIAS_VEHICLE', code: 'FLT-EA-003', qty: 2 },
+      { raw: 'V-벨트', method: 'ALIAS', code: 'ETC-ALL-001', qty: 1 },
+    ],
+  })
+}
+
+seedHistory()
+seedToday()
+
+/* ---------- 근무조 마감 ---------- */
+
+/** key: `${정비원id}|${YYYY-MM-DD}` */
+export const closings = new Map<string, ClosingResult>()
+export const closingKey = (mechanicId: number, date: string) => `${mechanicId}|${date}`
+
+/** 마감 안 한 근무조(시연용): 김태훈 어제 야간, 양승철 그제 야간 */
+const UNCLOSED = new Set([closingKey(4, toYmd(dayAt(-1))), closingKey(6, toYmd(dayAt(-2)))])
+
+for (const m of mechanics) {
+  for (let offset = -6; offset <= -1; offset++) {
+    const date = toYmd(dayAt(offset))
+    const key = closingKey(m.id, date)
+    if (UNCLOSED.has(key)) continue
+    if (dayOffs[m.id]?.includes(offset)) {
+      closings.set(key, 'DAY_OFF')
+      continue
+    }
+    const hasOut = docs.some(
+      (d) => d.direction === 'OUT' && d.registeredById === m.id && d.registeredAt.startsWith(date) && d.status !== 'CANCELED',
+    )
+    closings.set(key, hasOut ? 'DONE' : 'NO_USE')
+  }
+}
+
+/* ---------- 설정 ---------- */
+
+export const settings: SettingItem[] = [
+  { key: 'priceTolerance', label: '단가 오차 기준', value: '30%', description: '직전 단가보다 이 비율 넘게 다르면 단가 오차로 표시(승인은 막지 않음)' },
+  { key: 'dateTolerance', label: '일자 확인 기준', value: '30일', description: '서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시' },
+  { key: 'shifts', label: '근무조 시간', value: '주간 04:30~14:00 / 야간 14:00~24:00', description: '운행 시간(04:30~24:00) 기준 가정. 기업 확인 필요' },
+  { key: 'closingDeadline', label: '마감 기한', value: '다음 날 07:00', description: '이 시각까지 마감이 없으면 누락 경고에 마감 미확인으로 표시' },
+  { key: 'confirmDeadline', label: '정비원 확인 기한', value: '다음 날 07:00', description: '확인하지 않은 문서는 이 시각에 정비원 미확인 표시와 함께 검토 대기로 넘어감' },
+  { key: 'inDocNames', label: '입고 서류 이름', value: '거래명세서, 거래명세표, 영수증', description: '판독한 문서종류에 이 이름이 있으면 입고 서류로 봄' },
+  { key: 'outDocNames', label: '출고 서류 이름', value: '정비일지', description: '판독한 문서종류에 이 이름이 있으면 출고 서류로 봄' },
+  { key: 'readMode', label: 'AI 판독 모드', value: '정밀', description: 'AI 프롬프트·판독 모드. 연결 설정은 서버 관리 담당만 수정' },
+]
