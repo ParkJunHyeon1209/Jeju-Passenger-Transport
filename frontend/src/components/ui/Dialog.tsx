@@ -1,0 +1,136 @@
+import styled from '@emotion/styled'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { Button, type ButtonVariant } from './Button'
+
+const Backdrop = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.45);
+`
+
+const Panel = styled.div<{ $wide: boolean }>`
+  width: 100%;
+  max-width: ${({ $wide }) => ($wide ? '880px' : '440px')};
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  background: #fff;
+  border-radius: ${({ theme }) => theme.radius.lg};
+  box-shadow: ${({ theme }) => theme.shadow.raised};
+`
+
+const Title = styled.h2`
+  margin: 0;
+  padding: 20px 24px 0;
+  font-size: 18px;
+  font-weight: 700;
+`
+
+const Body = styled.div`
+  padding: 12px 24px 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: ${({ theme }) => theme.colors.textSub};
+`
+
+const Footer = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px 20px;
+`
+
+interface DialogProps {
+  open: boolean
+  title: ReactNode
+  children: ReactNode
+  onClose: () => void
+  footer?: ReactNode
+  wide?: boolean
+}
+
+/** 기본 대화상자. Esc·바깥 클릭으로 닫힘 */
+export function Dialog({ open, title, children, onClose, footer, wide = false }: DialogProps) {
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+
+  // onClose는 매번 새 함수로 들어오므로 ref에 담아 둠. 의존성에 넣으면 입력할 때마다 효과가 다시 돌아 포커스를 빼앗음
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
+
+  // 열릴 때 한 번만 창으로 포커스를 옮기고, 닫히면 원래 있던 곳으로 돌려줌
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current()
+    document.addEventListener('keydown', onKey)
+    panelRef.current?.focus()
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [open])
+
+  if (!open) return null
+
+  return (
+    <Backdrop onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}>
+      <Panel ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} $wide={wide}>
+        <Title id={titleId}>{title}</Title>
+        <Body>{children}</Body>
+        {footer && <Footer>{footer}</Footer>}
+      </Panel>
+    </Backdrop>
+  )
+}
+
+interface ConfirmDialogProps {
+  open: boolean
+  title: ReactNode
+  children: ReactNode
+  confirmLabel: string
+  confirmVariant?: ButtonVariant
+  loading?: boolean
+  confirmDisabled?: boolean
+  onConfirm: () => void
+  onClose: () => void
+}
+
+/** 주요 작업 전 확인 창(PRD 8장: 결과와 되돌리는 방법을 보여 줌) */
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  confirmLabel,
+  confirmVariant = 'primary',
+  loading,
+  confirmDisabled,
+  onConfirm,
+  onClose,
+}: ConfirmDialogProps) {
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant={confirmVariant} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {children}
+    </Dialog>
+  )
+}
