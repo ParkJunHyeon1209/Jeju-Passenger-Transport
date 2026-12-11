@@ -1,0 +1,75 @@
+import styled from '@emotion/styled'
+import type { ReactNode } from 'react'
+
+const List = styled.div`
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.colors.surface};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  max-width: 100%;
+  overflow-x: auto;
+`
+
+const Tab = styled.button<{ $active: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ $active }) => ($active ? '#fff' : 'transparent')};
+  box-shadow: ${({ $active, theme }) => ($active ? theme.shadow.card : 'none')};
+  color: ${({ theme, $active }) => ($active ? theme.colors.text : theme.colors.textSub)};
+  font-size: 14px;
+  font-weight: ${({ $active }) => ($active ? 700 : 500)};
+  white-space: nowrap;
+`
+
+const Count = styled.span<{ $alert: boolean }>`
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  background: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.border)};
+  color: ${({ theme, $alert }) => ($alert ? '#fff' : theme.colors.textSub)};
+`
+
+export interface TabItem<T extends string> {
+  value: T
+  label: ReactNode
+  count?: number
+  /** 개수를 경고색으로 표시 */
+  alert?: boolean
+}
+
+interface TabsProps<T extends string> {
+  items: TabItem<T>[]
+  value: T
+  onChange: (value: T) => void
+  label: string
+}
+
+export function Tabs<T extends string>({ items, value, onChange, label }: TabsProps<T>) {
+  return (
+    <List role="tablist" aria-label={label}>
+      {items.map((item) => (
+        <Tab
+          key={item.value}
+          role="tab"
+          aria-selected={item.value === value}
+          $active={item.value === value}
+          onClick={() => onChange(item.value)}
+        >
+          {item.label}
+          {item.count !== undefined && <Count $alert={Boolean(item.alert && item.count > 0)}>{item.count}</Count>}
+        </Tab>
+      ))}
+    </List>
+  )
+}

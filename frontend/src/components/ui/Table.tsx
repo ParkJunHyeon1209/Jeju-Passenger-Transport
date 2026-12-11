@@ -1,0 +1,67 @@
+import styled from '@emotion/styled'
+
+/** 가로로 넘치면 표만 스크롤 */
+export const TableWrap = styled.div`
+  width: 100%;
+  overflow-x: auto;
+`
+
+export const Table = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+    vertical-align: middle;
+    word-break: keep-all;
+  }
+
+  th {
+    font-size: 12px;
+    font-weight: 600;
+    color: ${({ theme }) => theme.colors.textSub};
+    background: ${({ theme }) => theme.colors.surface};
+    white-space: nowrap;
+  }
+
+  tbody tr:last-of-type td {
+    border-bottom: none;
+  }
+
+  /* 숫자 열은 오른쪽 정렬 + 고정폭 숫자 */
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .center {
+    text-align: center;
+  }
+
+  .muted {
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+`
+
+export const ClickableRow = styled.tr`
+  cursor: pointer;
+
+  &:hover td {
+    background: ${({ theme }) => theme.colors.surface};
+  }
+
+  &:focus-visible td {
+    background: ${({ theme }) => theme.colors.primarySoft};
+  }
+`
