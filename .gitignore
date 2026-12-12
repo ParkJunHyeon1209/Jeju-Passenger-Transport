@@ -1,2 +1,25 @@
+# 저장소 전체 규칙. 화면 쪽 규칙은 frontend/.gitignore 에 따로 있다.
+
+# OS · 로컬 도구 설정
 .DS_Store
 .claude
+.idea/
+*.iml
+.vscode/
+
+# 빌드 결과
+target/
+
+# 내 PC 전용(aica-site 와 같은 방식): backend/data/ 에 개발 DB(postgres/), 접속 정보(postgres.env),
+# AI 키(ai.env), 올린 사진이 생긴다. 비밀값이 들어 있으므로 통째로 막는다(PRD 9장 라).
+# (frontend/src/mocks/data/ 는 화면 코드라 막지 않도록 backend 쪽만 적는다)
+/backend/data/
+/data/
+**/node_modules/
+logs/
+*.log
+
+# 그 밖의 비밀값 파일. 화면 쪽 개인 설정은 *.local(예: frontend/.env.development.local)
+*.local
+.env
+application-secret.yml

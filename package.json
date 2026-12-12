@@ -1,0 +1,15 @@
+{
+  "name": "jeju-passenger-transport",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "db:setup": "node scripts/postgres.mjs setup",
+    "db:start": "node scripts/postgres.mjs start",
+    "db:stop": "node scripts/postgres.mjs stop",
+    "db:status": "node scripts/postgres.mjs status",
+    "start": "node scripts/start.mjs",
+    "backend": "node scripts/start.mjs backend",
+    "front": "node scripts/start.mjs front"
+  }
+}

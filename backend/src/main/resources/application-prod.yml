@@ -1,0 +1,18 @@
+# 운영 서버용(SPRING_PROFILES_ACTIVE=prod). 비밀값은 여기 적지 않고 환경변수로만 받는다.
+#   꼭 넣을 것: DB_URL, DB_USERNAME, DB_PASSWORD, APP_AUTH_SECRET_KEY(32자 이상), APP_PHOTO_AZURE_CONNECTION_STRING
+#   첫 배포 때만: APP_BOOTSTRAP_ADMIN_EMAIL, APP_BOOTSTRAP_ADMIN_PASSWORD(임시 비밀번호)
+server:
+  # Azure가 앞에서 HTTPS를 풀어 주므로, 원래 주소와 접속한 사람의 IP를 앞단이 알려 준 값으로 본다
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        secure: true        # HTTPS로만 로그인 쿠키를 보낸다
+
+app:
+  auth:
+    dev-login-enabled: false
+  seed:
+    enabled: false
+  photo:
+    store: ${APP_PHOTO_STORE:azure}
