@@ -1,0 +1,42 @@
+package com.jeju.inventory.stock;
+
+import com.jeju.inventory.common.TableFiles;
+import com.jeju.inventory.common.TimeConfig;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+public class StockController {
+
+    private final StockQueryService stockQueryService;
+    private final Clock clock;
+
+    /** 재고 경고는 정비원도 본다(부족 부품 미리 알기). */
+    @GetMapping("/api/stock/alerts")
+    public List<StockQueryService.StockRow> alerts() {
+        return stockQueryService.alerts();
+    }
+
+    /** 화면에 보이는 것과 같은 재고 목록을 엑셀로. */
+    @GetMapping("/api/stock/excel")
+    public ResponseEntity<byte[]> excel(@RequestParam(required = false) Long vehicleId) {
+        List<List<Object>> rows = stockQueryService.list(vehicleId).stream().map(r -> List.<Object>of(r.code(),
+                r.name(), r.kindName(), r.unit(), r.opening(), r.confirmedIn(), r.confirmedOut(), r.onHand(),
+                r.safetyStock(), r.statusLabel(), r.active() ? "사용" : "중지")).toList();
+        return TableFiles.xlsxResponse("재고현황_" + LocalDate.ofInstant(clock.instant(), TimeConfig.KST) + ".xlsx",
+                TableFiles.xlsx(List.of(new TableFiles.SheetData("재고 현황", List.of("표준코드", "품명", "부품종류", "단위",
+                        "기초재고", "입고", "출고", "현재고", "안전재고", "상태", "사용"), rows))));
+    }
+
+    @GetMapping("/api/stock")
+    public List<StockQueryService.StockRow> list(@RequestParam(required = false) Long vehicleId) {
+        return stockQueryService.list(vehicleId);
+    }
+}
