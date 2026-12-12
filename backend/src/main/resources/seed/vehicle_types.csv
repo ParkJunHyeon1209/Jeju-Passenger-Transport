@@ -1,0 +1,11 @@
+code,name,powertrain,maker,segment
+E1,일렉시티Ⅱ EV,ELECTRIC,현대,대형 저상 전기버스
+E2,뉴 E-화이버드 EV,ELECTRIC,에디슨모터스,대형 저상 전기버스
+E3,아폴로 1100 EV,ELECTRIC,우진산전,대형 저상 전기버스
+E4,스마트 110 EV,ELECTRIC,에디슨모터스,대형 저상 전기버스
+E5,아폴로 1100 V2 EV,ELECTRIC,우진산전,대형 저상 전기버스
+D1,NEW BS106,DIESEL,자일대우,대형 시내버스
+D2,뉴슈퍼에어로시티 F/L,DIESEL,현대,대형 시내버스
+D3,유니버스 스페이스 엘레강스,DIESEL,현대,대형 고속형 버스
+D4,뉴프리미엄 유니버스 엘레강스 F/L,DIESEL,현대,대형 고속형 버스
+D5,FX116 하모니,DIESEL,자일대우,대형 고속형 버스

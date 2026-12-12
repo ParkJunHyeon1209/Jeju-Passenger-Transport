@@ -1,0 +1,174 @@
+package com.jeju.inventory.seed;
+
+import com.jeju.inventory.common.AppProperties;
+import com.jeju.inventory.master.Alias;
+import com.jeju.inventory.master.AliasRepository;
+import com.jeju.inventory.master.AliasSource;
+import com.jeju.inventory.master.Part;
+import com.jeju.inventory.master.PartKind;
+import com.jeju.inventory.master.PartKindRepository;
+import com.jeju.inventory.master.PartNumber;
+import com.jeju.inventory.master.PartNumberRepository;
+import com.jeju.inventory.master.PartRepository;
+import com.jeju.inventory.master.PartScope;
+import com.jeju.inventory.master.Powertrain;
+import com.jeju.inventory.master.Synonym;
+import com.jeju.inventory.master.SynonymRepository;
+import com.jeju.inventory.master.Vehicle;
+import com.jeju.inventory.master.VehicleRepository;
+import com.jeju.inventory.master.VehicleType;
+import com.jeju.inventory.master.VehicleTypeRepository;
+import com.jeju.inventory.master.Vendor;
+import com.jeju.inventory.master.VendorAlias;
+import com.jeju.inventory.master.VendorAliasRepository;
+import com.jeju.inventory.master.VendorRepository;
+import com.jeju.inventory.user.Role;
+import com.jeju.inventory.user.ShiftType;
+import com.jeju.inventory.user.User;
+import com.jeju.inventory.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 개발·시험용 초기 데이터(DB v3 가상 데이터)를 넣는다. app.seed.enabled=true(local 프로필)이고
+ * 차종 표가 비어 있을 때만 한 번 넣는다. 운영 DB에는 켜지 않는다.
+ *
+ * <p>CSV는 DB v3 문서의 탭을 그대로 옮긴 것이며, 다른 표를 가리키는 칸은 id 대신 이름·코드로 적혀 있다(DB v3 작성 규칙).</p>
+ */
+@Slf4j
+@Component
+@Order(15)
+@RequiredArgsConstructor
+public class SeedLoader implements ApplicationRunner {
+
+    private static final String DIR = "seed/";
+
+    private final AppProperties props;
+    private final VehicleTypeRepository vehicleTypeRepository;
+    private final VehicleRepository vehicleRepository;
+    private final VendorRepository vendorRepository;
+    private final VendorAliasRepository vendorAliasRepository;
+    private final PartKindRepository partKindRepository;
+    private final PartRepository partRepository;
+    private final PartNumberRepository partNumberRepository;
+    private final AliasRepository aliasRepository;
+    private final SynonymRepository synonymRepository;
+    private final UserRepository userRepository;
+    private final Clock clock;
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        if (!props.seed().enabled()) {
+            return;
+        }
+        if (vehicleTypeRepository.count() > 0) {
+            log.info("초기 데이터: 이미 기준 정보가 있어 넣지 않습니다.");
+            return;
+        }
+        load();
+    }
+
+    @Transactional
+    public void load() {
+        Instant now = Instant.now(clock);
+
+        Map<String, VehicleType> types = new HashMap<>();
+        for (var r : CsvReader.read(DIR + "vehicle_types.csv")) {
+            VehicleType t = vehicleTypeRepository.save(new VehicleType(r.get("code"), r.get("name"),
+                    Powertrain.valueOf(r.get("powertrain")), r.get("maker"), r.get("segment")));
+            types.put(t.getCode(), t);
+        }
+        for (var r : CsvReader.read(DIR + "vehicles.csv")) {
+            vehicleRepository.save(new Vehicle(r.get("plate_no"), require(types, r.get("type_code"), "차종"),
+                    Integer.parseInt(r.get("model_year"))));
+        }
+
+        Map<String, Vendor> vendors = new HashMap<>();
+        for (var r : CsvReader.read(DIR + "vendors.csv")) {
+            Vendor v = vendorRepository.save(new Vendor(r.get("name")));
+            vendors.put(v.getName(), v);
+        }
+        for (var r : CsvReader.read(DIR + "vendor_aliases.csv")) {
+            vendorAliasRepository.save(new VendorAlias(require(vendors, r.get("vendor"), "거래처"), r.get("alias")));
+        }
+
+        Map<String, PartKind> kinds = new HashMap<>();
+        for (var r : CsvReader.read(DIR + "part_kinds.csv")) {
+            PartKind k = partKindRepository.save(new PartKind(r.get("name"), r.get("part_group")));
+            kinds.put(k.getName(), k);
+        }
+
+        Map<String, Part> parts = new HashMap<>();
+        for (var r : CsvReader.read(DIR + "parts.csv")) {
+            Part p = new Part(r.get("code"), r.get("name"), require(kinds, r.get("kind"), "부품종류"),
+                    PartScope.valueOf(r.get("scope")),
+                    r.get("powertrain") == null ? null : Powertrain.valueOf(r.get("powertrain")),
+                    toInt(r.get("year_from")), toInt(r.get("year_to")), r.get("unit"),
+                    new BigDecimal(r.get("safety_stock")), new BigDecimal(r.get("opening_stock")),
+                    new BigDecimal(r.get("last_price")));
+            parts.put(p.getCode(), p);
+        }
+        for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {
+            Part p = require(parts, r.get("code"), "표준코드");
+            var applied = Arrays.stream(r.get("type_codes").split(";"))
+                    .map(code -> require(types, code, "차종")).collect(Collectors.toSet());
+            p.changeApplication(p.getScope(), p.getPowertrain(), p.getYearFrom(), p.getYearTo(), applied);
+        }
+        partRepository.saveAll(parts.values());
+
+        for (var r : CsvReader.read(DIR + "part_numbers.csv")) {
+            partNumberRepository.save(new PartNumber(require(parts, r.get("code"), "표준코드"), r.get("part_no"),
+                    r.get("vendor") == null ? null : require(vendors, r.get("vendor"), "거래처")));
+        }
+        for (var r : CsvReader.read(DIR + "aliases.csv")) {
+            aliasRepository.save(new Alias(r.get("alias"), require(kinds, r.get("kind"), "부품종류"),
+                    r.get("fixed_code") == null ? null : require(parts, r.get("fixed_code"), "표준코드"),
+                    r.get("fixed_vendor") == null ? null : require(vendors, r.get("fixed_vendor"), "거래처"),
+                    AliasSource.valueOf(r.get("source")), null, now));
+        }
+        for (var r : CsvReader.read(DIR + "synonyms.csv")) {
+            synonymRepository.save(new Synonym(r.get("from_text"), r.get("to_text"),
+                    Integer.parseInt(r.get("sort_order")), r.get("note")));
+        }
+
+        Map<String, User> existing = userRepository.findAll().stream()
+                .collect(Collectors.toMap(User::getEmail, Function.identity()));
+        for (var r : CsvReader.read(DIR + "users.csv")) {
+            if (existing.containsKey(User.normalizeEmail(r.get("email")))) {
+                continue;
+            }
+            userRepository.save(new User(r.get("name"), r.get("email"), Role.valueOf(r.get("role")),
+                    Boolean.parseBoolean(r.get("server_admin")),
+                    r.get("shift_type") == null ? null : ShiftType.valueOf(r.get("shift_type"))));
+        }
+        log.info("초기 데이터를 넣었습니다: 차종 {}, 차량 {}, 거래처 {}, 부품종류 {}, 부품 {}, 별칭 {}",
+                types.size(), vehicleRepository.count(), vendors.size(), kinds.size(), parts.size(),
+                aliasRepository.count());
+    }
+
+    private static <T> T require(Map<String, T> map, String key, String what) {
+        T value = map.get(key);
+        if (value == null) {
+            throw new IllegalStateException("초기 데이터의 " + what + " '" + key + "'을(를) 찾을 수 없습니다.");
+        }
+        return value;
+    }
+
+    private static Integer toInt(String value) {
+        return value == null ? null : Integer.valueOf(value);
+    }
+}

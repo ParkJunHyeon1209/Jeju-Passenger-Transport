@@ -1,0 +1,120 @@
+alias_id,alias,kind,fixed_code,fixed_vendor,source
+A0001,브레이크 패드 앞,브레이크 패드(전륜),,,INITIAL
+A0002,B/PAD FR,브레이크 패드(전륜),,,INITIAL
+A0003,PD(전),브레이크 패드(전륜),,,INITIAL
+A0004,브래드 앞,브레이크 패드(전륜),,,OPERATION
+A0005,브레이크 패드 뒤,브레이크 패드(후륜),,,INITIAL
+A0006,B/PAD RR,브레이크 패드(후륜),,,INITIAL
+A0007,PD(후),브레이크 패드(후륜),,,INITIAL
+A0008,브레이크 디스크 앞,브레이크 디스크(전륜),,,INITIAL
+A0009,B/DISC FR,브레이크 디스크(전륜),,,INITIAL
+A0010,디스크(전),브레이크 디스크(전륜),,,INITIAL
+A0011,브레이크 디스크 뒤,브레이크 디스크(후륜),,,INITIAL
+A0012,B/DISC RR,브레이크 디스크(후륜),,,INITIAL
+A0013,디스크(후),브레이크 디스크(후륜),,,INITIAL
+A0014,라이닝,브레이크 라이닝,,,INITIAL
+A0015,B/LINING,브레이크 라이닝,,,INITIAL
+A0016,B/HOSE,브레이크 호스,,,INITIAL
+A0017,브레이크 호수,브레이크 호스,,,INITIAL
+A0018,챔버,브레이크 챔버,,,INITIAL
+A0019,B/CHAMBER,브레이크 챔버,,,INITIAL
+A0020,ABS센서,ABS 센서,,,INITIAL
+A0021,휠센서,ABS 센서,,,INITIAL
+A0022,E/OIL,엔진오일,,,INITIAL
+A0023,엔오 15W-40,엔진오일,,,INITIAL
+A0024,구리스,그리스,,,INITIAL
+A0025,GREASE,그리스,,,INITIAL
+A0026,그리이스,그리스,,,INITIAL
+A0027,부동액,냉각수,,,INITIAL
+A0028,쿨런트,냉각수,,,INITIAL
+A0029,COOLANT,냉각수,,,INITIAL
+A0030,T/M OIL,미션오일,,,INITIAL
+A0031,ATF,미션오일,,,INITIAL
+A0032,리덕션 기어오일,감속기 오일,,,INITIAL
+A0033,BATT COOLANT,배터리 냉각수,,,INITIAL
+A0034,기어오일,액슬 기어오일,,,INITIAL
+A0035,데후오일,액슬 기어오일,,,INITIAL
+A0036,P/S OIL,파워스티어링 오일,,,INITIAL
+A0037,파워오일,파워스티어링 오일,,,INITIAL
+A0038,오일 휠타,오일필터,,,INITIAL
+A0039,O/FILTER,오일필터,,,INITIAL
+A0040,오일필타,오일필터,,,INITIAL
+A0041,에어 휠타,에어필터,,,INITIAL
+A0042,A/FILTER,에어필터,,,INITIAL
+A0043,에어크리너,에어필터,,,INITIAL
+A0044,에어 필타,에어필터,,,OPERATION
+A0045,캐빈필터,에어컨 필터,,,INITIAL
+A0046,실내필터,에어컨 필터,,,INITIAL
+A0047,연료 휠타,연료필터,,,INITIAL
+A0048,F/FILTER,연료필터,,,INITIAL
+A0049,DEF 필터,요소수 필터,,,INITIAL
+A0050,요소 휠타,요소수 필터,,,INITIAL
+A0051,쇼바 앞,쇽업소버(전),,,INITIAL
+A0052,쇼크업소바 FR,쇽업소버(전),,,INITIAL
+A0053,SHOCK ABS FR,쇽업소버(전),,,INITIAL
+A0054,쇼바 뒤,쇽업소버(후),,,INITIAL
+A0055,SHOCK ABS RR,쇽업소버(후),,,INITIAL
+A0056,에어백,에어스프링,,,INITIAL
+A0057,벨로우즈,에어스프링,,,INITIAL
+A0058,AIR SPRING,에어스프링,,,INITIAL
+A0059,스테비 링크,스태빌라이저 링크,,,INITIAL
+A0060,STAB LINK,스태빌라이저 링크,,,INITIAL
+A0061,타이로드,타이로드 엔드,,,INITIAL
+A0062,T/ROD END,타이로드 엔드,,,INITIAL
+A0063,레벨밸브,레벨링 밸브,,,INITIAL
+A0064,헤드램프 전구,전조등 전구,,,INITIAL
+A0065,H7 램프,전조등 전구,,,INITIAL
+A0066,라이트 다마,전조등 전구,,,INITIAL
+A0067,LED 헤드램프,전조등 LED 모듈,,,INITIAL
+A0068,와이퍼,와이퍼 블레이드,,,INITIAL
+A0069,와이퍼 고무,와이퍼 블레이드,,,INITIAL
+A0070,WIPER,와이퍼 블레이드,,,INITIAL
+A0071,밧데리,배터리(12V),,,INITIAL
+A0072,퓨즈,퓨즈 세트,,,INITIAL
+A0073,휴즈 세트,퓨즈 세트,,,INITIAL
+A0074,실내등,실내등 LED,,,INITIAL
+A0075,실내 LED,실내등 LED,,,INITIAL
+A0076,후미등,후미등 램프,,,INITIAL
+A0077,테일램프,후미등 램프,,,INITIAL
+A0078,깜빡이 전구,방향지시등 램프,,,INITIAL
+A0079,방향등,방향지시등 램프,,,INITIAL
+A0080,W/MOTOR,와이퍼 모터,,,INITIAL
+A0081,제네레다,알터네이터,,,INITIAL
+A0082,ALT,알터네이터,,,INITIAL
+A0083,세루모타,스타터 모터,,,INITIAL
+A0084,스타트모터,스타터 모터,,,INITIAL
+A0085,하차벨,하차벨 스위치,,,INITIAL
+A0086,벨 스위치,하차벨 스위치,,,INITIAL
+A0087,충전구 커버,충전 인렛 커버,,,INITIAL
+A0088,배터리 팬,배터리 냉각팬,,,INITIAL
+A0089,컴프레서 필터,전동 에어컴프레서 필터,,,INITIAL
+A0090,벨트,V벨트,,,INITIAL
+A0091,V-BELT,V벨트,,,INITIAL
+A0092,팬벨트,V벨트,,,INITIAL
+A0093,V-벨트,V벨트,,,OPERATION
+A0094,W/PUMP,워터펌프,,,INITIAL
+A0095,물펌프,워터펌프,,,INITIAL
+A0096,서머스타트,써모스탯,,,INITIAL
+A0097,온도조절기,써모스탯,,,INITIAL
+A0098,인젝타,인젝터,,,INITIAL
+A0099,인타쿨러 호스,인터쿨러 호스,,,INITIAL
+A0100,타이어 22.5,타이어,,,INITIAL
+A0101,275/70R 22.5,타이어,,,INITIAL
+A0102,휠너트,휠 너트,,,INITIAL
+A0103,허브너트,휠 너트,,,INITIAL
+A0104,에어드라이어 필터,에어드라이어 카트리지,,,INITIAL
+A0105,드라이어 카트리지,에어드라이어 카트리지,,,INITIAL
+A0106,도어엔진,도어 실린더,,,INITIAL
+A0107,DOOR CYL,도어 실린더,,,INITIAL
+A0108,냉매,에어컨 가스,,,INITIAL
+A0109,R-134A,에어컨 가스,,,INITIAL
+A0110,워셔,워셔액,,,INITIAL
+A0111,DEF,요소수,,,INITIAL
+A0112,유레아,요소수,,,INITIAL
+A0113,백미러,사이드미러,,,INITIAL
+A0114,사이드 미라,사이드미러,,,INITIAL
+A0115,도어 웨더스트립,도어 고무,,,INITIAL
+A0116,B/PAD FR,브레이크 패드(전륜),BRK-E2-001,한라부품상사,OPERATION
+A0117,PD(전),브레이크 패드(전륜),BRK-E2-001,한라부품상사,OPERATION
+A0118,BATTERY 150AH,배터리(12V),ELC-IC-002,,INITIAL
+A0119,보조배터리 100AH,배터리(12V),ELC-EV-002,,INITIAL

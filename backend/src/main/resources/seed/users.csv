@@ -1,0 +1,9 @@
+name,email,role,server_admin,shift_type
+정비팀장 A,mech.a@example.com,MECHANIC,false,DAY
+정비원 B,mech.b@example.com,MECHANIC,false,DAY
+정비원 C,mech.c@example.com,MECHANIC,false,DAY
+정비원 D,mech.d@example.com,MECHANIC,false,NIGHT
+정비원 E,mech.e@example.com,MECHANIC,false,NIGHT
+정비원 F,mech.f@example.com,MECHANIC,false,NIGHT
+관리팀 A,admin.a@example.com,ADMIN,true,
+관리팀 B,admin.b@example.com,ADMIN,false,
