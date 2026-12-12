@@ -1,0 +1,111 @@
+package com.jeju.inventory.document;
+
+import com.jeju.inventory.master.PartScope;
+import com.jeju.inventory.master.Powertrain;
+import com.jeju.inventory.resolve.MappingMethod;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 문서 화면에 내려주는 값. 백엔드는 "무엇이 어떤 상태인지"를 값(code)으로 넘기고,
+ * 화면 문구는 프론트가 정한다(label은 기본 표시용으로 함께 준다).
+ */
+public final class DocumentViews {
+
+    private DocumentViews() {
+    }
+
+    public record IdName(Long id, String name) {
+    }
+
+    public record CheckView(CheckCode code, String label, boolean blocking) {
+        static CheckView of(CheckCode c) {
+            return new CheckView(c, c.label(), c.blocking());
+        }
+    }
+
+    public record VehicleView(Long id, String plateNo, String typeCode, String typeName, Powertrain powertrain,
+                              int modelYear) {
+    }
+
+    public record PartRef(Long id, String code, String name) {
+    }
+
+    /** 정비원 화면: 판독 결과를 사진과 비교해 확인하고, 내 등록 내역에서 연결된 부품을 본다(M-04·M-06). */
+    public record MechanicItemView(Long id, int lineNo, String rawName, String rawPartNo, BigDecimal quantity,
+                                   BigDecimal unitPrice, MappingMethod mappingMethod, boolean needsCheck,
+                                   boolean notPart, String kindName, String partCode, String partName) {
+    }
+
+    /**
+     * 반려 정보(A-05·M-08).
+     *
+     * @param resolution 정비원이 처리한 방법. null이면 아직 처리하지 않음
+     * @param newDocument 다시 찍은 새 문서(다시 촬영했을 때만)
+     */
+    public record RejectView(String reason, Instant rejectedAt, IdName rejectedBy, RejectResolution resolution,
+                             Instant resolvedAt, IdName newDocument) {
+    }
+
+    public record MechanicDocumentView(Long id, String docNo, Direction direction, DocumentStatus status,
+                                       ReadStatus readStatus, String readError, String docType, String rawVendor,
+                                       String vendorName, String rawPlate, String plateNo, LocalDate docDate,
+                                       LocalDate shiftDate, Instant registeredAt, Instant mechanicDeadlineAt,
+                                       boolean autoForwarded, boolean directionMismatch, Long photoId,
+                                       List<MechanicItemView> items, RejectView reject, IdName reshootOf,
+                                       long version) {
+    }
+
+    public record DocumentSummary(Long id, String docNo, Direction direction, DocumentStatus status,
+                                  ReadStatus readStatus, String docType, String vendorName, String rawVendor,
+                                  String plateNo, String rawPlate, String vehicleTypeName, LocalDate docDate,
+                                  LocalDate shiftDate,
+                                  Instant registeredAt, IdName registeredBy, Instant mechanicDeadlineAt,
+                                  boolean autoForwarded, int itemCount, int blockingLineCount, boolean canApprove,
+                                  BigDecimal totalAmount, Instant approvedAt, String rejectReason,
+                                  RejectResolution rejectResolution) {
+    }
+
+    public record Candidate(Long partId, String code, String name, PartScope scope, Boolean fitsVehicle) {
+    }
+
+    /**
+     * 관리팀 품목 한 줄.
+     *
+     * @param referencePrice   단가 오차를 판단한 직전단가(입고만)
+     * @param referenceSource  직전단가 출처: 최근 확정 입고(CONFIRMED_IN) 또는 초기 직전단가(INITIAL)
+     * @param priceDiffPercent 직전단가와의 차이(%)
+     */
+    public record AdminItemView(Long id, String itemNo, int lineNo, String rawName, String rawPartNo,
+                                IdName kind, PartRef part, MappingMethod mappingMethod, String mappingLabel,
+                                List<IdName> recommendations, BigDecimal quantity, BigDecimal unitPrice,
+                                BigDecimal amount, boolean notPart, BigDecimal referencePrice,
+                                ReferencePriceQuery.Source referenceSource, BigDecimal priceDiffPercent,
+                                List<CheckView> checks, List<Candidate> candidates) {
+    }
+
+    /** 판단 근거: 그때 적용한 기준값과 계산에 쓴 날짜. */
+    public record Basis(int priceTolerancePercent, int dateCheckDays, LocalDate registeredDate,
+                        Long docDateDiffDays) {
+    }
+
+    public record AdminDocumentDetail(Long id, String docNo, Direction direction, DocumentStatus status,
+                                      ReadStatus readStatus, String readError, String docType, IdName vendor,
+                                      String rawVendor, VehicleView vehicle, String rawPlate, LocalDate docDate,
+                                      LocalDate shiftDate, Instant registeredAt, IdName registeredBy,
+                                      Instant mechanicDeadlineAt, Instant mechanicConfirmedAt,
+                                      boolean autoForwarded, IdName approvedBy, Instant approvedAt,
+                                      String cancelReason, Long photoId, long version, boolean canApprove,
+                                      int blockingLineCount, List<CheckView> checks, Basis basis,
+                                      List<AdminItemView> items, BigDecimal totalAmount, RejectView reject,
+                                      IdName reshootOf) {
+    }
+
+    public record AuditLogView(Long id, Instant at, String action, String actionLabel, String targetType,
+                               Long targetId, String targetLabel, String field, String before, String after,
+                               String reason, Map<String, Object> detail, IdName user) {
+    }
+}

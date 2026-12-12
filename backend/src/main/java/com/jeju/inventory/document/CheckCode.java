@@ -1,0 +1,45 @@
+package com.jeju.inventory.document;
+
+import com.jeju.inventory.common.LabeledCode;
+
+/**
+ * 관리팀 확인 항목(PRD 7장 마 2). blocking=true는 승인을 막고, false는 경고만 한다.
+ * 기준값(30%, 30일)은 설정값이며 판단 근거는 상세 화면에 함께 내려준다.
+ */
+public enum CheckCode implements LabeledCode {
+    // 문서 단위
+    NOT_READ("판독 전", true),
+    NO_ITEMS("판독 결과 없음", true),
+    READ_FAILED("판독 실패", true),
+    DIRECTION_MISMATCH("구분 오류", true),
+    // 줄 단위
+    UNREGISTERED_NAME("미등록 품명", true),
+    CANDIDATE_REQUIRED("후보 선택 필요", true),
+    VEHICLE_UNKNOWN("차량 미확인", true),
+    NO_TYPE_CODE("차종 코드 없음", true),
+    CODE_MISSING("표준코드 없음", true),
+    QUANTITY_MISSING("수량 누락", true),
+    PRICE_MISSING("단가 누락", true),
+    // 경고만
+    PRICE_DEVIATION("단가 오차", false),
+    DATE_CHECK("일자 확인", false),
+    VENDOR_UNREGISTERED("거래처 미등록", false),
+    MECHANIC_UNCONFIRMED("정비원 미확인", false);
+
+    private final String label;
+    private final boolean blocking;
+
+    CheckCode(String label, boolean blocking) {
+        this.label = label;
+        this.blocking = blocking;
+    }
+
+    @Override
+    public String label() {
+        return label;
+    }
+
+    public boolean blocking() {
+        return blocking;
+    }
+}

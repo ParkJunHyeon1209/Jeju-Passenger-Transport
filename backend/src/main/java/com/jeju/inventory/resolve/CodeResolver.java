@@ -1,0 +1,115 @@
+package com.jeju.inventory.resolve;
+
+import com.jeju.inventory.common.Texts;
+import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.master.PartScope;
+import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 표준코드 결정 규칙(PRD 7장 라). AI 없이 동작하며 DB도 쓰지 않는 순수 규칙이라 단위 시험으로 검증한다.
+ *
+ * <p>품명은 별칭으로 부품종류에 연결하고, 표준코드는 부품종류 안에서 품번 또는 차량(동력원·차종·연식) 조건으로 정한다.
+ * 결과의 매핑방법이 관리팀 확인 항목이면 승인이 막힌다.</p>
+ */
+public final class CodeResolver {
+
+    private final MasterSnapshot master;
+
+    public CodeResolver(MasterSnapshot master) {
+        this.master = master;
+    }
+
+    /** 처음부터 정하기(판독 직후, 구분 변경 후). */
+    public ResolveResult resolve(ResolveInput in) {
+        Long vendorForLookup = in.direction() == Direction.IN ? in.vendorId() : null;
+
+        // 1. 품번이 부품 품번과 같으면 그 코드(품번 일치). 거래처 고유 품번은 그 거래처 명세서에서만
+        String partNo = Texts.normalize(in.rawPartNo());
+        if (!partNo.isEmpty()) {
+            Optional<PartInfo> byNo = master.findByPartNo(partNo, vendorForLookup);
+            if (byNo.isPresent()) {
+                return ResolveResult.of(MappingMethod.PART_NO_MATCH, byNo.get().kindId(), byNo.get().id());
+            }
+        }
+
+        // 2. 별칭으로 부품종류 찾기(별칭 우선). 없으면 부품종류명·표준품명과 같은지 본다
+        String name = Texts.normalize(in.rawName());
+        Long kindId = null;
+        PartInfo fixedPart = null;
+        Optional<AliasInfo> alias = name.isEmpty() ? Optional.empty() : master.findAlias(name, vendorForLookup);
+        if (alias.isPresent()) {
+            kindId = alias.get().kindId();
+            fixedPart = master.part(alias.get().fixedPartId()).filter(PartInfo::active).orElse(null);
+        } else if (!name.isEmpty()) {
+            Optional<MasterSnapshot.KindInfo> kind = master.kindByNormalizedName(name);
+            if (kind.isPresent()) {
+                kindId = kind.get().id();
+            } else {
+                Optional<PartInfo> byStdName = master.activePartByNormalizedName(name);
+                if (byStdName.isPresent()) {
+                    kindId = byStdName.get().kindId();
+                    fixedPart = byStdName.get();
+                }
+            }
+        }
+        if (kindId == null) {
+            // 별칭 없음 → AI 추천 전(미등록). 추천은 비동기 작업이 이어서 채운다
+            return ResolveResult.of(MappingMethod.UNREGISTERED, null, null);
+        }
+
+        // 3. 고정코드(별칭의 고정코드 또는 표준품명 일치)
+        if (fixedPart != null) {
+            if (in.direction() == Direction.IN) {
+                return ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, fixedPart.id());
+            }
+            // 출고는 고정코드라도 차량 조건을 확인한다(예: 디젤용 배터리 표기가 전기버스 정비일지에 나오면 관리팀 확인)
+            if (in.vehicle() == null) {
+                return ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
+            }
+            return fixedPart.fits(in.vehicle())
+                    ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, fixedPart.id())
+                    : ResolveResult.of(MappingMethod.NO_TYPE_CODE, kindId, null);
+        }
+
+        // 4. 부품종류 안에서 코드 고르기
+        return selectCodeForKind(kindId, in.direction(), in.vehicle());
+    }
+
+    /**
+     * 부품종류는 정해졌고 코드만 정하기. 차량번호 변경 재결정, 관리팀의 부품종류 지정, AI 추천 승인에서 쓴다.
+     * <ul>
+     *   <li>입고: 코드가 하나면 자동 연결, 여러 개면 후보 선택 필요(명세서에는 차종이 없으므로 관리팀이 고름)</li>
+     *   <li>출고: 차량 조건에 맞는 코드가 하나면 자동 연결. 단일 코드라도 차량 조건을 확인한다.
+     *       공통·단일이면 등록 표기 일치, 차량 조건으로 골랐으면 등록 표기 + 차종. 맞는 코드가 없으면 차종 코드 없음</li>
+     * </ul>
+     */
+    public ResolveResult selectCodeForKind(long kindId, Direction direction, VehicleInfo vehicle) {
+        List<PartInfo> codes = master.activePartsOfKind(kindId);
+        if (direction == Direction.IN) {
+            if (codes.size() == 1) {
+                return ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, codes.get(0).id());
+            }
+            return ResolveResult.of(MappingMethod.CANDIDATE_REQUIRED, kindId, null);
+        }
+
+        if (vehicle == null) {
+            return ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
+        }
+        List<PartInfo> fitting = codes.stream().filter(p -> p.fits(vehicle)).toList();
+        if (fitting.size() == 1) {
+            PartInfo chosen = fitting.get(0);
+            MappingMethod method = (codes.size() == 1 || chosen.scope() == PartScope.ALL)
+                    ? MappingMethod.REGISTERED_MATCH
+                    : MappingMethod.REGISTERED_WITH_VEHICLE;
+            return ResolveResult.of(method, kindId, chosen.id());
+        }
+        if (fitting.isEmpty()) {
+            // 예: 전기버스에 엔진오일. 오판독·차량번호 오류 가능성이 높아 관리팀 확인 항목
+            return ResolveResult.of(MappingMethod.NO_TYPE_CODE, kindId, null);
+        }
+        // DB v3 점검상 생기지 않지만(차량 90대 × 부품종류 56개 모두 1개 이하), 데이터가 바뀌면 생길 수 있다
+        return ResolveResult.of(MappingMethod.CANDIDATE_REQUIRED, kindId, null);
+    }
+}
