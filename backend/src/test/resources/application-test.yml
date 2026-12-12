@@ -1,0 +1,13 @@
+# 자동 시험용: 내장 PostgreSQL(TestDatabaseConfig) + 가상 데이터. 백그라운드 작업은 끄고 시험이 직접 돌린다.
+app:
+  auth:
+    dev-login-enabled: true
+  seed:
+    enabled: true
+  photo:
+    dir: ${java.io.tmpdir}/jeju-test-photos
+  reading:
+    scheduler-enabled: false
+logging:
+  level:
+    io.zonky: WARN

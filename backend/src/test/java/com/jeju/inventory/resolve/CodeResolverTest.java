@@ -1,0 +1,165 @@
+package com.jeju.inventory.resolve;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.master.PartScope;
+import com.jeju.inventory.master.Powertrain;
+import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
+import com.jeju.inventory.resolve.MasterSnapshot.KindInfo;
+import com.jeju.inventory.resolve.MasterSnapshot.PartNumberInfo;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * 표준코드 결정 규칙(PRD 7장 라) 단위 시험. DB v3 데이터 일부를 그대로 옮겨 만든다.
+ * 차종 id: E1=1, E2=2, E4=4, D1=6, D5=10. 거래처 id: 한라부품상사=1, 아라브레이크=13.
+ */
+class CodeResolverTest {
+
+    static final long PAD_FR = 1, ENGINE_OIL = 9, GREASE = 10, OIL_FILTER = 17, AIR_FILTER = 18, WIPER = 30;
+    static final long HALLA = 1, ARA = 13;
+
+    static final VehicleInfo D1_2017 = new VehicleInfo(72, 6, "D1", Powertrain.DIESEL, 2017);   // 79아3172
+    static final VehicleInfo E1_2023 = new VehicleInfo(2, 1, "E1", Powertrain.ELECTRIC, 2023);  // 79아3101
+    static final VehicleInfo E1_2024 = new VehicleInfo(1, 1, "E1", Powertrain.ELECTRIC, 2024);  // 79아3100
+
+    final MasterSnapshot master = new MasterSnapshot(
+            List.of(new KindInfo(PAD_FR, "브레이크 패드(전륜)"), new KindInfo(ENGINE_OIL, "엔진오일"),
+                    new KindInfo(GREASE, "그리스"), new KindInfo(OIL_FILTER, "오일필터"),
+                    new KindInfo(AIR_FILTER, "에어필터"), new KindInfo(WIPER, "와이퍼 블레이드")),
+            List.of(
+                    part(101, "BRK-E1-001", PAD_FR, PartScope.TYPE_YEAR, null, null, 2023, Set.of(1L)),
+                    part(102, "BRK-E1-002", PAD_FR, PartScope.TYPE_YEAR, null, 2024, null, Set.of(1L)),
+                    part(103, "BRK-E2-001", PAD_FR, PartScope.TYPE, null, null, null, Set.of(2L, 4L)),
+                    part(105, "BRK-D1-001", PAD_FR, PartScope.TYPE, null, null, null, Set.of(6L, 10L)),
+                    part(201, "OIL-IC-001", ENGINE_OIL, PartScope.POWERTRAIN, Powertrain.DIESEL, null, null, Set.of()),
+                    part(202, "OIL-ALL-001", GREASE, PartScope.ALL, null, null, null, Set.of()),
+                    part(301, "FLT-D1-001", OIL_FILTER, PartScope.TYPE, null, null, null, Set.of(6L, 10L)),
+                    part(302, "FLT-D2-001", OIL_FILTER, PartScope.TYPE, null, null, null, Set.of(7L)),
+                    part(311, "FLT-D1-002", AIR_FILTER, PartScope.TYPE, null, null, null, Set.of(6L, 10L)),
+                    part(312, "FLT-D2-002", AIR_FILTER, PartScope.TYPE, null, null, null, Set.of(7L)),
+                    part(401, "ELC-EV-001", WIPER, PartScope.POWERTRAIN, Powertrain.ELECTRIC, null, null, Set.of()),
+                    part(402, "ELC-IC-001", WIPER, PartScope.POWERTRAIN, Powertrain.DIESEL, null, null, Set.of())),
+            List.of(
+                    alias(3, "PD(전)", PAD_FR, null, null, true),
+                    alias(117, "PD(전)", PAD_FR, 103L, HALLA, true),
+                    alias(22, "E/OIL", ENGINE_OIL, null, null, true),
+                    alias(24, "구리스", GREASE, null, null, true),
+                    alias(40, "오일필타", OIL_FILTER, null, null, true),
+                    alias(44, "에어 필타", AIR_FILTER, null, null, true),
+                    alias(69, "와이퍼 고무", WIPER, null, null, true),
+                    alias(900, "해제된표기", GREASE, null, null, false)),
+            List.of(
+                    new PartNumberInfo("58101-E210", 103, null),
+                    new PartNumberInfo("HL-BP2201", 103, HALLA),
+                    new PartNumberInfo("AR-FP-E23", 101, ARA)));
+
+    final CodeResolver resolver = new CodeResolver(master);
+
+    @Test
+    void 입고_별칭의_고정코드와_고정거래처가_맞으면_그_코드() {
+        var r = resolver.resolve(in("PD(전)", null, HALLA));
+        assertThat(r).isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 입고_다른_거래처면_고정거래처_별칭은_쓰지_않고_후보_선택_필요() {
+        var r = resolver.resolve(in("PD(전)", null, ARA));
+        assertThat(r).isEqualTo(new ResolveResult(MappingMethod.CANDIDATE_REQUIRED, PAD_FR, null));
+    }
+
+    @Test
+    void 입고_부품종류에_코드가_하나면_등록_표기_일치() {
+        assertThat(resolver.resolve(in("구리스", null, HALLA)).method()).isEqualTo(MappingMethod.REGISTERED_MATCH);
+        assertThat(resolver.resolve(in("구리스", null, HALLA)).partId()).isEqualTo(202L);
+    }
+
+    @Test
+    void 입고_코드가_여럿이면_후보_선택_필요() {
+        assertThat(resolver.resolve(in("에어 필타", null, HALLA)).method())
+                .isEqualTo(MappingMethod.CANDIDATE_REQUIRED);
+    }
+
+    @Test
+    void 품번이_먼저이고_공백_대소문자는_무시한다() {
+        assertThat(resolver.resolve(in("아무 표기", " 58101-e210 ", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 거래처_고유_품번은_그_거래처_서류에서만_연결한다() {
+        assertThat(resolver.resolve(in("x", "HL-BP2201", HALLA)).partId()).isEqualTo(103L);
+        assertThat(resolver.resolve(in("x", "HL-BP2201", ARA)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+    }
+
+    @Test
+    void 별칭이_없으면_미등록이고_해제된_별칭도_쓰지_않는다() {
+        assertThat(resolver.resolve(in("운반비", null, HALLA)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("해제된표기", null, HALLA)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+    }
+
+    @Test
+    void 출고_차량을_모르면_차량_미확인() {
+        assertThat(resolver.resolve(out("E/OIL", null))).isEqualTo(
+                new ResolveResult(MappingMethod.VEHICLE_UNKNOWN, ENGINE_OIL, null));
+    }
+
+    @Test
+    void 출고_단일_코드도_차량_조건을_본다_전기버스에_엔진오일은_차종_코드_없음() {
+        assertThat(resolver.resolve(out("E/OIL", D1_2017)))
+                .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, ENGINE_OIL, 201L));
+        assertThat(resolver.resolve(out("E/OIL", E1_2024)))
+                .isEqualTo(new ResolveResult(MappingMethod.NO_TYPE_CODE, ENGINE_OIL, null));
+    }
+
+    @Test
+    void 출고_차량_조건으로_고르면_등록_표기_더하기_차종() {
+        assertThat(resolver.resolve(out("오일필타", D1_2017)))
+                .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_WITH_VEHICLE, OIL_FILTER, 301L));
+        assertThat(resolver.resolve(out("와이퍼 고무", D1_2017)))
+                .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_WITH_VEHICLE, WIPER, 402L));
+    }
+
+    @Test
+    void 출고_차종_연식으로_코드가_갈린다() {
+        assertThat(resolver.selectCodeForKind(PAD_FR, Direction.OUT, E1_2023).partId()).isEqualTo(101L);
+        assertThat(resolver.selectCodeForKind(PAD_FR, Direction.OUT, E1_2024).partId()).isEqualTo(102L);
+    }
+
+    @Test
+    void 출고는_거래처를_보지_않아_거래처_고정_별칭을_쓰지_않는다() {
+        // PD(전)의 한라부품상사 고정 별칭(BRK-E2-001)이 있어도, 출고는 거래처 없는 별칭 + 차량 조건으로 고른다
+        var r = resolver.resolve(new ResolveInput(Direction.OUT, "PD(전)", null, HALLA, D1_2017));
+        assertThat(r).isEqualTo(new ResolveResult(MappingMethod.REGISTERED_WITH_VEHICLE, PAD_FR, 105L));
+    }
+
+    @Test
+    void 출고는_고정코드라도_차량에_안_맞으면_차종_코드_없음() {
+        MasterSnapshot withFixed = new MasterSnapshot(master.allKinds(),
+                List.of(part(103, "BRK-E2-001", PAD_FR, PartScope.TYPE, null, null, null, Set.of(2L, 4L))),
+                List.of(alias(1, "E2패드", PAD_FR, 103L, null, true)), List.of());
+        assertThat(new CodeResolver(withFixed).resolve(out("E2패드", D1_2017)))
+                .isEqualTo(new ResolveResult(MappingMethod.NO_TYPE_CODE, PAD_FR, null));
+    }
+
+    private static ResolveInput in(String name, String partNo, Long vendorId) {
+        return new ResolveInput(Direction.IN, name, partNo, vendorId, null);
+    }
+
+    private static ResolveInput out(String name, VehicleInfo vehicle) {
+        return new ResolveInput(Direction.OUT, name, null, null, vehicle);
+    }
+
+    private static PartInfo part(long id, String code, long kindId, PartScope scope, Powertrain powertrain,
+                                 Integer from, Integer to, Set<Long> types) {
+        return new PartInfo(id, code, code, kindId, scope, powertrain, from, to, types, true);
+    }
+
+    private static AliasInfo alias(long id, String text, long kindId, Long fixedPart, Long fixedVendor,
+                                   boolean active) {
+        return new AliasInfo(id, com.jeju.inventory.common.Texts.normalize(text), kindId, fixedPart, fixedVendor,
+                active);
+    }
+}

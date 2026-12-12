@@ -1,0 +1,268 @@
+package com.jeju.inventory.master;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.jeju.inventory.common.TableFiles;
+import com.jeju.inventory.support.ApiTest;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
+
+/** 기준 정보 고치기(A-13), CSV(A-16), 기존 기록 정리(A-09), 결산·재고 엑셀(A-11), 대시보드(A-10). */
+class MasterAndFileTest extends ApiTest {
+
+    // ───────────── 기준 정보 ─────────────
+
+    @Test
+    void 차종_부품종류_줄임말_거래처_이름_품번을_고치면_이력이_남는다() throws Exception {
+        MockHttpSession admin = admin();
+        JsonNode type = call(post("/api/master/vehicle-types"), admin, Map.of("code", "E9", "name", "시험 차종",
+                "powertrain", "ELECTRIC"), 200);
+        type = call(put("/api/master/vehicle-types/" + type.get("id").asLong()), admin,
+                Map.of("name", "시험 차종 2", "maker", "현대"), 200);
+        assertThat(type.get("name").asText()).isEqualTo("시험 차종 2");
+        call(put("/api/master/vehicle-types/" + type.get("id").asLong() + "/active"), admin,
+                Map.of("active", false), 200);
+
+        JsonNode kind = call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "기타"), 200);
+        assertThat(call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "기타"), 409)
+                .get("code").asText()).isEqualTo("KIND_EXISTS");
+        call(put("/api/master/part-kinds/" + kind.get("id").asLong()), admin,
+                Map.of("name", "시험 부품 2", "partGroup", "기타"), 200);
+
+        JsonNode synonym = call(post("/api/master/synonyms"), admin, Map.of("fromText", "테스트말", "toText", "시험말"), 200);
+        call(delete("/api/master/synonyms/" + synonym.get("id").asLong()), admin, Map.of(), 200);
+
+        JsonNode vendor = call(post("/api/master/vendors"), admin, Map.of("name", "옛이름상사"), 200);
+        vendor = call(put("/api/master/vendors/" + vendor.get("id").asLong()), admin, Map.of("name", "새이름상사"), 200);
+        assertThat(vendor.at("/aliases/0/alias").asText()).isEqualTo("옛이름상사"); // 옛 이름이 찍힌 서류도 계속 찾는다
+
+        long part = jdbc.sql("SELECT id FROM parts WHERE code = 'BRK-E1-001'").query(Long.class).single();
+        JsonNode number = call(post("/api/master/part-numbers"), admin, Map.of("partId", part, "partNo", "TEST-77"), 200);
+        assertThat(call(post("/api/master/part-numbers"), admin, Map.of("partId", part, "partNo", "test-77"), 409)
+                .get("code").asText()).isEqualTo("PART_NO_EXISTS"); // 대소문자만 다른 것도 같은 품번
+        call(delete("/api/master/part-numbers/" + number.get("id").asLong()), admin, Map.of(), 200);
+
+        for (String expected : List.of(
+                "target_type = 'VEHICLE_TYPE' AND field = 'name' AND after_value = '시험 차종 2'",
+                "target_type = 'PART_KIND' AND field = 'name' AND before_value = '시험 부품'",
+                "target_type = 'SYNONYM' AND field = 'synonym' AND before_value = '테스트말 → 시험말'",
+                "target_type = 'VENDOR' AND field = 'name' AND before_value = '옛이름상사' AND after_value = '새이름상사'",
+                "target_type = 'PART' AND field = 'partNo' AND before_value = 'TEST-77'")) {
+            assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE user_id IS NOT NULL AND " + expected))
+                    .as(expected).isEqualTo(1);
+        }
+        jdbc.sql("DELETE FROM part_kinds WHERE name = '시험 부품 2'").update(); // 초기 데이터 개수 시험과 섞이지 않게
+    }
+
+    // ───────────── CSV ─────────────
+
+    @Test
+    void 내보낸_CSV를_그대로_다시_넣으면_바뀌는_것이_없다() throws Exception {
+        MockHttpSession admin = admin();
+        for (String type : List.of("vehicles", "vendors", "parts", "aliases")) {
+            byte[] file = download(admin, "/api/master/csv/" + type);
+            JsonNode result = upload(admin, "/api/master/csv/" + type + "/preview", type + ".csv", file, Map.of(), 200);
+            assertThat(result.get("errors").asInt()).as(type + " " + errors(result)).isZero();
+            assertThat(result.get("created").asInt()).as(type).isZero();
+            assertThat(result.get("updated").asInt()).as(type).isZero();
+            assertThat(result.get("same").asInt()).as(type).isGreaterThan(20);
+        }
+    }
+
+    @Test
+    void CSV는_미리보기로는_바뀌지_않고_반영하면_이력이_한_줄_남는다() throws Exception {
+        MockHttpSession admin = admin();
+        String text = "차량번호,차종코드,연식,사용\r\n79아3100,E1,2022,사용\r\n88아0001,D1,2020,사용\r\n";
+        byte[] file = text.getBytes(Charset.forName("MS949")); // 한국어 엑셀이 저장한 형식
+        JsonNode preview = upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", file, Map.of(), 200);
+        assertThat(preview.get("applied").asBoolean()).isFalse();
+        assertThat(preview.get("created").asInt()).isEqualTo(1);
+        assertThat(preview.get("updated").asInt()).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0001'")).isZero();
+
+        JsonNode applied = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
+        assertThat(applied.get("applied").asBoolean()).isTrue();
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0001'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '79아3100' AND model_year = 2022")).isEqualTo(1);
+        assertThat(count("""
+                SELECT COUNT(*) FROM audit_logs WHERE action = 'IMPORT' AND target_label = '차량.csv'
+                  AND detail->>'추가' = '1' AND detail->>'변경' = '1'
+                  AND detail->>'바뀐_내용' LIKE '%79아3100: vehicle E1 2024 → E1 2022%'""")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE target_type = 'VEHICLE' AND target_label = '88아0001'"))
+                .isZero(); // 실행 1회는 한 줄로만
+        jdbc.sql("UPDATE vehicles SET model_year = 2024 WHERE plate_no = '79아3100'").update();
+    }
+
+    @Test
+    void 오류_줄이_하나라도_있으면_아무것도_반영하지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        byte[] file = "차량번호,차종코드,연식,사용\n88아0002,D1,2020,사용\n88아0003,ZZ,2020,사용\n88아0004,D1,모름,사용\n88아0002,D1,2020,사용\n"
+                .getBytes(StandardCharsets.UTF_8);
+        JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
+        assertThat(result.get("applied").asBoolean()).isFalse();
+        assertThat(result.get("errors").asInt()).isEqualTo(3);
+        assertThat(errors(result)).containsExactly("3번 줄 차종코드 값이 올바르지 않습니다: ZZ",
+                "4번 줄 연식 값이 올바르지 않습니다: 모름", "5번 줄 2번 줄과 같은 값입니다.");
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no LIKE '88아000%' AND plate_no <> '88아0001'"))
+                .isZero();
+        assertThat(upload(admin, "/api/master/csv/vehicles", "차량.csv", "차량번호,연식\n88아0009,2020\n"
+                .getBytes(StandardCharsets.UTF_8), Map.of(), 400).get("code").asText()).isEqualTo("COLUMNS_MISSING");
+    }
+
+    @Test
+    void 엑셀에서_수식으로_실행될_글자는_막는다() {
+        String csv = new String(TableFiles.csv(List.of("a", "b", "c"),
+                List.of(List.of("=1+1", "-5", "@SUM(A1),\"x\""))), StandardCharsets.UTF_8);
+        assertThat(csv).isEqualTo("﻿a,b,c\r\n'=1+1,-5,\"'@SUM(A1),\"\"x\"\"\"\r\n");
+        assertThat(TableFiles.read("x.csv", csv.getBytes(StandardCharsets.UTF_8), 10).rows().get(0))
+                .containsExactly("=1+1", "-5", "@SUM(A1),\"x\""); // 다시 넣으면 원래 글자로
+    }
+
+    // ───────────── 기존 기록 정리 ─────────────
+
+    @Test
+    void 엑셀_대장의_표기를_묶어_등록하면_별칭이_된다() throws Exception {
+        MockHttpSession admin = admin();
+        byte[] file = TableFiles.xlsx(List.of(new TableFiles.SheetData("대장", List.of("일자", "품 명", "품번"), List.of(
+                List.of("2026-01-02", "에어휠터 엘리먼트", "28130-T1"), List.of("2026-01-03", "에어 휠터 엘리먼트", ""),
+                List.of("2026-01-04", "에어휠터-엘리먼트", ""), List.of("2026-01-05", "엔진오일", ""),
+                List.of("2026-01-06", "식대", ""), List.of("2026-01-07", "", "")))));
+        JsonNode preview = upload(admin, "/api/import/preview", "대장.xlsx", file, Map.of(), 200);
+        assertThat(preview.get("columns").toString()).isEqualTo("[\"일자\",\"품 명\",\"품번\"]");
+        assertThat(preview.get("rowCount").asInt()).isEqualTo(6);
+
+        JsonNode created = upload(admin, "/api/import/candidates", "대장.xlsx", file,
+                Map.of("nameColumn", "품 명", "partNoColumn", "품번"), 200);
+        assertThat(created.get("alreadyLinked").asInt()).isEqualTo(1); // 엔진오일은 이미 연결된다
+        assertThat(created.get("created").asInt()).isEqualTo(3);
+        assertThat(created.get("skipped").asInt()).isEqualTo(1);
+        // 같은 파일을 또 올려도 늘지 않는다
+        assertThat(upload(admin, "/api/import/candidates", "대장.xlsx", file, Map.of("nameColumn", "품 명"), 200)
+                .get("created").asInt()).isZero();
+
+        JsonNode group = find(read(admin, "/api/import/candidates"), "에어휠터 엘리먼트");
+        assertThat(group.get("items")).hasSize(2); // 띄어쓰기만 다른 표기는 한 줄, 기호가 다른 표기는 한 묶음
+        assertThat(group.get("count").asInt()).isEqualTo(3);
+
+        long kind = jdbc.sql("SELECT id FROM part_kinds WHERE name = '에어필터'").query(Long.class).single();
+        List<Long> ids = new ArrayList<>();
+        group.get("items").forEach(i -> ids.add(i.get("id").asLong()));
+        call(post("/api/import/candidates/register"), admin, Map.of("ids", ids, "partKindId", kind), 200);
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE alias_text = '에어휠터 엘리먼트' AND part_kind_id = " + kind))
+                .isEqualTo(1);
+        assertThat(call(post("/api/import/candidates/register"), admin, Map.of("ids", ids, "partKindId", kind), 409)
+                .get("code").asText()).isEqualTo("ALREADY_PROCESSED");
+
+        JsonNode meal = find(read(admin, "/api/import/candidates"), "식대");
+        List<Long> mealIds = List.of(meal.at("/items/0/id").asLong());
+        call(post("/api/import/candidates/exclude"), admin, Map.of("ids", mealIds, "reason", "부품 아님"), 200);
+        assertThat(find(read(admin, "/api/import/candidates?status=EXCLUDED"), "식대").get("excludeReason").asText())
+                .isEqualTo("부품 아님");
+        call(post("/api/import/candidates/restore"), admin, Map.of("ids", mealIds), 200);
+        assertThat(find(read(admin, "/api/import/candidates"), "식대")).isNotNull();
+        call(post("/api/import/candidates/suggest"), admin, Map.of(), 200);
+    }
+
+    @Test
+    void 엑셀이_아닌_파일과_빈_파일은_이유를_알려_준다() throws Exception {
+        MockHttpSession admin = admin();
+        assertThat(upload(admin, "/api/import/preview", "a.pdf", new byte[]{1}, Map.of(), 400).get("code").asText())
+                .isEqualTo("FILE_TYPE");
+        assertThat(upload(admin, "/api/import/preview", "a.xlsx", new byte[]{1, 2}, Map.of(), 400).get("code").asText())
+                .isEqualTo("FILE_UNREADABLE");
+        assertThat(upload(admin, "/api/import/preview", "a.csv", "품명\n".getBytes(StandardCharsets.UTF_8), Map.of(),
+                400).get("code").asText()).isEqualTo("FILE_EMPTY");
+    }
+
+    // ───────────── 엑셀·대시보드 ─────────────
+
+    @Test
+    void 결산_엑셀은_시트_7개이고_화면_숫자와_같다() throws Exception {
+        MockHttpSession mech = mechanic();
+        MockHttpSession admin = admin();
+        JsonNode before = read(admin, "/api/report/dashboard");
+        long id = register(mech, "IN");
+        call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        for (int line : new int[]{2, 3}) { // 코드가 정해지지 않은 두 줄은 부품 아님으로
+            doc = call(put("/api/documents/" + id + "/items/" + doc.get("items").get(line).get("id").asLong()
+                    + "/not-part"), admin, Map.of("version", doc.get("version").asLong(), "notPart", true), 200);
+        }
+        doc = call(post("/api/documents/" + id + "/approve"), admin,
+                Map.of("version", doc.get("version").asLong()), 200);
+        String day = doc.get("docDate").isNull() ? LocalDate.now().toString() : doc.get("docDate").asText();
+
+        JsonNode screen = read(admin, "/api/report/settlement?from=" + day + "&to=" + day);
+        byte[] file = download(admin, "/api/report/settlement/excel?from=" + day + "&to=" + day);
+        try (Workbook book = WorkbookFactory.create(new ByteArrayInputStream(file))) {
+            List<String> names = new ArrayList<>();
+            book.forEach(s -> names.add(s.getSheetName()));
+            assertThat(names).containsExactly("요약", "코드별", "거래처별", "차량별", "증빙 문서", "품목", "수정이력");
+            assertThat(book.getSheet("요약").getRow(4).getCell(1).getNumericCellValue())
+                    .isEqualTo(screen.get("totalInAmount").asDouble());
+            assertThat(book.getSheet("코드별").getLastRowNum()).isEqualTo(screen.get("byPart").size());
+            List<String> docNos = new ArrayList<>();
+            book.getSheet("증빙 문서").forEach(r -> docNos.add(r.getCell(0).getStringCellValue()));
+            assertThat(docNos).contains(doc.get("docNo").asText());
+            assertThat(book.getSheet("수정이력").getLastRowNum()).isPositive();
+        }
+        assertThat(download(admin, "/api/stock/excel")).isNotEmpty();
+
+        JsonNode after = read(admin, "/api/report/dashboard");
+        assertThat(after.at("/today/approved").asInt()).isEqualTo(before.at("/today/approved").asInt() + 1);
+        assertThat(after.at("/today/registeredIn").asInt()).isEqualTo(before.at("/today/registeredIn").asInt() + 1);
+        assertThat(after.at("/today/inAmount").decimalValue().subtract(before.at("/today/inAmount").decimalValue()))
+                .isEqualByComparingTo(doc.get("totalAmount").decimalValue());
+        assertThat(after.get("trend")).hasSize(7);
+        assertThat(after.at("/trend/6/in").asInt()).isEqualTo(after.at("/today/registeredIn").asInt());
+        assertThat(after.at("/week/0/days")).hasSize(7);
+    }
+
+    @Test
+    void 확인이_필요한_문서에_판독_실패와_차량_미확인이_이유와_함께_나온다() throws Exception {
+        MockHttpSession admin = admin();
+        long failed = register(mechanic(), "IN");
+        jdbc.sql("UPDATE documents SET read_status = 'FAILED' WHERE id = :id").param("id", failed).update();
+        long unknown = register(mechanic(), "OUT");
+        jdbc.sql("UPDATE documents SET vehicle_id = NULL WHERE id = :id").param("id", unknown).update();
+        Map<Long, String> reasons = new HashMap<>();
+        read(admin, "/api/report/warnings").get("documents")
+                .forEach(d -> reasons.put(d.at("/document/id").asLong(), d.get("reason").asText()));
+        assertThat(reasons).containsEntry(failed, "READ_FAILED").containsEntry(unknown, "VEHICLE_UNKNOWN");
+    }
+
+    private static JsonNode find(JsonNode groups, String rawText) {
+        for (JsonNode g : groups) {
+            for (JsonNode item : g.get("items")) {
+                if (item.get("rawText").asText().equals(rawText)) {
+                    return g;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static List<String> errors(JsonNode result) {
+        List<String> errors = new ArrayList<>();
+        result.get("rows").forEach(r -> {
+            if (r.get("action").asText().equals("ERROR")) {
+                errors.add(r.get("lineNo").asInt() + "번 줄 " + r.get("error").asText());
+            }
+        });
+        return errors;
+    }
+}
