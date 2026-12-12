@@ -1,0 +1,116 @@
+package com.jeju.inventory.master;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.util.HashSet;
+import java.util.Set;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/**
+ * 표준코드(부품). 문서에 쓰인 코드는 바꾸지 않는다: 코드 값은 만든 뒤 고치지 않고,
+ * 바꿔야 하면 새 코드를 만들고 옛 코드를 사용 중지한다(PRD 7장 바).
+ */
+@Entity
+@Table(name = "parts")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Part {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String code;
+
+    private String name;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "part_kind_id")
+    private PartKind partKind;
+
+    @Enumerated(EnumType.STRING)
+    private PartScope scope;
+
+    @Enumerated(EnumType.STRING)
+    private Powertrain powertrain;
+
+    private Integer yearFrom;
+
+    private Integer yearTo;
+
+    private String unit;
+
+    private BigDecimal safetyStock;
+
+    private BigDecimal openingStock;
+
+    private BigDecimal lastPrice;
+
+    private boolean active;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "part_vehicle_types",
+            joinColumns = @JoinColumn(name = "part_id"),
+            inverseJoinColumns = @JoinColumn(name = "vehicle_type_id"))
+    private Set<VehicleType> vehicleTypes = new HashSet<>();
+
+    public Part(String code, String name, PartKind partKind, PartScope scope, Powertrain powertrain,
+                Integer yearFrom, Integer yearTo, String unit, BigDecimal safetyStock, BigDecimal openingStock,
+                BigDecimal lastPrice) {
+        this.code = code;
+        this.name = name;
+        this.partKind = partKind;
+        this.scope = scope;
+        this.powertrain = powertrain;
+        this.yearFrom = yearFrom;
+        this.yearTo = yearTo;
+        this.unit = unit;
+        this.safetyStock = safetyStock;
+        this.openingStock = openingStock;
+        this.lastPrice = lastPrice;
+        this.active = true;
+    }
+
+    public void changeName(String name) {
+        this.name = name;
+    }
+
+    public void changeUnit(String unit) {
+        this.unit = unit;
+    }
+
+    public void changeSafetyStock(BigDecimal safetyStock) {
+        this.safetyStock = safetyStock;
+    }
+
+    public void changeOpeningStock(BigDecimal openingStock) {
+        this.openingStock = openingStock;
+    }
+
+    public void changeApplication(PartScope scope, Powertrain powertrain, Integer yearFrom, Integer yearTo,
+                                  Set<VehicleType> vehicleTypes) {
+        this.scope = scope;
+        this.powertrain = powertrain;
+        this.yearFrom = yearFrom;
+        this.yearTo = yearTo;
+        this.vehicleTypes.clear();
+        this.vehicleTypes.addAll(vehicleTypes);
+    }
+
+    public void changeActive(boolean active) {
+        this.active = active;
+    }
+}
