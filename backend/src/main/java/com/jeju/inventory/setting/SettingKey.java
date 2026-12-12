@@ -1,0 +1,131 @@
+package com.jeju.inventory.setting;
+
+/**
+ * 코드 밖에서 바꿀 수 있는 업무 기준값(PRD 8장 설정 가능성, A-15).
+ * 값은 settings 테이블에 두고, 비어 있으면 여기의 기본값을 쓴다("프롬프트는 settings에 두고 비면 코드 기본값").
+ * 기본값은 DB v3 설정 탭 값을 옮긴 것. 비밀값(API 키)은 여기 두지 않고 환경변수 APP_AI_API_KEY 로 받는다.
+ */
+public enum SettingKey {
+
+    PRICE_TOLERANCE_PERCENT("price.tolerance_percent", "30", Type.INT, false,
+            "단가 오차 기준(%). 입고 단가가 직전단가와 이 비율보다 많이 다르면 단가 오차로 표시(승인은 막지 않음). 기업 확인 후 확정"),
+    DATE_CHECK_DAYS("date_check.days", "30", Type.INT, false,
+            "일자 확인 기준(일). 서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시(승인은 막지 않음)"),
+    SHIFT_DAY_START("shift.day_start", "04:30", Type.TIME, false,
+            "주간 근무조 시작 시각(가정: 주간 04:30~14:00). 이 시각 전에 등록한 출고는 전날 근무조로 셈"),
+    SHIFT_NIGHT_START("shift.night_start", "14:00", Type.TIME, false,
+            "야간 근무조 시작 시각(가정: 야간 14:00~24:00). 새벽 2시 등록 출고는 전날 야간 근무조로 셈"),
+    CLOSING_DEADLINE_TIME("closing.deadline_time", "07:00", Type.TIME, false,
+            "마감 미확인 표시 시각. 근무조 날짜 다음 날 이 시각까지 마감이 없으면 누락 경고에 마감 미확인으로 표시"),
+    MECHANIC_CONFIRM_MINUTES("mechanic.confirm_minutes", "3", Type.INT, false,
+            "정비원 확인 기한(분). 판독이 끝나고 이 시간이 지나도록 확인하지 않으면 관리팀 검토 대기로 자동으로 넘어감(M-06)"),
+    CLOSING_CHECK_START_DATE("closing.check_start_date", "2026-11-25", Type.DATE, false,
+            "마감 확인 시작일. 이 날짜부터의 근무조만 마감 미확인으로 표시. 운영 시작일로 바꿈"),
+    STOCK_OPENING_BASE_DATE("stock.opening_base_date", "2026-11-25", Type.DATE, false,
+            "기초재고 기준일(부품 기초재고가 어느 시점 값인지). 가정 값이며 운영 시작 전에 확정"),
+    IN_DOC_NAMES("reading.in_doc_names", "거래명세서,거래명세표,영수증", Type.LIST, false,
+            "입고 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 입고 서류로 봄(쉼표로 구분)"),
+    OUT_DOC_NAMES("reading.out_doc_names", "정비일지", Type.LIST, false,
+            "출고 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 출고 서류로 봄(쉼표로 구분)"),
+    READING_MODE("reading.mode", "SIMULATION", Type.MODE, false,
+            "판독 모드: AI 또는 SIMULATION. 시뮬레이션이면 사진 대신 아래 시뮬레이션 판독결과를 씀. 개발·시험 환경 기본값은 SIMULATION"),
+    SIMULATION_RESULT_IN("reading.simulation_result_in",
+            "{\"문서종류\":\"거래명세서\",\"거래처\":\"한라부품상사\",\"일자\":\"2026-11-20\",\"차량번호\":null,\"작업자\":null,"
+                    + "\"판독상태\":\"성공\",\"품목\":[{\"원문품명\":\"PD(전)\",\"품번\":null,\"수량\":4,\"단가\":48000},"
+                    + "{\"원문품명\":\"구리스\",\"품번\":null,\"수량\":2,\"단가\":18000},"
+                    + "{\"원문품명\":\"에어 필타\",\"품번\":null,\"수량\":3,\"단가\":23000},"
+                    + "{\"원문품명\":\"운반비\",\"품번\":null,\"수량\":1,\"단가\":5000}]}",
+            Type.JSON, false,
+            "시뮬레이션 판독결과(입고). 가상 서류 01(입고 거래명세서)과 같은 값"),
+    SIMULATION_RESULT_OUT("reading.simulation_result_out",
+            "{\"문서종류\":\"정비일지\",\"거래처\":null,\"일자\":\"2026-12-09\",\"차량번호\":\"79아3172\",\"판독상태\":\"성공\","
+                    + "\"품목\":[{\"원문품명\":\"E/OIL\",\"품번\":null,\"수량\":18,\"단가\":null},"
+                    + "{\"원문품명\":\"오일필타\",\"품번\":null,\"수량\":1,\"단가\":null},"
+                    + "{\"원문품명\":\"B패드 앞\",\"품번\":null,\"수량\":1,\"단가\":null},"
+                    + "{\"원문품명\":\"와이퍼 고무\",\"품번\":null,\"수량\":2,\"단가\":null}]}",
+            Type.JSON, false,
+            "시뮬레이션 판독결과(출고). 개발용으로 새로 만든 정비일지 예시(79아3172 = NEW BS106 2017년식, 디젤)"),
+    LOGIN_MAX_FAILURES("login.max_failures", "5", Type.INT, false,
+            "로그인 잠금 기준(번). 비밀번호나 인증 앱 번호를 이만큼 연달아 틀리면 잠기고, 관리팀이 풀어야 다시 들어올 수 있음"),
+    LOGIN_TEMP_PASSWORD_HOURS("login.temp_password_hours", "72", Type.INT, false,
+            "임시 비밀번호 사용 기간(시간). 지나면 관리팀이 다시 발급해야 함"),
+    LOGIN_IDLE_MINUTES_ADMIN("login.idle_minutes_admin", "30", Type.INT, false,
+            "관리팀 자동 로그아웃(분). 이 시간 동안 화면을 쓰지 않으면 로그아웃됨"),
+    LOGIN_IDLE_MINUTES_MECHANIC("login.idle_minutes_mechanic", "720", Type.INT, false,
+            "정비원 자동 로그아웃(분). 720분 = 12시간. 근무조마다 한 번만 로그인하면 되게 길게 둠"),
+    LOGIN_HISTORY_DAYS("login.history_days", "365", Type.INT, false,
+            "접속기록 보관 기간(일). 지난 기록은 매일 지움. 1년보다 짧게 둘 수 없음"),
+    READING_LOG_DAYS("reading.log_days", "365", Type.INT, false,
+            "판독로그(AI 응답 원문) 보관 기간(일). 지난 원문은 매일 지움. 문서와 사진은 지우지 않음"),
+    IMPORT_MAX_ROWS("import.max_rows", "5000", Type.INT, false,
+            "엑셀·CSV 한 번에 올릴 수 있는 줄 수(기존 기록 정리, 기준 정보 가져오기)"),
+    AI_BASE_URL("ai.base_url", "", Type.URL, true,
+            "AI 서버 주소(OpenAI 호환, 예: https://xxxx.ngrok-free.dev/v1). 엔드포인트 /chat/completions. 공개 저장소라 기본값은 비워 둠"),
+    AI_MODEL("ai.model", "qwen3.8-27b", Type.STRING, true, "AI 모델(사진 입력 가능 모델)"),
+    AI_READ_MAX_TOKENS("ai.read_max_tokens", "2000", Type.INT, true, "판독 max_tokens"),
+    AI_RECOMMEND_MAX_TOKENS("ai.recommend_max_tokens", "500", Type.INT, true, "추천 max_tokens"),
+    AI_TIMEOUT_SECONDS("ai.timeout_seconds", "90", Type.INT, true, "AI 호출 타임아웃(초). R-09 예시 값"),
+    AI_RETRY_COUNT("ai.retry_count", "1", Type.INT, true, "AI 호출 실패 시 다시 시도하는 횟수. R-09 예시 값"),
+    AI_READ_PROMPT("ai.read_prompt",
+            "당신은 버스 정비 부품 서류 판독기입니다. 사진에서 보이는 글자만 옮기고 추측하거나 고치지 않습니다. "
+                    + "오타처럼 보여도 적힌 그대로 씁니다. 읽을 수 없는 칸은 빈 문자열로 둡니다. 사람 이름은 옮기지 않습니다. "
+                    + "결과는 JSON 하나만 출력합니다. 형식: {\"문서종류\":\"거래명세서|영수증|정비일지\",\"거래처\":\"\",\"차량번호\":\"\","
+                    + "\"일자\":\"YYYY-MM-DD\",\"판독상태\":\"성공|일부|실패\",\"실패사유\":\"\",\"품목\":[{\"원문품명\":\"\",\"품번\":\"\","
+                    + "\"수량\":0,\"단가\":0}]}. 거래처는 공급자(판매한 쪽) 상호입니다. 공급받는자(제주여객) 칸은 거래처가 아닙니다. "
+                    + "수량과 단가는 쉼표 없는 숫자로 쓰고, 읽을 수 없으면 null로 씁니다. 운반비·공임 같은 줄도 빼지 않습니다. "
+                    + "품목을 하나도 못 읽으면 판독상태는 실패, 일부 칸만 못 읽으면 일부입니다. /no_think",
+            Type.TEXT, false, "AI가 서류를 읽는 규칙. 사람 이름은 읽지 않음(N-04)"),
+    AI_RECOMMEND_PROMPT("ai.recommend_prompt",
+            "당신은 버스 정비 부품 분류기입니다. 부품종류 목록에서 원문품명과 같은 부품으로 보이는 부품종류를 가능성이 높은 순서로 "
+                    + "최대 3개 고릅니다. 원문품명은 손글씨를 잘못 읽은 글자일 수 있으므로 글자 모양이나 소리가 비슷한 부품명도 "
+                    + "고려합니다(예: 브래드 → 브레이크, 필타 → 필터, 밧데리 → 배터리). 앞·뒤, 전·후 같은 위치 표기는 전륜·후륜으로 봅니다. "
+                    + "반드시 목록에 있는 이름만 씁니다. 운반비·공임처럼 부품이 아니거나 맞는 부품이 없으면 빈 배열입니다. "
+                    + "JSON 하나만 출력합니다: {\"추천\":[\"부품종류\"]} /no_think",
+            Type.TEXT, false, "미등록 품명에 부품종류를 추천하는 규칙");
+
+    public enum Type { INT, TIME, DATE, LIST, MODE, JSON, URL, STRING, TEXT }
+
+    private final String key;
+    private final String defaultValue;
+    private final Type type;
+    /** AI 연결 설정은 서버 관리 담당만 바꾼다(A-15). */
+    private final boolean serverAdminOnly;
+    private final String description;
+
+    SettingKey(String key, String defaultValue, Type type, boolean serverAdminOnly, String description) {
+        this.key = key;
+        this.defaultValue = defaultValue;
+        this.type = type;
+        this.serverAdminOnly = serverAdminOnly;
+        this.description = description;
+    }
+
+    public String key() {
+        return key;
+    }
+
+    public String defaultValue() {
+        return defaultValue;
+    }
+
+    public Type type() {
+        return type;
+    }
+
+    public boolean serverAdminOnly() {
+        return serverAdminOnly;
+    }
+
+    public String description() {
+        return description;
+    }
+
+    public static SettingKey fromKey(String key) {
+        for (SettingKey k : values()) {
+            if (k.key.equals(key)) {
+                return k;
+            }
+        }
+        return null;
+    }
+}
