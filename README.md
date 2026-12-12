@@ -8,7 +8,7 @@
 
 - **출고 누락:** 정비일지를 쓰고도 재고 기록을 빠뜨리는 일을 줄입니다. 누락 경고와 정비원별 마감 현황으로 관리팀이 바로 확인합니다.
 - **수기 입력 부담:** 서류를 손으로 옮겨 적지 않고 사진 한 장으로 등록합니다.
-- **부품 이름 표기 차이:** 같은 부품도 "B패드 앞", "브레이크 패드(전륜)"처럼 다르게 적힙니다. 품번·별칭·차량의 차종과 연식으로 표준코드를 정합니다. 이 규칙은 AI 없이 동작합니다.
+- **부품 이름 표기 차이:** 같은 부품도 "B패드 앞", "브레이크 패드(전륜)"처럼 다르게 적힙니다. 품번·별칭·차량의 차종과 연식으로 표준코드를 정하고, 관리팀이 한 번 고친 표기는 기억해 다음 서류부터 자동으로 연결합니다.
 - **결산 증빙:** 승인된 문서와 원본 사진을 기간별로 모아 결산 자료로 씁니다.
 
 ## 사용자
@@ -28,30 +28,37 @@
 
 ## 저장소 구성
 
-```
-.
-├── frontend/   # 웹 화면 (React + TypeScript + Vite)
-└── backend/    # API 서버 (Spring + PostgreSQL) — 준비 중
-```
+| 폴더 | 내용 | 기술 |
+| --- | --- | --- |
+| [`frontend/`](frontend/) | 웹 화면. 지금은 가짜 서버(MSW)로 동작 | React 19, TypeScript, Vite, Emotion, TanStack Query, Zustand, MSW |
+| [`backend/`](backend/) | API 서버 | Spring Boot 3.5(Spring Framework 6.2), Java 17, PostgreSQL 16 |
+| [`docs/`](docs/) | 업무 흐름, API, 코드 구조, 실행 방법, 정한 것 | |
+| [`scripts/`](scripts/) | 서버 켜기, 개발 DB, 시험 | |
 
-| 폴더 | 기술 | 상태 | 안내 |
-| --- | --- | --- | --- |
-| [`frontend/`](frontend/) | React 19, TypeScript, Vite, Emotion, TanStack Query, Zustand, MSW | 전체 화면 구현, 가짜 서버(MSW)로 동작 | [frontend/README.md](frontend/README.md) |
-| [`backend/`](backend/) | Spring Framework 6.2, PostgreSQL | 준비 중 | — |
+배포는 Azure(서버 + 관리형 DB, 사진은 Blob Storage)를 사용합니다.
 
-배포·호스팅은 AWS Lightsail(서울 리전)을 사용합니다.
+## 실행해 보기
 
-## 빠르게 실행해 보기
+**화면만(가짜 서버):** `cd frontend` → `npm install` → `npm run dev` → http://localhost:5173 . 계정은 [frontend/README.md](frontend/README.md)를 보세요.
 
-백엔드 없이도 프론트엔드의 가짜 서버로 전체 흐름을 볼 수 있습니다.
+**백엔드:** JDK 17, Node.js 20, PostgreSQL 16 프로그램이 필요합니다. 저장소 맨 위에서:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+npm run db:setup   # 처음 한 번: 개발 DB 만들기
+npm start          # 개발 DB + 백엔드(8080) + 화면(5173)
 ```
 
-http://localhost:5173 에서 "정비팀 화면으로" 또는 "관리팀 화면으로"를 누르면 바로 들어갈 수 있습니다. 테스트 계정과 환경 변수는 [frontend/README.md](frontend/README.md)를 참고하세요.
+개발 DB에서는 `mech.a@example.com`(정비원), `admin.a@example.com`(관리팀)으로 비밀번호 없이 들어갑니다. 판독은 기본이 시뮬레이션이라 AI 서버 없이도 흐름 전체를 볼 수 있습니다. 자세한 내용은 [docs/local-dev.md](docs/local-dev.md).
+
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [docs/flows.md](docs/flows.md) | 업무 흐름: 문서 상태, 표준코드 정하는 순서, 확인 항목, 근무조 마감 |
+| [docs/api.md](docs/api.md) | API 주소와 공통 규칙 |
+| [docs/architecture.md](docs/architecture.md) | 코드 구조와 지킬 원칙 |
+| [docs/local-dev.md](docs/local-dev.md) | 로컬 실행, 설정값, AI 판독 켜기 |
+| [docs/decisions.md](docs/decisions.md) | 정한 것, 아직 정할 것, 남은 일 |
 
 ## 일정
 
@@ -68,5 +75,6 @@ http://localhost:5173 에서 "정비팀 화면으로" 또는 "관리팀 화면�
 
 ## 협업 규칙
 
-- API 키, DB 비밀번호 같은 비밀값은 커밋하지 않습니다. 비밀값과 개인 설정은 git에 올라가지 않는 `*.local` 파일(예: `.env.development.local`)에 둡니다. `frontend/.env.development`, `frontend/.env.production`은 비밀값이 없는 공유 설정이라 커밋합니다.
-- 프론트엔드는 커밋 전에 `npm run build`와 `npm run lint`를 통과시킵니다.
+- 비밀값(API 키, DB 비밀번호)은 커밋하지 않습니다. 백엔드는 `backend/data/`(Git 제외), 화면은 `*.local` 파일(예: `frontend/.env.development.local`)에 둡니다. AI 서버 주소도 저장소에 넣지 않고 설정 화면에서 넣습니다.
+- 수정이력에는 그때 일어난 일과 판단 근거(기준값·숫자·시각)만 남기고, 비밀값은 남기지 않습니다.
+- 커밋 전에 프론트엔드는 `npm run build`와 `npm run lint`, 백엔드는 `.\scripts\test-backend.ps1`을 통과시킵니다.

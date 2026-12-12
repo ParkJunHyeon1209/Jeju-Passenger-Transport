@@ -1,0 +1,125 @@
+# API
+
+주소는 모두 `/api`로 시작하고 JSON을 주고받습니다(사진·파일 올리기만 `multipart/form-data`).
+값은 영문 코드(예: `REVIEW_PENDING`)로 주고, 화면에 보일 이름은 `GET /api/meta/codes`를 쓰거나 화면이 정합니다.
+
+## 공통 규칙
+
+| 항목 | 규칙 |
+|---|---|
+| 로그인 | 세션 쿠키. 로그인 전 `401`, 권한 없음 `403` |
+| CSRF | 서버가 준 `XSRF-TOKEN` 쿠키 값을 GET이 아닌 요청의 `X-XSRF-TOKEN` 헤더로 돌려보냄 |
+| 오류 | `{"code": "APPROVAL_BLOCKED", "message": "…"}`. 화면은 `code`로 나누고 `message`는 기본 안내문 |
+| 동시 수정 | 관리팀 문서 수정은 본문에 `version`을 보냄. 다르면 `409 STALE_VERSION`. 응답은 고친 뒤 문서 상세 전체 |
+| 시각 | ISO-8601 UTC. 업무 날짜(근무조·정산)는 Asia/Seoul |
+
+## 로그인 전
+
+| 주소 | 설명 |
+|---|---|
+| `POST /auth/login` | `{email, password}`. 개발용 로그인이 켜져 있으면 비밀번호를 비워도 됨 |
+| `GET /auth/login-options` | `{devLoginEnabled}`. 로그인 화면이 비밀번호 없이 버튼을 켤지 정함(운영은 항상 `false`) |
+| `POST /auth/password/first` | `{newPassword}`. 임시 비밀번호로 들어온 뒤 새 비밀번호 정하기 |
+| `POST /auth/otp/setup` · `/auth/otp/confirm` | 인증 앱 등록 시작(`{secret, uri}`) · 6자리 확인. 복구 코드 10개는 confirm 응답에 **한 번만** 나옴 |
+| `POST /auth/otp/verify` | `{code}` 등록된 인증 앱 6자리 |
+| `POST /auth/recovery` | `{email, recoveryCode, newPassword}` 관리팀이 잠기거나 휴대폰을 잃어버렸을 때 |
+| `GET /auth/me` | 지금 로그인한 사람. 로그인 전에는 `401`(CSRF 쿠키도 이때 받음) |
+| `GET /meta/codes` | 코드값과 기본 이름 |
+
+로그인 단계 응답은 모두 `{next, user, recoveryCodes}`이고, 화면은 `next`를 보고 다음 칸을 보여 줍니다. 중간 단계는 10분이 지나면 `401 LOGIN_STEP_EXPIRED`.
+
+| 누구 | 순서 |
+|---|---|
+| 정비원 | `login` → `DONE` |
+| 관리팀 | `login` → `OTP` → `otp/verify` → `DONE` |
+| 처음 온 사람 | `login`(임시 비밀번호) → `PASSWORD_CHANGE` → `password/first` → 정비원 `DONE` / 관리팀 `OTP_SETUP` → `otp/setup` → `otp/confirm` → `DONE` |
+
+## 로그인한 사람 모두
+
+| 주소 | 설명 |
+|---|---|
+| `POST /auth/logout` | 로그아웃 |
+| `POST /auth/password/change` | `{currentPassword, newPassword}`. 다른 기기의 로그인은 끝남 |
+| `GET /stock/alerts` | 음수·안전재고 미만 부품 |
+| `GET /photos/{id}` | 서류 사진. 정비원은 자기 사진만 |
+
+## 정비원
+
+| 주소 | 설명 |
+|---|---|
+| `POST /documents/mine` | 사진 등록. form `direction`(IN/OUT), `photo`. 판독은 백그라운드 |
+| `GET /documents/mine` · `/documents/mine/{id}` | 내 최근 15건 · 내 문서 상세 |
+| `POST /documents/mine/{id}/confirm` · `/cancel` · `/direction` | 확인 → 검토 대기 · 취소 `{reason}` · 입고/출고 바꾸기 `{direction}` |
+| `GET /documents/mine/rejected` | 처리할 반려 문서 |
+| `POST /documents/mine/{id}/reshoot` · `/withdraw` | 반려 문서 다시 촬영(form `photo`) · 등록 취소 |
+| `GET /shift/mine` · `POST /shift/mine` | 지금·바로 전 근무조 상태 · 마감 `{shiftDate, result, note}` |
+
+## 관리팀
+
+### 문서 검토 (`/documents`)
+
+| 주소 | 본문 | 설명 |
+|---|---|---|
+| `GET /documents?status=&direction=&limit=200` | | 목록 |
+| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천) · 이 문서 수정이력 |
+| `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
+| `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
+| `PUT /{id}/items/{itemId}/values` · `/not-part` | `{version, quantity, unitPrice}` · `{version, notPart}` | 수량·단가 · 부품 아님 |
+| `POST /{id}/items` · `/{id}/items/{itemId}/remove` | `{version, rawName, …}` · `{version, reason}` | 줄 추가 · 줄 삭제 |
+| `PUT /{id}/vehicle` · `/header` · `/direction` | `{version, …}` | 차량 · 서류 일자·거래처 · 입고/출고 |
+| `POST /{id}/reresolve` · `/reread` | `{version}` | 코드 다시 찾기 · 재판독 |
+| `POST /{id}/approve` | `{version}` | 승인. 막는 항목이 있으면 `409 APPROVAL_BLOCKED` |
+| `POST /{id}/reject` · `/unapprove` | `{version, reason}` | 반려 · 승인 취소(사유 필수) |
+
+### 현황 · 재고 · 정산
+
+| 주소 | 설명 |
+|---|---|
+| `GET /report/dashboard` | 첫 화면 숫자, 7일 추이, 정비원별 7일 마감 |
+| `GET /report/warnings` | 누락 경고(마감 안 함, 자동 넘김, 판독 실패, 음수 재고) |
+| `GET /stock?vehicleId=` · `/stock/excel` | 재고 현황(차량을 주면 맞는 코드만) · 엑셀 |
+| `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀 |
+| `GET /audit` | 최근 수정이력 200줄 |
+| `GET /shift/unclosed` · `POST /shift/resolve` | 마감 누락 목록 · 정리 `{userId, shiftDate, result, note}` |
+
+### 기준 정보 (`/master`)
+
+| 주소 | 설명 |
+|---|---|
+| `GET` `/vehicle-types` `/vehicles` `/vendors` `/part-kinds` `/parts` `/part-numbers` `/synonyms` `/aliases` | 목록 |
+| `POST` · `PUT /{id}` · `PUT /{id}/active` | 추가 · 수정 · 사용 중지/재사용(지우지 않음). `active`는 차종·차량·부품·별칭·거래처만 |
+| `POST /vendors/{id}/aliases` | 거래처 표기 추가 |
+| `DELETE /part-numbers/{id}` · `/synonyms/{id}` · `/vendors/aliases/{aliasId}` | 품번·줄임말·거래처 표기 지우기 |
+| `GET /parts/next-code?prefix=` | 다음 표준코드 제안 |
+| `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기 · 미리보기 · 가져오기(`vehicles` `vendors` `parts` `aliases`) |
+
+### 기존 기록 정리 (`/import`)
+
+| 주소 | 설명 |
+|---|---|
+| `POST /import/preview` | 파일의 열 이름 보기(서버는 파일을 보관하지 않음) |
+| `POST /import/candidates` · `GET /import/candidates?status=` | 고른 열로 후보 만들기 · 후보 목록 |
+| `POST /import/candidates/suggest` · `register` · `exclude` · `restore` | AI 제안 · 등록 · 제외 · 되돌리기 |
+
+### 사용자 · 로그인 관리 · 설정
+
+| 주소 | 설명 |
+|---|---|
+| `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지 |
+| `POST /auth/password/temporary/{userId}` | 임시 비밀번호 발급(**한 번만** 보임, 잠금도 풀림) |
+| `POST /auth/unlock/{userId}` · `/auth/otp/reset/{userId}` | 잠금 풀기 · 다른 관리팀 인증 앱 초기화 |
+| `GET /auth/history` | 접속기록 |
+| `GET /settings` · `PUT /settings/{key}` | 설정값 보기·바꾸기 `{value}`. AI 관련은 서버 관리 담당만 |
+| `GET /system/health` | 서버 상태(서버 관리 담당만). AI 주소·키는 설정 여부만 |
+
+## 자주 보는 오류
+
+| 코드 | 상태 | 뜻 |
+|---|---|---|
+| `STALE_VERSION` | 409 | 다른 사람이 먼저 고침 → 새로고침 |
+| `APPROVAL_BLOCKED` | 409 | 승인을 막는 확인 항목이 남음 |
+| `NOT_EDITABLE` | 409 | 검토 대기 문서만 고칠 수 있음 |
+| `READ_NOT_FINISHED` | 409 | 판독이 아직 안 끝남 |
+| `REASON_REQUIRED` | 400 | 사유 필요 |
+| `ACCOUNT_LOCKED` | 423 | 기준 횟수(기본 5)만큼 틀려 잠김. 관리팀이 풂 |
+| `EMAIL_NOT_REGISTERED` · `PASSWORD_NOT_SET` · `LOGIN_FAILED` | 401 | 없는 이메일 · 비밀번호 받은 적 없음 · 비밀번호 틀림 |
