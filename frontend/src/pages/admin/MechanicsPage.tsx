@@ -1,0 +1,558 @@
+import styled from '@emotion/styled'
+import { useMemo } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useMechanicClosingsQuery, useMechanicDocumentsQuery, useUsersQuery } from '@/api/queries'
+import { ClosingGrid } from '@/components/domain/ClosingGrid'
+import { Badge, DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
+import { Icon } from '@/components/ui/Icon'
+import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Label, Toolbar } from '@/components/ui/Field'
+import { Dropdown } from '@/components/ui/Dropdown'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
+import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
+import { Tabs } from '@/components/ui/Tabs'
+import { closingState } from '@/lib/closing'
+import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { SHIFT_LABEL, type Direction, type DocumentSummary, type MechanicClosingRow } from '@/types/domain'
+
+type Tab = 'closing' | 'documents'
+const PERIODS = [7, 14] as const
+
+/** 오늘 포함 최근 days일의 첫날(YYYY-MM-DD) */
+function periodStart(days: number) {
+  const d = new Date()
+  d.setDate(d.getDate() - (days - 1))
+  return toYmd(d)
+}
+
+const Rate = styled.div<{ $value: number }>`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+
+  i {
+    position: relative;
+    width: 64px;
+    height: 6px;
+    border-radius: 3px;
+    background: ${({ theme }) => theme.colors.surface};
+    overflow: hidden;
+  }
+
+  i::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: ${({ $value }) => $value}%;
+    background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.fg : theme.status.success.fg)};
+  }
+`
+
+const SummaryLine = styled.p`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+
+  b {
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+const NameLink = styled(Link)`
+  color: inherit;
+  font-weight: 700;
+
+  &:hover {
+    text-decoration: underline;
+  }
+`
+
+/** 근무조 마감 결과를 정비원별로 셈 */
+function summarize(row: MechanicClosingRow) {
+  const count = { done: 0, noUse: 0, dayOff: 0, admin: 0, missing: 0, out: 0 }
+  for (const d of row.days) {
+    count.out += d.outCount
+    if (d.result === 'REGISTERED_ALL') count.done++
+    else if (d.result === 'NO_USAGE') count.noUse++
+    else if (d.result === 'DAY_OFF') count.dayOff++
+    else if (d.result === 'ADMIN_CONFIRMED') count.admin++
+    else if (closingState(d).tone === 'missing') count.missing++
+  }
+  // 마감해야 했던 근무조: 휴무·마감 전·확인 대상 아닌 날 제외
+  const due = count.done + count.noUse + count.admin + count.missing
+  const rate = due === 0 ? 100 : Math.round(((due - count.missing) / due) * 100)
+  return { ...count, due, rate }
+}
+
+/** 정비원별 현황: 근무조 마감 현황과 정비원이 등록한 입출고 문서 기록 */
+export function MechanicsPage() {
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'documents' ? 'documents' : 'closing'
+  const days = Number(params.get('days')) === 14 ? 14 : 7
+
+  const update = (next: Record<string, string | null>) => {
+    const merged = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(next)) {
+      if (v === null) merged.delete(k)
+      else merged.set(k, v)
+    }
+    setParams(merged, { replace: true })
+  }
+
+  return (
+    <>
+      <PageHeader title="정비원별 현황" description="정비원마다 근무조 마감 결과와 등록한 입고·출고 문서를 봅니다." />
+
+      <Tabs
+        label="정비원별 현황 보기"
+        value={tab}
+        onChange={(v) => update({ tab: v === 'closing' ? null : v })}
+        items={[
+          { value: 'closing', label: '마감 현황' },
+          { value: 'documents', label: '정비원별 기록' },
+        ]}
+      />
+
+      <div style={{ marginTop: 16 }}>
+        {tab === 'closing' ? (
+          <ClosingTab />
+        ) : (
+          <DocumentsTab
+            mechanicId={Number(params.get('mechanic')) || null}
+            direction={(['IN', 'OUT'].includes(params.get('direction') ?? '') ? params.get('direction') : 'ALL') as Direction | 'ALL'}
+            days={days}
+            onChange={update}
+          />
+        )}
+      </div>
+    </>
+  )
+}
+
+/* ---------- 마감 현황 ---------- */
+
+/** 최근 7일(오늘 포함). 백엔드 대시보드의 정비원별 마감 현황(week)을 씀 */
+function ClosingTab() {
+  const { data, isPending, error, refetch } = useMechanicClosingsQuery()
+  const recordsLink = (id: number) => `/admin/mechanics?tab=documents&mechanic=${id}`
+
+  return (
+    <>
+      {isPending ? (
+        <Loading />
+      ) : error || !data ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : (
+        <>
+          <Card style={{ marginBottom: 16 }}>
+            <CardHeader
+              title="정비원별 마감 요약 · 최근 7일"
+              description="마감률 = 마감한 근무조 ÷ 마감해야 했던 근무조 (휴무·마감 전·확인 대상 아닌 날 제외)"
+            />
+            <CardBody>
+              <TableWrap>
+                <Table>
+                  <caption className="sr-only">정비원별 마감 요약</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">정비원</th>
+                      <th scope="col">근무조</th>
+                      <th scope="col" className="num">
+                        등록 완료
+                      </th>
+                      <th scope="col" className="num">
+                        사용 없음
+                      </th>
+                      <th scope="col" className="num">
+                        관리팀 처리
+                      </th>
+                      <th scope="col" className="num">
+                        휴무
+                      </th>
+                      <th scope="col" className="num">
+                        미확인
+                      </th>
+                      <th scope="col" className="num">
+                        마감률
+                      </th>
+                      <th scope="col" className="num">
+                        출고 등록
+                      </th>
+                      <th scope="col" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.map((row) => {
+                      const s = summarize(row)
+                      return (
+                        <tr key={row.mechanicId}>
+                          <th scope="row" style={{ textAlign: 'left' }}>
+                            {row.mechanic}
+                          </th>
+                          <td>{SHIFT_LABEL[row.shiftType]}</td>
+                          <td className="num">{s.done}</td>
+                          <td className="num">{s.noUse}</td>
+                          <td className="num">{s.admin}</td>
+                          <td className="num muted">{s.dayOff}</td>
+                          <td className="num">
+                            {s.missing > 0 ? (
+                              <Badge tone="danger" icon="alertCircle">
+                                {s.missing}
+                              </Badge>
+                            ) : (
+                              <span className="muted">0</span>
+                            )}
+                          </td>
+                          <td className="num">
+                            <Rate $value={s.rate}>
+                              <i aria-hidden />
+                              <b>{s.rate}%</b>
+                            </Rate>
+                          </td>
+                          <td className="num">{formatNumber(s.out)}건</td>
+                          <td className="num">
+                            <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="날짜별 마감 현황"
+              description="빨간 칸은 마감 기한(다음 날 07:00)이 지났는데 마감하지 않은 근무조입니다. 칸 아래 숫자는 그날 등록한 출고 문서 수입니다."
+            />
+            <CardBody>
+              <ClosingGrid
+                rows={data}
+                showCounts
+                renderName={(row) => <NameLink to={recordsLink(row.mechanicId)}>{row.mechanic}</NameLink>}
+              />
+            </CardBody>
+          </Card>
+        </>
+      )}
+    </>
+  )
+}
+
+/* ---------- 입출고 기록: 정비원 목록 → 정비원별 결과 ---------- */
+
+const Back = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+  cursor: pointer;
+
+  &:hover {
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+const MechanicHead = styled.div`
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 16px;
+
+  h2 {
+    margin: 0;
+    font-size: 20px;
+  }
+`
+
+function countDocs(list: DocumentSummary[]) {
+  return {
+    total: list.length,
+    in: list.filter((d) => d.direction === 'IN').length,
+    out: list.filter((d) => d.direction === 'OUT').length,
+    mechanicPending: list.filter((d) => d.status === 'MECHANIC_PENDING').length,
+    reviewPending: list.filter((d) => d.status === 'REVIEW_PENDING').length,
+    confirmed: list.filter((d) => d.status === 'CONFIRMED').length,
+    rejected: list.filter((d) => d.status === 'REJECTED').length,
+    canceled: list.filter((d) => d.status === 'MECHANIC_CANCELLED').length,
+    last: list[0]?.registeredAt ?? null,
+  }
+}
+
+function PeriodSelect({ days, onChange }: { days: number; onChange: (days: number) => void }) {
+  return (
+    <Label>
+      기간
+      <Dropdown
+        value={days}
+        onChange={onChange}
+        aria-label="기간"
+        options={PERIODS.map((p) => ({ value: p, label: `최근 ${p}일 (오늘 포함)` }))}
+      />
+    </Label>
+  )
+}
+
+interface DocumentsTabProps {
+  mechanicId: number | null
+  direction: Direction | 'ALL'
+  days: number
+  onChange: (next: Record<string, string | null>) => void
+}
+
+function DocumentsTab(props: DocumentsTabProps) {
+  return props.mechanicId ? <MechanicRecords {...props} mechanicId={props.mechanicId} /> : <MechanicList {...props} />
+}
+
+/** 정비원 목록. 줄을 누르면 그 정비원의 결과로 이동 */
+function MechanicList({ days, onChange }: DocumentsTabProps) {
+  const users = useUsersQuery()
+  const mechanics = useMemo(() => (users.data ?? []).filter((u) => u.role === 'MECHANIC'), [users.data])
+  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(null, 'ALL', periodStart(days))
+  const open = (id: number) => onChange({ mechanic: String(id), direction: null })
+
+  return (
+    <>
+      <Card style={{ marginBottom: 16 }}>
+        <CardBody>
+          <Toolbar>
+            <PeriodSelect days={days} onChange={(d) => onChange({ days: d === 7 ? null : String(d) })} />
+          </Toolbar>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="정비원 목록" description="정비원을 누르면 그 정비원이 등록한 입고·출고 문서와 마감 결과를 봅니다." />
+        <CardBody>
+          {isPending || users.isPending ? (
+            <Loading />
+          ) : error || !data ? (
+            <ErrorState error={error} onRetry={refetch} />
+          ) : (
+            <TableWrap>
+              <Table>
+                <caption className="sr-only">정비원 목록</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">정비원</th>
+                    <th scope="col">근무조</th>
+                    <th scope="col" className="num">
+                      등록 문서
+                    </th>
+                    <th scope="col" className="num">
+                      입고
+                    </th>
+                    <th scope="col" className="num">
+                      출고
+                    </th>
+                    <th scope="col" className="num">
+                      정비원 확인 대기
+                    </th>
+                    <th scope="col" className="num">
+                      관리팀 검토 대기
+                    </th>
+                    <th scope="col" className="num">
+                      취소
+                    </th>
+                    <th scope="col">최근 등록</th>
+                    <th scope="col" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {mechanics.map((m) => {
+                    const c = countDocs(data.filter((d) => d.registeredBy === m.name))
+                    return (
+                      <ClickableRow
+                        key={m.id}
+                        tabIndex={0}
+                        onClick={() => open(m.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') open(m.id)
+                        }}
+                      >
+                        <td>
+                          <b>{m.name}</b>
+                        </td>
+                        <td>{m.shiftType ? SHIFT_LABEL[m.shiftType] : '-'}</td>
+                        <td className="num">
+                          <b>{c.total}건</b>
+                        </td>
+                        <td className="num">{c.in}</td>
+                        <td className="num">{c.out}</td>
+                        <td className="num">
+                          {c.mechanicPending > 0 ? <Badge tone="warning">{c.mechanicPending}</Badge> : <span className="muted">0</span>}
+                        </td>
+                        <td className="num">
+                          {c.reviewPending > 0 ? <Badge tone="info">{c.reviewPending}</Badge> : <span className="muted">0</span>}
+                        </td>
+                        <td className="num muted">{c.canceled}</td>
+                        <td className="muted">{c.last ? formatDateTime(c.last) : '-'}</td>
+                        <td className="num">
+                          <Icon name="chevronRight" size={16} />
+                        </td>
+                      </ClickableRow>
+                    )
+                  })}
+                </tbody>
+              </Table>
+            </TableWrap>
+          )}
+        </CardBody>
+      </Card>
+    </>
+  )
+}
+
+/** 한 정비원의 결과: 기간 안 마감 현황과 등록한 입출고 문서 */
+function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTabProps & { mechanicId: number }) {
+  const navigate = useNavigate()
+  const users = useUsersQuery()
+  const mechanic = users.data?.find((u) => u.id === mechanicId)
+  const closings = useMechanicClosingsQuery()
+  const closingRow = closings.data?.find((r) => r.mechanicId === mechanicId)
+  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(mechanicId, direction, periodStart(days))
+  const counts = useMemo(() => countDocs(data ?? []), [data])
+  const summary = closingRow ? summarize(closingRow) : null
+
+  return (
+    <>
+      <Back type="button" onClick={() => onChange({ mechanic: null, direction: null })}>
+        <Icon name="chevronLeft" size={18} />
+        정비원 목록
+      </Back>
+
+      <MechanicHead>
+        <h2>{mechanic?.name ?? '정비원'}</h2>
+        <span className="muted">{mechanic?.shiftType ? `${SHIFT_LABEL[mechanic.shiftType]} 근무` : ''}</span>
+      </MechanicHead>
+
+      <Card style={{ marginBottom: 16 }}>
+        <CardBody>
+          <Toolbar>
+            <Label>
+              구분
+              <Dropdown
+                value={direction}
+                onChange={(value) => onChange({ direction: value === 'ALL' ? null : value })}
+                aria-label="구분"
+                options={[
+                  { value: 'ALL', label: '입고·출고 전체' },
+                  { value: 'IN', label: '입고' },
+                  { value: 'OUT', label: '출고' },
+                ]}
+              />
+            </Label>
+            <PeriodSelect days={days} onChange={(d) => onChange({ days: d === 7 ? null : String(d) })} />
+          </Toolbar>
+        </CardBody>
+      </Card>
+
+      <Card style={{ marginBottom: 16 }}>
+        <CardHeader
+          title="근무조 마감 · 최근 7일"
+          description={
+            summary
+              ? `마감률 ${summary.rate}% · 등록 완료 ${summary.done} · 사용 없음 ${summary.noUse} · 휴무 ${summary.dayOff} · 미확인 ${summary.missing}`
+              : undefined
+          }
+        />
+        <CardBody>
+          {closings.isPending ? (
+            <Loading />
+          ) : closings.error || !closingRow ? (
+            <ErrorState error={closings.error} onRetry={closings.refetch} />
+          ) : (
+            <ClosingGrid rows={[closingRow]} showCounts />
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="등록한 문서" description="등록 시각 순, 취소한 문서도 포함합니다. 줄을 누르면 문서 상세로 이동합니다." />
+        <CardBody>
+          {isPending ? (
+            <Loading />
+          ) : error || !data ? (
+            <ErrorState error={error} onRetry={refetch} />
+          ) : (
+            <>
+              <SummaryLine>
+                <span>
+                  전체 <b>{counts.total}건</b>
+                </span>
+                <span>
+                  입고 <b>{counts.in}</b> · 출고 <b>{counts.out}</b>
+                </span>
+                <span>
+                  정비원 확인 대기 <b>{counts.mechanicPending}</b> · 관리팀 검토 대기 <b>{counts.reviewPending}</b> · 승인{' '}
+                  <b>{counts.confirmed}</b> · 반려 <b>{counts.rejected}</b> · 정비원 취소 <b>{counts.canceled}</b>
+                </span>
+              </SummaryLine>
+              {data.length === 0 ? (
+                <EmptyState icon="file">기간 안에 등록한 문서가 없습니다.</EmptyState>
+              ) : (
+                <TableWrap>
+                  <Table>
+                    <caption className="sr-only">{mechanic?.name} 정비원이 등록한 문서</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">등록 일시</th>
+                        <th scope="col">문서번호</th>
+                        <th scope="col">구분</th>
+                        <th scope="col">서류</th>
+                        <th scope="col">거래처 / 차량</th>
+                        <th scope="col" className="num">
+                          품목
+                        </th>
+                        <th scope="col" className="num">
+                          입고 금액
+                        </th>
+                        <th scope="col">상태</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.map((d) => (
+                        <ClickableRow
+                          key={d.id}
+                          tabIndex={0}
+                          onClick={() => navigate(`/admin/review/${d.id}`)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') navigate(`/admin/review/${d.id}`)
+                          }}
+                        >
+                          <td>{formatDateTime(d.registeredAt)}</td>
+                          <td className="code">{d.docNo}</td>
+                          <td>
+                            <DirectionLabel direction={d.direction} />
+                          </td>
+                          <td>{d.docType}</td>
+                          <td>{d.direction === 'IN' ? (d.vendorName ?? '-') : (d.plateNo ?? '-')}</td>
+                          <td className="num">{d.itemCount}</td>
+                          <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
+                          <td>
+                            <DocStatusBadge status={d.status} />
+                          </td>
+                        </ClickableRow>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
+    </>
+  )
+}

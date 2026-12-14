@@ -1,10 +1,8 @@
 import { useTheme } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useState } from 'react'
-import { Link } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
-import { GroupedColumnChart } from '@/components/charts/GroupedColumnChart'
 import { HBarChart } from '@/components/charts/HBarChart'
+import { ClosingGrid } from '@/components/domain/ClosingGrid'
 import { StatCard } from '@/components/domain/StatCard'
 import { StockTable } from '@/components/domain/StockTable'
 import { Badge } from '@/components/ui/Badge'
@@ -12,8 +10,7 @@ import { Button, LinkButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, Loading } from '@/components/ui/States'
-import { Table, TableWrap } from '@/components/ui/Table'
-import { formatDateLong, formatMonthDay, formatTime, formatWon, toYmd } from '@/lib/format'
+import { formatTime } from '@/lib/format'
 
 const Stats = styled.div`
   display: grid;
@@ -35,44 +32,9 @@ const Dot = styled.i<{ $color: string }>`
   background: ${({ $color }) => $color};
 `
 
-const AlertStrip = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px 16px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-  padding: 12px 16px;
-  border-radius: ${({ theme }) => theme.radius.md};
-  background: #fff;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  font-size: 14px;
-
-  > strong {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  a {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: ${({ theme }) => theme.colors.text};
-  }
-
-  a:hover {
-    text-decoration: underline;
-  }
-
-  .right {
-    margin-left: auto;
-    color: ${({ theme }) => theme.colors.textSub};
-  }
-`
-
 const Charts = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
   gap: 16px;
   margin-bottom: 16px;
 
@@ -90,15 +52,10 @@ const Caveat = styled.p`
 export function DashboardPage() {
   const theme = useTheme()
   const { data, isPending, error, refetch, isFetching, dataUpdatedAt } = useDashboardQuery()
-  const [docsAsTable, setDocsAsTable] = useState(false)
 
   if (isPending) return <Loading />
   if (error || !data) return <ErrorState error={error} onRetry={refetch} />
 
-  const todayYmd = toYmd(new Date())
-  const docDays = data.documents7d.map((d) => (d.date === todayYmd ? '오늘' : formatMonthDay(d.date)))
-  const docTitles = data.documents7d.map((d) => formatDateLong(d.date))
-  const alertTotal = data.alerts.readFailed + data.alerts.vehicleUnknown
 
   return (
     <>
@@ -169,22 +126,6 @@ export function DashboardPage() {
         />
       </Stats>
 
-      <AlertStrip>
-        <strong>
-          <Icon name="bell" size={18} />
-          누락 경고 {alertTotal}건
-        </strong>
-        <Link to="/admin/alerts?tab=documents">
-          판독 실패 <Badge tone={data.alerts.readFailed ? 'danger' : 'neutral'}>{data.alerts.readFailed}</Badge>
-        </Link>
-        <Link to="/admin/alerts?tab=documents">
-          차량 미확인 <Badge tone={data.alerts.vehicleUnknown ? 'danger' : 'neutral'}>{data.alerts.vehicleUnknown}</Badge>
-        </Link>
-        <span className="right">
-          오늘 승인 {data.todayApproved.count}건 · 입고 금액 {formatWon(data.todayApproved.inAmount)}
-        </span>
-      </AlertStrip>
-
       <Charts>
         <Card aria-labelledby="chart-mechanic">
           <CardHeader id="chart-mechanic" title="정비원별 최근 7일 출고 등록 건수" description="오늘 포함 7일 · 취소 문서 제외" />
@@ -195,66 +136,24 @@ export function DashboardPage() {
               seriesName="출고 등록"
               unit="건"
               ariaLabel="정비원별 최근 7일 출고 등록 건수"
+              rowHeight={44}
             />
           </CardBody>
         </Card>
 
-        <Card aria-labelledby="chart-docs">
+        <Card aria-labelledby="closing-title">
           <CardHeader
-            id="chart-docs"
-            title="최근 7일 등록 문서 수"
-            description="입고·출고별 · 취소 문서 제외"
+            id="closing-title"
+            title="정비원별 최근 7일 마감 현황"
+            description="빨간 칸은 기한이 지났는데 마감하지 않은 근무조입니다."
             actions={
-              <Button size="sm" variant="ghost" icon={docsAsTable ? 'chart' : 'list'} onClick={() => setDocsAsTable((v) => !v)}>
-                {docsAsTable ? '차트로 보기' : '표로 보기'}
-              </Button>
+              <LinkButton to="/admin/mechanics" size="sm" variant="ghost">
+                자세히 보기
+              </LinkButton>
             }
           />
           <CardBody>
-            {docsAsTable ? (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">최근 7일 등록 문서 수</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">날짜</th>
-                      <th scope="col" className="num">
-                        입고
-                      </th>
-                      <th scope="col" className="num">
-                        출고
-                      </th>
-                      <th scope="col" className="num">
-                        합계
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.documents7d.map((d, i) => (
-                      <tr key={d.date}>
-                        <td>{docTitles[i]}</td>
-                        <td className="num">{d.in}</td>
-                        <td className="num">{d.out}</td>
-                        <td className="num">
-                          <b>{d.in + d.out}</b>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
-            ) : (
-              <GroupedColumnChart
-                categories={docDays}
-                categoryTitles={docTitles}
-                unit="건"
-                ariaLabel="최근 7일 등록 문서 수"
-                series={[
-                  { key: 'in', name: '입고', color: theme.chart.in, values: data.documents7d.map((d) => d.in) },
-                  { key: 'out', name: '출고', color: theme.chart.out, values: data.documents7d.map((d) => d.out) },
-                ]}
-              />
-            )}
+            <ClosingGrid rows={data.mechanicClosings} compact />
           </CardBody>
         </Card>
       </Charts>

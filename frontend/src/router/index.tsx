@@ -1,15 +1,16 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { MechanicLayout } from '@/components/layout/MechanicLayout'
 import { PublicLayout } from '@/components/layout/PublicLayout'
 import { RequireRole } from '@/components/layout/RequireRole'
-import { AlertsPage } from '@/pages/admin/AlertsPage'
 import { DashboardPage } from '@/pages/admin/DashboardPage'
 import { DbPage } from '@/pages/admin/DbPage'
+import { MechanicsPage } from '@/pages/admin/MechanicsPage'
 import { ReviewDetailPage } from '@/pages/admin/ReviewDetailPage'
 import { ReviewListPage } from '@/pages/admin/ReviewListPage'
 import { SettingsPage } from '@/pages/admin/SettingsPage'
 import { SettlementPage } from '@/pages/admin/SettlementPage'
+import { StockHistoryPage } from '@/pages/admin/StockHistoryPage'
 import { StockPage } from '@/pages/admin/StockPage'
 import { LandingPage } from '@/pages/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -60,9 +61,11 @@ export const router = createBrowserRouter([
       { path: 'review', element: <ReviewListPage /> },
       { path: 'review/:id', element: <ReviewDetailPage /> },
       { path: 'stock', element: <StockPage /> },
-      { path: 'alerts', element: <AlertsPage /> },
+      { path: 'stock/:partId', element: <StockHistoryPage /> },
+      { path: 'mechanics', element: <MechanicsPage /> },
       { path: 'settlement', element: <SettlementPage /> },
       { path: 'db', element: <DbPage /> },
+      { path: 'import', element: <Navigate to="/admin/db?tab=import" replace /> },
       { path: 'settings', element: <SettingsPage /> },
     ],
   },

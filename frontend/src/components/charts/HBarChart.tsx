@@ -10,16 +10,17 @@ interface HBarChartProps {
   seriesName: string
   unit: string
   ariaLabel: string
+  /** 한 줄 높이(px). 옆 카드와 높이를 맞출 때 키움 */
+  rowHeight?: number
 }
 
 const LABEL_W = 64
 const VALUE_W = 44
-const ROW_H = 36
 const BAR_H = 18
 const AXIS_H = 22
 
 /** 가로 막대(순위 비교). 한 계열이라 범례 없이 막대 끝에 값을 적음 */
-export function HBarChart({ data, color, seriesName, unit, ariaLabel }: HBarChartProps) {
+export function HBarChart({ data, color, seriesName, unit, ariaLabel, rowHeight: ROW_H = 36 }: HBarChartProps) {
   const theme = useTheme()
   const [ref, width] = useElementWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
