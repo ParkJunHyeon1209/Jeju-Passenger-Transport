@@ -1,16 +1,46 @@
 const BASE_URL = import.meta.env.VITE_API_BASE_URL
 
-/** 서버가 오류로 응답했을 때 던지는 에러. status로 분기함(예: 409 동시 수정 충돌) */
+/**
+ * 서버가 오류로 응답했을 때 던지는 에러. 백엔드 오류 본문은 {code, message}.
+ * status 또는 code로 분기함(예: 409 STALE_VERSION 동시 수정 충돌).
+ */
 export class ApiError extends Error {
   readonly status: number
   readonly body: unknown
+  readonly code: string | null
 
   constructor(status: number, body: unknown, message?: string) {
-    super(message ?? `API 요청 실패 (${status})`)
+    const error = (typeof body === 'object' && body ? body : {}) as { code?: string; message?: string }
+    super(message ?? error.message ?? `API 요청 실패 (${status})`)
     this.name = 'ApiError'
     this.status = status
     this.body = body
+    this.code = error.code ?? null
   }
+}
+
+/** 로그인이 풀렸을 때(401) 부르는 함수. 인증 상태 저장소가 등록함 */
+let onUnauthorized: (() => void) | null = null
+export const setUnauthorizedHandler = (handler: () => void) => {
+  onUnauthorized = handler
+}
+
+/* ---------- CSRF ----------
+ * 백엔드(Spring Security)는 XSRF-TOKEN 쿠키를 내려주고, 쓰기 요청(POST·PUT·DELETE)마다
+ * 그 값을 X-XSRF-TOKEN 헤더로 돌려받음. 쿠키가 아직 없으면 GET 한 번으로 먼저 받아 둠.
+ */
+const SAFE_METHODS = ['GET', 'HEAD', 'OPTIONS']
+
+function readCsrfCookie() {
+  const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+async function csrfToken() {
+  const token = readCsrfCookie()
+  if (token) return token
+  await fetch(`${BASE_URL}/auth/login-options`, { credentials: 'include' }).catch(() => undefined)
+  return readCsrfCookie()
 }
 
 type QueryValue = string | number | boolean | undefined | null
@@ -44,6 +74,8 @@ async function parseBody(response: Response) {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { query, body, headers, ...init } = options
   const isFormData = body instanceof FormData
+  const method = (init.method ?? 'GET').toUpperCase()
+  const token = SAFE_METHODS.includes(method) ? null : await csrfToken()
 
   const response = await fetch(buildUrl(path, query), {
     credentials: 'include',
@@ -51,14 +83,38 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers: {
       Accept: 'application/json',
       ...(body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { 'X-XSRF-TOKEN': token } : {}),
       ...headers,
     },
     body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
   })
 
   const data = await parseBody(response)
-  if (!response.ok) throw new ApiError(response.status, data)
+  if (!response.ok) {
+    // 로그인 화면의 요청(/auth/*)은 화면이 직접 처리함
+    if (response.status === 401 && !path.startsWith('/auth/')) onUnauthorized?.()
+    throw new ApiError(response.status, data)
+  }
   return data as T
+}
+
+/**
+ * 파일 내려받기(엑셀·CSV). 서버가 준 파일 이름(Content-Disposition)을 쓰고, 없으면 fallbackName.
+ * a 링크로 바로 열면 목업(MSW)이 가로채지 못해서 fetch로 받아 저장함.
+ */
+export async function download(path: string, fallbackName: string) {
+  const response = await fetch(buildUrl(path), { credentials: 'include' })
+  if (!response.ok) throw new ApiError(response.status, await parseBody(response))
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  const plain = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+  const name = encoded ? decodeURIComponent(encoded) : (plain ?? fallbackName)
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export const api = {

@@ -7,6 +7,10 @@ export const REFETCH_INTERVAL = {
   reviewList: 15_000,
   dashboard: 30_000,
   mechanicStock: 60_000,
+  /** 정비원 홈의 반려된 문서 */
+  mechanicRejected: 30_000,
+  /** 정비원 확인 대기 문서(3분 뒤 관리팀으로 자동으로 넘어가는지 보기) */
+  mechanicConfirm: 10_000,
 } as const
 
 export const queryClient = new QueryClient({

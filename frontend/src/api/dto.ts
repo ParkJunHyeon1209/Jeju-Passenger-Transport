@@ -1,0 +1,529 @@
+/**
+ * 백엔드(Spring) 응답 모양. backend/src/main/java/com/jeju/inventory 의 record와 같은 이름·필드.
+ * BigDecimal은 JSON 숫자, Instant는 ISO UTC 문자열, LocalDate는 'YYYY-MM-DD'.
+ * 화면은 이 타입을 직접 쓰지 않고 `adapters.ts`로 바꾼 도메인 타입을 씀.
+ */
+import type {
+  ClosingResult,
+  Direction,
+  DocStatus,
+  MappingMethod,
+  Powertrain,
+  ReadStatus,
+  Role,
+  ShiftType,
+  StockStatus,
+} from '@/types/domain'
+
+export interface IdName {
+  id: number
+  name: string
+}
+
+/* ---------- 로그인 (auth/AuthController) ---------- */
+
+export type LoginStep = 'DONE' | 'PASSWORD_CHANGE' | 'OTP_SETUP' | 'OTP'
+
+export interface MeResponse {
+  id: number
+  name: string
+  email: string
+  role: Role
+  serverAdmin: boolean
+  shiftType: ShiftType | null
+}
+
+export interface LoginResponse {
+  next: LoginStep
+  user: MeResponse | null
+  recoveryCodes: string[] | null
+}
+
+export interface OtpSetup {
+  secret: string
+  uri: string
+}
+
+export interface UserResponse extends MeResponse {
+  active: boolean
+  locked: boolean
+  passwordSet: boolean
+  passwordTemporary: boolean
+  otpRegistered: boolean
+}
+
+/* ---------- 문서 (document/DocumentViews) ---------- */
+
+export type RejectResolution = 'RESHOT' | 'WITHDRAWN'
+
+export interface CheckView {
+  code: string
+  label: string
+  blocking: boolean
+}
+
+export interface VehicleRef {
+  id: number
+  plateNo: string
+  typeCode: string
+  typeName: string
+  powertrain: Powertrain
+  modelYear: number
+}
+
+export interface PartRef {
+  id: number
+  code: string
+  name: string
+}
+
+export interface RejectView {
+  reason: string
+  rejectedAt: string
+  rejectedBy: IdName | null
+  resolution: RejectResolution | null
+  resolvedAt: string | null
+  newDocument: IdName | null
+}
+
+export interface MechanicItemView {
+  id: number
+  lineNo: number
+  rawName: string
+  rawPartNo: string | null
+  quantity: number | null
+  unitPrice: number | null
+  mappingMethod: MappingMethod
+  needsCheck: boolean
+  notPart: boolean
+  kindName: string | null
+  partCode: string | null
+  partName: string | null
+}
+
+export interface MechanicDocumentView {
+  id: number
+  docNo: string
+  direction: Direction
+  status: DocStatus
+  readStatus: ReadStatus
+  readError: string | null
+  docType: string | null
+  rawVendor: string | null
+  vendorName: string | null
+  rawPlate: string | null
+  plateNo: string | null
+  docDate: string | null
+  shiftDate: string | null
+  registeredAt: string
+  mechanicDeadlineAt: string | null
+  autoForwarded: boolean
+  directionMismatch: boolean
+  photoId: number | null
+  items: MechanicItemView[]
+  reject: RejectView | null
+  reshootOf: IdName | null
+  version: number
+}
+
+export interface DocumentSummaryDto {
+  id: number
+  docNo: string
+  direction: Direction
+  status: DocStatus
+  readStatus: ReadStatus
+  docType: string | null
+  vendorName: string | null
+  rawVendor: string | null
+  plateNo: string | null
+  rawPlate: string | null
+  vehicleTypeName: string | null
+  docDate: string | null
+  shiftDate: string | null
+  registeredAt: string
+  registeredBy: IdName | null
+  mechanicDeadlineAt: string | null
+  autoForwarded: boolean
+  itemCount: number
+  blockingLineCount: number
+  canApprove: boolean
+  /** 공급가액 합계(부가세 제외) */
+  totalAmount: number | null
+  approvedAt: string | null
+  rejectReason: string | null
+  rejectResolution: RejectResolution | null
+}
+
+export interface Candidate {
+  partId: number
+  code: string
+  name: string
+  scope: string
+  fitsVehicle: boolean | null
+}
+
+export interface AdminItemView {
+  id: number
+  itemNo: string
+  lineNo: number
+  rawName: string
+  rawPartNo: string | null
+  kind: IdName | null
+  part: PartRef | null
+  mappingMethod: MappingMethod
+  mappingLabel: string
+  recommendations: IdName[]
+  quantity: number | null
+  unitPrice: number | null
+  amount: number | null
+  notPart: boolean
+  referencePrice: number | null
+  referenceSource: string | null
+  priceDiffPercent: number | null
+  checks: CheckView[]
+  candidates: Candidate[]
+}
+
+export interface AdminDocumentDetail {
+  id: number
+  docNo: string
+  direction: Direction
+  status: DocStatus
+  readStatus: ReadStatus
+  readError: string | null
+  docType: string | null
+  vendor: IdName | null
+  rawVendor: string | null
+  vehicle: VehicleRef | null
+  rawPlate: string | null
+  docDate: string | null
+  shiftDate: string | null
+  registeredAt: string
+  registeredBy: IdName | null
+  mechanicDeadlineAt: string | null
+  mechanicConfirmedAt: string | null
+  autoForwarded: boolean
+  approvedBy: IdName | null
+  approvedAt: string | null
+  cancelReason: string | null
+  photoId: number | null
+  version: number
+  canApprove: boolean
+  blockingLineCount: number
+  checks: CheckView[]
+  items: AdminItemView[]
+  /** 공급가액 합계(부가세 제외) */
+  totalAmount: number | null
+  reject: RejectView | null
+  reshootOf: IdName | null
+}
+
+/* ---------- 근무조 (shift/ShiftService) ---------- */
+
+export interface ClosingView {
+  result: ClosingResult
+  resultLabel: string
+  outCount: number
+  closedAt: string
+  processedBy: number | null
+  note: string | null
+}
+
+export interface ShiftStatusView {
+  shiftDate: string
+  shiftType: ShiftType
+  outCount: number
+  pendingMechanicCount: number
+  openRejectedCount: number
+  closingDeadlineAt: string
+  closing: ClosingView | null
+  canRegisteredAll: boolean
+  canNoUsage: boolean
+}
+
+/** 마감 결과, 또는 UNCLOSED(기한 지남)·WAITING(기한 전)·NONE(확인 대상 아님) */
+export type WeekState = ClosingResult | 'UNCLOSED' | 'WAITING' | 'NONE'
+
+export interface WeekCell {
+  shiftDate: string
+  state: WeekState
+  stateLabel: string
+  outCount: number
+}
+
+export interface WeekRow {
+  userId: number
+  userName: string
+  shiftType: ShiftType
+  days: WeekCell[]
+}
+
+/* ---------- 재고 (stock/StockQueryService) ---------- */
+
+export interface StockRow {
+  partId: number
+  code: string
+  name: string
+  kindName: string
+  partGroup: string
+  scope: string
+  unit: string
+  safetyStock: number
+  opening: number
+  confirmedIn: number
+  confirmedOut: number
+  onHand: number
+  status: StockStatus
+  statusLabel: string
+  active: boolean
+}
+
+/**
+ * 품목별 입출고 내역 GET /api/stock/{partId}/history?from&to&page&size
+ * ※ 백엔드에 아직 없음. 프론트가 정한 요청 형식(백엔드 담당자에게 추가 요청).
+ * - 확정(승인)된 문서의 그 표준코드 줄만, 부품 아님 줄은 뺌. 기간은 승인일(KST) 기준
+ * - 승인 시각 최신순, 서버에서 페이지를 나눔(page는 0부터, size 기본 50)
+ * - balanceAfter: 그 줄까지 반영한 재고(기초재고부터 누적, SUM OVER로 계산)
+ */
+export interface StockHistoryEntryDto {
+  documentId: number
+  docNo: string
+  direction: Direction
+  docDate: string | null
+  /** 재고에 반영된 시각(승인 시각) */
+  approvedAt: string
+  vendorName: string | null
+  plateNo: string | null
+  quantity: number
+  /** 입고만, 공급가(부가세 제외) */
+  unitPrice: number | null
+  balanceAfter: number
+}
+
+export interface StockHistoryDto {
+  partId: number
+  code: string
+  name: string
+  unit: string
+  from: string
+  to: string
+  /** 기간 시작 직전 재고 */
+  startBalance: number
+  /** 기간 끝 재고 */
+  endBalance: number
+  /** 기간 안 입고·출고 합계(모든 페이지) */
+  inQuantity: number
+  outQuantity: number
+  /** 기간 안 입고 금액 합계, 공급가 */
+  inAmount: number
+  totalCount: number
+  page: number
+  size: number
+  entries: StockHistoryEntryDto[]
+}
+
+/* ---------- 기준 정보 파일 가져오기 (master/csv/{type}) ---------- */
+
+export type MasterCsvType = 'vehicles' | 'vendors' | 'parts' | 'aliases'
+export type ImportAction = 'CREATE' | 'UPDATE' | 'SAME' | 'ERROR'
+
+/** lineNo는 엑셀에서 보이는 줄 번호(열 이름이 1번 줄) */
+export interface ImportRowResult {
+  lineNo: number
+  name: string | null
+  action: ImportAction
+  changes: string[]
+  error: string | null
+}
+
+/** 미리보기(applied=false)와 반영 결과. 오류 줄이 하나라도 있으면 반영하지 않음 */
+export interface ImportResult {
+  fileName: string
+  applied: boolean
+  created: number
+  updated: number
+  same: number
+  errors: number
+  rows: ImportRowResult[]
+}
+
+/* ---------- 리포트 (report/*) ---------- */
+
+export interface Dashboard {
+  today: {
+    date: string
+    approved: number
+    rejected: number
+    inAmount: number
+    registeredIn: number
+    registeredOut: number
+  }
+  reviewPending: number
+  reviewApprovable: number
+  reviewBlocked: number
+  autoForwarded: number
+  readFailed: number
+  mechanicPending: number
+  openRejected: number
+  unclosedShifts: number
+  checkDocuments: number
+  stockNegative: number
+  stockShortage: number
+  readingJobsWaiting: number
+  trend: { date: string; in: number; out: number }[]
+  week: WeekRow[]
+  stockAlerts: StockRow[]
+}
+
+export interface Settlement {
+  from: string
+  to: string
+  dateBasis: string
+  byPart: {
+    partId: number
+    code: string
+    name: string
+    kindName: string
+    unit: string
+    start: number
+    in: number
+    out: number
+    end: number
+    /** 공급가액(부가세 제외) */
+    inAmount: number
+  }[]
+  byVendor: { vendorId: number | null; vendorName: string | null; documentCount: number; amount: number }[]
+  byVehicle: {
+    vehicleId: number | null
+    plateNo: string | null
+    typeName: string | null
+    documentCount: number
+    lineCount: number
+    quantity: number
+  }[]
+  documents: SettlementDocRow[]
+  totalInAmount: number
+  unconfirmedCount: number
+  unconfirmed: SettlementDocRow[]
+}
+
+export interface SettlementDocRow {
+  id: number
+  docNo: string
+  direction: Direction
+  status: string
+  day: string
+  vendorName: string | null
+  plateNo: string | null
+  amount: number | null
+  approvedAt: string | null
+}
+
+/* ---------- 기준 정보 (master/MasterViews) ---------- */
+
+export interface VehicleView {
+  id: number
+  plateNo: string
+  typeId: number
+  typeCode: string
+  typeName: string
+  powertrain: Powertrain
+  modelYear: number
+  active: boolean
+}
+
+export interface VendorView {
+  id: number
+  name: string
+  active: boolean
+  aliases: { id: number; alias: string }[]
+}
+
+export interface PartKindView {
+  id: number
+  name: string
+  partGroup: string
+  codeCount: number
+}
+
+export interface PartView {
+  id: number
+  code: string
+  name: string
+  kindId: number
+  kindName: string
+  active: boolean
+}
+
+export interface AliasView {
+  id: number
+  aliasText: string
+  kindId: number
+  kindName: string
+  fixedPartId: number | null
+  fixedPartCode: string | null
+  fixedVendorId: number | null
+  fixedVendorName: string | null
+  source: 'INITIAL' | 'OPERATION'
+  active: boolean
+}
+
+export interface SettingView {
+  key: string
+  value: string
+  defaultValue: string
+  type: string
+  serverAdminOnly: boolean
+  description: string
+  updatedBy: number | null
+  updatedAt: string | null
+}
+
+/* ---------- 기존 기록 정리(/api/import, 백엔드 ImportService) ---------- */
+
+export type CandidateStatus = 'PENDING' | 'REGISTERED' | 'EXCLUDED'
+
+/** 1단계: 올린 파일의 열 이름과 앞 5줄. 서버에 저장하지 않음 */
+export interface FilePreview {
+  fileName: string
+  columns: string[]
+  sample: string[][]
+  rowCount: number
+}
+
+/** 2단계 결과. alreadyLinked = 이미 별칭·부품종류명·표준품명으로 연결되는 표기, alreadyListed = 전에 올려 목록에 있는 표기 */
+export interface CandidateCreateResult {
+  rowCount: number
+  distinctNames: number
+  created: number
+  alreadyLinked: number
+  alreadyListed: number
+  skipped: number
+}
+
+export interface CandidateItem {
+  id: number
+  rawText: string
+  rawPartNo: string | null
+  count: number
+}
+
+/**
+ * 같은 부품으로 보이는 표기 묶음(줄임말을 풀고 기호를 뺀 글자가 같음).
+ * suggestedKind: null = 아직 제안 전, '' = 물었지만 제안 없음
+ */
+export interface CandidateGroup {
+  groupKey: string
+  suggestedKind: string | null
+  status: CandidateStatus
+  count: number
+  partKindName: string | null
+  excludeReason: string | null
+  items: CandidateItem[]
+}
+
+/** AI 제안 한 번(요청당 5묶음). remaining이 0이 될 때까지 다시 부름 */
+export interface SuggestResult {
+  suggested: number
+  remaining: number
+}

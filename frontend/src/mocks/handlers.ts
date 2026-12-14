@@ -1,56 +1,57 @@
-import { delay, http, HttpResponse } from 'msw'
+/**
+ * 목업 서버(MSW). 주소·요청·응답 모양은 실제 백엔드(docs/api.md, backend/ 컨트롤러)와 같게 맞춤.
+ * 정비원별 확인 기한 자동 넘김, 근무조 시각 계산 같은 세부 규칙은 단순하게 흉내만 냄.
+ */
+import { bypass, delay, http, HttpResponse, type JsonBodyType } from 'msw'
+import type { Dashboard, LoginResponse, MasterCsvType, Settlement, ShiftStatusView, WeekRow } from '@/api/dto'
 import { toYmd } from '@/lib/format'
-import type {
-  AlertsData,
-  ClosingResult,
-  CurrentShift,
-  DashboardData,
-  DocStatus,
-  Direction,
-  MechanicClosingRow,
-  SettlementRow,
-  StockStatus,
-  UnclosedShift,
-} from '@/types/domain'
+import type { ClosingResult, Direction, DocStatus } from '@/types/domain'
 import {
   addDoc,
   aliases,
   applyToStock,
   buildItems,
   closingKey,
+  confirmDeadline,
   closings,
   dayAt,
   docs,
   isoLocal,
+  kindId,
   mechanics,
+  partById,
   partByCode,
   partFitsVehicle,
+  partKinds,
   parts,
   refreshDerived,
   SAMPLE_PHOTOS,
   settings,
-  SHIFT_TIME,
-  toDetail,
-  toStockItem,
-  toSummary,
   users,
-  vehicleByPlate,
   vehicles,
   vendors,
   type DocRecord,
   type ItemSeed,
 } from './data/db'
+import { exportCsv, ImportError, importFile, toCsv } from './masterImport'
+import { vatOf, withVat } from '@/lib/money'
+import * as legacy from './legacyImport'
+import { toDetailDto, toMechanicDto, toStockRow, toSummaryDto, toUserResponse } from './dto'
 
 const API = import.meta.env.VITE_API_BASE_URL
 
 /** 시연 중 로그인한 사용자. 실제 서버는 세션 쿠키로 판단함 */
 let currentUserId: number | null = null
+const me = () => currentUserId ?? 1
 
-const fail = (status: number, message: string) => HttpResponse.json({ message }, { status })
+/** 백엔드 오류 본문 {code, message} */
+const fail = (status: number, code: string, message: string) => HttpResponse.json({ code, message }, { status })
+const stale = () => fail(409, 'STALE_VERSION', '다른 사람이 먼저 이 문서를 고쳤습니다. 화면을 새로고침해 주세요.')
 
 const today = () => toYmd(new Date())
 const isToday = (iso: string) => iso.startsWith(today())
-const withinDays = (iso: string, days: number) => iso.slice(0, 10) >= toYmd(dayAt(-(days - 1)))
+const findDoc = (id: unknown) => docs.find((d) => d.id === Number(id))
+const myDoc = (id: unknown) => docs.find((d) => d.id === Number(id) && d.registeredById === me())
 
 /* ---------- 판독 흉내: 등록 뒤 약 2.5초 대기, 약 4.5초 판독 ---------- */
 
@@ -63,427 +64,1012 @@ function advanceReading(doc: DocRecord) {
     doc.readStatus = 'DONE'
     doc.vendorName = doc.pendingHeader?.vendorName ?? null
     doc.plateNo = doc.pendingHeader?.plateNo ?? null
-    const vehicle = vehicleByPlate(doc.plateNo)
-    doc.vehicleLabel = vehicle ? `${vehicle.vehicleType} · ${vehicle.modelYear}년식` : null
     doc.items = buildItems(doc.pendingTemplate, doc.direction, doc.plateNo)
     doc.pendingTemplate = null
     doc.createdAtMs = null
-    refreshDerived(doc)
+    doc.mechanicDeadlineAt = confirmDeadline(Date.now())
   }
+  refreshDerived(doc)
 }
 
 const TEMPLATE: Record<Direction, { header: DocRecord['pendingHeader']; items: ItemSeed[] }> = {
   IN: {
     header: { vendorName: '한라부품상사', plateNo: null },
     items: [
-      { raw: '엔진오일 15W-40', method: 'ALIAS', code: 'OIL-IC-001', qty: 20, price: 6500 },
+      { raw: '엔진오일 15W-40', method: 'REGISTERED_MATCH', code: 'OIL-IC-001', qty: 20, price: 6500 },
       { raw: '오일필타 일반A', method: 'AI_APPROVED', code: 'FLT-NA-001', qty: 6, price: 12000 },
     ],
   },
   OUT: {
     header: { vendorName: null, plateNo: '제주70자2203' },
     items: [
-      { raw: 'B패드 앞', method: 'ALIAS_VEHICLE', code: 'BRK-NA-001', qty: 2 },
-      { raw: '오일필타', method: 'ALIAS_VEHICLE', code: 'FLT-NA-001', qty: 1 },
+      { raw: 'B패드 앞', method: 'REGISTERED_WITH_VEHICLE', code: 'BRK-NA-001', qty: 2 },
+      { raw: '오일필타', method: 'REGISTERED_WITH_VEHICLE', code: 'FLT-NA-001', qty: 1 },
     ],
   },
 }
 
+function registerDoc(direction: Direction, photo: FormDataEntryValue | null, reshootOf: number | null = null) {
+  const photoUrl =
+    photo instanceof File && photo.size > 0
+      ? URL.createObjectURL(photo)
+      : direction === 'IN'
+        ? SAMPLE_PHOTOS.doc01
+        : SAMPLE_PHOTOS.doc05
+  const doc = addDoc({
+    direction,
+    docType: direction === 'IN' ? '거래명세서' : '정비일지',
+    registeredById: me(),
+    registeredAt: new Date(),
+    photoUrl,
+    status: 'MECHANIC_PENDING',
+    readStatus: 'WAITING',
+    items: [],
+  })
+  doc.reshootOf = reshootOf
+  doc.createdAtMs = Date.now()
+  doc.pendingTemplate = TEMPLATE[direction].items
+  doc.pendingHeader = TEMPLATE[direction].header
+  refreshDerived(doc)
+  return doc
+}
+
+/**
+ * 백엔드는 10초마다 확인 기한(판독 끝 + 3분)이 지난 정비원 확인 대기 문서를 관리팀 검토로 넘김(autoForwarded).
+ * 목업은 API를 부를 때마다 같은 일을 함. 판독도 함께 진행시켜 아무도 문서를 열지 않아도 넘어가게 함.
+ */
+function autoForwardOverdue() {
+  const now = Date.now()
+  for (const doc of docs) {
+    if (doc.status !== 'MECHANIC_PENDING') continue
+    advanceReading(doc)
+    if (doc.readStatus !== 'DONE' || !doc.mechanicDeadlineAt) continue
+    if (new Date(doc.mechanicDeadlineAt).getTime() > now) continue
+    doc.status = 'REVIEW_PENDING'
+    doc.autoForwarded = true
+    doc.version++
+    refreshDerived(doc)
+  }
+}
+
+/** 결산 계산(백엔드 SettlementService 흉내). 화면 JSON과 엑셀 목업이 같이 씀. 금액은 공급가(부가세 별도) */
+function settle(from: string, to: string): Settlement {
+  const dayOf = (d: DocRecord) => d.docDate ?? d.registeredAt.slice(0, 10)
+  const inRange = (d: DocRecord) => dayOf(d) >= from && dayOf(d) <= to
+  const confirmed = docs.filter((d) => d.status === 'CONFIRMED' && inRange(d))
+  const unconfirmed = docs.filter((d) => (d.status === 'REVIEW_PENDING' || d.status === 'MECHANIC_PENDING') && inRange(d))
+
+  const byPart = new Map<string, Settlement['byPart'][number]>()
+  for (const doc of confirmed) {
+    for (const item of doc.items) {
+      if (item.notPart || !item.partCode || !item.quantity) continue
+      const part = partByCode(item.partCode)!
+      const row = byPart.get(part.partCode) ?? {
+        partId: part.partId,
+        code: part.partCode,
+        name: part.partName,
+        kindName: part.partKind,
+        unit: part.unit,
+        start: 0,
+        in: 0,
+        out: 0,
+        end: part.onHand,
+        inAmount: 0,
+      }
+      if (doc.direction === 'IN') {
+        row.in += item.quantity
+        row.inAmount += item.quantity * (item.unitPrice ?? 0)
+      } else row.out += item.quantity
+      byPart.set(part.partCode, row)
+    }
+  }
+  // 기간 끝 재고 = 현재고 − 기간 뒤의 확정 입출고, 시작 재고 = 끝 − 기간 입고 + 기간 출고
+  const later = docs.filter((d) => d.status === 'CONFIRMED' && dayOf(d) > to)
+  const movedAfter = (code: string) =>
+    later.reduce(
+      (sum, d) =>
+        sum +
+        d.items
+          .filter((i) => !i.notPart && i.partCode === code && i.quantity)
+          .reduce((s, i) => s + (d.direction === 'IN' ? i.quantity! : -i.quantity!), 0),
+      0,
+    )
+  const partRows = [...byPart.values()]
+    .map((r) => {
+      const end = r.end - movedAfter(r.code)
+      return { ...r, start: end - r.in + r.out, end }
+    })
+    .sort((a, b) => a.code.localeCompare(b.code))
+
+  const byVendor = new Map<string, Settlement['byVendor'][number]>()
+  for (const doc of confirmed.filter((d) => d.direction === 'IN')) {
+    const vendor = vendors.find((v) => v.name === doc.vendorName)
+    const key = doc.vendorName ?? '-'
+    const row = byVendor.get(key) ?? { vendorId: vendor?.id ?? null, vendorName: doc.vendorName, documentCount: 0, amount: 0 }
+    row.documentCount++
+    row.amount += doc.amount ?? 0
+    byVendor.set(key, row)
+  }
+
+  const byVehicle = new Map<string, Settlement['byVehicle'][number]>()
+  for (const doc of confirmed.filter((d) => d.direction === 'OUT' && d.plateNo)) {
+    const vehicle = vehicles.find((v) => v.plateNo === doc.plateNo)
+    const row = byVehicle.get(doc.plateNo!) ?? {
+      vehicleId: vehicle?.id ?? null,
+      plateNo: doc.plateNo,
+      typeName: vehicle?.vehicleType ?? null,
+      documentCount: 0,
+      lineCount: 0,
+      quantity: 0,
+    }
+    row.documentCount++
+    for (const item of doc.items) {
+      if (item.notPart || !item.quantity) continue
+      row.lineCount++
+      row.quantity += item.quantity
+    }
+    byVehicle.set(doc.plateNo!, row)
+  }
+
+  const docRow = (d: DocRecord) => ({
+    id: d.id,
+    docNo: d.docNo,
+    direction: d.direction,
+    status: d.status,
+    day: dayOf(d),
+    vendorName: d.vendorName,
+    plateNo: d.plateNo,
+    amount: d.amount,
+    approvedAt: d.approvedAt ? new Date(d.approvedAt).toISOString() : null,
+  })
+
+  const data: Settlement = {
+    from,
+    to,
+    dateBasis: 'DOC_DATE',
+    byPart: partRows,
+    byVendor: [...byVendor.values()].sort((a, b) => b.amount - a.amount),
+    byVehicle: [...byVehicle.values()].sort((a, b) => b.quantity - a.quantity),
+    documents: confirmed.sort((a, b) => dayOf(b).localeCompare(dayOf(a))).map(docRow),
+    totalInAmount: confirmed.filter((d) => d.direction === 'IN').reduce((sum, d) => sum + (d.amount ?? 0), 0),
+    unconfirmedCount: unconfirmed.length,
+    unconfirmed: unconfirmed.map(docRow),
+  }
+  return data
+}
+
+/** 가져오기 계열 오류(ImportError)를 {code, message}로 돌려줌. ALREADY_PROCESSED는 409 */
+async function importCall<T extends JsonBodyType>(run: () => T | Promise<T>) {
+  try {
+    return HttpResponse.json(await run())
+  } catch (e) {
+    if (e instanceof ImportError) return fail(e.code === 'ALREADY_PROCESSED' ? 409 : e.code === 'NOT_FOUND' ? 404 : 400, e.code, e.message)
+    throw e
+  }
+}
+
 /* ---------- 근무조 ---------- */
 
-function currentShift(userId: number): CurrentShift {
+/** 마감 기한: 근무일 다음 날 07:00 */
+const deadlineOf = (date: string) => {
+  const d = new Date(`${date}T07:00:00`)
+  d.setDate(d.getDate() + 1)
+  return d
+}
+
+function shiftStatus(userId: number, date: string): ShiftStatusView {
   const user = users.find((u) => u.id === userId)!
-  const date = today()
-  const mine = docs.filter((d) => d.registeredById === userId && isToday(d.registeredAt) && d.direction === 'OUT')
+  const mine = docs.filter((d) => d.registeredById === userId && d.registeredAt.startsWith(date) && d.direction === 'OUT')
+  const outCount = mine.filter((d) => d.status !== 'MECHANIC_CANCELLED' && d.status !== 'REJECTED').length
+  const openRejectedCount = docs.filter(
+    (d) => d.registeredById === userId && d.status === 'REJECTED' && !d.rejectResolution,
+  ).length
+  const result = closings.get(closingKey(userId, date)) ?? null
   return {
     shiftDate: date,
     shiftType: user.shiftType ?? 'DAY',
-    shiftTime: SHIFT_TIME[user.shiftType ?? 'DAY'],
-    deadline: isoLocal(dayAt(1, 7, 0)),
-    outCount: mine.filter((d) => d.status !== 'CANCELED').length,
-    pendingConfirmCount: mine.filter((d) => d.status === 'MECHANIC_PENDING').length,
-    result: closings.get(closingKey(userId, date)) ?? null,
+    outCount,
+    pendingMechanicCount: mine.filter((d) => d.status === 'MECHANIC_PENDING').length,
+    openRejectedCount,
+    closingDeadlineAt: deadlineOf(date).toISOString(),
+    closing: result
+      ? { result, resultLabel: result, outCount, closedAt: new Date().toISOString(), processedBy: userId, note: null }
+      : null,
+    canRegisteredAll: outCount > 0 && openRejectedCount === 0,
+    canNoUsage: outCount === 0,
   }
 }
 
-function unclosedShifts(): UnclosedShift[] {
-  const rows: UnclosedShift[] = []
-  let id = 0
-  for (let offset = -6; offset <= -1; offset++) {
-    const date = toYmd(dayAt(offset))
-    for (const m of mechanics) {
-      id++
-      if (closings.has(closingKey(m.id, date))) continue
-      rows.push({
-        id,
-        mechanic: m.name,
-        shiftDate: date,
-        shiftType: m.shiftType ?? 'DAY',
-        outCount: docs.filter((d) => d.registeredById === m.id && d.direction === 'OUT' && d.registeredAt.startsWith(date)).length,
-      })
-    }
-  }
-  return rows.reverse()
-}
-
-function mechanicClosings(): MechanicClosingRow[] {
+/** 정비원별 최근 7일 마감 현황(백엔드 ShiftService.week) */
+function week(): WeekRow[] {
   return mechanics.map((m) => ({
-    mechanic: m.name,
+    userId: m.id,
+    userName: m.name,
     shiftType: m.shiftType ?? 'DAY',
     days: Array.from({ length: 7 }, (_, i) => {
       const date = toYmd(dayAt(i - 6))
-      return { date, result: closings.get(closingKey(m.id, date)) ?? null }
+      const result = closings.get(closingKey(m.id, date))
+      const state = result ?? (deadlineOf(date).getTime() > Date.now() ? 'WAITING' : 'UNCLOSED')
+      const outCount = docs.filter(
+        (d) =>
+          d.registeredById === m.id &&
+          d.direction === 'OUT' &&
+          d.registeredAt.startsWith(date) &&
+          d.status !== 'MECHANIC_CANCELLED',
+      ).length
+      return { shiftDate: date, state, stateLabel: state, outCount }
     }),
   }))
 }
 
 /* ---------- 재고 ---------- */
 
-function lowStocks() {
-  return parts
+/** 입고는 +, 출고는 − */
+const signed = (e: { direction: Direction; quantity: number }) => (e.direction === 'IN' ? e.quantity : -e.quantity)
+
+const lowStocks = () =>
+  parts
     .filter((p) => p.status !== 'NORMAL')
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'NEGATIVE' ? -1 : 1
       return a.onHand - a.safetyStock - (b.onHand - b.safetyStock)
     })
-    .map(toStockItem)
+    .map(toStockRow)
+
+/** 확정 문서의 수량을 재고에 더하거나(sign 1) 뺌(sign -1) */
+function applyDoc(doc: DocRecord, sign: 1 | -1) {
+  for (const item of doc.items) {
+    if (!item.notPart && item.partCode && item.quantity) applyToStock(item.partCode, doc.direction, sign * item.quantity)
+  }
 }
 
-const attentionDocs = () =>
-  docs.filter(
-    (d) =>
-      (d.status === 'REVIEW_PENDING' || d.status === 'MECHANIC_PENDING') &&
-      (d.readStatus !== 'DONE' || d.items.length === 0 || d.items.some((i) => i.mappingMethod === 'VEHICLE_UNKNOWN')),
+/* ---------- 문서 수정 공통 ---------- */
+
+/** version을 확인하고 고친 뒤 상세를 돌려줌 */
+async function editDoc(
+  params: Record<string, unknown>,
+  request: Request,
+  edit: (doc: DocRecord, body: Record<string, unknown>) => Response | void,
+) {
+  await delay(250)
+  const doc = findDoc(params.id)
+  if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+  const body = (await request.json()) as Record<string, unknown>
+  if (body.version !== doc.version) return stale()
+  const error = edit(doc, body)
+  if (error) return error
+  doc.version++
+  refreshDerived(doc)
+  return HttpResponse.json(toDetailDto(doc))
+}
+
+async function editItem(
+  params: Record<string, unknown>,
+  request: Request,
+  edit: (doc: DocRecord, item: DocRecord['items'][number], body: Record<string, unknown>) => Response | void,
+) {
+  return editDoc(params, request, (doc, body) => {
+    if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_REVIEW_PENDING', '검토 대기 문서만 고칠 수 있습니다.')
+    const item = doc.items.find((i) => i.id === Number(params.itemId))
+    if (!item) return fail(404, 'NOT_FOUND', '줄을 찾을 수 없습니다.')
+    return edit(doc, item, body)
+  })
+}
+
+function rememberAlias(rawName: string, kind: string) {
+  aliases.push({
+    id: aliases.length + 1,
+    alias: rawName,
+    partKind: kind,
+    fixedCode: null,
+    fixedVendor: null,
+    source: 'OPERATION',
+    active: true,
+  })
+}
+
+function setKind(doc: DocRecord, item: DocRecord['items'][number], kind: string) {
+  item.partKind = kind
+  item.partId = null
+  item.partCode = null
+  item.partName = null
+  const vehicle = vehicles.find((v) => v.plateNo === doc.plateNo)
+  item.candidates = parts
+    .filter((p) => p.partKind === kind)
+    .map((p) => ({
+      partId: p.partId,
+      code: p.partCode,
+      name: p.partName,
+      fitsVehicle: doc.direction === 'OUT' && vehicle ? partFitsVehicle(p, vehicle) : null,
+    }))
+  item.mappingMethod = 'CANDIDATE_REQUIRED'
+}
+
+/**
+ * 머리 정보(구분·차량·거래처)가 바뀐 뒤 줄 코드를 다시 정함(백엔드 CodeReresolver 흉내).
+ * 부품종류를 아는 줄만: 출고는 차량에 맞는 코드가 하나면 그 코드, 차량이 없으면 차량 미확인, 그 밖에는 후보 선택.
+ */
+function reresolveLines(doc: DocRecord, only: (item: DocRecord['items'][number]) => boolean) {
+  const vehicle = vehicles.find((v) => v.plateNo === doc.plateNo)
+  for (const item of doc.items) {
+    if (item.notPart || !item.partKind || !only(item)) continue
+    const kind = item.partKind
+    setKind(doc, item, kind)
+    if (doc.direction === 'OUT' && !vehicle) {
+      item.mappingMethod = 'VEHICLE_UNKNOWN'
+      continue
+    }
+    const fitting = parts.filter(
+      (p) => p.partKind === kind && (doc.direction === 'IN' || !vehicle || partFitsVehicle(p, vehicle)),
+    )
+    if (fitting.length !== 1) continue
+    const [part] = fitting
+    item.partId = part.partId
+    item.partCode = part.partCode
+    item.partName = part.partName
+    item.mappingMethod = doc.direction === 'OUT' ? 'REGISTERED_WITH_VEHICLE' : 'REGISTERED_MATCH'
+  }
+}
+
+/** 사람이 정하지 않은(확인이 필요한) 줄 */
+const needsCheck = (item: DocRecord['items'][number]) =>
+  ['CANDIDATE_REQUIRED', 'VEHICLE_UNKNOWN', 'NO_TYPE_CODE', 'AI_RECOMMENDED', 'NO_RECOMMENDATION', 'UNREGISTERED'].includes(
+    item.mappingMethod ?? '',
   )
 
+/** 머리 정보 수정 공통: 검토 대기 문서만 */
+const editHeader = (
+  params: Record<string, unknown>,
+  request: Request,
+  edit: (doc: DocRecord, body: Record<string, unknown>) => Response | void,
+) =>
+  editDoc(params, request, (doc, body) => {
+    if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_EDITABLE', '검토 대기 문서만 고칠 수 있습니다.')
+    return edit(doc, body)
+  })
+
+/** AI 추천을 승인한 줄(표준코드를 고르면 매핑방법이 AI 추천 승인이 됨) */
+const approvedByAi = new Set<number>()
+
 export const handlers = [
+  // 모든 요청 전에 자동 넘김 처리(응답을 돌려주지 않으므로 다음 핸들러로 이어짐)
+  http.all(`${API}/*`, () => {
+    autoForwardOverdue()
+  }),
+
   /* ---------- 로그인 ---------- */
+
+  http.get(`${API}/auth/login-options`, () => HttpResponse.json({ devLoginEnabled: true })),
+
+  http.get(`${API}/auth/me`, () => {
+    const user = users.find((u) => u.id === currentUserId)
+    if (!user) return fail(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
+    return HttpResponse.json(toUserResponse(user))
+  }),
 
   http.post(`${API}/auth/login`, async ({ request }) => {
     await delay(400)
-    const { email } = (await request.json()) as { email: string }
+    const { email } = (await request.json()) as { email: string; password?: string }
     const user = users.find((u) => u.email === email.trim().toLowerCase())
-    if (!user) return fail(401, '관리팀이 등록한 이메일만 로그인할 수 있습니다.')
+    if (!user) return fail(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.')
     currentUserId = user.id
-    return HttpResponse.json(user)
+    // 목업은 개발 DB처럼 비밀번호를 확인하지 않고 바로 로그인(next: DONE)
+    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user), recoveryCodes: [] }
+    return HttpResponse.json(body)
   }),
 
   http.post(`${API}/auth/logout`, () => {
     currentUserId = null
-    return new HttpResponse(null, { status: 204 })
+    return new HttpResponse(null, { status: 200 })
   }),
 
-  /* ---------- 정비원 ---------- */
+  /* ---------- 정비원: 근무조 ---------- */
 
-  http.get(`${API}/me/shift`, async () => {
+  http.get(`${API}/shift/mine`, async () => {
     await delay(200)
-    return HttpResponse.json(currentShift(currentUserId ?? 1))
+    return HttpResponse.json([shiftStatus(me(), today()), shiftStatus(me(), toYmd(dayAt(-1)))])
   }),
 
-  http.post(`${API}/me/shift/closing`, async ({ request }) => {
+  http.post(`${API}/shift/mine`, async ({ request }) => {
     await delay(400)
-    const { result } = (await request.json()) as { result: ClosingResult }
-    const userId = currentUserId ?? 1
-    const shift = currentShift(userId)
-    if (result === 'NO_USE' && shift.outCount > 0) return fail(409, '이번 근무조에 출고 등록이 있어 "쓴 부품 없음"을 고를 수 없습니다.')
-    if (result === 'DONE' && shift.pendingConfirmCount > 0)
-      return fail(409, `확인하지 않은 문서가 ${shift.pendingConfirmCount}건 있습니다. 먼저 판독 결과를 확인해 주세요.`)
-    closings.set(closingKey(userId, shift.shiftDate), result)
-    return HttpResponse.json(currentShift(userId))
+    const { shiftDate, result } = (await request.json()) as { shiftDate: string; result: ClosingResult }
+    const status = shiftStatus(me(), shiftDate)
+    if (deadlineOf(shiftDate).getTime() < Date.now()) return fail(409, 'CLOSING_EXPIRED', '마감 기한이 지났습니다.')
+    if (result === 'NO_USAGE' && !status.canNoUsage)
+      return fail(409, 'HAS_OUT', '이번 근무조에 출고 등록이 있어 "쓴 부품 없음"을 고를 수 없습니다.')
+    if (result === 'REGISTERED_ALL' && !status.canRegisteredAll)
+      return fail(409, 'CANNOT_CLOSE', '출고 등록이 없거나 처리하지 않은 반려 문서가 있습니다.')
+    closings.set(closingKey(me(), shiftDate), result)
+    return HttpResponse.json(shiftStatus(me(), shiftDate))
   }),
 
-  /* ---------- 문서 ---------- */
+  /* ---------- 정비원: 내 문서 (/documents/:id 보다 먼저) ---------- */
+
+  http.get(`${API}/documents/mine`, async () => {
+    await delay(250)
+    const mine = docs
+      .filter((d) => d.registeredById === me())
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+      .slice(0, 15)
+    mine.forEach(advanceReading)
+    return HttpResponse.json(mine.map(toMechanicDto))
+  }),
+
+  http.get(`${API}/documents/mine/rejected`, async () => {
+    await delay(200)
+    const list = docs.filter((d) => d.registeredById === me() && d.status === 'REJECTED' && !d.rejectResolution)
+    return HttpResponse.json(list.map(toMechanicDto))
+  }),
+
+  http.post(`${API}/documents/mine`, async ({ request }) => {
+    await delay(700)
+    const form = await request.formData()
+    const doc = registerDoc(form.get('direction') as Direction, form.get('photo'))
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.get(`${API}/documents/mine/:id`, async ({ params }) => {
+    await delay(200)
+    const doc = myDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    advanceReading(doc)
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.post(`${API}/documents/mine/:id/confirm`, async ({ params }) => {
+    await delay(400)
+    const doc = myDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
+    doc.status = 'REVIEW_PENDING'
+    doc.version++
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.post(`${API}/documents/mine/:id/cancel`, async ({ params }) => {
+    await delay(400)
+    const doc = myDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
+    doc.status = 'MECHANIC_CANCELLED'
+    doc.version++
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.post(`${API}/documents/mine/:id/withdraw`, async ({ params }) => {
+    await delay(400)
+    const doc = myDoc(params.id)
+    if (!doc || doc.status !== 'REJECTED' || doc.rejectResolution)
+      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려 문서가 아닙니다.')
+    doc.rejectResolution = 'WITHDRAWN'
+    doc.version++
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.post(`${API}/documents/mine/:id/reshoot`, async ({ params, request }) => {
+    await delay(700)
+    const original = myDoc(params.id)
+    if (!original || original.status !== 'REJECTED' || original.rejectResolution)
+      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려 문서가 아닙니다.')
+    const form = await request.formData()
+    const doc = registerDoc(original.direction, form.get('photo'), original.id)
+    original.rejectResolution = 'RESHOT'
+    original.version++
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  /* ---------- 관리팀: 문서 ---------- */
 
   http.get(`${API}/documents`, async ({ request }) => {
     await delay(250)
     const params = new URL(request.url).searchParams
-    const status = params.get('status') as DocStatus | 'ALL' | null
-    let result = [...docs]
-    if (params.get('mine')) result = result.filter((d) => d.registeredById === (currentUserId ?? 1))
-    if (status && status !== 'ALL') result = result.filter((d) => d.status === status)
+    const statuses = (params.getAll('status').flatMap((s) => s.split(',')) as DocStatus[]).filter(Boolean)
+    const wanted = statuses.length ? statuses : ['REVIEW_PENDING']
+    const direction = params.get('direction') as Direction | null
+    const limit = Math.min(Math.max(Number(params.get('limit') ?? 200), 1), 500)
+    const result = docs
+      .filter((d) => wanted.includes(d.status) && (!direction || d.direction === direction))
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
+      .slice(0, limit)
     result.forEach(advanceReading)
-    result.sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
-    const limit = Number(params.get('limit') ?? 0)
-    return HttpResponse.json((limit ? result.slice(0, limit) : result).map(toSummary))
-  }),
-
-  http.post(`${API}/documents`, async ({ request }) => {
-    await delay(700)
-    const form = await request.formData()
-    const direction = form.get('direction') as Direction
-    const photo = form.get('photo')
-    const photoUrl =
-      photo instanceof File && photo.size > 0
-        ? URL.createObjectURL(photo)
-        : direction === 'IN'
-          ? SAMPLE_PHOTOS.doc01
-          : SAMPLE_PHOTOS.doc05
-    const doc = addDoc({
-      direction,
-      docType: direction === 'IN' ? '거래명세서' : '정비일지',
-      registeredById: currentUserId ?? 1,
-      registeredAt: new Date(),
-      photoUrl,
-      status: 'MECHANIC_PENDING',
-      readStatus: 'WAITING',
-      items: [],
-    })
-    doc.createdAtMs = Date.now()
-    doc.pendingTemplate = TEMPLATE[direction].items
-    doc.pendingHeader = TEMPLATE[direction].header
-    return HttpResponse.json(toSummary(doc), { status: 201 })
+    return HttpResponse.json(result.map(toSummaryDto))
   }),
 
   http.get(`${API}/documents/:id`, async ({ params }) => {
     await delay(200)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    if (!doc) return fail(404, '문서를 찾을 수 없습니다.')
+    const doc = findDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
     advanceReading(doc)
-    return HttpResponse.json(toDetail(doc))
+    return HttpResponse.json(toDetailDto(doc))
   }),
 
-  http.post(`${API}/documents/:id/mechanic-confirm`, async ({ params }) => {
-    await delay(400)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    if (!doc) return fail(404, '문서를 찾을 수 없습니다.')
-    if (doc.status !== 'MECHANIC_PENDING') return fail(409, '이미 처리된 문서입니다.')
-    doc.status = 'REVIEW_PENDING'
-    doc.version++
-    return HttpResponse.json(toDetail(doc))
-  }),
+  http.put(`${API}/documents/:id/direction`, ({ params, request }) =>
+    editHeader(params, request, (doc, body) => {
+      const direction = body.direction as Direction
+      if (direction !== 'IN' && direction !== 'OUT') return fail(400, 'INVALID_INPUT', '구분이 올바르지 않습니다.')
+      if (direction === doc.direction) return
+      doc.direction = direction
+      doc.docType = direction === 'IN' ? '거래명세서' : '정비일지'
+      if (doc.readStatus === 'DONE') reresolveLines(doc, () => true)
+    }),
+  ),
 
-  http.post(`${API}/documents/:id/mechanic-cancel`, async ({ params }) => {
-    await delay(400)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    if (!doc) return fail(404, '문서를 찾을 수 없습니다.')
-    doc.status = 'CANCELED'
-    doc.version++
-    return HttpResponse.json(toDetail(doc))
-  }),
+  http.put(`${API}/documents/:id/vehicle`, ({ params, request }) =>
+    editHeader(params, request, (doc, body) => {
+      const vehicle = vehicles.find((v) => v.id === Number(body.vehicleId))
+      if (!vehicle) return fail(404, 'NOT_FOUND', '차량을 찾을 수 없습니다.')
+      if (doc.plateNo === vehicle.plateNo) return
+      doc.plateNo = vehicle.plateNo
+      doc.vehicleLabel = `${vehicle.vehicleType} · ${vehicle.modelYear}년식`
+      if (doc.direction === 'OUT') reresolveLines(doc, (i) => needsCheck(i) || i.mappingMethod === 'REGISTERED_WITH_VEHICLE')
+    }),
+  ),
 
-  http.patch(`${API}/documents/:id/items/:itemId`, async ({ params, request }) => {
-    await delay(300)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    const item = doc?.items.find((i) => i.id === Number(params.itemId))
-    if (!doc || !item) return fail(404, '줄을 찾을 수 없습니다.')
-    const body = (await request.json()) as {
-      partCode?: string | null
-      quantity?: number | null
-      unitPrice?: number | null
-      notPart?: boolean
-      remember?: boolean
-      viaRecommendation?: boolean
-    }
-    if (body.partCode !== undefined) {
-      const part = body.partCode ? partByCode(body.partCode) : undefined
-      item.partCode = part?.partCode ?? null
-      item.partName = part?.partName ?? null
-      if (part) {
-        item.partKind = part.partKind
-        item.mappingMethod = body.viaRecommendation ? 'AI_APPROVED' : 'ADMIN_SELECTED'
-      }
-      if (part && body.remember) {
-        aliases.push({
-          id: aliases.length + 1,
-          alias: item.rawName,
-          partKind: part.partKind,
-          fixedCode: null,
-          fixedVendor: null,
-          source: 'OPERATION',
-          active: true,
-        })
-      }
-    }
-    if (body.quantity !== undefined) item.quantity = body.quantity
-    if (body.unitPrice !== undefined) item.unitPrice = body.unitPrice
-    if (body.notPart !== undefined) item.notPart = body.notPart
-    doc.version++
-    refreshDerived(doc)
-    return HttpResponse.json(toDetail(doc))
-  }),
+  http.put(`${API}/documents/:id/header`, ({ params, request }) =>
+    editHeader(params, request, (doc, body) => {
+      doc.docDate = (body.docDate as string | null) ?? null
+      const vendorId = body.vendorId == null ? null : Number(body.vendorId)
+      const vendor = vendorId == null ? null : vendors.find((v) => v.id === vendorId)
+      if (vendorId != null && !vendor) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+      const name = vendor?.name ?? null
+      if (name === doc.vendorName) return
+      doc.vendorName = name
+      if (doc.direction === 'IN') reresolveLines(doc, needsCheck)
+    }),
+  ),
 
-  http.post(`${API}/documents/:id/approve`, async ({ params, request }) => {
-    await delay(500)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    if (!doc) return fail(404, '문서를 찾을 수 없습니다.')
-    const { version } = (await request.json()) as { version: number }
-    if (version !== doc.version) return fail(409, '다른 사람이 먼저 이 문서를 고쳤습니다. 화면을 새로고침해 주세요.')
-    if (doc.status !== 'REVIEW_PENDING') return fail(409, '검토 대기 문서만 승인할 수 있습니다.')
-    if (doc.issueCount > 0) return fail(422, `승인을 막는 문제가 ${doc.issueCount}개 남아 있습니다.`)
-    for (const item of doc.items) {
-      if (!item.notPart && item.partCode && item.quantity) applyToStock(item.partCode, doc.direction, item.quantity)
-    }
-    doc.status = 'CONFIRMED'
-    doc.approvedBy = users.find((u) => u.id === currentUserId)?.name ?? '현은지'
-    doc.approvedAt = isoLocal(new Date())
-    doc.version++
-    return HttpResponse.json(toDetail(doc))
-  }),
+  http.put(`${API}/documents/:id/items/:itemId/not-part`, ({ params, request }) =>
+    editItem(params, request, (_doc, item, body) => {
+      item.notPart = Boolean(body.notPart)
+    }),
+  ),
 
-  http.post(`${API}/documents/:id/cancel`, async ({ params, request }) => {
-    await delay(400)
-    const doc = docs.find((d) => d.id === Number(params.id))
-    if (!doc) return fail(404, '문서를 찾을 수 없습니다.')
-    const { reason } = (await request.json()) as { reason: string }
-    if (!reason?.trim()) return fail(422, '취소 사유를 적어 주세요.')
-    if (doc.status === 'CANCELED') return fail(409, '이미 취소된 문서입니다.')
-    // 승인 취소: 재고는 승인 문서로 매번 계산하므로 반영분을 빼 줌(PRD 7장 바)
-    if (doc.status === 'CONFIRMED') {
-      for (const item of doc.items) {
-        if (!item.notPart && item.partCode && item.quantity) applyToStock(item.partCode, doc.direction, -item.quantity)
-      }
-    }
-    doc.status = 'CANCELED'
-    doc.version++
-    return HttpResponse.json(toDetail(doc))
+  http.post(`${API}/documents/:id/items/:itemId/recommendation`, ({ params, request }) =>
+    editItem(params, request, (doc, item, body) => {
+      const kind = String(body.kindName)
+      if (!item.recommendations.includes(kind)) return fail(400, 'INVALID_INPUT', '추천에 없는 부품종류입니다.')
+      setKind(doc, item, kind)
+      approvedByAi.add(item.id)
+    }),
+  ),
+
+  http.put(`${API}/documents/:id/items/:itemId/kind`, ({ params, request }) =>
+    editItem(params, request, (doc, item, body) => {
+      const kind = partKinds.find((k) => k.id === Number(body.partKindId))
+      if (!kind) return fail(404, 'NOT_FOUND', '부품종류를 찾을 수 없습니다.')
+      setKind(doc, item, kind.name)
+      approvedByAi.delete(item.id)
+      if (body.remember) rememberAlias(item.rawName, kind.name)
+    }),
+  ),
+
+  http.put(`${API}/documents/:id/items/:itemId/part`, ({ params, request }) =>
+    editItem(params, request, (_doc, item, body) => {
+      const part = partById(Number(body.partId))
+      if (!part) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
+      item.partId = part.partId
+      item.partCode = part.partCode
+      item.partName = part.partName
+      item.partKind = part.partKind
+      item.mappingMethod = approvedByAi.has(item.id) ? 'AI_APPROVED' : 'MANAGER_SELECTED'
+      if (body.remember) rememberAlias(item.rawName, part.partKind)
+    }),
+  ),
+
+  http.put(`${API}/documents/:id/items/:itemId/values`, ({ params, request }) =>
+    editItem(params, request, (_doc, item, body) => {
+      item.quantity = (body.quantity as number | null) ?? null
+      item.unitPrice = (body.unitPrice as number | null) ?? null
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/items`, ({ params, request }) =>
+    editDoc(params, request, (doc, body) => {
+      if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_REVIEW_PENDING', '검토 대기 문서만 고칠 수 있습니다.')
+      if (doc.readStatus === 'WAITING' || doc.readStatus === 'READING')
+        return fail(409, 'READ_IN_PROGRESS', '판독이 끝난 뒤 줄을 추가할 수 있습니다.')
+      const rawName = String(body.rawName ?? '').trim()
+      if (!rawName) return fail(400, 'NAME_REQUIRED', '품명을 입력하세요.')
+      const quantity = (body.quantity as number | null) ?? null
+      const unitPrice = (body.unitPrice as number | null) ?? null
+      if ((quantity ?? 0) < 0 || (unitPrice ?? 0) < 0) return fail(400, 'NEGATIVE_VALUE', '수량과 단가는 0 이상이어야 합니다.')
+      const rawPartNo = String(body.rawPartNo ?? '').trim() || undefined
+      // 등록된 별칭이면 부품종류를 정하고 후보를 고르게 함, 아니면 미등록 품명
+      const alias = aliases.find((a) => a.active && a.alias.replace(/\s/g, '') === rawName.replace(/\s/g, ''))
+      const [item] = buildItems(
+        [
+          {
+            raw: rawName,
+            partNo: rawPartNo,
+            method: alias ? 'CANDIDATE_REQUIRED' : 'UNREGISTERED',
+            kind: alias?.partKind,
+            qty: quantity,
+            price: unitPrice,
+          },
+        ],
+        doc.direction,
+        doc.plateNo,
+      )
+      item.lineNo = Math.max(0, ...doc.items.map((i) => i.lineNo)) + 1
+      doc.items.push(item)
+      if (doc.readStatus === 'FAILED') doc.readStatus = 'DONE'
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/items/:itemId/remove`, ({ params, request }) =>
+    editItem(params, request, (doc, item, body) => {
+      if (!String(body.reason ?? '').trim()) return fail(400, 'REASON_REQUIRED', '품목을 삭제하는 사유를 입력하세요.')
+      doc.items = doc.items.filter((i) => i !== item)
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/approve`, ({ params, request }) =>
+    editDoc(params, request, (doc) => {
+      if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_REVIEW_PENDING', '검토 대기 문서만 승인할 수 있습니다.')
+      refreshDerived(doc)
+      if (!doc.canApprove) return fail(409, 'NOT_APPROVABLE', '승인을 막는 확인 항목이 남아 있습니다.')
+      applyDoc(doc, 1)
+      doc.status = 'CONFIRMED'
+      doc.approvedBy = users.find((u) => u.id === currentUserId)?.name ?? '현은지'
+      doc.approvedAt = isoLocal(new Date())
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/reject`, ({ params, request }) =>
+    editDoc(params, request, (doc, body) => {
+      if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_REVIEW_PENDING', '검토 대기 문서만 반려할 수 있습니다.')
+      const reason = String(body.reason ?? '').trim()
+      if (!reason) return fail(400, 'REASON_REQUIRED', '반려 사유를 입력하세요. 정비원에게 그대로 보입니다.')
+      doc.status = 'REJECTED'
+      doc.rejectReason = reason
+      doc.rejectResolution = null
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/unapprove`, ({ params, request }) =>
+    editDoc(params, request, (doc, body) => {
+      if (doc.status !== 'CONFIRMED') return fail(409, 'NOT_CONFIRMED', '확정된 문서만 승인 취소할 수 있습니다.')
+      if (!String(body.reason ?? '').trim()) return fail(400, 'REASON_REQUIRED', '승인 취소 사유를 입력하세요.')
+      applyDoc(doc, -1)
+      doc.status = 'REVIEW_PENDING'
+      doc.approvedBy = null
+      doc.approvedAt = null
+    }),
+  ),
+
+  /* ---------- 사진 ---------- */
+
+  http.get(`${API}/photos/:id`, async ({ params }) => {
+    const doc = findDoc(params.id)
+    if (!doc?.photoUrl) return fail(404, 'NOT_FOUND', '사진을 찾을 수 없습니다.')
+    const photo = await fetch(bypass(new URL(doc.photoUrl, location.href)))
+    return new HttpResponse(await photo.blob(), { headers: { 'Content-Type': 'image/jpeg' } })
   }),
 
   /* ---------- 재고 ---------- */
 
-  http.get(`${API}/stocks`, async ({ request }) => {
+  http.get(`${API}/stock`, async ({ request }) => {
     await delay(250)
-    const params = new URL(request.url).searchParams
-    const statuses = params.getAll('status') as StockStatus[]
-    const vehicle = vehicleByPlate(params.get('vehicle'))
-    let result = statuses.length ? parts.filter((p) => statuses.includes(p.status)) : parts
-    if (vehicle) result = result.filter((p) => partFitsVehicle(p, vehicle))
-    if (statuses.length) return HttpResponse.json(lowStocks().filter((s) => result.some((r) => r.partCode === s.partCode)))
-    return HttpResponse.json(result.map(toStockItem))
+    const vehicleId = Number(new URL(request.url).searchParams.get('vehicleId') ?? 0)
+    const vehicle = vehicles.find((v) => v.id === vehicleId)
+    const list = vehicle ? parts.filter((p) => partFitsVehicle(p, vehicle)) : parts
+    return HttpResponse.json(list.map(toStockRow))
   }),
 
-  /* ---------- 대시보드·누락 경고 ---------- */
+  // 백엔드는 .xlsx(시트 '재고 현황')를 주지만 목업은 엑셀을 못 만들어 같은 열의 CSV로 줌
+  http.get(`${API}/stock/excel`, async ({ request }) => {
+    await delay(400)
+    const vehicleId = Number(new URL(request.url).searchParams.get('vehicleId') ?? 0)
+    const vehicle = vehicles.find((v) => v.id === vehicleId)
+    const list = (vehicle ? parts.filter((p) => partFitsVehicle(p, vehicle)) : parts).map(toStockRow)
+    const header = ['표준코드', '품명', '부품종류', '단위', '기초재고', '입고', '출고', '현재고', '안전재고', '상태', '사용']
+    const rows = list.map((r) => [
+      r.code, r.name, r.kindName, r.unit, r.opening, r.confirmedIn, r.confirmedOut, r.onHand, r.safetyStock, r.statusLabel, r.active ? '사용' : '중지',
+    ])
+    const fileName = `재고현황_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })}.csv`
+    return new HttpResponse(toCsv([header, ...rows]), {
+      headers: {
+        'Content-Type': 'text/csv; charset=UTF-8',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      },
+    })
+  }),
 
-  http.get(`${API}/dashboard`, async () => {
+  // ※ 백엔드에 아직 없는 API(프론트가 정한 형식). 승인된 문서의 그 코드 줄만, 기간은 승인일 기준
+  http.get(`${API}/stock/:partId/history`, async ({ params, request }) => {
+    await delay(250)
+    const part = partById(Number(params.partId))
+    if (!part) return fail(404, 'NOT_FOUND', '표준코드를 찾을 수 없습니다.')
+    const q = new URL(request.url).searchParams
+    const from = q.get('from') ?? '0000-01-01'
+    const to = q.get('to') ?? '9999-12-31'
+    const page = Math.max(0, Number(q.get('page') ?? 0))
+    const size = Math.min(Math.max(1, Number(q.get('size') ?? 50)), 200)
+
+    // 전체 이력(최신순). 각 줄의 잔량은 현재고에서 거꾸로 계산(누적 입출고가 확정 문서와 같으므로 맨 아래는 기초재고)
+    const all = docs
+      .filter((d) => d.status === 'CONFIRMED' && d.approvedAt)
+      .flatMap((d) =>
+        d.items
+          .filter((i) => !i.notPart && i.partCode === part.partCode && i.quantity)
+          .map((i) => ({
+            documentId: d.id,
+            docNo: d.docNo,
+            direction: d.direction,
+            docDate: d.docDate,
+            approvedAt: new Date(d.approvedAt!).toISOString(),
+            day: toYmd(new Date(d.approvedAt!)),
+            vendorName: d.vendorName,
+            plateNo: d.plateNo,
+            quantity: i.quantity!,
+            unitPrice: d.direction === 'IN' ? i.unitPrice : null,
+          })),
+      )
+      .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))
+    let balance = part.onHand
+    const withBalance = all.map((e) => {
+      const row = { ...e, balanceAfter: balance }
+      balance -= e.direction === 'IN' ? e.quantity : -e.quantity
+      return row
+    })
+
+    const inRange = withBalance.filter((e) => e.day >= from && e.day <= to)
+    const after = withBalance.filter((e) => e.day > to)
+    const endBalance = after.length ? after.at(-1)!.balanceAfter - signed(after.at(-1)!) : part.onHand
+    const inQuantity = inRange.filter((e) => e.direction === 'IN').reduce((s, e) => s + e.quantity, 0)
+    const outQuantity = inRange.filter((e) => e.direction === 'OUT').reduce((s, e) => s + e.quantity, 0)
+    return HttpResponse.json({
+      partId: part.partId,
+      code: part.partCode,
+      name: part.partName,
+      unit: part.unit,
+      from,
+      to,
+      startBalance: endBalance - inQuantity + outQuantity,
+      endBalance,
+      inQuantity,
+      outQuantity,
+      inAmount: inRange.reduce((s, e) => s + (e.unitPrice ?? 0) * e.quantity, 0),
+      totalCount: inRange.length,
+      page,
+      size,
+      entries: inRange.slice(page * size, (page + 1) * size).map(({ day: _day, ...e }) => e),
+    })
+  }),
+
+  http.get(`${API}/stock/alerts`, async () => {
+    await delay(200)
+    return HttpResponse.json(lowStocks())
+  }),
+
+  /* ---------- 리포트 ---------- */
+
+  http.get(`${API}/report/dashboard`, async () => {
     await delay(300)
-    const alive = docs.filter((d) => d.status !== 'CANCELED')
-    const todays = alive.filter((d) => isToday(d.registeredAt))
-    const pending = docs.filter((d) => d.status === 'REVIEW_PENDING')
-    const approvedToday = docs.filter((d) => d.status === 'CONFIRMED' && d.approvedAt && isToday(d.approvedAt))
+    const todays = docs.filter((d) => isToday(d.registeredAt) && d.status !== 'MECHANIC_CANCELLED')
+    const review = docs.filter((d) => d.status === 'REVIEW_PENDING')
     const low = lowStocks()
-
-    const data: DashboardData = {
-      todayRegistered: {
-        total: todays.length,
-        in: todays.filter((d) => d.direction === 'IN').length,
-        out: todays.filter((d) => d.direction === 'OUT').length,
+    const approvable = review.filter((d) => d.canApprove).length
+    const data: Dashboard = {
+      today: {
+        date: today(),
+        approved: docs.filter((d) => d.approvedAt && isToday(d.approvedAt)).length,
+        rejected: 0,
+        inAmount: docs
+          .filter((d) => d.direction === 'IN' && d.approvedAt && isToday(d.approvedAt))
+          .reduce((sum, d) => sum + (d.amount ?? 0), 0),
+        registeredIn: todays.filter((d) => d.direction === 'IN').length,
+        registeredOut: todays.filter((d) => d.direction === 'OUT').length,
       },
-      reviewPending: { total: pending.length, blocked: pending.filter((d) => d.issueCount > 0).length },
-      lowStock: { total: low.length, negative: low.filter((s) => s.status === 'NEGATIVE').length },
-      todayApproved: {
-        count: approvedToday.length,
-        inAmount: approvedToday.reduce((sum, d) => sum + (d.amount ?? 0), 0),
-      },
-      alerts: {
-        unclosedShifts: unclosedShifts().length,
-        readFailed: docs.filter((d) => d.readStatus === 'FAILED' && d.status !== 'CANCELED').length,
-        vehicleUnknown: pending.filter((d) => d.items.some((i) => i.mappingMethod === 'VEHICLE_UNKNOWN')).length,
-      },
-      mechanicOutbound7d: mechanics
-        .map((m) => ({
-          name: m.name,
-          count: alive.filter((d) => d.direction === 'OUT' && d.registeredById === m.id && withinDays(d.registeredAt, 7)).length,
-        }))
-        .sort((a, b) => b.count - a.count),
-      documents7d: Array.from({ length: 7 }, (_, i) => {
+      reviewPending: review.length,
+      reviewApprovable: approvable,
+      reviewBlocked: review.length - approvable,
+      autoForwarded: review.filter((d) => d.autoForwarded).length,
+      readFailed: docs.filter((d) => d.readStatus === 'FAILED').length,
+      mechanicPending: docs.filter((d) => d.status === 'MECHANIC_PENDING').length,
+      openRejected: docs.filter((d) => d.status === 'REJECTED' && !d.rejectResolution).length,
+      unclosedShifts: 0,
+      checkDocuments: 0,
+      stockNegative: low.filter((s) => s.status === 'NEGATIVE').length,
+      stockShortage: low.filter((s) => s.status === 'SHORTAGE').length,
+      readingJobsWaiting: 0,
+      trend: Array.from({ length: 7 }, (_, i) => {
         const date = toYmd(dayAt(i - 6))
-        const day = alive.filter((d) => d.registeredAt.startsWith(date))
+        const day = docs.filter((d) => d.registeredAt.startsWith(date))
         return {
           date,
           in: day.filter((d) => d.direction === 'IN').length,
           out: day.filter((d) => d.direction === 'OUT').length,
         }
       }),
-      lowStocks: low,
+      week: week(),
+      stockAlerts: low,
     }
     return HttpResponse.json(data)
   }),
 
-  http.get(`${API}/alerts`, async () => {
-    await delay(300)
-    const data: AlertsData = {
-      unclosedShifts: unclosedShifts(),
-      attentionDocuments: attentionDocs().map(toSummary),
-      lowStocks: lowStocks(),
-      mechanicClosings: mechanicClosings(),
-    }
-    return HttpResponse.json(data)
-  }),
-
-  http.post(`${API}/closings/resolve`, async ({ request }) => {
-    await delay(300)
-    const { mechanic, shiftDate, result } = (await request.json()) as {
-      mechanic: string
-      shiftDate: string
-      result: ClosingResult
-    }
-    const user = mechanics.find((m) => m.name === mechanic)
-    if (!user) return fail(404, '정비원을 찾을 수 없습니다.')
-    closings.set(closingKey(user.id, shiftDate), result)
-    return new HttpResponse(null, { status: 204 })
-  }),
-
-  /* ---------- 결산 ---------- */
-
-  http.get(`${API}/settlement`, async ({ request }) => {
+  http.get(`${API}/report/settlement`, async ({ request }) => {
     await delay(400)
+    const params = new URL(request.url).searchParams
+    return HttpResponse.json(settle(params.get('from') ?? '0000-00-00', params.get('to') ?? '9999-99-99'))
+  }),
+
+  // 백엔드는 .xlsx 7개 시트를 주지만 목업은 엑셀을 못 만들어 요약·코드별·거래처별·증빙 문서를 CSV 한 파일에 이어 붙임
+  http.get(`${API}/report/settlement/excel`, async ({ request }) => {
+    await delay(500)
     const params = new URL(request.url).searchParams
     const from = params.get('from') ?? '0000-00-00'
     const to = params.get('to') ?? '9999-99-99'
-    const inRange = (d: DocRecord) => d.docDate >= from && d.docDate <= to
-    const confirmed = docs.filter((d) => d.status === 'CONFIRMED' && inRange(d))
-    const unapproved = docs.filter((d) => (d.status === 'REVIEW_PENDING' || d.status === 'MECHANIC_PENDING') && inRange(d))
-
-    const rows = new Map<string, SettlementRow>()
-    for (const doc of confirmed) {
-      for (const item of doc.items) {
-        if (item.notPart || !item.partCode || !item.quantity) continue
-        const part = partByCode(item.partCode)!
-        const row = rows.get(part.partCode) ?? {
-          partCode: part.partCode,
-          partName: part.partName,
-          startQty: 0,
-          inQty: 0,
-          outQty: 0,
-          endQty: part.onHand,
-          inAmount: 0,
-        }
-        if (doc.direction === 'IN') {
-          row.inQty += item.quantity
-          row.inAmount += item.quantity * (item.unitPrice ?? 0)
-        } else row.outQty += item.quantity
-        rows.set(part.partCode, row)
-      }
-    }
-    const result = [...rows.values()]
-      // 목업 재고는 이력과 따로 맞춘 값이라, 시작 재고가 음수가 되지 않게 보정하고 끝 재고를 다시 계산함
-      .map((r) => {
-        const startQty = Math.max(0, r.endQty - r.inQty + r.outQty)
-        return { ...r, startQty, endQty: startQty + r.inQty - r.outQty }
-      })
-      .sort((a, b) => a.partCode.localeCompare(b.partCode))
-
-    const byVendor = new Map<string, { vendor: string; count: number; amount: number }>()
-    for (const doc of confirmed.filter((d) => d.direction === 'IN')) {
-      const key = doc.vendorName ?? '(거래처 없음)'
-      const row = byVendor.get(key) ?? { vendor: key, count: 0, amount: 0 }
-      row.count++
-      row.amount += doc.amount ?? 0
-      byVendor.set(key, row)
-    }
-
-    return HttpResponse.json({
-      rows: result,
-      vendors: [...byVendor.values()].sort((a, b) => b.amount - a.amount),
-      documents: confirmed.sort((a, b) => b.docDate.localeCompare(a.docDate)).map(toSummary),
-      unapprovedCount: unapproved.length,
+    const s = settle(from, to)
+    const SEP = '(부가세 별도)'
+    const rows: unknown[][] = [
+      ['[요약]'],
+      ['항목', '값'],
+      ['기간', `${from} ~ ${to}`],
+      ['확정 문서 수', s.documents.length],
+      [`입고 금액 합계${SEP}`, s.totalInAmount],
+      ['부가세(10%)', vatOf(s.totalInAmount)],
+      ['입고 금액 합계(부가세 포함)', withVat(s.totalInAmount)],
+      ['확정되지 않은 문서 수(이 결산에 빠져 있음)', s.unconfirmedCount],
+      [],
+      ['[코드별]'],
+      ['표준코드', '품명', '부품종류', '단위', '기초', '입고', '출고', '기말', `입고금액${SEP}`],
+      ...s.byPart.map((p) => [p.code, p.name, p.kindName, p.unit, p.start, p.in, p.out, p.end, p.inAmount]),
+      [],
+      ['[거래처별]'],
+      ['거래처', '문서 수', `입고금액${SEP}`, '부가세(10%)', '입고금액(부가세 포함)'],
+      ...s.byVendor.map((v) => [v.vendorName, v.documentCount, v.amount, vatOf(v.amount), withVat(v.amount)]),
+      [],
+      ['[증빙 문서]'],
+      ['문서번호', '구분', '서류 일자', '거래처', '차량번호', `금액${SEP}`],
+      ...s.documents.map((d) => [d.docNo, d.direction === 'IN' ? '입고' : '출고', d.day, d.vendorName, d.plateNo, d.amount]),
+    ]
+    const fileName = `결산_${from}_${to}.csv`
+    return new HttpResponse(toCsv(rows), {
+      headers: {
+        'Content-Type': 'text/csv; charset=UTF-8',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      },
     })
   }),
 
   /* ---------- 기준 정보 ---------- */
 
-  http.get(`${API}/vehicles`, () => HttpResponse.json(vehicles)),
-  http.get(`${API}/vendors`, () => HttpResponse.json(vendors)),
-  http.get(`${API}/aliases`, () => HttpResponse.json(aliases)),
+  /* ---------- 기준 정보 파일 (/master/vehicles 보다 먼저) ---------- */
+
+  http.get(`${API}/master/csv/:type`, ({ params }) => {
+    const { fileName, text } = exportCsv(params.type as MasterCsvType)
+    return new HttpResponse(text, {
+      headers: {
+        'Content-Type': 'text/csv; charset=UTF-8',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      },
+    })
+  }),
+
+  ...(['/preview', ''] as const).map((suffix) =>
+    http.post(`${API}/master/csv/:type${suffix}`, async ({ params, request }) => {
+      await delay(500)
+      const file = (await request.formData()).get('file')
+      if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
+      try {
+        return HttpResponse.json(await importFile(params.type as MasterCsvType, file, suffix === ''))
+      } catch (e) {
+        if (e instanceof ImportError) return fail(400, e.code, e.message)
+        throw e
+      }
+    }),
+  ),
+
+  /* ---------- 기존 기록 정리 ---------- */
+
+  http.post(`${API}/import/preview`, async ({ request }) => {
+    await delay(400)
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
+    return importCall(() => legacy.previewFile(file))
+  }),
+
+  http.post(`${API}/import/candidates`, async ({ request }) => {
+    await delay(600)
+    const form = await request.formData()
+    const file = form.get('file')
+    if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
+    const nameColumn = String(form.get('nameColumn') ?? '')
+    const partNoColumn = form.get('partNoColumn')
+    return importCall(() => legacy.createCandidates(file, nameColumn, partNoColumn ? String(partNoColumn) : null))
+  }),
+
+  http.get(`${API}/import/candidates`, async ({ request }) => {
+    await delay(200)
+    const status = new URL(request.url).searchParams.get('status') ?? 'PENDING'
+    if (!['PENDING', 'REGISTERED', 'EXCLUDED'].includes(status))
+      return fail(400, 'INVALID_INPUT', '상태 값이 올바르지 않습니다.')
+    return HttpResponse.json(legacy.groups(status as 'PENDING'))
+  }),
+
+  http.post(`${API}/import/candidates/suggest`, async () => {
+    await delay(900)
+    return HttpResponse.json(legacy.suggest())
+  }),
+
+  http.post(`${API}/import/candidates/:action`, async ({ params, request }) => {
+    await delay(300)
+    const body = (await request.json()) as { ids?: unknown; partKindId?: unknown; reason?: unknown }
+    return importCall(() => {
+      if (params.action === 'register') return { count: legacy.register(body.ids, body.partKindId) }
+      if (params.action === 'exclude') return { count: legacy.exclude(body.ids, body.reason) }
+      if (params.action === 'restore') return { count: legacy.restore(body.ids) }
+      throw new ImportError('NOT_FOUND', '없는 주소입니다.')
+    })
+  }),
+
+  http.get(`${API}/master/vehicles`, () =>
+    HttpResponse.json(
+      vehicles.map((v) => ({
+        id: v.id,
+        plateNo: v.plateNo,
+        typeId: 0,
+        typeCode: v.vehicleType,
+        typeName: v.vehicleType,
+        powertrain: v.powertrain,
+        modelYear: v.modelYear,
+        active: true,
+      })),
+    ),
+  ),
+  http.get(`${API}/master/vendors`, () =>
+    HttpResponse.json(
+      vendors.map((v) => ({
+        id: v.id,
+        name: v.name,
+        active: v.active,
+        aliases: v.aliases.split(',').map((alias, i) => ({ id: v.id * 100 + i, alias: alias.trim() })),
+      })),
+    ),
+  ),
+  http.get(`${API}/master/aliases`, () =>
+    HttpResponse.json(
+      aliases.map((a) => {
+        const fixed = a.fixedCode ? partByCode(a.fixedCode) : undefined
+        return {
+          id: a.id,
+          aliasText: a.alias,
+          kindId: kindId(a.partKind),
+          kindName: a.partKind,
+          fixedPartId: fixed?.partId ?? null,
+          fixedPartCode: a.fixedCode,
+          fixedVendorId: null,
+          fixedVendorName: a.fixedVendor,
+          source: a.source,
+          active: a.active,
+          createdBy: null,
+          createdAt: null,
+        }
+      }),
+    ),
+  ),
+  http.get(`${API}/master/part-kinds`, () =>
+    HttpResponse.json(
+      partKinds.map((k) => ({
+        ...k,
+        partGroup: '',
+        codeCount: parts.filter((p) => p.partKind === k.name).length,
+      })),
+    ),
+  ),
+  http.get(`${API}/master/parts`, () =>
+    HttpResponse.json(
+      parts.map((p) => ({
+        id: p.partId,
+        code: p.partCode,
+        name: p.partName,
+        kindId: kindId(p.partKind),
+        kindName: p.partKind,
+        active: true,
+      })),
+    ),
+  ),
   http.get(`${API}/settings`, () => HttpResponse.json(settings)),
-  http.get(`${API}/users`, () => HttpResponse.json(users)),
+  http.get(`${API}/users`, () => HttpResponse.json(users.map(toUserResponse))),
 ]

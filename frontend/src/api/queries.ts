@@ -1,174 +1,591 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+/**
+ * 화면이 쓰는 API 훅. 주소·요청 모양은 백엔드(docs/api.md) 그대로이고,
+ * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
+ */
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import type { ClosingResult, Direction, DocStatus, User } from '@/types/domain'
+import { ALL_DOC_STATUSES } from '@/types/domain'
+import { toYmd } from '@/lib/format'
+import { api, download } from './client'
+import {
+  toAlias,
+  toCurrentShift,
+  toDashboard,
+  toDocumentDetail,
+  toDocumentSummary,
+  toMechanicDocument,
+  toPart,
+  toPartKind,
+  toSetting,
+  toSettlement,
+  toShift,
+  toStockItem,
+  toStockHistory,
+  toUser,
+  toVehicle,
+  toVendor,
+} from './adapters'
 import type {
-  Alias,
-  AlertsData,
-  ClosingResult,
-  CurrentShift,
-  DashboardData,
-  Direction,
-  DocStatus,
-  DocumentDetail,
-  DocumentSummary,
-  SettingItem,
-  SettlementData,
-  StockItem,
-  StockStatus,
-  User,
-  Vehicle,
-  Vendor,
-} from '@/types/domain'
-import { api } from './client'
+  AdminDocumentDetail,
+  AliasView,
+  CandidateCreateResult,
+  CandidateGroup,
+  CandidateStatus,
+  Dashboard,
+  DocumentSummaryDto,
+  LoginResponse,
+  LoginStep,
+  MechanicDocumentView,
+  OtpSetup,
+  PartKindView,
+  PartView,
+  SettingView,
+  Settlement,
+  ShiftStatusView,
+  StockRow,
+  StockHistoryDto,
+  FilePreview,
+  ImportResult,
+  MasterCsvType,
+  SuggestResult,
+  UserResponse,
+  VehicleView,
+  VendorView,
+} from './dto'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
   shift: ['me', 'shift'] as const,
   myDocuments: ['documents', 'mine'] as const,
+  myDocument: (id: number) => ['documents', 'mine', id] as const,
   documents: (status: DocStatus | 'ALL') => ['documents', 'list', status] as const,
   document: (id: number) => ['documents', 'detail', id] as const,
-  stocks: (statuses: StockStatus[], vehicle?: string) => ['stocks', statuses, vehicle ?? ''] as const,
+  stocks: (vehicleId?: number) => ['stocks', vehicleId ?? 'all'] as const,
+  stockAlerts: ['stocks', 'alerts'] as const,
+  stockHistory: (partId: number, query: StockHistoryParams) => ['stocks', 'history', partId, query] as const,
   dashboard: ['dashboard'] as const,
-  alerts: ['alerts'] as const,
+  mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
+    ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from] as const,
   settlement: (from: string, to: string) => ['settlement', from, to] as const,
   master: (name: string) => ['master', name] as const,
 }
 
+const isReading = (doc: { readStatus: string } | undefined) =>
+  doc?.readStatus === 'WAITING' || doc?.readStatus === 'READING'
+
 /* ---------- 로그인 ---------- */
 
+export interface LoginResult {
+  /** 다음 단계. DONE이면 로그인 끝 */
+  next: LoginStep
+  user: User | null
+  /** 인증 앱을 처음 등록했을 때 한 번만 보여 주는 복구 코드 */
+  recoveryCodes: string[]
+}
+
+const toLoginResult = (r: LoginResponse): LoginResult => ({
+  next: r.next,
+  user: r.user ? toUser(r.user) : null,
+  recoveryCodes: r.recoveryCodes ?? [],
+})
+
 export const useLoginMutation = () =>
-  useMutation({ mutationFn: (email: string) => api.post<User>('/auth/login', { email }) })
+  useMutation({
+    mutationFn: ({ email, password }: { email: string; password: string }) =>
+      api.post<LoginResponse>('/auth/login', { email, password }).then(toLoginResult),
+  })
+
+/** 첫 로그인·임시 비밀번호일 때 새 비밀번호 정하기 */
+export const useFirstPasswordMutation = () =>
+  useMutation({
+    mutationFn: (newPassword: string) =>
+      api.post<LoginResponse>('/auth/password/first', { newPassword }).then(toLoginResult),
+  })
+
+/** 관리팀 인증 앱 등록: 비밀값과 등록 주소(otpauth://) */
+export const useOtpSetupMutation = () => useMutation({ mutationFn: () => api.post<OtpSetup>('/auth/otp/setup') })
+
+export const useOtpConfirmMutation = () =>
+  useMutation({
+    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/confirm', { code }).then(toLoginResult),
+  })
+
+export const useOtpVerifyMutation = () =>
+  useMutation({
+    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/verify', { code }).then(toLoginResult),
+  })
 
 export const useLogoutMutation = () => useMutation({ mutationFn: () => api.post<void>('/auth/logout') })
 
-/* ---------- 정비원 ---------- */
+/* ---------- 정비원: 근무조 ---------- */
 
 export const useCurrentShiftQuery = () =>
-  useQuery({ queryKey: keys.shift, queryFn: () => api.get<CurrentShift>('/me/shift') })
+  useQuery({
+    queryKey: keys.shift,
+    queryFn: () => api.get<ShiftStatusView[]>('/shift/mine'),
+    select: (list) => toCurrentShift(list),
+  })
 
 export function useCloseShiftMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (result: ClosingResult) => api.post<CurrentShift>('/me/shift/closing', { result }),
-    onSuccess: (shift) => client.setQueryData(keys.shift, shift),
-  })
-}
-
-export const useMyDocumentsQuery = (limit = 15) =>
-  useQuery({
-    queryKey: keys.myDocuments,
-    queryFn: () => api.get<DocumentSummary[]>('/documents', { query: { mine: 1, limit } }),
-    // 판독 중인 문서가 있으면 3초마다 상태를 다시 읽음
-    refetchInterval: (query) =>
-      query.state.data?.some((d) => d.readStatus === 'WAITING' || d.readStatus === 'READING')
-        ? REFETCH_INTERVAL.readingStatus
-        : false,
-  })
-
-export function useRegisterDocumentMutation() {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: ({ direction, photo }: { direction: Direction; photo: Blob | null }) => {
-      const form = new FormData()
-      form.append('direction', direction)
-      if (photo) form.append('photo', photo, 'photo.jpg')
-      return api.post<DocumentSummary>('/documents', form)
-    },
-    onSuccess: () => client.invalidateQueries({ queryKey: ['documents'] }),
-  })
-}
-
-/* ---------- 문서 ---------- */
-
-export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
-  useQuery({
-    queryKey: keys.documents(status),
-    queryFn: () => api.get<DocumentSummary[]>('/documents', { query: { status } }),
-    refetchInterval: REFETCH_INTERVAL.reviewList,
-  })
-
-export const useDocumentQuery = (id: number) =>
-  useQuery({
-    queryKey: keys.document(id),
-    queryFn: () => api.get<DocumentDetail>(`/documents/${id}`),
-    refetchInterval: (query) => {
-      const status = query.state.data?.readStatus
-      return status === 'WAITING' || status === 'READING' ? REFETCH_INTERVAL.readingStatus : false
-    },
-  })
-
-function useDocumentAction<TVariables>(id: number, request: (variables: TVariables) => Promise<DocumentDetail>) {
-  const client = useQueryClient()
-  return useMutation({
-    mutationFn: request,
-    onSuccess: (doc) => {
-      client.setQueryData(keys.document(id), doc)
-      client.invalidateQueries({ queryKey: ['documents', 'list'] })
-      client.invalidateQueries({ queryKey: keys.myDocuments })
+    mutationFn: ({ shiftDate, result }: { shiftDate: string; result: ClosingResult }) =>
+      api.post<ShiftStatusView>('/shift/mine', { shiftDate, result, note: null }).then(toShift),
+    onSuccess: () => {
       client.invalidateQueries({ queryKey: keys.shift })
       client.invalidateQueries({ queryKey: keys.dashboard })
-      client.invalidateQueries({ queryKey: ['stocks'] })
-      client.invalidateQueries({ queryKey: keys.alerts })
+    },
+  })
+}
+
+/* ---------- 정비원: 내 문서 ---------- */
+
+/** 최근 등록 15건(서버가 정함) */
+export const useMyDocumentsQuery = () =>
+  useQuery({
+    queryKey: keys.myDocuments,
+    queryFn: () => api.get<MechanicDocumentView[]>('/documents/mine').then((list) => list.map(toMechanicDocument)),
+    // 판독 중인 문서가 있으면 3초마다 상태를 다시 읽음
+    refetchInterval: (query) => (query.state.data?.some(isReading) ? REFETCH_INTERVAL.readingStatus : false),
+  })
+
+/** 처리하지 않은 반려 문서(다시 찍거나 등록 취소해야 함) */
+export const useMyRejectedQuery = () =>
+  useQuery({
+    queryKey: [...keys.myDocuments, 'rejected'] as const,
+    queryFn: () =>
+      api.get<MechanicDocumentView[]>('/documents/mine/rejected').then((list) => list.map(toMechanicDocument)),
+    refetchInterval: REFETCH_INTERVAL.mechanicRejected,
+  })
+
+export const useMyDocumentQuery = (id: number) =>
+  useQuery({
+    queryKey: keys.myDocument(id),
+    queryFn: () => api.get<MechanicDocumentView>(`/documents/mine/${id}`).then(toMechanicDocument),
+    // 판독 중이면 3초, 확인 대기면 10초마다(기한이 지나면 관리팀으로 자동으로 넘어감)
+    refetchInterval: (query) => {
+      const doc = query.state.data
+      if (isReading(doc)) return REFETCH_INTERVAL.readingStatus
+      return doc?.status === 'MECHANIC_PENDING' ? REFETCH_INTERVAL.mechanicConfirm : false
+    },
+  })
+
+function invalidateAfterDocumentChange(client: QueryClient) {
+  client.invalidateQueries({ queryKey: ['documents'] })
+  client.invalidateQueries({ queryKey: keys.shift })
+  client.invalidateQueries({ queryKey: keys.dashboard })
+  client.invalidateQueries({ queryKey: ['stocks'] })
+  client.invalidateQueries({ queryKey: ['settlement'] })
+}
+
+function useMyDocumentAction<TVariables>(id: number, request: (variables: TVariables) => Promise<MechanicDocumentView>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: TVariables) => request(variables).then(toMechanicDocument),
+    onSuccess: (doc) => {
+      client.setQueryData(keys.myDocument(id), doc)
+      invalidateAfterDocumentChange(client)
     },
   })
 }
 
 export const useMechanicConfirmMutation = (id: number) =>
-  useDocumentAction(id, () => api.post<DocumentDetail>(`/documents/${id}/mechanic-confirm`))
+  useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/confirm`))
 
 export const useMechanicCancelMutation = (id: number) =>
-  useDocumentAction(id, () => api.post<DocumentDetail>(`/documents/${id}/mechanic-cancel`))
+  useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
-export interface ItemPatch {
-  itemId: number
-  partCode?: string | null
-  quantity?: number | null
-  unitPrice?: number | null
-  notPart?: boolean
-  remember?: boolean
-  viaRecommendation?: boolean
+/** 반려 문서 등록 취소 */
+export const useWithdrawMutation = (id: number) =>
+  useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/withdraw`))
+
+const photoForm = (photo: Blob, direction?: Direction) => {
+  const form = new FormData()
+  if (direction) form.append('direction', direction)
+  form.append('photo', photo, 'photo.jpg')
+  return form
 }
 
-export const useUpdateItemMutation = (id: number) =>
-  useDocumentAction(id, ({ itemId, ...patch }: ItemPatch) =>
-    api.patch<DocumentDetail>(`/documents/${id}/items/${itemId}`, patch),
-  )
+export function useRegisterDocumentMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    /** reshootOf가 있으면 반려 문서를 다시 찍음(구분은 원래 문서와 같음). 응답은 새 문서 */
+    mutationFn: ({ direction, photo, reshootOf }: { direction: Direction; photo: Blob; reshootOf?: number }) =>
+      (reshootOf
+        ? api.post<MechanicDocumentView>(`/documents/mine/${reshootOf}/reshoot`, photoForm(photo))
+        : api.post<MechanicDocumentView>('/documents/mine', photoForm(photo, direction))
+      ).then(toMechanicDocument),
+    onSuccess: () => invalidateAfterDocumentChange(client),
+  })
+}
+
+/* ---------- 관리팀: 문서 ---------- */
+
+const statusParam = (status: DocStatus | 'ALL') => (status === 'ALL' ? ALL_DOC_STATUSES : [status])
+
+export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
+  useQuery({
+    queryKey: keys.documents(status),
+    queryFn: () =>
+      api
+        .get<DocumentSummaryDto[]>('/documents', { query: { status: statusParam(status), limit: 500 } })
+        .then((list) => list.map(toDocumentSummary)),
+    refetchInterval: REFETCH_INTERVAL.reviewList,
+  })
+
+/**
+ * 정비원이 등록한 입출고 문서. mechanicId가 null이면 전체 정비원.
+ * 백엔드 목록은 등록자·기간 조건이 없어 최근 500건을 받아 화면에서 거름.
+ */
+export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
+  useQuery({
+    queryKey: keys.mechanicDocuments(mechanicId, direction, from),
+    queryFn: () =>
+      api
+        .get<DocumentSummaryDto[]>('/documents', {
+          query: { status: ALL_DOC_STATUSES, direction: direction === 'ALL' ? undefined : direction, limit: 500 },
+        })
+        .then((list) =>
+          list
+            .map(toDocumentSummary)
+            .filter(
+              (d) => (mechanicId == null || d.registeredById === mechanicId) && toYmd(new Date(d.registeredAt)) >= from,
+            ),
+        ),
+  })
+
+export const useDocumentQuery = (id: number) =>
+  useQuery({
+    queryKey: keys.document(id),
+    queryFn: () => api.get<AdminDocumentDetail>(`/documents/${id}`).then(toDocumentDetail),
+    refetchInterval: (query) => (isReading(query.state.data) ? REFETCH_INTERVAL.readingStatus : false),
+  })
+
+/** 여러 문서 상세를 한 번에(결산의 차량별 부품 집계). 문서 상세와 같은 캐시를 씀 */
+export const useDocumentDetailsQuery = (ids: number[]) =>
+  useQueries({
+    queries: ids.map((id) => ({
+      queryKey: keys.document(id),
+      queryFn: () => api.get<AdminDocumentDetail>(`/documents/${id}`).then(toDocumentDetail),
+    })),
+    combine: (results) => ({
+      data: results.every((r) => r.data) ? results.map((r) => r.data!) : undefined,
+      isPending: results.some((r) => r.isPending),
+      error: results.find((r) => r.error)?.error ?? null,
+    }),
+  })
+
+function useDocumentAction<TVariables>(id: number, request: (variables: TVariables) => Promise<AdminDocumentDetail>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: TVariables) => request(variables).then(toDocumentDetail),
+    onSuccess: (doc) => {
+      client.setQueryData(keys.document(id), doc)
+      invalidateAfterDocumentChange(client)
+    },
+  })
+}
+
+/**
+ * 품목 한 줄 고치기. 백엔드는 바꿀 것마다 주소가 따로라 순서대로 부르고,
+ * 매번 돌아온 version을 다음 요청에 씀(어긋나면 409 STALE_VERSION).
+ */
+export interface ItemPatch {
+  itemId: number
+  version: number
+  notPart?: boolean
+  /** AI 추천 부품종류 승인 */
+  recommendedKind?: string
+  /** 부품종류 직접 선택 */
+  partKindId?: number
+  partId?: number
+  /** 이 표기를 별칭으로 기억 */
+  remember?: boolean
+  values?: { quantity: number | null; unitPrice: number | null }
+}
+
+async function patchItem(id: number, patch: ItemPatch) {
+  const base = `/documents/${id}/items/${patch.itemId}`
+  let version = patch.version
+  let doc: AdminDocumentDetail | null = null
+  const run = async (call: (v: number) => Promise<AdminDocumentDetail>) => {
+    doc = await call(version)
+    version = doc.version
+  }
+  if (patch.notPart !== undefined) {
+    await run((v) => api.put(`${base}/not-part`, { version: v, notPart: patch.notPart }))
+  }
+  if (patch.recommendedKind) {
+    await run((v) => api.post(`${base}/recommendation`, { version: v, kindName: patch.recommendedKind }))
+  }
+  if (patch.partKindId != null) {
+    await run((v) =>
+      api.put(`${base}/kind`, { version: v, partKindId: patch.partKindId, remember: patch.remember ?? false }),
+    )
+  }
+  if (patch.partId != null) {
+    await run((v) => api.put(`${base}/part`, { version: v, partId: patch.partId, remember: patch.remember ?? false }))
+  }
+  if (patch.values) {
+    await run((v) => api.put(`${base}/values`, { version: v, ...patch.values }))
+  }
+  return doc ?? api.get<AdminDocumentDetail>(`/documents/${id}`)
+}
+
+export const useUpdateItemMutation = (id: number) => useDocumentAction(id, (patch: ItemPatch) => patchItem(id, patch))
 
 export const useApproveMutation = (id: number) =>
-  useDocumentAction(id, (version: number) => api.post<DocumentDetail>(`/documents/${id}/approve`, { version }))
+  useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/approve`, { version }))
 
-export const useCancelDocumentMutation = (id: number) =>
-  useDocumentAction(id, (reason: string) => api.post<DocumentDetail>(`/documents/${id}/cancel`, { reason }))
+/** 반려: 정비원에게 사유와 함께 돌려보냄(정비원이 다시 촬영하거나 등록을 취소함) */
+export const useRejectMutation = (id: number) =>
+  useDocumentAction(id, ({ version, reason }: { version: number; reason: string }) =>
+    api.post<AdminDocumentDetail>(`/documents/${id}/reject`, { version, reason }),
+  )
+
+/** 승인 취소: 재고에서 빠지고 검토 대기로 돌아감(사유 필수) */
+export const useUnapproveMutation = (id: number) =>
+  useDocumentAction(id, ({ version, reason }: { version: number; reason: string }) =>
+    api.post<AdminDocumentDetail>(`/documents/${id}/unapprove`, { version, reason }),
+  )
+
+export interface NewItem {
+  version: number
+  rawName: string
+  rawPartNo: string | null
+  quantity: number | null
+  unitPrice: number | null
+  /** 추가하면서 바로 지정할 표준코드(없으면 서버가 별칭·품번으로 찾은 결과 그대로) */
+  partId?: number | null
+  /** 이 표기를 별칭으로 기억 */
+  remember?: boolean
+}
+
+/**
+ * 줄 추가: 서류에 있는데 AI가 못 읽은 줄을 관리팀이 직접 넣음.
+ * 백엔드 줄 추가 API는 표준코드를 받지 않아서, 추가한 뒤 그 줄에 표준코드 지정을 이어서 부름.
+ */
+async function addItem(id: number, { partId, remember, ...body }: NewItem) {
+  const doc = await api.post<AdminDocumentDetail>(`/documents/${id}/items`, body)
+  // 새 줄은 id가 가장 큼
+  const added = doc.items.reduce<(typeof doc.items)[number] | null>((max, i) => (!max || i.id > max.id ? i : max), null)
+  if (partId == null || !added || added.part?.id === partId) return doc
+  return api.put<AdminDocumentDetail>(`/documents/${id}/items/${added.id}/part`, {
+    version: doc.version,
+    partId,
+    remember: remember ?? false,
+  })
+}
+
+/** 문서 머리 정보 고치기. 바뀐 것만 보냄 */
+export interface HeaderPatch {
+  version: number
+  /** 구분을 바꾸면 모든 줄의 코드를 처음부터 다시 정함(먼저 보냄) */
+  direction?: Direction
+  /** 차량(출고). 바꾸면 차량이 필요한 줄의 코드를 다시 정함 */
+  vehicleId?: number
+  /** 서류 일자와 거래처는 백엔드가 한 요청으로 받음. 둘 중 하나만 바꿔도 지금 값을 같이 보냄 */
+  header?: { docDate: string | null; vendorId: number | null }
+}
+
+/** 구분 → 차량 → 일자·거래처 순서로 부르고, 매번 돌아온 version을 다음 요청에 씀 */
+async function patchHeader(id: number, patch: HeaderPatch) {
+  const base = `/documents/${id}`
+  let version = patch.version
+  let doc: AdminDocumentDetail | null = null
+  const run = async (call: (v: number) => Promise<AdminDocumentDetail>) => {
+    doc = await call(version)
+    version = doc.version
+  }
+  if (patch.direction) await run((v) => api.put(`${base}/direction`, { version: v, direction: patch.direction }))
+  if (patch.vehicleId != null) await run((v) => api.put(`${base}/vehicle`, { version: v, vehicleId: patch.vehicleId }))
+  if (patch.header) await run((v) => api.put(`${base}/header`, { version: v, ...patch.header }))
+  if (!doc) throw new Error('바뀐 내용이 없습니다.')
+  return doc as AdminDocumentDetail
+}
+
+export const useUpdateHeaderMutation = (id: number) => useDocumentAction(id, (patch: HeaderPatch) => patchHeader(id, patch))
+
+export const useAddItemMutation = (id: number) => useDocumentAction(id, (body: NewItem) => addItem(id, body))
+
+/** 줄 삭제: 잘못 읽힌 줄을 지움(사유 필수, 수정이력에 남음) */
+export const useRemoveItemMutation = (id: number) =>
+  useDocumentAction(id, ({ itemId, version, reason }: { itemId: number; version: number; reason: string }) =>
+    api.post<AdminDocumentDetail>(`/documents/${id}/items/${itemId}/remove`, { version, reason }),
+  )
 
 /* ---------- 재고·대시보드 ---------- */
 
-export const useStocksQuery = (statuses: StockStatus[] = [], vehicle?: string, refetchInterval?: number) =>
+/** 관리팀 재고 현황. vehicleId를 주면 그 차량에 맞는 부품만 */
+export const useStocksQuery = (vehicleId?: number) =>
   useQuery({
-    queryKey: keys.stocks(statuses, vehicle),
-    queryFn: () => api.get<StockItem[]>('/stocks', { query: { status: statuses, vehicle } }),
+    queryKey: keys.stocks(vehicleId),
+    queryFn: () => api.get<StockRow[]>('/stock', { query: { vehicleId } }).then((list) => list.map(toStockItem)),
+  })
+
+export interface StockHistoryParams {
+  from: string
+  to: string
+  /** 0부터 */
+  page: number
+  size: number
+}
+
+/** 품목 하나의 기간별 입출고 내역(승인된 문서만, 서버에서 페이지 나눔). ※ 백엔드 API 추가 요청 중 */
+export const useStockHistoryQuery = (partId: number, query: StockHistoryParams) =>
+  useQuery({
+    queryKey: keys.stockHistory(partId, query),
+    queryFn: () =>
+      api.get<StockHistoryDto>(`/stock/${partId}/history`, { query: { ...query } }).then(toStockHistory),
+    // 페이지·기간을 바꾸는 동안 이전 표를 보여 줌(다른 품목 것은 안 씀)
+    placeholderData: (prev) => (prev?.partId === partId ? prev : undefined),
+  })
+
+/** 부족·음수 재고(정비원도 볼 수 있음) */
+export const useStockAlertsQuery = (refetchInterval?: number) =>
+  useQuery({
+    queryKey: keys.stockAlerts,
+    queryFn: () => api.get<StockRow[]>('/stock/alerts').then((list) => list.map(toStockItem)),
     refetchInterval,
   })
 
-export const useDashboardQuery = () =>
-  useQuery({
-    queryKey: keys.dashboard,
-    queryFn: () => api.get<DashboardData>('/dashboard'),
-    refetchInterval: REFETCH_INTERVAL.dashboard,
-  })
+const fetchDashboard = () => api.get<Dashboard>('/report/dashboard').then(toDashboard)
 
-export const useAlertsQuery = () => useQuery({ queryKey: keys.alerts, queryFn: () => api.get<AlertsData>('/alerts') })
+export const useDashboardQuery = () =>
+  useQuery({ queryKey: keys.dashboard, queryFn: fetchDashboard, refetchInterval: REFETCH_INTERVAL.dashboard })
+
+/** 정비원별 최근 7일 마감 현황(대시보드 응답의 week) */
+export const useMechanicClosingsQuery = () =>
+  useQuery({ queryKey: keys.dashboard, queryFn: fetchDashboard, select: (d) => d.mechanicClosings })
 
 export const useSettlementQuery = (from: string, to: string) =>
   useQuery({
     queryKey: keys.settlement(from, to),
-    queryFn: () => api.get<SettlementData>('/settlement', { query: { from, to } }),
+    queryFn: () => api.get<Settlement>('/report/settlement', { query: { from, to } }).then(toSettlement),
   })
 
 /* ---------- 기준 정보 ---------- */
 
-const useMaster = <T,>(name: string) =>
-  useQuery({ queryKey: keys.master(name), queryFn: () => api.get<T>(`/${name}`), staleTime: 60_000 })
+function useMaster<TDto, T>(name: string, path: string, map: (dto: TDto) => T) {
+  return useQuery({
+    queryKey: keys.master(name),
+    queryFn: () => api.get<TDto[]>(path).then((list) => list.map(map)),
+    staleTime: 60_000,
+  })
+}
 
-export const useVehiclesQuery = () => useMaster<Vehicle[]>('vehicles')
-export const useVendorsQuery = () => useMaster<Vendor[]>('vendors')
-export const useAliasesQuery = () => useMaster<Alias[]>('aliases')
-export const useSettingsQuery = () => useMaster<SettingItem[]>('settings')
-export const useUsersQuery = () => useMaster<User[]>('users')
+export const useVehiclesQuery = () => useMaster<VehicleView, ReturnType<typeof toVehicle>>('vehicles', '/master/vehicles', toVehicle)
+export const useVendorsQuery = () => useMaster<VendorView, ReturnType<typeof toVendor>>('vendors', '/master/vendors', toVendor)
+export const useAliasesQuery = () => useMaster<AliasView, ReturnType<typeof toAlias>>('aliases', '/master/aliases', toAlias)
+export const usePartKindsQuery = () =>
+  useMaster<PartKindView, ReturnType<typeof toPartKind>>('part-kinds', '/master/part-kinds', toPartKind)
+export const usePartsQuery = () => useMaster<PartView, ReturnType<typeof toPart>>('parts', '/master/parts', toPart)
+export const useSettingsQuery = () =>
+  useMaster<SettingView, ReturnType<typeof toSetting>>('settings', '/settings', toSetting)
+export const useUsersQuery = () => useMaster<UserResponse, User>('users', '/users', toUser)
+
+/* ---------- 기준 정보 파일 가져오기 ---------- */
+
+/** 파일 첫 줄(열 이름). 백엔드 MasterCsvService.CsvType과 같음 */
+export const MASTER_CSV_COLUMNS: Record<MasterCsvType, string[]> = {
+  vehicles: ['차량번호', '차종코드', '연식', '사용'],
+  vendors: ['거래처명', '표기', '사용'],
+  parts: ['표준코드', '품명', '부품종류', '적용범위', '동력원', '적용차종', '연식시작', '연식끝', '단위', '안전재고', '기초재고', '초기단가', '사용'],
+  aliases: ['별칭', '부품종류', '고정코드', '고정거래처', '사용'],
+}
+
+/** 지금 등록된 기준 정보를 같은 양식의 CSV로 내려받음(가져오기 양식으로 씀) */
+/**
+ * 재고 현황 엑셀(백엔드 GET /stock/excel). 차량을 고르면 그 차량에 맞는 부품만.
+ * 상태 탭·검색어는 서버가 받지 않아 전체 목록이 내려옴. 목업은 엑셀을 못 만들어 CSV로 줌.
+ */
+export const downloadStockExcel = (vehicleId?: number) =>
+  download(`/stock/excel${vehicleId ? `?vehicleId=${vehicleId}` : ''}`, `재고현황_${toYmd(new Date())}.xlsx`)
+
+/**
+ * 결산 엑셀(백엔드 GET /report/settlement/excel, 7개 시트). 기간만 받음(차량 필터는 반영 안 됨).
+ * 파일의 금액은 서류 그대로의 공급가(부가세 별도)이고, 요약 시트에 부가세와 총액을 따로 적음.
+ */
+export const downloadSettlementExcel = (from: string, to: string) =>
+  download(`/report/settlement/excel?from=${from}&to=${to}`, `결산_${from}_${to}.xlsx`)
+
+export const downloadMasterCsv = (type: MasterCsvType, label: string) =>
+  download(`/master/csv/${type}`, `${label}_${toYmd(new Date())}.csv`)
+
+/**
+ * 엑셀·CSV로 기준 정보 추가·변경. apply=false면 미리보기만(DB 그대로).
+ * 반영은 오류 줄이 하나도 없을 때만 되고, 첫 열(차량번호·거래처명·표준코드·별칭)이 같으면 기존 항목을 고침.
+ */
+export const useMasterImportMutation = (type: MasterCsvType) => {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, apply }: { file: File; apply: boolean }) => {
+      const form = new FormData()
+      form.append('file', file)
+      return api.post<ImportResult>(`/master/csv/${type}${apply ? '' : '/preview'}`, form)
+    },
+    onSuccess: (result) => {
+      if (!result.applied) return
+      client.invalidateQueries({ queryKey: ['master'] })
+      client.invalidateQueries({ queryKey: ['stocks'] })
+    },
+  })
+}
+
+/* ---------- 기존 기록 정리(엑셀 대장 → 별칭) ---------- */
+
+const importKeys = {
+  all: ['import'] as const,
+  candidates: (status: CandidateStatus) => ['import', 'candidates', status] as const,
+}
+
+const fileForm = (file: File, fields: Record<string, string | null> = {}) => {
+  const form = new FormData()
+  form.append('file', file)
+  for (const [k, v] of Object.entries(fields)) if (v) form.append(k, v)
+  return form
+}
+
+/** 1단계: 열 이름과 앞 몇 줄 미리보기 */
+export const useImportPreviewMutation = () =>
+  useMutation({ mutationFn: (file: File) => api.post<FilePreview>('/import/preview', fileForm(file)) })
+
+/** 2단계: 고른 품명·품번 열로 후보 만들기 */
+export function useCreateCandidatesMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, nameColumn, partNoColumn }: { file: File; nameColumn: string; partNoColumn: string | null }) =>
+      api.post<CandidateCreateResult>('/import/candidates', fileForm(file, { nameColumn, partNoColumn })),
+    onSuccess: () => client.invalidateQueries({ queryKey: importKeys.all }),
+  })
+}
+
+export const useCandidatesQuery = (status: CandidateStatus) =>
+  useQuery({
+    queryKey: importKeys.candidates(status),
+    queryFn: () => api.get<CandidateGroup[]>(`/import/candidates?status=${status}`),
+  })
+
+/** AI 제안 한 번(요청당 몇 묶음). 화면이 remaining을 보고 이어서 부름 */
+export function useSuggestCandidatesMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<SuggestResult>('/import/candidates/suggest'),
+    onSettled: () => client.invalidateQueries({ queryKey: importKeys.all }),
+  })
+}
+
+/** 고른 표기를 부품종류의 별칭으로 등록 / 제외 / 제외 되돌리기 */
+export function useCandidateActionMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (action: { type: 'register'; ids: number[]; partKindId: number } | { type: 'exclude'; ids: number[]; reason: string | null } | { type: 'restore'; ids: number[] }) => {
+      const { type, ...body } = action
+      return api.post<{ count: number }>(`/import/candidates/${type}`, body)
+    },
+    onSuccess: (_result, action) => {
+      client.invalidateQueries({ queryKey: importKeys.all })
+      if (action.type === 'register') client.invalidateQueries({ queryKey: ['master'] })
+    },
+  })
+}
