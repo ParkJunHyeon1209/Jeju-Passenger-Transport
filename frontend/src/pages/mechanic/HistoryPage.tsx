@@ -1,7 +1,7 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useDocumentQuery, useMyDocumentsQuery } from '@/api/queries'
+import { useMyDocumentQuery, useMyDocumentsQuery } from '@/api/queries'
 import { DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
@@ -84,7 +84,7 @@ const Detail = styled.div`
 `
 
 function DocItems({ id }: { id: number }) {
-  const { data, isPending } = useDocumentQuery(id)
+  const { data, isPending } = useMyDocumentQuery(id)
   if (isPending || !data) return <Loading label="품목 불러오는 중…" />
   return (
     <Detail>
@@ -135,7 +135,7 @@ function HistoryRow({ doc }: { doc: DocumentSummary }) {
 
 /** M-04 내 등록 내역(최근 15건) */
 export function HistoryPage() {
-  const { data, isPending, error, refetch } = useMyDocumentsQuery(15)
+  const { data, isPending, error, refetch } = useMyDocumentsQuery()
 
   return (
     <Stack>

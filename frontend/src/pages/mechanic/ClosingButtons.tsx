@@ -1,3 +1,4 @@
+import { closingBlockedReason } from '@/lib/closing'
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useCloseShiftMutation } from '@/api/queries'
@@ -44,11 +45,11 @@ const Chosen = styled(Reason)`
   color: ${({ theme }) => theme.status.success.fg};
 `
 
-type Choice = Extract<ClosingResult, 'DONE' | 'NO_USE'>
+type Choice = Extract<ClosingResult, 'REGISTERED_ALL' | 'NO_USAGE'>
 
 const OPTIONS: { value: Choice; label: string }[] = [
-  { value: 'DONE', label: '출고 등록 모두 완료' },
-  { value: 'NO_USE', label: '쓴 부품 없음' },
+  { value: 'REGISTERED_ALL', label: '출고 등록 모두 완료' },
+  { value: 'NO_USAGE', label: '쓴 부품 없음' },
 ]
 
 /** 근무조 마감 두 버튼(PRD M-03). 고를 수 없는 버튼은 이유를 바로 아래에 보여 줌 */
@@ -56,16 +57,12 @@ export function ClosingButtons({ shift }: { shift: CurrentShift }) {
   const close = useCloseShiftMutation()
   const [choice, setChoice] = useState<Choice | null>(null)
 
-  const blockedReason = (value: Choice) => {
-    if (value === 'DONE' && shift.pendingConfirmCount > 0) return `확인 안 한 문서 ${shift.pendingConfirmCount}건`
-    if (value === 'NO_USE' && shift.outCount > 0) return `출고 등록 ${shift.outCount}건 있음`
-    return null
-  }
+  const blockedReason = (value: Choice) => closingBlockedReason(shift, value)
 
   const submit = async () => {
     if (!choice) return
     try {
-      await close.mutateAsync(choice)
+      await close.mutateAsync({ shiftDate: shift.shiftDate, result: choice })
       toast(`‘${CLOSING_RESULT_LABEL[choice]}’로 마감했습니다.`)
       setChoice(null)
     } catch (e) {

@@ -1,0 +1,103 @@
+import styled from '@emotion/styled'
+import type { ReactNode } from 'react'
+import { Icon } from '@/components/ui/Icon'
+import { closingState, type ClosingTone } from '@/lib/closing'
+import { Table, TableWrap } from '@/components/ui/Table'
+import { formatMonthDay } from '@/lib/format'
+import { SHIFT_LABEL, type MechanicClosingRow } from '@/types/domain'
+
+const Cell = styled.td<{ $tone: ClosingTone; $compact: boolean }>`
+  text-align: center;
+  ${({ $compact }) => ($compact ? '&& { padding-left: 3px; padding-right: 3px; }' : '')}
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: ${({ $compact }) => ($compact ? '50px' : '64px')};
+    padding: ${({ $compact }) => ($compact ? '3px 4px' : '3px 6px')};
+    white-space: nowrap;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: ${({ theme, $tone }) =>
+      $tone === 'missing'
+        ? theme.status.danger.bg
+        : $tone === 'ok'
+          ? theme.status.success.bg
+          : $tone === 'open'
+            ? theme.status.info.bg
+            : theme.status.neutral.bg};
+    color: ${({ theme, $tone }) =>
+      $tone === 'missing'
+        ? theme.status.danger.fg
+        : $tone === 'ok'
+          ? theme.status.success.fg
+          : $tone === 'open'
+            ? theme.status.info.fg
+            : theme.status.neutral.fg};
+  }
+
+  small {
+    display: block;
+    margin-top: 3px;
+    font-size: 11px;
+    color: ${({ theme }) => theme.colors.textMuted};
+    white-space: nowrap;
+  }
+`
+
+interface ClosingGridProps {
+  rows: MechanicClosingRow[]
+  /** 좁은 카드용: 짧은 표기, 좁은 칸 */
+  compact?: boolean
+  /** 칸 아래에 그날 출고 등록 건수 표시 */
+  showCounts?: boolean
+  /** 정비원 이름 칸을 바꿔 그림(예: 링크) */
+  renderName?: (row: MechanicClosingRow) => ReactNode
+}
+
+/** 정비원 × 날짜 마감 결과 표. 빨간 칸은 기한이 지났는데 마감하지 않은 근무조 */
+export function ClosingGrid({ rows, compact = false, showCounts = false, renderName }: ClosingGridProps) {
+  return (
+    <TableWrap>
+      <Table>
+        <caption className="sr-only">정비원별 날짜별 마감 현황</caption>
+        <thead>
+          <tr>
+            <th scope="col">정비원</th>
+            {rows[0]?.days.map((d) => (
+              <th key={d.date} scope="col" className="center">
+                {formatMonthDay(d.date)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((m) => (
+            <tr key={m.mechanicId}>
+              <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                {renderName ? renderName(m) : m.mechanic} <small className="muted">{SHIFT_LABEL[m.shiftType]}</small>
+              </th>
+              {m.days.map((d) => {
+                const state = closingState(d, compact)
+                return (
+                  <Cell key={d.date} $tone={state.tone} $compact={compact}>
+                    <span>
+                      <Icon name={state.icon} size={12} />
+                      {state.label}
+                    </span>
+                    {showCounts && (
+                      <small>{d.outCount === 0 ? '출고 없음' : compact ? `출${d.outCount}` : `출고 ${d.outCount}건`}</small>
+                    )}
+                  </Cell>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </TableWrap>
+  )
+}

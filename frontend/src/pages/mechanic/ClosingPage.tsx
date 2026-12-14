@@ -1,3 +1,4 @@
+import { closingBlockedReason } from '@/lib/closing'
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -95,9 +96,9 @@ const Blocked = styled.span`
   color: ${({ theme }) => theme.status.danger.fg} !important;
 `
 
-const OPTIONS: { value: Extract<ClosingResult, 'DONE' | 'NO_USE'>; title: string; text: string }[] = [
-  { value: 'DONE', title: '출고 등록 모두 완료', text: '이번 근무조에 쓴 부품을 모두 등록했습니다.' },
-  { value: 'NO_USE', title: '쓴 부품 없음', text: '이번 근무조에는 부품을 쓰지 않았습니다.' },
+const OPTIONS: { value: Extract<ClosingResult, 'REGISTERED_ALL' | 'NO_USAGE'>; title: string; text: string }[] = [
+  { value: 'REGISTERED_ALL', title: '출고 등록 모두 완료', text: '이번 근무조에 쓴 부품을 모두 등록했습니다.' },
+  { value: 'NO_USAGE', title: '쓴 부품 없음', text: '이번 근무조에는 부품을 쓰지 않았습니다.' },
 ]
 
 export function ClosingPage() {
@@ -108,16 +109,12 @@ export function ClosingPage() {
   if (isPending) return <Loading />
   if (error || !shift) return <ErrorState error={error} onRetry={refetch} />
 
-  const blockedReason = (value: ClosingResult) => {
-    if (value === 'DONE' && shift.pendingConfirmCount > 0) return `확인하지 않은 문서 ${shift.pendingConfirmCount}건이 있습니다`
-    if (value === 'NO_USE' && shift.outCount > 0) return `출고 등록이 ${shift.outCount}건 있습니다`
-    return null
-  }
+  const blockedReason = (value: 'REGISTERED_ALL' | 'NO_USAGE') => closingBlockedReason(shift, value)
 
   const submit = async () => {
     if (!choice) return
     try {
-      await close.mutateAsync(choice)
+      await close.mutateAsync({ shiftDate: shift.shiftDate, result: choice })
       toast(`‘${CLOSING_RESULT_LABEL[choice]}’로 마감했습니다.`)
       setChoice(null)
     } catch (e) {
@@ -140,9 +137,9 @@ export function ClosingPage() {
             <dt>출고 등록</dt>
             <dd>{shift.outCount}건</dd>
           </div>
-          <div className={shift.pendingConfirmCount > 0 ? 'alert' : undefined}>
-            <dt>확인 대기</dt>
-            <dd>{shift.pendingConfirmCount}건</dd>
+          <div className={shift.openRejectedCount > 0 ? 'alert' : undefined}>
+            <dt>반려 문서</dt>
+            <dd>{shift.openRejectedCount}건</dd>
           </div>
           <div>
             <dt>마감 기한</dt>
@@ -165,11 +162,12 @@ export function ClosingPage() {
         </Facts>
       </Panel>
 
-      {shift.pendingConfirmCount > 0 && (
+      {shift.openRejectedCount > 0 && (
         <Notice $tone="warning">
           <Icon name="alert" size={16} />
           <span>
-            확인하지 않은 문서가 있으면 ‘출고 등록 모두 완료’을 고를 수 없습니다. <Link to="/mechanic">홈에서 확인하기 →</Link>
+            반려된 문서를 다시 찍거나 등록 취소해야 ‘출고 등록 모두 완료’를 고를 수 있습니다.{' '}
+            <Link to="/mechanic">홈에서 반려된 문서 보기 →</Link>
           </span>
         </Notice>
       )}
