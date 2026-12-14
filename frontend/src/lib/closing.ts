@@ -12,7 +12,7 @@ const LABEL: Record<ClosingResult, string> = {
 /** 좁은 카드(대시보드)용 짧은 표기 */
 const COMPACT: Record<ClosingResult, string> = {
   REGISTERED_ALL: '완료',
-  NO_USAGE: '미사용',
+  NO_USAGE: '사용 없음',
   DAY_OFF: '휴무',
   ADMIN_CONFIRMED: '관리팀',
 }

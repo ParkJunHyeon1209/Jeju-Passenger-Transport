@@ -56,7 +56,7 @@ public final class DocumentViews {
                                        LocalDate shiftDate, Instant registeredAt, Instant mechanicDeadlineAt,
                                        boolean autoForwarded, boolean directionMismatch, Long photoId,
                                        List<MechanicItemView> items, RejectView reject, IdName reshootOf,
-                                       long version) {
+                                       long version, VehicleView vehicle) {
     }
 
     public record DocumentSummary(Long id, String docNo, Direction direction, DocumentStatus status,

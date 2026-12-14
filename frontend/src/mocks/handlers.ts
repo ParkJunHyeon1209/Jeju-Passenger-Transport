@@ -3,7 +3,7 @@
  * 정비원별 확인 기한 자동 넘김, 근무조 시각 계산 같은 세부 규칙은 단순하게 흉내만 냄.
  */
 import { bypass, delay, http, HttpResponse, type JsonBodyType } from 'msw'
-import type { Dashboard, LoginResponse, MasterCsvType, Settlement, ShiftStatusView, WeekRow } from '@/api/dto'
+import type { AuditLogView, Dashboard, LoginResponse, MasterCsvType, Settlement, ShiftStatusView, WeekRow } from '@/api/dto'
 import { toYmd } from '@/lib/format'
 import type { ClosingResult, Direction, DocStatus } from '@/types/domain'
 import {
@@ -326,6 +326,50 @@ function applyDoc(doc: DocRecord, sign: 1 | -1) {
 /* ---------- 문서 수정 공통 ---------- */
 
 /** version을 확인하고 고친 뒤 상세를 돌려줌 */
+/* ---------- 수정이력(목업): 문서를 고칠 때마다 한 줄씩 남김 ---------- */
+
+const auditLogs = new Map<number, AuditLogView[]>()
+let auditSeq = 1
+
+/** 요청 주소로 무슨 작업인지 이름을 붙임 */
+function auditLabel(url: string): string {
+  const path = new URL(url).pathname
+  const rules: [RegExp, string][] = [
+    [/\/items\/\d+\/not-part$/, '부품 아님 표시'],
+    [/\/items\/\d+\/recommendation$/, 'AI 추천 승인'],
+    [/\/items\/\d+\/kind$/, '부품종류 변경'],
+    [/\/items\/\d+\/part$/, '표준코드 선택'],
+    [/\/items\/\d+\/values$/, '수량·단가 수정'],
+    [/\/items\/\d+\/remove$/, '줄 삭제'],
+    [/\/items$/, '줄 추가'],
+    [/\/(header|direction|vehicle)$/, '문서 정보 수정'],
+    [/\/approve$/, '승인'],
+    [/\/reject$/, '반려'],
+    [/\/unapprove$/, '승인 취소'],
+  ]
+  return rules.find(([re]) => re.test(path))?.[1] ?? '수정'
+}
+
+function addAudit(doc: DocRecord, url: string, body: Record<string, unknown>, item?: DocRecord['items'][number]) {
+  const user = users.find((u) => u.id === me())
+  const list = auditLogs.get(doc.id) ?? []
+  list.push({
+    id: auditSeq++,
+    at: new Date().toISOString(),
+    action: 'UPDATE',
+    actionLabel: auditLabel(url),
+    targetType: item ? 'ITEM' : 'DOCUMENT',
+    targetId: item?.id ?? doc.id,
+    targetLabel: item ? `${item.lineNo}번 줄 · ${item.rawName}` : doc.docNo,
+    field: null,
+    before: null,
+    after: null,
+    reason: typeof body.reason === 'string' ? body.reason : null,
+    user: user ? { id: user.id, name: user.name } : null,
+  })
+  auditLogs.set(doc.id, list)
+}
+
 async function editDoc(
   params: Record<string, unknown>,
   request: Request,
@@ -336,8 +380,11 @@ async function editDoc(
   if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
   const body = (await request.json()) as Record<string, unknown>
   if (body.version !== doc.version) return stale()
+  // 줄 삭제는 줄이 없어지므로 고치기 전에 찾아 둠
+  const item = params.itemId != null ? doc.items.find((i) => i.id === Number(params.itemId)) : undefined
   const error = edit(doc, body)
   if (error) return error
+  addAudit(doc, request.url, body, item)
   doc.version++
   refreshDerived(doc)
   return HttpResponse.json(toDetailDto(doc))
@@ -581,6 +628,28 @@ export const handlers = [
     if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
     advanceReading(doc)
     return HttpResponse.json(toDetailDto(doc))
+  }),
+
+  http.get(`${API}/documents/:id/audit-logs`, async ({ params }) => {
+    await delay(200)
+    const doc = findDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    const registered: AuditLogView = {
+      id: 0,
+      at: new Date(doc.registeredAt).toISOString(),
+      action: 'CREATE',
+      actionLabel: '등록',
+      targetType: 'DOCUMENT',
+      targetId: doc.id,
+      targetLabel: doc.docNo,
+      field: null,
+      before: null,
+      after: null,
+      reason: null,
+      user: doc.registeredById ? { id: doc.registeredById, name: doc.registeredBy } : null,
+    }
+    // 최근 것부터
+    return HttpResponse.json([...(auditLogs.get(doc.id) ?? [])].reverse().concat(registered))
   }),
 
   http.put(`${API}/documents/:id/direction`, ({ params, request }) =>
@@ -868,7 +937,7 @@ export const handlers = [
       readFailed: docs.filter((d) => d.readStatus === 'FAILED').length,
       mechanicPending: docs.filter((d) => d.status === 'MECHANIC_PENDING').length,
       openRejected: docs.filter((d) => d.status === 'REJECTED' && !d.rejectResolution).length,
-      unclosedShifts: 0,
+      unclosedShifts: week().reduce((sum, row) => sum + row.days.filter((d) => d.state === 'UNCLOSED').length, 0),
       checkDocuments: 0,
       stockNegative: low.filter((s) => s.status === 'NEGATIVE').length,
       stockShortage: low.filter((s) => s.status === 'SHORTAGE').length,

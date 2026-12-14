@@ -6,6 +6,7 @@
  * 여기서 withVat를 한 번만 적용함. 백엔드가 총액을 내려주게 되면 toTotal만 지우면 됨.
  */
 import { withVat } from '@/lib/money'
+import { POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   Alias,
   StockHistory,
@@ -154,6 +155,9 @@ function toAdminItem(i: AdminItemView): DocumentItem {
     notPart: i.notPart,
     issue: i.notPart ? null : (blocking[0]?.label ?? null),
     warnings: i.checks.filter((c) => !c.blocking).map((c) => c.label),
+    checkCodes: i.checks.map((c) => c.code),
+    referencePrice: i.referencePrice,
+    priceDiffPercent: i.priceDiffPercent,
   }
 }
 
@@ -184,6 +188,7 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
     items: d.items.map(toAdminItem),
     // 문서 단위 확인 항목 중 승인을 막는 것. 줄에도 같은 코드가 걸린 것은 줄에서 보여 주므로 뺌
     documentIssues: d.checks.filter((c) => c.blocking && !itemCodes.has(c.code)).map((c) => c.label),
+    priceTolerancePercent: d.basis?.priceTolerancePercent ?? null,
     approvedBy: d.approvedBy?.name ?? null,
     approvedAt: d.approvedAt,
     mechanicDeadlineAt: d.mechanicDeadlineAt,
@@ -213,6 +218,9 @@ function toMechanicItem(i: MechanicItemView): DocumentItem {
     notPart: i.notPart,
     issue: i.needsCheck ? '관리팀 확인 필요' : null,
     warnings: [],
+    checkCodes: [],
+    referencePrice: null,
+    priceDiffPercent: null,
   }
 }
 
@@ -230,7 +238,10 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     docType: d.docType ?? (d.direction === 'IN' ? '입고 서류' : '정비일지'),
     vendorName: d.vendorName ?? d.rawVendor,
     plateNo: d.plateNo ?? d.rawPlate,
-    vehicleLabel: null,
+    // 차종 · 연식 · 동력(M-06 차량 카드)
+    vehicleLabel: d.vehicle
+      ? `${d.vehicle.typeName} · ${d.vehicle.modelYear}년식 · ${POWERTRAIN_LABEL[d.vehicle.powertrain]}`
+      : null,
     docDate: d.docDate,
     registeredById: null,
     registeredBy: '',
@@ -247,12 +258,13 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     photoUrl: photoUrl(d.photoId),
     items,
     documentIssues: d.readError ? [d.readError] : [],
+    priceTolerancePercent: null,
     approvedBy: null,
     approvedAt: null,
     mechanicDeadlineAt: d.mechanicDeadlineAt,
     version: d.version,
     vendorId: null,
-    vehicleId: null,
+    vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
   }
@@ -314,7 +326,11 @@ export function toDashboard(d: Dashboard): DashboardData {
       in: d.today.registeredIn,
       out: d.today.registeredOut,
     },
-    reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked },
+    todayReviewed: d.today.approved + d.today.rejected,
+    todayInAmount: withVat(d.today.inAmount),
+    reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked, approvable: d.reviewApprovable },
+    readFailed: d.readFailed,
+    unclosedShifts: d.unclosedShifts,
     lowStock: { total: d.stockNegative + d.stockShortage, negative: d.stockNegative },
     mechanicOutbound7d: closings
       .map((row) => ({ name: row.mechanic, count: row.days.reduce((sum, day) => sum + day.outCount, 0) }))

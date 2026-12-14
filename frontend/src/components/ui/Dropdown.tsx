@@ -22,17 +22,23 @@ interface DropdownProps<T extends string | number> {
   minWidth?: number
   /** 부모 너비를 꽉 채움 */
   block?: boolean
+  /** 버튼에 고른 항목 대신 보여 줄 내용(두 줄 표시 등) */
+  renderValue?: ReactNode
+  /** 확인이 필요한 칸(빨간 테두리) */
+  invalid?: boolean
 }
 
-const Trigger = styled.button<{ $open: boolean; $block: boolean }>`
+const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boolean }>`
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: ${({ $block }) => ($block ? '100%' : 'auto')};
-  height: 40px;
+  min-height: 40px;
   padding: 0 10px 0 12px;
-  border: 1px solid ${({ theme, $open }) => ($open ? theme.colors.primary : theme.colors.borderStrong)};
+  border: 1px solid
+    ${({ theme, $open, $invalid }) =>
+      $open ? theme.colors.primary : $invalid ? theme.status.danger.border : theme.colors.borderStrong};
   border-radius: 6px;
   background: #fff;
   font: inherit;
@@ -129,6 +135,8 @@ export function Dropdown<T extends string | number>({
   'aria-label': ariaLabel,
   minWidth,
   block = false,
+  renderValue,
+  invalid = false,
 }: DropdownProps<T>) {
   const id = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -267,11 +275,18 @@ export function Dropdown<T extends string | number>({
         disabled={disabled}
         $open={open}
         $block={block}
+        $invalid={invalid}
         style={minWidth ? { minWidth } : undefined}
         onClick={() => (open ? close() : openList())}
         onKeyDown={onKeyDown}
       >
-        {selected ? <span>{selected.label}</span> : <Placeholder>{placeholder}</Placeholder>}
+        {renderValue ? (
+          <span>{renderValue}</span>
+        ) : selected ? (
+          <span>{selected.label}</span>
+        ) : (
+          <Placeholder>{placeholder}</Placeholder>
+        )}
         <Icon name="chevronDown" size={16} />
       </Trigger>
       {open &&

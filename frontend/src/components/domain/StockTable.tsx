@@ -19,9 +19,11 @@ interface StockTableProps {
   showGap?: boolean
   /** 주면 줄을 눌러 고를 수 있음(재고 현황 → 입출고 내역) */
   onSelect?: (row: StockItem) => void
+  /** 단위 열. 대시보드처럼 좁은 곳에서는 뺌 */
+  showUnit?: boolean
 }
 
-export function StockTable({ rows, caption, detailed = false, showGap = false, onSelect }: StockTableProps) {
+export function StockTable({ rows, caption, detailed = false, showGap = false, onSelect, showUnit = true }: StockTableProps) {
   if (rows.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
 
   return (
@@ -58,7 +60,7 @@ export function StockTable({ rows, caption, detailed = false, showGap = false, o
                 부족 수량
               </th>
             )}
-            <th scope="col">단위</th>
+            {showUnit && <th scope="col">단위</th>}
           </tr>
         </thead>
         <tbody>
@@ -92,7 +94,7 @@ export function StockTable({ rows, caption, detailed = false, showGap = false, o
                 </td>
                 <td className="num muted">{formatNumber(s.safetyStock)}</td>
                 {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
-                <td className="muted">{s.unit}</td>
+                {showUnit && <td className="muted">{s.unit}</td>}
               </Row>
             )
           })}

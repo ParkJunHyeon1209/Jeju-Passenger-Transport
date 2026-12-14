@@ -174,6 +174,12 @@ export interface DocumentItem {
   issue: string | null
   /** 경고만 하는 항목(단가 오차 등). 승인은 막지 않음 */
   warnings: string[]
+  /** 서버 확인 항목 코드(판단 근거 문장에 씀) */
+  checkCodes: string[]
+  /** 단가 오차를 판단한 직전 단가(입고, 공급가) */
+  referencePrice: number | null
+  /** 직전 단가와의 차이(%) */
+  priceDiffPercent: number | null
 }
 
 export interface DocumentSummary {
@@ -209,6 +215,8 @@ export interface DocumentDetail extends DocumentSummary {
   items: DocumentItem[]
   /** 줄이 아니라 문서 전체가 승인을 막는 까닭(판독 실패, 차량 미확인 등) */
   documentIssues: string[]
+  /** 단가 오차 경고 기준(%) */
+  priceTolerancePercent: number | null
   approvedBy: string | null
   approvedAt: string | null
   /** 정비원 확인 기한 */
@@ -251,7 +259,15 @@ export interface CurrentShift {
 
 export interface DashboardData {
   todayRegistered: { total: number; in: number; out: number }
-  reviewPending: { total: number; blocked: number }
+  /** 오늘 승인·반려한 문서 수 */
+  todayReviewed: number
+  /** 오늘 승인한 입고 금액(부가세 포함) */
+  todayInAmount: number
+  reviewPending: { total: number; blocked: number; approvable: number }
+  /** 판독에 실패한 열린 문서 수 */
+  readFailed: number
+  /** 기한이 지났는데 마감하지 않은 근무조 수(마감 확인 시작일부터) */
+  unclosedShifts: number
   lowStock: { total: number; negative: number }
   mechanicOutbound7d: { name: string; count: number }[]
   /** 정비원별 최근 7일 마감 현황 */

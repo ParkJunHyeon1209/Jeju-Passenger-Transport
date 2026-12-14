@@ -5,6 +5,7 @@ import { ApiError } from "@/api/client";
 import {
   useAddItemMutation,
   useApproveMutation,
+  useDocumentAuditQuery,
   useDocumentQuery,
   usePartKindsQuery,
   usePartsQuery,
@@ -21,14 +22,13 @@ import {
   Badge,
   DirectionLabel,
   DocStatusBadge,
-  IssueCountBadge,
   ReadStatusBadge,
 } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
-import { Dropdown } from "@/components/ui/Dropdown";
+import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import {
   ErrorState,
@@ -36,14 +36,15 @@ import {
   Loading,
   Spinner,
 } from "@/components/ui/States";
-import { Table, TableWrap } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
+import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
 import { supplyTotal, vatOf, withVat } from "@/lib/money";
 import {
   MAPPING_METHOD_LABEL,
   POWERTRAIN_LABEL,
   type DocumentDetail,
+  type DocumentItem,
 } from "@/types/domain";
 
 const Back = styled(Link)`
@@ -98,68 +99,70 @@ const BlockedHint = styled.span`
   color: ${({ theme }) => theme.status.danger.fg};
 `;
 
-const Layout = styled.div`
-  display: grid;
-  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+/* ---------- 원본 사진(위쪽 전체 폭) ---------- */
 
-  ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
-  }
-`;
-
-const PhotoCard = styled(Card)`
-  position: sticky;
-  top: 72px;
-`;
-
-const Photo = styled.button`
+const PhotoBox = styled.section`
   position: relative;
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: #111;
-  cursor: zoom-in;
+  margin-bottom: 16px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: #4a3f37;
+  overflow: hidden;
+`;
+
+const PhotoStage = styled.div<{ $open: boolean }>`
+  display: ${({ $open }) => ($open ? "flex" : "none")};
+  align-items: center;
+  justify-content: center;
+  height: 380px;
+  overflow: auto;
+  padding: 16px;
 
   img {
-    display: block;
-    width: 100%;
-    max-height: 520px;
+    max-width: 100%;
+    max-height: 100%;
     object-fit: contain;
-  }
-
-  span {
-    position: absolute;
-    right: 8px;
-    bottom: 8px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.65);
-    color: #fff;
-    font-size: 12px;
+    transition: transform 0.15s;
+    cursor: zoom-in;
   }
 `;
 
-const Meta = styled.dl`
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 16px;
-  margin: 0;
-  font-size: 14px;
+const PhotoTools = styled.div<{ $open: boolean }>`
+  position: ${({ $open }) => ($open ? "absolute" : "static")};
+  top: 10px;
+  right: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: ${({ $open }) => ($open ? 0 : "8px 10px")};
 
-  dt {
-    color: ${({ theme }) => theme.colors.textSub};
-  }
-
-  dd {
-    margin: 0;
+  button {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
     font-weight: 600;
+    cursor: pointer;
   }
+
+  button:hover {
+    background: rgba(0, 0, 0, 0.8);
+  }
+
+  button:focus-visible {
+    outline: 2px solid #fff;
+  }
+`;
+
+const PhotoFolded = styled.span`
+  margin-right: auto;
+  align-self: center;
+  font-size: 13px;
+  color: #fff;
 `;
 
 const Raw = styled.div`
@@ -184,17 +187,292 @@ const Method = styled.span`
   color: ${({ theme }) => theme.colors.textSub};
 `;
 
-const RowActions = styled.div`
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
-  white-space: nowrap;
+/* 문서 품목: 표(table) 대신 줄마다 카드 한 장. 열 폭은 --line-cols 하나로 맞춤 */
+const LINE_COLS_IN =
+  "28px minmax(120px, 1fr) minmax(260px, 2.4fr) 104px 124px 124px 28px";
+const LINE_COLS_OUT =
+  "28px minmax(120px, 1fr) minmax(260px, 2.6fr) 104px 124px 28px";
+
+const LineList = styled.div<{ $in: boolean }>`
+  --line-cols: ${({ $in }) => ($in ? LINE_COLS_IN : LINE_COLS_OUT)};
+  padding: 0 16px 4px;
 `;
 
-const IssueRow = styled.tr<{ $issue: boolean; $muted: boolean }>`
-  background: ${({ theme, $issue }) =>
-    $issue ? theme.status.danger.bg : "transparent"};
+const LineHeads = styled.div`
+  display: grid;
+  grid-template-columns: var(--line-cols);
+  gap: 12px;
+  padding: 0 14px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.colors.textSub};
+
+  .num {
+    text-align: right;
+  }
+
+  .c-status {
+    padding-left: 16px;
+  }
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    display: none;
+  }
+`;
+
+const Lines = styled.ol`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+`;
+
+const Line = styled.li<{ $issue: boolean; $open: boolean }>`
+  border: 1px solid
+    ${({ theme, $issue, $open }) =>
+      $open
+        ? theme.colors.primary
+        : $issue
+          ? theme.status.danger.border
+          : theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme, $issue, $open }) =>
+    $open
+      ? theme.colors.primarySoft
+      : $issue
+        ? theme.status.danger.bg
+        : "#fff"};
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+`;
+
+const LineMain = styled.div<{ $muted: boolean }>`
+  display: grid;
+  grid-template-columns: var(--line-cols);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14px;
+  cursor: pointer;
   opacity: ${({ $muted }) => ($muted ? 0.55 : 1)};
+
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .muted {
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+
+  .c-status {
+    padding-left: 16px;
+  }
+
+  /* 수량·단가 묶음: 넓은 화면에서는 각자 한 열 */
+  .c-nums {
+    display: contents;
+  }
+
+  .c-label {
+    display: none;
+  }
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 24px minmax(0, 1fr) auto 28px;
+    grid-template-areas:
+      "no raw status toggle"
+      ". part part part"
+      ". nums nums nums";
+    row-gap: 8px;
+
+    .c-no {
+      grid-area: no;
+    }
+    .c-raw {
+      grid-area: raw;
+    }
+    .c-part {
+      grid-area: part;
+    }
+    .c-status {
+      grid-area: status;
+      padding-left: 0;
+    }
+    .c-toggle {
+      grid-area: toggle;
+    }
+    .c-nums {
+      grid-area: nums;
+      display: flex;
+      gap: 12px;
+    }
+    .c-nums > div {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 150px;
+    }
+    .c-label {
+      display: inline;
+      font-size: 12px;
+      color: ${({ theme }) => theme.colors.textSub};
+      white-space: nowrap;
+    }
+  }
+`;
+
+const NoLines = styled.p`
+  margin: 0;
+  padding: 24px;
+  border: 1px dashed ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  text-align: center;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+`;
+
+const MetaLine = styled.p`
+  a,
+  button {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: ${({ theme }) => theme.colors.primary};
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+`;
+
+/** 문서 내용 맨 위: 거래처(차량)·서류 일자와 ‘기본 정보 수정’ */
+const InfoBar = styled.section`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin: 0 16px 16px;
+  padding: 12px 16px;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.colors.surface};
+
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 40px;
+    margin: 0;
+  }
+
+  dl > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  dt {
+    font-size: 12px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+
+  dd {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  dd small {
+    margin-left: 8px;
+    font-size: 12px;
+    font-weight: 400;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+
+  dd.bad {
+    color: ${({ theme }) => theme.status.danger.fg};
+  }
+`;
+
+/** 기본 정보 수정: 흰 버튼보다 눈에 띄게 파란 테두리 */
+const EditInfoButton = styled(Button)`
+  border-color: ${({ theme }) => theme.colors.primary};
+  background: #fff;
+  color: ${({ theme }) => theme.colors.primary};
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => theme.colors.primarySoft};
+  }
+`;
+
+/* ---------- 판단 근거 ---------- */
+
+const Reasons = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  list-style: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme }) => theme.status.neutral.bg};
+  font-size: 13px;
+
+  h3 {
+    margin: 0 0 2px;
+    font-size: 13px;
+    font-weight: 700;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+`;
+
+const ReasonItem = styled.li<{ $tone: "ok" | "warn" | "bad" }>`
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: ${({ theme }) => theme.colors.text};
+
+  svg {
+    flex: none;
+    margin-top: 2px;
+    color: ${({ theme, $tone }) =>
+      $tone === "bad"
+        ? theme.status.danger.fg
+        : $tone === "warn"
+          ? theme.status.warning.fg
+          : theme.status.success.fg};
+  }
+`;
+
+const AuditList = styled.ol`
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  li:last-child {
+    border-bottom: none;
+  }
+
+  time,
+  small {
+    font-size: 12px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
 `;
 
 const Sum = styled.div`
@@ -281,282 +559,408 @@ const Choice = styled.button<{ $selected: boolean; $bad?: boolean }>`
   }
 `;
 
-const Fit = styled.span<{ $ok: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 12px;
-  font-weight: 700;
-  color: ${({ theme, $ok }) =>
-    $ok ? theme.status.success.fg : theme.status.danger.fg};
-`;
-
 const Row2 = styled.div`
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 `;
 
-interface EditLineProps {
+/* ---------- 문서 품목 표(B안: 표 안에서 바로 고침) ---------- */
+
+const TableTop = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px 12px;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+`;
+
+const NumInput = styled(Input)`
+  width: 100%;
+  min-width: 64px;
+  height: 40px;
+  padding-right: 8px;
+  text-align: right;
+
+  /* 숫자와 올림·내림 버튼 사이 간격 */
+  &::-webkit-inner-spin-button {
+    margin-left: 10px;
+  }
+`;
+
+const PartLabel = styled.span`
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  padding: 4px 0;
+
+  small {
+    font-size: 12px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+`;
+
+const Toggle = styled.button<{ $open: boolean }>`
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: ${({ theme }) => theme.colors.textSub};
+  cursor: pointer;
+
+  svg {
+    transform: rotate(${({ $open }) => ($open ? "180deg" : "0")});
+    transition: transform 0.15s;
+  }
+
+  &:hover {
+    background: ${({ theme }) => theme.status.neutral.bg};
+  }
+`;
+
+const Detail = styled.div`
+  margin: 0 14px;
+  padding: 14px 40px 16px;
+  border-top: 1px dashed ${({ theme }) => theme.colors.border};
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    padding-left: 36px;
+  }
+`;
+
+const DetailGrid = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr);
+  gap: 16px 28px;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 1fr;
+  }
+`;
+
+/** 펼친 줄 오른쪽: 기억·부품 아님·줄 삭제를 오른쪽 끝에 맞춤 */
+const DetailSide = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  font-size: 13px;
+`;
+
+/** 줄 삭제: 오른쪽 아래, 왼쪽 ‘표준코드 직접 찾기’ 칸과 같은 높이 */
+const DeleteRow = styled.div<{ $besideSearch: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  align-self: stretch;
+  min-height: 40px;
+  margin-top: auto;
+  /* 검색 칸(Section) 아래 여백만큼 올려 같은 줄에 맞춤 */
+  margin-bottom: ${({ $besideSearch }) => ($besideSearch ? "18px" : "0")};
+`;
+
+const Foot = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px 18px;
+`;
+
+const FootRight = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+`;
+
+/** 저장 전 고친 값. 줄 id별 */
+interface Draft {
+  partId?: number;
+  quantity?: string;
+  unitPrice?: string;
+  remember?: boolean;
+}
+
+type Drafts = Record<number, Draft>;
+
+const toNum = (v: string) => (v.trim() === "" ? null : Number(v));
+
+/** 고친 값을 반영한 수량·단가 */
+function valuesOf(item: DocumentItem, draft: Draft | undefined) {
+  return {
+    quantity:
+      draft?.quantity !== undefined ? toNum(draft.quantity) : item.quantity,
+    unitPrice:
+      draft?.unitPrice !== undefined ? toNum(draft.unitPrice) : item.unitPrice,
+  };
+}
+
+/** 저장할 것이 있는 줄인지 */
+function isDirty(item: DocumentItem, draft: Draft | undefined) {
+  if (!draft) return false;
+  const v = valuesOf(item, draft);
+  return (
+    (draft.partId !== undefined && draft.partId !== item.partId) ||
+    v.quantity !== item.quantity ||
+    v.unitPrice !== item.unitPrice
+  );
+}
+
+interface PartCellProps {
   doc: DocumentDetail;
-  itemId: number;
-  onClose: () => void;
+  item: DocumentItem;
+  draft: Draft | undefined;
+  kinds: { id: number; name: string }[];
+  parts: { id: number; code: string; name: string }[];
+  disabled: boolean;
+  onPick: (partId: number) => void;
+  onKind: (partKindId: number) => void;
+  onRecommend: (kindName: string) => void;
 }
 
 /**
- * 줄 하나 고치기. 부품종류(AI 추천 승인·직접 선택)는 바로 서버에 반영해 그 종류의 표준코드 후보를 다시 받고,
- * 표준코드·수량·단가·부품 아님은 ‘저장’ 때 한꺼번에 보냄.
+ * 연결된 부품 칸. 후보 코드(저장 때 반영), AI 추천 부품종류(확인 창 후 바로 반영),
+ * 부품종류 바꾸기(바로 반영해 후보를 다시 받음)를 한 목록에서 고름.
  */
-function EditLineDialog({ doc, itemId, onClose }: EditLineProps) {
-  const item = doc.items.find((i) => i.id === itemId);
-  const update = useUpdateItemMutation(doc.id);
-  const { data: parts } = usePartsQuery();
-  const { data: kinds } = usePartKindsQuery();
-  const isIn = doc.direction === "IN";
-  const [partId, setPartId] = useState<number | null>(item?.partId ?? null);
-  const [search, setSearch] = useState("");
-  const [quantity, setQuantity] = useState(item?.quantity?.toString() ?? "");
-  const [unitPrice, setUnitPrice] = useState(item?.unitPrice?.toString() ?? "");
-  const [notPart, setNotPart] = useState(item?.notPart ?? false);
-  const [remember, setRemember] = useState(false);
+function PartCell({
+  doc,
+  item,
+  draft,
+  kinds,
+  parts,
+  disabled,
+  onPick,
+  onKind,
+  onRecommend,
+}: PartCellProps) {
+  const isOut = doc.direction === "OUT";
+  const partId = draft?.partId ?? item.partId;
+  const current =
+    item.candidates.find((c) => c.partId === partId) ??
+    parts.find((p) => p.id === partId);
 
-  const searchResults = useMemo(() => {
+  const options: DropdownOption<string>[] = [
+    ...item.candidates.map((c) => ({
+      value: `p:${c.partId}`,
+      text: c.name,
+      label: (
+        <>
+          {isOut && c.fitsVehicle !== null && (c.fitsVehicle ? "✓ " : "✗ ")}
+          {c.name} <code>{c.code}</code>
+        </>
+      ),
+    })),
+    // 후보 밖에서 고른 코드(품번 일치·직접 찾기)
+    ...(current && !item.candidates.some((c) => c.partId === partId)
+      ? [
+          {
+            value: `p:${partId}`,
+            text: current.name,
+            label: (
+              <>
+                {current.name} <code>{current.code}</code>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...item.recommendations.map((name, i) => ({
+      value: `r:${name}`,
+      text: name,
+      label: `AI 추천 ${i + 1}순위 · ${name}`,
+    })),
+    ...kinds
+      .filter((k) => k.name !== item.partKind)
+      .map((k) => ({
+        value: `k:${k.id}`,
+        text: k.name,
+        label: `부품종류 바꾸기 · ${k.name}`,
+      })),
+  ];
+
+  const recs = item.recommendations;
+  const label = current ? (
+    <PartLabel>
+      {current.name}
+      <small>
+        {current.code}
+        {draft?.partId !== undefined && draft.partId !== item.partId
+          ? " · 저장 전"
+          : ` · ${MAPPING_METHOD_LABEL[item.mappingMethod]}`}
+      </small>
+    </PartLabel>
+  ) : item.mappingMethod === "AI_RECOMMENDED" && recs.length > 0 ? (
+    <PartLabel>
+      추천 확인 (AI {recs.length}개)
+      <small>1순위 {recs[0]}</small>
+    </PartLabel>
+  ) : item.candidates.length > 0 ? (
+    <PartLabel>
+      부품 선택 (후보 {item.candidates.length}개)
+      <small>{item.partKind}</small>
+    </PartLabel>
+  ) : (
+    <PartLabel>
+      {item.partKind
+        ? `${item.partKind} 코드 선택`
+        : "부품 선택 또는 부품 아님"}
+      <small>{MAPPING_METHOD_LABEL[item.mappingMethod]}</small>
+    </PartLabel>
+  );
+
+  return (
+    <Dropdown
+      block
+      value={partId != null ? `p:${partId}` : ""}
+      options={options}
+      renderValue={label}
+      invalid={Boolean(item.issue) && draft?.partId === undefined}
+      disabled={disabled}
+      aria-label={`${item.lineNo}번 줄 연결된 부품`}
+      onChange={(v) => {
+        const [kind, rest] = [v.slice(0, 1), v.slice(2)];
+        if (kind === "p") onPick(Number(rest));
+        else if (kind === "k") onKind(Number(rest));
+        else onRecommend(rest);
+      }}
+    />
+  );
+}
+
+interface LineDetailProps {
+  doc: DocumentDetail;
+  item: DocumentItem;
+  draft: Draft | undefined;
+  parts: { id: number; code: string; name: string }[];
+  editable: boolean;
+  onDraft: (patch: Draft) => void;
+  onNotPart: (notPart: boolean) => void;
+  onRemove: () => void;
+}
+
+/** 줄을 눌렀을 때 펼쳐지는 칸: 왼쪽 판단 근거, 오른쪽 기억·부품 아님·줄 삭제 */
+function LineDetail({
+  doc,
+  item,
+  draft,
+  parts,
+  editable,
+  onDraft,
+  onNotPart,
+  onRemove,
+}: LineDetailProps) {
+  const [search, setSearch] = useState("");
+  const reasons = reasonsOf(item, doc);
+  const picked = draft?.partId !== undefined && draft.partId !== item.partId;
+  const results = useMemo(() => {
     const k = search.trim().toLowerCase();
-    if (!k || !parts) return [];
+    if (!k) return [];
     return parts
       .filter(
         (p) =>
           p.code.toLowerCase().includes(k) || p.name.toLowerCase().includes(k),
       )
-      .slice(0, 8);
+      .slice(0, 6);
   }, [parts, search]);
 
-  if (!item) return null;
-
-  const selected =
-    parts?.find((p) => p.id === partId) ??
-    item.candidates.find((c) => c.partId === partId);
-
-  /** 부품종류를 바로 바꿈(후보가 새로 옴) */
-  const changeKind = async (
-    patch: Pick<ItemPatch, "recommendedKind" | "partKindId">,
-  ) => {
-    try {
-      await update.mutateAsync({
-        itemId: item.id,
-        version: doc.version,
-        ...patch,
-      });
-      setPartId(null);
-    } catch (e) {
-      toast(errorMessage(e), "danger");
-    }
-  };
-
-  const save = async () => {
-    const patch: ItemPatch = { itemId: item.id, version: doc.version };
-    if (notPart !== item.notPart) patch.notPart = notPart;
-    if (!notPart) {
-      if (partId != null && partId !== item.partId) {
-        patch.partId = partId;
-        patch.remember = remember;
-      }
-      const q = quantity === "" ? null : Number(quantity);
-      const u = !isIn
-        ? item.unitPrice
-        : unitPrice === ""
-          ? null
-          : Number(unitPrice);
-      if (q !== item.quantity || u !== item.unitPrice)
-        patch.values = { quantity: q, unitPrice: u };
-    }
-    try {
-      await update.mutateAsync(patch);
-      toast(`${item.lineNo}번 줄을 고쳤습니다.`);
-      onClose();
-    } catch (e) {
-      toast(errorMessage(e), "danger");
-    }
-  };
-
   return (
-    <Dialog
-      open
-      wide
-      title={`${item.lineNo}번 줄 수정 · ${item.rawName}`}
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            닫기
-          </Button>
-          <Button variant="primary" loading={update.isPending} onClick={save}>
-            저장
-          </Button>
-        </>
-      }
-    >
-      <Section>
-        <p>
-          서류 표기 <b>{item.rawName}</b>
-          {item.rawPartNo && ` · 품번 ${item.rawPartNo}`} · 원문은 증빙이라
-          고치지 않습니다.
-        </p>
-        <Checkbox>
-          <input
-            type="checkbox"
-            checked={notPart}
-            onChange={(e) => setNotPart(e.target.checked)}
-          />
-          부품 아님(운반비·공임 등) — 재고와 승인 검사에서 뺍니다
-        </Checkbox>
-      </Section>
-
-      {!notPart && (
-        <>
-          <Section>
-            <h3>부품종류</h3>
-            {item.recommendations.length > 0 && (
-              <>
-                <p>
-                  <Icon name="sparkle" size={14} /> AI 추천 — 누르면 이 종류로
-                  정하고 표준코드 후보를 불러옵니다.
-                </p>
+    <Detail>
+      <DetailGrid>
+        <div>
+          <Reasons aria-label="판단 근거">
+            <h3>판단 근거</h3>
+            {reasons.length === 0 && (
+              <ReasonItem $tone="ok">따로 확인할 것이 없어요.</ReasonItem>
+            )}
+            {reasons.map((r) => (
+              <ReasonItem key={r.text} $tone={r.tone}>
+                <Icon
+                  name={
+                    r.tone === "ok"
+                      ? "check"
+                      : r.tone === "warn"
+                        ? "alert"
+                        : "alertCircle"
+                  }
+                  size={14}
+                />
+                {r.text}
+              </ReasonItem>
+            ))}
+          </Reasons>
+          {editable && !item.notPart && (
+            <Section>
+              <Input
+                type="search"
+                placeholder="다른 표준코드 직접 찾기 (품명·코드)"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label={`${item.lineNo}번 줄 표준코드 직접 찾기`}
+              />
+              {results.length > 0 && (
                 <Choices>
-                  {item.recommendations.map((rec) => (
+                  {results.map((p) => (
                     <Choice
-                      key={rec}
+                      key={p.id}
                       type="button"
-                      $selected={item.partKind === rec}
-                      disabled={update.isPending}
-                      onClick={() => changeKind({ recommendedKind: rec })}
+                      $selected={(draft?.partId ?? item.partId) === p.id}
+                      onClick={() => {
+                        onDraft({ partId: p.id });
+                        setSearch("");
+                      }}
                     >
-                      {rec}
+                      {p.name} <code>{p.code}</code>
                     </Choice>
                   ))}
                 </Choices>
-              </>
-            )}
-            <Dropdown
-              value={kinds?.find((k) => k.name === item.partKind)?.id ?? 0}
-              onChange={(partKindId) => changeKind({ partKindId })}
-              disabled={update.isPending}
-              aria-label="부품종류 직접 선택"
-              placeholder="부품종류 직접 선택"
-              block
-              options={(kinds ?? []).map((k) => ({
-                value: k.id,
-                label: k.name,
-              }))}
-            />
-          </Section>
-
-          {item.candidates.length > 0 && (
-            <Section>
-              <h3>‘{item.partKind}’ 표준코드 후보</h3>
-              {!isIn && (
-                <p>
-                  차량({doc.plateNo ?? "미확인"})에 맞는 부품은 ✓, 맞지 않는
-                  부품은 ✗로 표시합니다.
-                </p>
               )}
-              <Choices>
-                {item.candidates.map((c) => (
-                  <Choice
-                    key={c.partId}
-                    type="button"
-                    $selected={partId === c.partId}
-                    $bad={c.fitsVehicle === false}
-                    onClick={() => setPartId(c.partId)}
-                  >
-                    {c.fitsVehicle !== null && (
-                      <Fit
-                        $ok={c.fitsVehicle}
-                        aria-label={
-                          c.fitsVehicle ? "차량에 맞음" : "차량에 맞지 않음"
-                        }
-                      >
-                        <Icon name={c.fitsVehicle ? "check" : "x"} size={13} />
-                      </Fit>
-                    )}
-                    {c.name} <code>{c.code}</code>
-                  </Choice>
-                ))}
-              </Choices>
             </Section>
           )}
-
-          <Section>
-            <h3>표준코드 직접 찾기</h3>
-            <Input
-              type="search"
-              placeholder="품명이나 코드로 검색"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="표준코드 검색"
-            />
-            {searchResults.length > 0 && (
-              <Choices>
-                {searchResults.map((p) => (
-                  <Choice
-                    key={p.id}
-                    type="button"
-                    $selected={partId === p.id}
-                    onClick={() => setPartId(p.id)}
-                  >
-                    {p.name} <code>{p.code}</code>
-                  </Choice>
-                ))}
-              </Choices>
-            )}
-            <p>
-              선택한 코드:{" "}
-              <b>
-                {selected
-                  ? `${selected.name} (${selected.code})`
-                  : (item.partCode ?? "없음")}
-              </b>
-            </p>
-            {partId != null && partId !== item.partId && (
+        </div>
+        {editable && (
+          <DetailSide>
+            {!item.notPart && (
               <Checkbox>
                 <input
                   type="checkbox"
-                  checked={remember}
-                  onChange={(e) => setRemember(e.target.checked)}
+                  checked={Boolean(draft?.remember)}
+                  disabled={!picked}
+                  onChange={(e) => onDraft({ remember: e.target.checked })}
                 />
-                ‘{item.rawName}’을(를) 별칭으로 기억 — 다음부터 자동으로
-                연결합니다
+                기억: 고른 코드를 다음부터 자동 연결
               </Checkbox>
             )}
-          </Section>
-
-          <Row2>
-            <Label>
-              수량
-              <Input
-                type="number"
-                min={0}
-                inputMode="numeric"
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-              />
-            </Label>
-            {isIn && (
-              <Label>
-                단가(원, 공급가)
-                <Input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(e.target.value)}
-                />
-              </Label>
-            )}
-          </Row2>
-        </>
-      )}
-    </Dialog>
+            <Button size="sm" onClick={() => onNotPart(!item.notPart)}>
+              {item.notPart ? "부품 아님 해제" : "부품 아님으로 표시"}
+            </Button>
+            <DeleteRow $besideSearch={!item.notPart}>
+              <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
+                줄 삭제
+              </Button>
+            </DeleteRow>
+          </DetailSide>
+        )}
+      </DetailGrid>
+    </Detail>
   );
 }
 
@@ -582,13 +986,7 @@ const Warn = styled.p`
   }
 `;
 
-const ReadAs = styled.small`
-  font-size: 12px;
-  font-weight: 400;
-  color: ${({ theme }) => theme.colors.textSub};
-`;
-
-/** 문서 머리 정보(구분·서류 일자·거래처·차량) 고치기 */
+/** 문서 기본 정보(구분·서류 일자·거래처·차량) 고치기 */
 function HeaderDialog({
   doc,
   onClose,
@@ -644,8 +1042,8 @@ function HeaderDialog({
         directionChanged ||
           vehicleChanged ||
           (isIn && nextVendor !== doc.vendorId)
-          ? "머리 정보를 고쳤습니다. 바뀐 정보로 줄 코드를 다시 찾았습니다."
-          : "머리 정보를 고쳤습니다.",
+          ? "기본 정보를 고쳤습니다. 바뀐 정보로 줄 코드를 다시 찾았습니다."
+          : "기본 정보를 고쳤습니다.",
         "success",
       );
       onClose();
@@ -658,7 +1056,7 @@ function HeaderDialog({
     <Dialog
       open
       wide
-      title="머리 정보 수정"
+      title="기본 정보 수정"
       onClose={onClose}
       footer={
         <>
@@ -988,29 +1386,47 @@ function AddLineDialog({
 
 /* ---------- 화면 ---------- */
 
+interface Ask {
+  title: string;
+  body: string;
+  label: string;
+  run: () => void | Promise<void>;
+}
+
 export function ReviewDetailPage() {
   const id = Number(useParams().id);
   const { data: doc, isPending, error, refetch } = useDocumentQuery(id);
+  const { data: parts } = usePartsQuery();
+  const { data: kinds } = usePartKindsQuery();
   const approve = useApproveMutation(id);
   const reject = useRejectMutation(id);
   const unapprove = useUnapproveMutation(id);
+  const update = useUpdateItemMutation(id);
   const removeItem = useRemoveItemMutation(id);
-  const [editing, setEditing] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Drafts>({});
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingHeader, setEditingHeader] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
   const [removeReason, setRemoveReason] = useState("");
-  const [dialog, setDialog] = useState<"approve" | "cancel" | "photo" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "approve" | "cancel" | "photo" | "audit" | null
+  >(null);
   const [reason, setReason] = useState("");
+  // 부품 아님·별칭 등록·AI 추천 승인은 확인 창을 거침(시안 결정 12/14)
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [photoOpen, setPhotoOpen] = useState(true);
+  const [zoom, setZoom] = useState(1);
+  const [rotate, setRotate] = useState(0);
+  const audit = useDocumentAuditQuery(id, dialog === "audit");
 
   if (isPending) return <Loading />;
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />;
 
   const isIn = doc.direction === "IN";
-  // 승인 가능 여부는 서버 판단(canApprove)을 따름
   const lineProblems = doc.items.filter((i) => i.issue).length;
+  const dirtyItems = doc.items.filter((i) => isDirty(i, drafts[i.id]));
   const blockedText =
     [
       ...doc.documentIssues,
@@ -1020,8 +1436,135 @@ export function ReviewDetailPage() {
   const cancelling = confirmed ? unapprove : reject;
   const reviewing = doc.status === "REVIEW_PENDING";
   const reading = doc.readStatus === "WAITING" || doc.readStatus === "READING";
-  const supply = supplyTotal(doc.items);
+  const editable = reviewing && !reading;
+  // 고친 값(저장 전)까지 반영한 합계
+  const supply = supplyTotal(
+    doc.items.map((i) => ({ ...i, ...valuesOf(i, drafts[i.id]) })),
+  );
   const removingItem = doc.items.find((i) => i.id === removing);
+
+  const setDraft = (itemId: number, patch: Draft) =>
+    setDrafts((d) => ({ ...d, [itemId]: { ...d[itemId], ...patch } }));
+  const clearDraft = (itemId: number) =>
+    setDrafts((d) => {
+      const next = { ...d };
+      delete next[itemId];
+      return next;
+    });
+
+  const failed = (e: unknown) => {
+    toast(errorMessage(e), "danger");
+    if (e instanceof ApiError && e.status === 409) refetch();
+  };
+
+  /** 부품종류를 바로 바꿈(후보가 새로 옴). 고르던 코드는 버림 */
+  const changeKind = async (
+    item: DocumentItem,
+    patch: Pick<ItemPatch, "recommendedKind" | "partKindId">,
+  ) => {
+    try {
+      await update.mutateAsync({
+        itemId: item.id,
+        version: doc.version,
+        ...patch,
+      });
+      setDraft(item.id, { partId: undefined, remember: false });
+    } catch (e) {
+      failed(e);
+    }
+  };
+
+  const recommend = (item: DocumentItem, kindName: string) =>
+    setAsk({
+      title: `AI 추천 ‘${kindName}’을(를) 승인할까요?`,
+      body: `${item.lineNo}번 줄(${item.rawName})의 부품종류를 ‘${kindName}’로 정하고 그 종류의 표준코드 후보를 불러옵니다. 승인 기록은 수정이력에 남습니다.`,
+      label: "승인",
+      run: async () => {
+        await changeKind(item, { recommendedKind: kindName });
+        setAsk(null);
+      },
+    });
+
+  const markNotPart = (item: DocumentItem, notPart: boolean) =>
+    setAsk({
+      title: notPart
+        ? `${item.lineNo}번 줄을 부품 아님으로 표시할까요?`
+        : `${item.lineNo}번 줄의 부품 아님을 해제할까요?`,
+      body: notPart
+        ? `‘${item.rawName}’ 줄을 운반비·공임처럼 부품이 아닌 줄로 보고 재고와 승인 검사에서 뺍니다.`
+        : `‘${item.rawName}’ 줄을 다시 부품으로 보고 재고와 승인 검사에 넣습니다.`,
+      label: notPart ? "부품 아님으로 표시" : "해제",
+      run: async () => {
+        try {
+          await update.mutateAsync({
+            itemId: item.id,
+            version: doc.version,
+            notPart,
+          });
+          clearDraft(item.id);
+          setAsk(null);
+        } catch (e) {
+          setAsk(null);
+          failed(e);
+        }
+      },
+    });
+
+  /** 고친 줄들을 차례로 보냄. 매번 돌아온 version을 다음 요청에 씀 */
+  const saveAll = async () => {
+    setSaving(true);
+    let version = doc.version;
+    let saved = 0;
+    try {
+      for (const item of dirtyItems) {
+        const draft = drafts[item.id];
+        const v = valuesOf(item, draft);
+        const patch: ItemPatch = { itemId: item.id, version };
+        if (draft.partId !== undefined && draft.partId !== item.partId) {
+          patch.partId = draft.partId;
+          patch.remember = Boolean(draft.remember);
+        }
+        if (v.quantity !== item.quantity || v.unitPrice !== item.unitPrice)
+          patch.values = {
+            quantity: v.quantity,
+            unitPrice: isIn ? v.unitPrice : item.unitPrice,
+          };
+        const next = await update.mutateAsync(patch);
+        version = next.version;
+        clearDraft(item.id);
+        saved++;
+      }
+      toast(`${saved}개 줄을 저장했습니다.`);
+    } catch (e) {
+      if (saved > 0) toast(`${saved}개 줄은 저장했습니다.`, "warning");
+      failed(e);
+    } finally {
+      setSaving(false);
+      setAsk(null);
+    }
+  };
+
+  const onSave = () => {
+    const remembered = dirtyItems.filter(
+      (i) =>
+        drafts[i.id].remember &&
+        drafts[i.id].partId !== undefined &&
+        drafts[i.id].partId !== i.partId,
+    );
+    if (remembered.length === 0) return saveAll();
+    const names = remembered
+      .map((i) => {
+        const p = parts?.find((x) => x.id === drafts[i.id].partId);
+        return `‘${i.rawName}’ → ${p ? `${p.name}(${p.code})` : "고른 코드"}`;
+      })
+      .join(", ");
+    setAsk({
+      title: `${dirtyItems.length}개 줄을 저장할까요?`,
+      body: `${names}을(를) 별칭으로 등록해 다음 서류부터 자동으로 연결합니다.`,
+      label: "저장",
+      run: saveAll,
+    });
+  };
 
   const closeRemove = () => {
     setRemoving(null);
@@ -1037,10 +1580,11 @@ export function ReviewDetailPage() {
         reason: removeReason.trim(),
       });
       toast(`${removingItem.lineNo}번 줄을 삭제했습니다.`, "warning");
+      clearDraft(removingItem.id);
+      setExpanded(null);
       closeRemove();
     } catch (e) {
-      toast(errorMessage(e), "danger");
-      if (e instanceof ApiError && e.status === 409) refetch();
+      failed(e);
     }
   };
 
@@ -1051,8 +1595,7 @@ export function ReviewDetailPage() {
       toast(`${doc.docNo}를 승인했습니다. 재고에 반영됐습니다.`, "success");
     } catch (e) {
       setDialog(null);
-      toast(errorMessage(e), "danger");
-      if (e instanceof ApiError && e.status === 409) refetch();
+      failed(e);
     }
   };
 
@@ -1071,10 +1614,12 @@ export function ReviewDetailPage() {
         "warning",
       );
     } catch (e) {
-      toast(errorMessage(e), "danger");
-      if (e instanceof ApiError && e.status === 409) refetch();
+      failed(e);
     }
   };
+
+  const toggle = (itemId: number) =>
+    setExpanded((cur) => (cur === itemId ? null : itemId));
 
   return (
     <>
@@ -1093,20 +1638,36 @@ export function ReviewDetailPage() {
                 정비원 미확인
               </Badge>
             )}
+            {doc.readStatus === "FAILED" && (
+              <ReadStatusBadge status={doc.readStatus} />
+            )}
           </h1>
-          <p>
-            <span className="code">{doc.docNo}</span>· {doc.registeredBy} ·{" "}
-            {formatDateTime(doc.registeredAt)} 등록
+          <MetaLine>
+            <span className="code">{doc.docNo}</span> · {doc.registeredBy} 등록{" "}
+            {formatDateTime(doc.registeredAt)}
             {doc.approvedAt &&
-              ` · ${doc.approvedBy} ${formatDateTime(doc.approvedAt)} 승인`}
-          </p>
+              ` · ${doc.approvedBy} ${formatDateTime(doc.approvedAt)} 승인`}{" "}
+            ·{" "}
+            <button type="button" onClick={() => setDialog("audit")}>
+              수정이력
+            </button>
+          </MetaLine>
         </div>
         <Actions>
-          {reviewing && !doc.canApprove && !reading && (
+          {reviewing && !reading && dirtyItems.length > 0 ? (
             <BlockedHint>
               <Icon name="alertCircle" size={15} />
-              {blockedText} — 해결해야 승인할 수 있습니다
+              저장하지 않은 줄 {dirtyItems.length}개
             </BlockedHint>
+          ) : (
+            reviewing &&
+            !doc.canApprove &&
+            !reading && (
+              <BlockedHint>
+                <Icon name="alertCircle" size={15} />
+                {blockedText}
+              </BlockedHint>
+            )
           )}
           {(reviewing || confirmed) && (
             <Button variant="danger" onClick={() => setDialog("cancel")}>
@@ -1117,7 +1678,7 @@ export function ReviewDetailPage() {
             <Button
               variant="primary"
               icon="check"
-              disabled={!doc.canApprove}
+              disabled={!doc.canApprove || dirtyItems.length > 0}
               onClick={() => setDialog("approve")}
             >
               승인
@@ -1126,233 +1687,299 @@ export function ReviewDetailPage() {
         </Actions>
       </Head>
 
-      <Layout>
-        <PhotoCard>
-          <Photo
-            type="button"
-            onClick={() => setDialog("photo")}
-            aria-label="원본 사진 크게 보기"
-          >
-            {doc.photoUrl && <img src={doc.photoUrl} alt="" />}
-            <span>
-              <Icon name="zoom" size={14} />
-              크게 보기
-            </span>
-          </Photo>
-          <CardBody>
-            <Meta>
-              <dt>구분</dt>
-              <dd>{isIn ? "입고" : "출고"}</dd>
-              <dt>{isIn ? "거래처" : "차량번호"}</dt>
-              <dd>
-                {isIn
-                  ? doc.vendorId
-                    ? doc.vendorName
-                    : "미확인"
-                  : doc.vehicleId
-                    ? doc.plateNo
-                    : "미확인"}
-                {!isIn && doc.vehicleLabel && (
-                  <small> · {doc.vehicleLabel}</small>
-                )}
-                {/* 기준 정보에 연결되지 않았으면 서류에서 읽은 글자를 보여 줌 */}
-                {(isIn
-                  ? !doc.vendorId && doc.rawVendor
-                  : !doc.vehicleId && doc.rawPlate) && (
-                  <ReadAs>
-                    {" "}
-                    (서류 표기: {isIn ? doc.rawVendor : doc.rawPlate})
-                  </ReadAs>
-                )}
-              </dd>
-              <dt>서류 일자</dt>
-              <dd>{doc.docDate ?? "-"}</dd>
-              <dt>판독</dt>
-              <dd>
-                <ReadStatusBadge status={doc.readStatus} />
-              </dd>
-            </Meta>
-            {reviewing && !reading && (
-              <Button
-                size="sm"
-                icon="edit"
-                style={{ marginTop: 14, width: "100%" }}
-                onClick={() => setEditingHeader(true)}
-              >
-                정보 수정
-              </Button>
-            )}
-          </CardBody>
-        </PhotoCard>
-
-        <Card>
-          <CardHeader
-            title="문서 품목"
-            description={
-              reviewing
-                ? "빨간 줄은 승인을 막습니다. ‘수정’을 눌러 고쳐 주세요."
-                : "검토 대기 문서만 고칠 수 있습니다."
-            }
-            actions={
-              reviewing ? (
-                <>
-                  <IssueCountBadge count={lineProblems} />
-                  {!reading && (
-                    <Button
-                      size="sm"
-                      icon="plus"
-                      onClick={() => setAdding(true)}
-                    >
-                      줄 추가
-                    </Button>
-                  )}
-                </>
-              ) : null
-            }
-          />
-          <CardBody>
-            {reading ? (
-              <ReadingBox role="status">
-                <Spinner /> AI가 아직 서류를 읽고 있습니다.
-              </ReadingBox>
+      {doc.photoUrl && (
+        <PhotoBox aria-label="원본 사진">
+          <PhotoStage $open={photoOpen}>
+            <img
+              src={doc.photoUrl}
+              alt={`${doc.docType} 원본 사진`}
+              style={{ transform: `rotate(${rotate}deg) scale(${zoom})` }}
+              onClick={() => setDialog("photo")}
+            />
+          </PhotoStage>
+          <PhotoTools $open={photoOpen}>
+            {photoOpen ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="사진 확대"
+                  onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  aria-label="사진 축소"
+                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="사진 돌리기"
+                  onClick={() => setRotate((r) => (r + 90) % 360)}
+                >
+                  ↻
+                </button>
+                <button type="button" onClick={() => setPhotoOpen(false)}>
+                  사진 접기
+                </button>
+              </>
             ) : (
               <>
-                <TableWrap>
-                  <Table>
-                    <caption className="sr-only">문서 품목</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col" className="num">
-                          #
-                        </th>
-                        <th scope="col">서류 표기</th>
-                        <th scope="col">연결된 부품 · 방법</th>
-                        <th scope="col" className="num">
-                          수량
-                        </th>
-                        {isIn && (
-                          <>
-                            <th scope="col" className="num">
-                              단가
-                            </th>
-                            <th scope="col" className="num">
-                              공급가액
-                            </th>
-                          </>
-                        )}
-                        <th scope="col">확인</th>
-                        {reviewing && <th scope="col" />}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {doc.items.map((item) => {
-                        const issue = item.issue;
-                        return (
-                          <IssueRow
-                            key={item.id}
-                            $issue={Boolean(issue)}
-                            $muted={item.notPart}
-                          >
-                            <td className="num muted">{item.lineNo}</td>
-                            <td>
-                              <Raw>
-                                {item.rawName}
-                                {item.rawPartNo && (
-                                  <small>{item.rawPartNo}</small>
-                                )}
-                              </Raw>
-                            </td>
-                            <td>
-                              <Raw>
-                                {item.notPart ? (
-                                  <span className="muted">부품 아님</span>
-                                ) : item.partCode ? (
-                                  <span>
-                                    {item.partName} <code>{item.partCode}</code>
-                                  </span>
-                                ) : (
-                                  <span className="muted">
-                                    {item.partKind
-                                      ? `${item.partKind} (코드 미정)`
-                                      : "연결 없음"}
-                                  </span>
-                                )}
-                                <Method>
-                                  {MAPPING_METHOD_LABEL[item.mappingMethod]}
-                                </Method>
-                              </Raw>
-                            </td>
-                            <td className="num">
-                              {formatNumber(item.quantity)}
-                            </td>
-                            {isIn && (
-                              <>
-                                <td className="num">
-                                  {formatWon(item.unitPrice)}
-                                </td>
-                                <td className="num">
-                                  {item.quantity != null &&
-                                  item.unitPrice != null
-                                    ? formatWon(item.quantity * item.unitPrice)
-                                    : "-"}
-                                </td>
-                              </>
-                            )}
-                            <td>
-                              {issue ? (
-                                <Badge tone="danger" icon="alertCircle">
-                                  {issue}
-                                </Badge>
-                              ) : item.warnings.length > 0 ? (
-                                <Badge tone="warning" icon="alert">
-                                  {item.warnings[0]}
-                                </Badge>
-                              ) : (
-                                <Badge tone="success" icon="check">
-                                  OK
-                                </Badge>
-                              )}
-                            </td>
-                            {reviewing && (
-                              <td>
-                                <RowActions>
-                                  <Button
-                                    size="sm"
-                                    variant={issue ? "primary" : "ghost"}
-                                    onClick={() => setEditing(item.id)}
-                                  >
-                                    수정
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={`${item.lineNo}번 줄 삭제`}
-                                    onClick={() => setRemoving(item.id)}
-                                  >
-                                    삭제
-                                  </Button>
-                                </RowActions>
-                              </td>
-                            )}
-                          </IssueRow>
-                        );
-                      })}
-                      {doc.items.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={isIn ? 8 : 6}
-                            className="muted"
-                            style={{ textAlign: "center", padding: 24 }}
-                          >
-                            읽힌 줄이 없습니다.{" "}
-                            {reviewing &&
-                              "‘줄 추가’로 서류의 품목을 직접 넣어 주세요."}
-                          </td>
-                        </tr>
+                <PhotoFolded>원본 사진을 접었습니다.</PhotoFolded>
+                <button type="button" onClick={() => setPhotoOpen(true)}>
+                  사진 펼치기
+                </button>
+              </>
+            )}
+          </PhotoTools>
+        </PhotoBox>
+      )}
+
+      <Card aria-labelledby="items-title">
+        <TableTop>
+          <h2 id="items-title">문서 내용</h2>
+          <p>
+            {editable
+              ? "수량·단가는 칸에서 고치고 아래 ‘저장’, 줄을 누르면 근거가 펼쳐집니다"
+              : "줄을 누르면 판단 근거가 펼쳐집니다. 검토 대기 문서만 고칠 수 있습니다."}
+          </p>
+        </TableTop>
+        <InfoBar aria-label="기본 정보">
+          <dl>
+            {isIn ? (
+              <div>
+                <dt>거래처</dt>
+                <dd className={doc.vendorId ? undefined : "bad"}>
+                  {doc.vendorId ? doc.vendorName : "거래처 미확인"}
+                  {!doc.vendorId && doc.rawVendor && (
+                    <small>
+                      서류 표기 ‘{doc.rawVendor}’ · 기준 정보에 없음
+                    </small>
+                  )}
+                </dd>
+              </div>
+            ) : (
+              <div>
+                <dt>차량</dt>
+                <dd className={doc.vehicleId ? undefined : "bad"}>
+                  {doc.vehicleId ? doc.plateNo : "차량 미확인"}
+                  {doc.vehicleId
+                    ? doc.vehicleLabel && <small>{doc.vehicleLabel}</small>
+                    : doc.rawPlate && (
+                        <small>
+                          서류 표기 ‘{doc.rawPlate}’ · 기준 정보에 없음
+                        </small>
                       )}
-                    </tbody>
-                  </Table>
-                </TableWrap>
+                </dd>
+              </div>
+            )}
+            <div>
+              <dt>서류 일자</dt>
+              <dd className={doc.docDate ? undefined : "bad"}>
+                {doc.docDate ?? "읽지 못함"}
+              </dd>
+            </div>
+          </dl>
+          {editable && (
+            <EditInfoButton
+              size="sm"
+              icon="edit"
+              onClick={() => setEditingHeader(true)}
+            >
+              기본 정보 수정
+            </EditInfoButton>
+          )}
+        </InfoBar>
+        {reading ? (
+          <ReadingBox role="status">
+            <Spinner /> AI가 아직 서류를 읽고 있습니다.
+          </ReadingBox>
+        ) : (
+          <>
+            <LineList $in={isIn}>
+              <LineHeads aria-hidden="true">
+                <span>#</span>
+                <span>서류 표기</span>
+                <span>연결된 부품</span>
+                <span className="num">수량</span>
+                {isIn && <span className="num">단가</span>}
+                <span className="c-status">확인</span>
+                <span />
+              </LineHeads>
+              <Lines aria-label="문서 품목">
+                {doc.items.map((item) => {
+                  const draft = drafts[item.id];
+                  const dirty = isDirty(item, draft);
+                  const status = lineStatusOf(item);
+                  const open = expanded === item.id;
+                  const v = valuesOf(item, draft);
+                  const lineEditable = editable && !item.notPart;
+                  return (
+                    <Line
+                      key={item.id}
+                      $issue={Boolean(item.issue) && !dirty && !open}
+                      $open={open}
+                    >
+                      <LineMain
+                        $muted={item.notPart}
+                        onClick={(e) => {
+                          // 칸 안의 입력·드롭다운을 누른 것은 펼치지 않음
+                          if (
+                            (e.target as HTMLElement).closest(
+                              "input, button, [role=listbox]",
+                            )
+                          )
+                            return;
+                          toggle(item.id);
+                        }}
+                      >
+                        <div className="c-no num muted">{item.lineNo}</div>
+                        <div className="c-raw">
+                          <Raw>
+                            {item.rawName}
+                            {item.rawPartNo && <small>{item.rawPartNo}</small>}
+                          </Raw>
+                        </div>
+                        <div className="c-part">
+                          {item.notPart ? (
+                            <span className="muted">부품 아님</span>
+                          ) : lineEditable ? (
+                            <PartCell
+                              doc={doc}
+                              item={item}
+                              draft={draft}
+                              kinds={kinds ?? []}
+                              parts={parts ?? []}
+                              disabled={update.isPending || saving}
+                              onPick={(partId) => setDraft(item.id, { partId })}
+                              onKind={(partKindId) =>
+                                changeKind(item, { partKindId })
+                              }
+                              onRecommend={(name) => recommend(item, name)}
+                            />
+                          ) : (
+                            <Raw>
+                              {item.partCode ? (
+                                <span>
+                                  {item.partName} <code>{item.partCode}</code>
+                                </span>
+                              ) : (
+                                <span className="muted">
+                                  {item.partKind
+                                    ? `${item.partKind} (코드 미정)`
+                                    : "연결 없음"}
+                                </span>
+                              )}
+                              <Method>
+                                {MAPPING_METHOD_LABEL[item.mappingMethod]}
+                              </Method>
+                            </Raw>
+                          )}
+                        </div>
+                        <div className="c-nums">
+                          <div className="num">
+                            <span className="c-label">수량</span>
+                            {lineEditable ? (
+                              <NumInput
+                                type="number"
+                                min={0}
+                                inputMode="numeric"
+                                aria-label={`${item.lineNo}번 줄 수량`}
+                                value={draft?.quantity ?? item.quantity ?? ""}
+                                onChange={(e) =>
+                                  setDraft(item.id, {
+                                    quantity: e.target.value,
+                                  })
+                                }
+                              />
+                            ) : (
+                              formatNumber(v.quantity)
+                            )}
+                          </div>
+                          {isIn && (
+                            <div className="num">
+                              <span className="c-label">단가</span>
+                              {lineEditable ? (
+                                <NumInput
+                                  type="number"
+                                  min={0}
+                                  inputMode="numeric"
+                                  aria-label={`${item.lineNo}번 줄 단가(공급가)`}
+                                  value={
+                                    draft?.unitPrice ?? item.unitPrice ?? ""
+                                  }
+                                  onChange={(e) =>
+                                    setDraft(item.id, {
+                                      unitPrice: e.target.value,
+                                    })
+                                  }
+                                />
+                              ) : (
+                                formatWon(v.unitPrice)
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <div className="c-status">
+                          {dirty ? (
+                            <Badge tone="info" icon="edit">
+                              저장 전
+                            </Badge>
+                          ) : (
+                            <Badge tone={status.tone} icon={status.icon}>
+                              {status.label}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="c-toggle">
+                          <Toggle
+                            type="button"
+                            $open={open}
+                            aria-expanded={open}
+                            aria-label={`${item.lineNo}번 줄 판단 근거 ${open ? "접기" : "펼치기"}`}
+                            onClick={() => toggle(item.id)}
+                          >
+                            <Icon name="chevronDown" size={16} />
+                          </Toggle>
+                        </div>
+                      </LineMain>
+                      {open && (
+                        <LineDetail
+                          doc={doc}
+                          item={item}
+                          draft={draft}
+                          parts={parts ?? []}
+                          editable={editable}
+                          onDraft={(patch) => setDraft(item.id, patch)}
+                          onNotPart={(notPart) => markNotPart(item, notPart)}
+                          onRemove={() => setRemoving(item.id)}
+                        />
+                      )}
+                    </Line>
+                  );
+                })}
+                {doc.items.length === 0 && (
+                  <li>
+                    <NoLines>
+                      읽힌 줄이 없습니다.{" "}
+                      {editable &&
+                        "‘줄 추가’로 서류의 품목을 직접 넣어 주세요."}
+                    </NoLines>
+                  </li>
+                )}
+              </Lines>
+            </LineList>
+            <Foot>
+              <div>
+                {editable && (
+                  <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+                    줄 추가
+                  </Button>
+                )}
+              </div>
+              <FootRight>
                 {isIn && (
                   <Sum>
                     <span>
@@ -1362,27 +1989,49 @@ export function ReviewDetailPage() {
                       부가세(10%) <b>{formatWon(vatOf(supply))}</b>
                     </span>
                     <span className="total">
-                      입고 금액(총액) <b>{formatWon(withVat(supply))}</b>
+                      합계 <b>{formatWon(withVat(supply))}</b>
                     </span>
                   </Sum>
                 )}
-              </>
-            )}
-          </CardBody>
-        </Card>
-      </Layout>
+                {editable && (
+                  <>
+                    <Button
+                      disabled={dirtyItems.length === 0 || saving}
+                      onClick={() => setDrafts({})}
+                    >
+                      초기화
+                    </Button>
+                    <Button
+                      variant="primary"
+                      loading={saving}
+                      disabled={dirtyItems.length === 0}
+                      onClick={onSave}
+                    >
+                      저장
+                    </Button>
+                  </>
+                )}
+              </FootRight>
+            </Foot>
+          </>
+        )}
+      </Card>
 
-      {editing != null && (
-        <EditLineDialog
-          doc={doc}
-          itemId={editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
       {adding && <AddLineDialog doc={doc} onClose={() => setAdding(false)} />}
       {editingHeader && (
         <HeaderDialog doc={doc} onClose={() => setEditingHeader(false)} />
       )}
+
+      <ConfirmDialog
+        open={ask != null}
+        title={ask?.title}
+        confirmLabel={ask?.label ?? "확인"}
+        loading={update.isPending || saving}
+        onConfirm={() => ask?.run()}
+        onClose={() => setAsk(null)}
+      >
+        {ask?.body}
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={removingItem != null}
@@ -1399,7 +2048,7 @@ export function ReviewDetailPage() {
           수정이력에 남습니다.
           {removingItem &&
             !removingItem.notPart &&
-            " 운반비·공임처럼 부품이 아닌 줄이면 삭제 대신 ‘수정 → 부품 아님’을 쓰세요."}
+            " 운반비·공임처럼 부품이 아닌 줄이면 삭제 대신 ‘부품 아님으로 표시’를 쓰세요."}
         </p>
         <Label>
           삭제 사유(필수)
@@ -1456,6 +2105,45 @@ export function ReviewDetailPage() {
           />
         </Label>
       </ConfirmDialog>
+
+      <Dialog
+        open={dialog === "audit"}
+        title={`${doc.docNo} 수정이력`}
+        onClose={() => setDialog(null)}
+      >
+        {audit.isPending ? (
+          <Spinner />
+        ) : audit.error ? (
+          <p>{errorMessage(audit.error)}</p>
+        ) : audit.data.length > 0 ? (
+          <AuditList>
+            {audit.data.map((log) => (
+              <li key={log.id}>
+                <time dateTime={log.at}>{formatDateTime(log.at)}</time>
+                <div>
+                  <b>{log.actionLabel}</b>
+                  {log.targetLabel && ` · ${log.targetLabel}`}
+                  {log.before != null && log.after != null && (
+                    <div>
+                      <small>
+                        {log.before} → {log.after}
+                      </small>
+                    </div>
+                  )}
+                  <div>
+                    <small>
+                      {log.user?.name ?? "시스템"}
+                      {log.reason && ` · 사유: ${log.reason}`}
+                    </small>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </AuditList>
+        ) : (
+          <p>아직 수정한 기록이 없습니다.</p>
+        )}
+      </Dialog>
 
       <Dialog
         open={dialog === "photo"}
