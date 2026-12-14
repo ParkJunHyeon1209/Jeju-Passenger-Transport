@@ -1,0 +1,760 @@
+import styled from '@emotion/styled'
+import { useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type { CandidateCreateResult, CandidateGroup, CandidateStatus, FilePreview } from '@/api/dto'
+import {
+  useCandidateActionMutation,
+  useCandidatesQuery,
+  useCreateCandidatesMutation,
+  useImportPreviewMutation,
+  usePartKindsQuery,
+  useSuggestCandidatesMutation,
+} from '@/api/queries'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { ConfirmDialog } from '@/components/ui/Dialog'
+import { Dropdown } from '@/components/ui/Dropdown'
+import { Input, Label, Textarea, Toolbar } from '@/components/ui/Field'
+import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
+import { Table, TableWrap } from '@/components/ui/Table'
+import { TabCount } from '@/components/ui/Tabs'
+import { toast } from '@/components/ui/Toast'
+import { formatNumber } from '@/lib/format'
+import type { StatusTone } from '@/styles/theme'
+
+const STATUSES: CandidateStatus[] = ['PENDING', 'REGISTERED', 'EXCLUDED']
+const STATUS_LABEL: Record<CandidateStatus, string> = { PENDING: '처리 전', REGISTERED: '등록함', EXCLUDED: '제외함' }
+
+/** 열 이름으로 품명·품번 열을 짐작 */
+const guess = (columns: string[], words: string[]) => columns.find((c) => words.some((w) => c.includes(w))) ?? ''
+
+const Intro = styled.p`
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+`
+
+/** 후보 상태 고르기. DB 관리 탭 안에 또 탭이 있어 보이지 않게 작은 단추 모양으로 */
+const Segments = styled.div`
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border-radius: 8px;
+  background: ${({ theme }) => theme.colors.background};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    color: ${({ theme }) => theme.colors.textSub};
+    cursor: pointer;
+  }
+
+  button[aria-selected='true'] {
+    background: #fff;
+    color: ${({ theme }) => theme.colors.text};
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 8%);
+  }
+
+  button:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 1px;
+  }
+
+`
+
+const Steps = styled.ol`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSub};
+
+  b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: ${({ theme }) => theme.colors.primarySoft};
+    color: ${({ theme }) => theme.colors.primary};
+    font-size: 12px;
+  }
+`
+
+const Picker = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+`
+
+const Columns = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 260px));
+  gap: 12px;
+  margin: 16px 0 12px;
+`
+
+const Sample = styled(Table)`
+  th[data-picked='name'],
+  td[data-picked='name'] {
+    background: ${({ theme }) => theme.colors.primarySoft};
+  }
+
+  th[data-picked='partNo'],
+  td[data-picked='partNo'] {
+    background: ${({ theme }) => theme.status.neutral.bg};
+  }
+`
+
+const Notice = styled.p<{ $tone: StatusTone }>`
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: ${({ theme, $tone }) => theme.status[$tone].bg};
+  color: ${({ theme, $tone }) => theme.status[$tone].fg};
+`
+
+const Texts = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+`
+
+const TextChip = styled.span`
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  background: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+
+  small {
+    font-size: 11px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+`
+
+const Selection = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: ${({ theme }) => theme.colors.primarySoft};
+  font-size: 14px;
+
+  span {
+    margin-right: auto;
+  }
+`
+
+const RowActions = styled.div`
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  white-space: nowrap;
+`
+
+const Grow = styled.div`
+  flex: 1;
+  min-width: 220px;
+`
+
+const Muted = styled.span`
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+const Check = styled.input`
+  width: 16px;
+  height: 16px;
+  accent-color: ${({ theme }) => theme.colors.primary};
+`
+
+/**
+ * A-09 기존 기록 정리(DB 관리 › 기존 기록 정리 탭): 회사가 쓰던 엑셀 대장의 품명 표기를 부품종류에 연결해 별칭으로 등록.
+ * 후보 상태는 주소의 ?status= 로 기억함(DB 관리의 ?tab= 과 따로).
+ */
+export function LegacyImportPanel() {
+  const [params, setParams] = useSearchParams()
+  const raw = params.get('status') as CandidateStatus
+  const status = STATUSES.includes(raw) ? raw : 'PENDING'
+  const queries = {
+    PENDING: useCandidatesQuery('PENDING'),
+    REGISTERED: useCandidatesQuery('REGISTERED'),
+    EXCLUDED: useCandidatesQuery('EXCLUDED'),
+  }
+  const current = queries[status]
+
+  return (
+    <>
+      <Intro>
+        회사가 쓰던 엑셀 대장의 품명 표기를 모아 부품종류에 연결합니다. 등록한 표기는 <b>별칭</b>이 되어 다음 판독부터 바로
+        연결됩니다.
+      </Intro>
+      <UploadCard />
+      <Card>
+        <CardHeader title="정리할 표기" description="같은 부품으로 보이는 표기는 한 묶음으로 보여 줍니다. 많이 나온 순서입니다." />
+        <CardBody>
+          <Segments role="tablist" aria-label="후보 상태">
+            {STATUSES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="tab"
+                aria-selected={s === status}
+                onClick={() =>
+                  setParams((p) => {
+                    const next = new URLSearchParams(p)
+                    if (s === 'PENDING') next.delete('status')
+                    else next.set('status', s)
+                    return next
+                  })
+                }
+              >
+                {STATUS_LABEL[s]}
+                {queries[s].data && <TabCount>{queries[s].data.length}</TabCount>}
+              </button>
+            ))}
+          </Segments>
+          {current.isPending ? (
+            <Loading />
+          ) : status === 'PENDING' ? (
+            <PendingList groups={current.data ?? []} />
+          ) : (
+            <DoneList status={status} groups={current.data ?? []} />
+          )}
+        </CardBody>
+      </Card>
+    </>
+  )
+}
+
+/* ---------- 1·2단계: 파일 올리기 → 열 고르기 → 후보 만들기 ---------- */
+
+function UploadCard() {
+  const input = useRef<HTMLInputElement>(null)
+  const previewing = useImportPreviewMutation()
+  const create = useCreateCandidatesMutation()
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<FilePreview | null>(null)
+  const [nameColumn, setNameColumn] = useState('')
+  const [partNoColumn, setPartNoColumn] = useState('')
+  const [result, setResult] = useState<(CandidateCreateResult & { fileName: string }) | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const pick = async (picked: File | undefined) => {
+    if (input.current) input.current.value = ''
+    if (!picked) return
+    setResult(null)
+    setError(null)
+    setPreview(null)
+    setFile(picked)
+    try {
+      const p = await previewing.mutateAsync(picked)
+      setPreview(p)
+      setNameColumn(guess(p.columns, ['품명', '품목', '부품명', '자재명', '내역']) || p.columns[0] || '')
+      setPartNoColumn(guess(p.columns, ['품번', '부품번호', '자재번호', '규격']))
+    } catch (e) {
+      setFile(null)
+      setError(errorMessage(e))
+    }
+  }
+
+  const submit = async () => {
+    if (!file || !nameColumn) return
+    try {
+      const r = await create.mutateAsync({ file, nameColumn, partNoColumn: partNoColumn || null })
+      setResult({ ...r, fileName: file.name })
+      setFile(null)
+      setPreview(null)
+      toast(`새 후보 ${r.created}개를 만들었습니다.`, r.created ? 'success' : 'info')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
+  return (
+    <Card style={{ marginBottom: 16 }}>
+      <CardHeader title="대장 파일 올리기" description="엑셀(.xlsx, .xls)이나 CSV. 파일은 서버에 남기지 않고, 품명 표기만 후보로 남깁니다." />
+      <CardBody>
+        <Steps>
+          <li>
+            <b>1</b>파일 고르기
+          </li>
+          <li>
+            <b>2</b>품명·품번 열 고르기
+          </li>
+          <li>
+            <b>3</b>후보 만들기
+          </li>
+          <li>
+            <b>4</b>아래 목록에서 부품종류를 골라 등록
+          </li>
+        </Steps>
+        <input
+          ref={input}
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          hidden
+          aria-label="대장 파일"
+          onChange={(e) => pick(e.target.files?.[0])}
+        />
+        <Picker>
+          <Button icon="file" loading={previewing.isPending} onClick={() => input.current?.click()}>
+            {file ? '다른 파일 고르기' : '파일 고르기'}
+          </Button>
+          {file && preview ? (
+            <span>
+              <b>{preview.fileName}</b> · {formatNumber(preview.rowCount)}줄 · 열 {preview.columns.length}개
+            </span>
+          ) : (
+            <span>이미 연결되는 표기(별칭·부품종류 이름·표준품명)와 전에 올린 표기는 빼고 후보를 만듭니다.</span>
+          )}
+        </Picker>
+
+        {error && <Notice $tone="danger">{error}</Notice>}
+
+        {preview && (
+          <>
+            <Columns>
+              <Label>
+                품명 열 (필수)
+                <Dropdown
+                  value={nameColumn}
+                  onChange={setNameColumn}
+                  aria-label="품명 열"
+                  block
+                  options={preview.columns.map((c) => ({ value: c, label: c || '(이름 없는 열)' }))}
+                />
+              </Label>
+              <Label>
+                품번 열 (있으면)
+                <Dropdown
+                  value={partNoColumn}
+                  onChange={setPartNoColumn}
+                  aria-label="품번 열"
+                  block
+                  options={[
+                    { value: '', label: '없음' },
+                    ...preview.columns.filter((c) => c !== nameColumn).map((c) => ({ value: c, label: c })),
+                  ]}
+                />
+              </Label>
+            </Columns>
+            <TableWrap>
+              <Sample>
+                <caption className="sr-only">파일 앞 {preview.sample.length}줄</caption>
+                <thead>
+                  <tr>
+                    {preview.columns.map((c, i) => (
+                      <th
+                        key={`${c}-${i}`}
+                        scope="col"
+                        data-picked={c === nameColumn ? 'name' : c === partNoColumn ? 'partNo' : undefined}
+                      >
+                        {c}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.sample.map((row, r) => (
+                    <tr key={r}>
+                      {preview.columns.map((c, i) => (
+                        <td
+                          key={`${c}-${i}`}
+                          data-picked={c === nameColumn ? 'name' : c === partNoColumn ? 'partNo' : undefined}
+                        >
+                          {row[i] ?? ''}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </Sample>
+            </TableWrap>
+            <Picker style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+              <span>앞 {preview.sample.length}줄만 보여 줍니다. 파란 열이 품명입니다.</span>
+              <Button variant="primary" icon="list" loading={create.isPending} disabled={!nameColumn} onClick={submit}>
+                후보 만들기
+              </Button>
+            </Picker>
+          </>
+        )}
+
+        {result && (
+          <Notice $tone={result.created ? 'success' : 'info'} role="status">
+            <b>{result.fileName}</b> {formatNumber(result.rowCount)}줄에서 표기 {formatNumber(result.distinctNames)}개를 찾았습니다. 새 후보{' '}
+            <b>{formatNumber(result.created)}</b>개 · 이미 연결됨 {formatNumber(result.alreadyLinked)}개 · 이미 목록에 있음{' '}
+            {formatNumber(result.alreadyListed)}개
+            {result.skipped > 0 && ` · 품명이 비었거나 너무 긴 줄 ${formatNumber(result.skipped)}개 건너뜀`}
+          </Notice>
+        )}
+      </CardBody>
+    </Card>
+  )
+}
+
+/* ---------- 처리 전 후보: 부품종류 고르기 → 등록 / 제외 ---------- */
+
+const ids = (groups: CandidateGroup[]) => groups.flatMap((g) => g.items.map((i) => i.id))
+const matches = (g: CandidateGroup, keyword: string) => {
+  const k = keyword.replace(/\s/g, '').toLowerCase()
+  return (
+    !k ||
+    g.items.some((i) => `${i.rawText}${i.rawPartNo ?? ''}`.replace(/\s/g, '').toLowerCase().includes(k)) ||
+    (g.suggestedKind ?? '').replace(/\s/g, '').toLowerCase().includes(k)
+  )
+}
+
+function PendingList({ groups }: { groups: CandidateGroup[] }) {
+  const { data: kinds } = usePartKindsQuery()
+  const action = useCandidateActionMutation()
+  const suggest = useSuggestCandidatesMutation()
+  const [keyword, setKeyword] = useState('')
+  const [picked, setPicked] = useState<Record<string, number>>({})
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [excluding, setExcluding] = useState<CandidateGroup[] | null>(null)
+  const [reason, setReason] = useState('')
+  const [suggesting, setSuggesting] = useState<number | null>(null)
+
+  const kindIdByName = useMemo(() => new Map((kinds ?? []).map((k) => [k.name, k.id])), [kinds])
+  /** 고른 부품종류. 아직 안 골랐으면 제안을 씀 */
+  const kindOf = (g: CandidateGroup) => picked[g.groupKey] ?? (g.suggestedKind ? kindIdByName.get(g.suggestedKind) : undefined)
+
+  const rows = groups.filter((g) => matches(g, keyword))
+  const chosen = groups.filter((g) => selected.has(g.groupKey))
+  const noKind = chosen.filter((g) => !kindOf(g)).length
+  const unasked = groups.filter((g) => g.suggestedKind == null).length
+  const allChecked = rows.length > 0 && rows.every((g) => selected.has(g.groupKey))
+
+  const toggle = (key: string) =>
+    setSelected((s) => {
+      const next = new Set(s)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+
+  const clear = (done: CandidateGroup[]) =>
+    setSelected((s) => new Set([...s].filter((k) => !done.some((g) => g.groupKey === k))))
+
+  /** 부품종류가 같은 묶음끼리 한 번에 등록 */
+  const register = async (targets: CandidateGroup[]) => {
+    const byKind = new Map<number, CandidateGroup[]>()
+    targets.forEach((g) => {
+      const id = kindOf(g)
+      if (id) byKind.set(id, [...(byKind.get(id) ?? []), g])
+    })
+    let count = 0
+    try {
+      for (const [partKindId, list] of byKind) {
+        count += (await action.mutateAsync({ type: 'register', ids: ids(list), partKindId })).count
+      }
+      toast(`표기 ${count}개를 별칭으로 등록했습니다. 다음 판독부터 바로 연결됩니다.`, 'success')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+    // 부품종류를 안 고른 묶음은 등록되지 않았으니 선택을 남겨 둠
+    clear(targets.filter((g) => kindOf(g)))
+  }
+
+  const exclude = async () => {
+    if (!excluding) return
+    try {
+      const { count } = await action.mutateAsync({ type: 'exclude', ids: ids(excluding), reason: reason.trim() || null })
+      toast(`표기 ${count}개를 제외했습니다. ‘제외함’에서 되돌릴 수 있습니다.`, 'warning')
+      clear(excluding)
+      setExcluding(null)
+      setReason('')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
+  /** 서버가 한 번에 몇 묶음씩만 하므로 남은 수가 0이 될 때까지 이어서 부름 */
+  const runSuggest = async () => {
+    let total = 0
+    setSuggesting(unasked)
+    try {
+      for (let i = 0; i < 200; i++) {
+        const r = await suggest.mutateAsync()
+        total += r.suggested
+        setSuggesting(r.remaining)
+        if (r.remaining === 0) break
+      }
+      toast(total ? `${total}묶음에 부품종류를 제안했습니다.` : '제안할 부품종류를 찾지 못했습니다. 직접 골라 주세요.', total ? 'success' : 'info')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+    setSuggesting(null)
+  }
+
+  if (groups.length === 0)
+    return <EmptyState>처리할 후보가 없습니다. 위에서 대장 파일을 올리면 연결되지 않은 표기가 여기에 나옵니다.</EmptyState>
+
+  return (
+    <>
+      <Toolbar>
+        <Grow>
+          <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="표기·품번·제안으로 찾기" aria-label="후보 검색" />
+        </Grow>
+        <Button icon="refresh" loading={suggesting != null} disabled={unasked === 0} onClick={runSuggest}>
+          {suggesting != null ? `AI 제안 받는 중 (남은 ${suggesting}묶음)` : `AI 제안 받기${unasked ? ` (${unasked}묶음)` : ''}`}
+        </Button>
+      </Toolbar>
+
+      {chosen.length > 0 && (
+        <Selection role="region" aria-label="선택한 묶음">
+          <span>
+            <b>{chosen.length}묶음</b> 선택
+            {noKind > 0 && ` · 부품종류를 안 고른 ${noKind}묶음은 등록되지 않습니다`}
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            선택 해제
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => setExcluding(chosen)}>
+            제외
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="check"
+            loading={action.isPending}
+            disabled={noKind === chosen.length}
+            onClick={() => register(chosen)}
+          >
+            고른 부품종류로 등록
+          </Button>
+        </Selection>
+      )}
+
+      <TableWrap>
+        <Table>
+          <thead>
+            <tr>
+              <th scope="col" style={{ width: 36 }}>
+                <Check
+                  type="checkbox"
+                  aria-label="보이는 묶음 모두 선택"
+                  checked={allChecked}
+                  onChange={() =>
+                    setSelected((s) => {
+                      const next = new Set(s)
+                      rows.forEach((g) => (allChecked ? next.delete(g.groupKey) : next.add(g.groupKey)))
+                      return next
+                    })
+                  }
+                />
+              </th>
+              <th scope="col">대장 표기</th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                나온 횟수
+              </th>
+              <th scope="col">AI 제안</th>
+              <th scope="col" style={{ width: 240 }}>
+                연결할 부품종류
+              </th>
+              <th scope="col" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => {
+              const kind = kindOf(g)
+              return (
+                <tr key={g.groupKey}>
+                  <td>
+                    <Check
+                      type="checkbox"
+                      aria-label={`${g.items[0].rawText} 묶음 선택`}
+                      checked={selected.has(g.groupKey)}
+                      onChange={() => toggle(g.groupKey)}
+                    />
+                  </td>
+                  <td>
+                    <Texts>
+                      {g.items.map((i) => (
+                        <TextChip key={i.id}>
+                          {i.rawText}
+                          {g.items.length > 1 && <small>×{i.count}</small>}
+                          {i.rawPartNo && <small>{i.rawPartNo}</small>}
+                        </TextChip>
+                      ))}
+                    </Texts>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
+                  <td>
+                    {g.suggestedKind ? (
+                      <Badge tone="info">{g.suggestedKind}</Badge>
+                    ) : g.suggestedKind === '' ? (
+                      <Muted>제안 없음</Muted>
+                    ) : (
+                      <Muted>-</Muted>
+                    )}
+                  </td>
+                  <td>
+                    <Dropdown
+                      value={kind ?? 0}
+                      onChange={(id) => setPicked((p) => ({ ...p, [g.groupKey]: id }))}
+                      aria-label={`${g.items[0].rawText} 부품종류`}
+                      placeholder="부품종류 선택"
+                      block
+                      options={(kinds ?? []).map((k) => ({ value: k.id, label: k.name }))}
+                    />
+                  </td>
+                  <td>
+                    <RowActions>
+                      <Button size="sm" variant="ghost" onClick={() => setExcluding([g])}>
+                        제외
+                      </Button>
+                      <Button size="sm" variant="primary" disabled={!kind || action.isPending} onClick={() => register([g])}>
+                        등록
+                      </Button>
+                    </RowActions>
+                  </td>
+                </tr>
+              )
+            })}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} style={{ textAlign: 'center', padding: 24 }}>
+                  찾는 표기가 없습니다.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </Table>
+      </TableWrap>
+
+      <ConfirmDialog
+        open={excluding != null}
+        title={excluding?.length === 1 ? `‘${excluding[0].items[0].rawText}’ 묶음을 제외할까요?` : `${excluding?.length}묶음을 제외할까요?`}
+        confirmLabel="제외"
+        confirmVariant="danger"
+        loading={action.isPending}
+        onConfirm={exclude}
+        onClose={() => {
+          setExcluding(null)
+          setReason('')
+        }}
+      >
+        부품이 아니거나(장갑, 세척제 등) 쓰지 않을 표기를 목록에서 뺍니다. 지우지 않으므로 ‘제외함’에서 되돌릴 수 있습니다.
+        <Label style={{ marginTop: 12 }}>
+          사유 (선택)
+          <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="예: 소모품, 부품 아님" />
+        </Label>
+      </ConfirmDialog>
+    </>
+  )
+}
+
+/* ---------- 등록함 / 제외함 ---------- */
+
+function DoneList({ status, groups }: { status: Exclude<CandidateStatus, 'PENDING'>; groups: CandidateGroup[] }) {
+  const action = useCandidateActionMutation()
+  const [keyword, setKeyword] = useState('')
+  const rows = groups.filter((g) => matches(g, keyword))
+  const isRegistered = status === 'REGISTERED'
+
+  const restore = async (g: CandidateGroup) => {
+    try {
+      const { count } = await action.mutateAsync({ type: 'restore', ids: ids([g]) })
+      toast(`표기 ${count}개를 ‘처리 전’으로 되돌렸습니다.`, 'success')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
+  if (groups.length === 0)
+    return <EmptyState>{isRegistered ? '아직 등록한 표기가 없습니다.' : '제외한 표기가 없습니다.'}</EmptyState>
+
+  return (
+    <>
+      <Toolbar>
+        <Grow>
+          <Input value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="표기·품번으로 찾기" aria-label="후보 검색" />
+        </Grow>
+        {isRegistered && (
+          <Muted>
+            등록한 표기는 <Link to="/admin/db">별칭</Link> 탭에 있습니다. 풀려면 거기서 사용 중지하세요.
+          </Muted>
+        )}
+      </Toolbar>
+      <TableWrap>
+        <Table>
+          <thead>
+            <tr>
+              <th scope="col">대장 표기</th>
+              <th scope="col" style={{ textAlign: 'right' }}>
+                나온 횟수
+              </th>
+              <th scope="col">{isRegistered ? '연결한 부품종류' : '제외 사유'}</th>
+              {!isRegistered && <th scope="col" />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.groupKey}>
+                <td>
+                  <Texts>
+                    {g.items.map((i) => (
+                      <TextChip key={i.id}>
+                        {i.rawText}
+                        {g.items.length > 1 && <small>×{i.count}</small>}
+                      </TextChip>
+                    ))}
+                  </Texts>
+                </td>
+                <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
+                <td>
+                  {isRegistered ? (
+                    <Badge tone="success" icon="check">
+                      {g.partKindName}
+                    </Badge>
+                  ) : (
+                    (g.excludeReason ?? <Muted>-</Muted>)
+                  )}
+                </td>
+                {!isRegistered && (
+                  <td>
+                    <RowActions>
+                      <Button size="sm" variant="ghost" icon="refresh" disabled={action.isPending} onClick={() => restore(g)}>
+                        되돌리기
+                      </Button>
+                    </RowActions>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableWrap>
+    </>
+  )
+}
