@@ -1,6 +1,6 @@
 /**
- * 화면에서 쓰는 도메인 타입. 서버는 영문 코드로 보내고 화면은 *_LABEL로 한글 표시함(PRD 9장 다).
- * API 명세가 확정되면 OpenAPI 생성 타입으로 교체할 예정.
+ * 화면에서 쓰는 도메인 타입. 코드값(enum)은 백엔드와 같은 영문 코드를 쓰고, 화면 문구는 *_LABEL로 정함.
+ * 서버 응답 모양(백엔드 record)은 `@/api/dto`에 있고, `@/api/adapters`가 이 타입으로 바꿈.
  */
 
 export type Role = 'MECHANIC' | 'ADMIN'
@@ -29,6 +29,7 @@ export const STOCK_STATUS_LABEL: Record<StockStatus, string> = {
 }
 
 export interface StockItem {
+  partId: number
   partCode: string
   partName: string
   partKind: string
@@ -41,15 +42,59 @@ export interface StockItem {
   status: StockStatus
 }
 
+/** 품목 입출고 내역 한 줄. balance는 이 문서까지 반영한 재고 */
+export interface StockMovement {
+  documentId: number
+  docNo: string
+  direction: Direction
+  docDate: string | null
+  approvedAt: string
+  vendorName: string | null
+  plateNo: string | null
+  quantity: number
+  /** 입고 금액(부가세 포함 총액). 출고는 null */
+  amount: number | null
+  balance: number
+}
+
+/** 기간 안의 입출고 내역 한 페이지 */
+export interface StockHistory {
+  partId: number
+  code: string
+  name: string
+  unit: string
+  from: string
+  to: string
+  startBalance: number
+  endBalance: number
+  inQuantity: number
+  outQuantity: number
+  /** 부가세 포함 총액 */
+  inAmount: number
+  totalCount: number
+  page: number
+  size: number
+  /** 최신순 */
+  movements: StockMovement[]
+}
+
 /* ---------- 문서 ---------- */
 
-export type DocStatus = 'MECHANIC_PENDING' | 'REVIEW_PENDING' | 'CONFIRMED' | 'CANCELED'
+export type DocStatus = 'MECHANIC_PENDING' | 'MECHANIC_CANCELLED' | 'REVIEW_PENDING' | 'CONFIRMED' | 'REJECTED'
 export const DOC_STATUS_LABEL: Record<DocStatus, string> = {
   MECHANIC_PENDING: '정비원 확인 대기',
+  MECHANIC_CANCELLED: '정비원 취소',
   REVIEW_PENDING: '검토 대기',
   CONFIRMED: '확정',
-  CANCELED: '취소',
+  REJECTED: '반려',
 }
+export const ALL_DOC_STATUSES: DocStatus[] = [
+  'MECHANIC_PENDING',
+  'MECHANIC_CANCELLED',
+  'REVIEW_PENDING',
+  'CONFIRMED',
+  'REJECTED',
+]
 
 export type ReadStatus = 'WAITING' | 'READING' | 'DONE' | 'FAILED'
 export const READ_STATUS_LABEL: Record<ReadStatus, string> = {
@@ -59,48 +104,49 @@ export const READ_STATUS_LABEL: Record<ReadStatus, string> = {
   FAILED: '판독 실패',
 }
 
-/** 매핑방법 12가지(PRD 7장 라) */
+/** 매핑방법 12가지(백엔드 MappingMethod) */
 export type MappingMethod =
-  | 'PART_NO'
-  | 'ALIAS'
-  | 'ALIAS_VEHICLE'
+  | 'PART_NO_MATCH'
+  | 'REGISTERED_MATCH'
+  | 'REGISTERED_WITH_VEHICLE'
   | 'AI_APPROVED'
-  | 'ADMIN_SELECTED'
-  | 'CANDIDATE_NEEDED'
+  | 'MANAGER_SELECTED'
+  | 'CANDIDATE_REQUIRED'
   | 'AI_RECOMMENDED'
   | 'NO_RECOMMENDATION'
   | 'UNREGISTERED'
   | 'VEHICLE_UNKNOWN'
-  | 'NO_VEHICLE_CODE'
+  | 'NO_TYPE_CODE'
   | 'READ_FAILED'
 
 export const MAPPING_METHOD_LABEL: Record<MappingMethod, string> = {
-  PART_NO: '품번 일치',
-  ALIAS: '등록 표기 일치',
-  ALIAS_VEHICLE: '등록 표기 + 차종',
+  PART_NO_MATCH: '품번 일치',
+  REGISTERED_MATCH: '등록 표기 일치',
+  REGISTERED_WITH_VEHICLE: '등록 표기 + 차종',
   AI_APPROVED: 'AI 추천 승인',
-  ADMIN_SELECTED: '관리팀 선택',
-  CANDIDATE_NEEDED: '후보 선택 필요',
+  MANAGER_SELECTED: '관리팀 선택',
+  CANDIDATE_REQUIRED: '후보 선택 필요',
   AI_RECOMMENDED: 'AI 추천',
   NO_RECOMMENDATION: '추천 없음',
   UNREGISTERED: '미등록',
   VEHICLE_UNKNOWN: '차량 미확인',
-  NO_VEHICLE_CODE: '차종 코드 없음',
+  NO_TYPE_CODE: '차종 코드 없음',
   READ_FAILED: '판독 실패',
 }
 
 /** 관리팀 확인이 필요한 매핑방법(승인을 막음) */
 export const BLOCKING_METHODS: MappingMethod[] = [
-  'CANDIDATE_NEEDED',
+  'CANDIDATE_REQUIRED',
   'AI_RECOMMENDED',
   'NO_RECOMMENDATION',
   'UNREGISTERED',
   'VEHICLE_UNKNOWN',
-  'NO_VEHICLE_CODE',
+  'NO_TYPE_CODE',
   'READ_FAILED',
 ]
 
 export interface CodeCandidate {
+  partId: number
   code: string
   name: string
   /** 출고 문서에서 차량 조건에 맞는지(✓/✗). 입고는 null */
@@ -113,14 +159,19 @@ export interface DocumentItem {
   rawName: string
   rawPartNo: string | null
   partKind: string | null
+  partId: number | null
   partCode: string | null
   partName: string | null
   mappingMethod: MappingMethod
+  /** AI가 추천한 부품종류 이름 */
   recommendations: string[]
+  /** 정한 부품종류 안의 표준코드 후보 */
   candidates: CodeCandidate[]
   quantity: number | null
   unitPrice: number | null
   notPart: boolean
+  /** 승인을 막는 까닭(서버 판단). 없으면 null */
+  issue: string | null
   /** 경고만 하는 항목(단가 오차 등). 승인은 막지 않음 */
   warnings: string[]
 }
@@ -133,45 +184,67 @@ export interface DocumentSummary {
   vendorName: string | null
   plateNo: string | null
   vehicleLabel: string | null
-  docDate: string
+  docDate: string | null
+  registeredById: number | null
   registeredBy: string
   registeredAt: string
   status: DocStatus
   readStatus: ReadStatus
   /** 승인을 막는 줄 수 */
   issueCount: number
+  /** 서버가 판단한 승인 가능 여부(문서 문제 + 줄 문제) */
+  canApprove: boolean
   /** 정비원 확인 기한이 지나 자동으로 넘어온 문서 */
   autoForwarded: boolean
   itemCount: number
+  /** 입고 금액(부가세 포함 총액). 출고는 null */
   amount: number | null
+  rejectReason: string | null
+  /** 반려 문서를 정비원이 처리했는지(다시 촬영·등록 취소). 처리 전이면 null */
+  rejectResolution: 'RESHOT' | 'WITHDRAWN' | null
 }
 
 export interface DocumentDetail extends DocumentSummary {
-  photoUrl: string
+  photoUrl: string | null
   items: DocumentItem[]
+  /** 줄이 아니라 문서 전체가 승인을 막는 까닭(판독 실패, 차량 미확인 등) */
+  documentIssues: string[]
   approvedBy: string | null
   approvedAt: string | null
+  /** 정비원 확인 기한 */
+  mechanicDeadlineAt: string | null
   version: number
+  /** 기준 정보에 연결된 거래처·차량(머리 정보 수정에 씀). 연결 안 됐으면 null */
+  vendorId: number | null
+  vehicleId: number | null
+  /** 서류에서 읽은 그대로의 거래처·차량번호 */
+  rawVendor: string | null
+  rawPlate: string | null
 }
 
 /* ---------- 근무조 마감 ---------- */
 
-export type ClosingResult = 'DONE' | 'NO_USE' | 'DAY_OFF' | 'ADMIN_CHECKED'
+export type ClosingResult = 'REGISTERED_ALL' | 'NO_USAGE' | 'DAY_OFF' | 'ADMIN_CONFIRMED'
 export const CLOSING_RESULT_LABEL: Record<ClosingResult, string> = {
-  DONE: '출고 등록 모두 완료',
-  NO_USE: '쓴 부품 없음',
+  REGISTERED_ALL: '출고 등록 모두 완료',
+  NO_USAGE: '쓴 부품 없음',
   DAY_OFF: '휴무',
-  ADMIN_CHECKED: '관리팀 확인',
+  ADMIN_CONFIRMED: '관리팀 확인',
 }
 
 export interface CurrentShift {
   shiftDate: string
   shiftType: ShiftType
   shiftTime: string
+  /** 마감 기한 */
   deadline: string
   outCount: number
   pendingConfirmCount: number
+  /** 처리하지 않은 반려 문서 수 */
+  openRejectedCount: number
   result: ClosingResult | null
+  canRegisteredAll: boolean
+  canNoUsage: boolean
 }
 
 /* ---------- 대시보드 ---------- */
@@ -180,43 +253,44 @@ export interface DashboardData {
   todayRegistered: { total: number; in: number; out: number }
   reviewPending: { total: number; blocked: number }
   lowStock: { total: number; negative: number }
-  todayApproved: { count: number; inAmount: number }
-  alerts: { unclosedShifts: number; readFailed: number; vehicleUnknown: number }
   mechanicOutbound7d: { name: string; count: number }[]
-  documents7d: { date: string; in: number; out: number }[]
+  /** 정비원별 최근 7일 마감 현황 */
+  mechanicClosings: MechanicClosingRow[]
   lowStocks: StockItem[]
 }
 
-/* ---------- 누락 경고 ---------- */
+/* ---------- 정비원별 현황 ---------- */
 
-export interface UnclosedShift {
-  id: number
-  mechanic: string
-  shiftDate: string
-  shiftType: ShiftType
+export interface ClosingDay {
+  date: string
+  /** 마감 결과. null은 마감 없음 */
+  result: ClosingResult | null
+  /** 아직 마감 기한 전 */
+  open: boolean
+  /** 확인 대상이 아닌 날(마감 확인 시작일 이전 등) */
+  none: boolean
+  /** 그날 등록한 출고 문서 수 */
   outCount: number
 }
 
 export interface MechanicClosingRow {
+  mechanicId: number
   mechanic: string
   shiftType: ShiftType
-  /** 최근 7일, 오래된 날부터. null은 마감 없음 */
-  days: { date: string; result: ClosingResult | null }[]
-}
-
-export interface AlertsData {
-  unclosedShifts: UnclosedShift[]
-  attentionDocuments: DocumentSummary[]
-  lowStocks: StockItem[]
-  mechanicClosings: MechanicClosingRow[]
+  /** 오래된 날부터 */
+  days: ClosingDay[]
 }
 
 /* ---------- 기준 정보 ---------- */
 
+export type Powertrain = 'ELECTRIC' | 'DIESEL'
+export const POWERTRAIN_LABEL: Record<Powertrain, string> = { ELECTRIC: '전기', DIESEL: '디젤' }
+
 export interface Vehicle {
+  id: number
   plateNo: string
   vehicleType: string
-  powertrain: '전기' | '일반'
+  powertrain: Powertrain
   modelYear: number
 }
 
@@ -230,12 +304,33 @@ export interface Alias {
   active: boolean
 }
 
+export interface PartKind {
+  id: number
+  name: string
+}
+
+export interface Part {
+  id: number
+  code: string
+  name: string
+  kindName: string
+}
+
 export interface SettingItem {
   key: string
   label: string
   value: string
   description: string
 }
+
+export interface Vendor {
+  id: number
+  name: string
+  aliases: string
+  active: boolean
+}
+
+/* ---------- 결산 ---------- */
 
 export interface SettlementRow {
   partCode: string
@@ -244,24 +339,52 @@ export interface SettlementRow {
   inQty: number
   outQty: number
   endQty: number
+  /** 부가세 포함 총액 */
   inAmount: number
+  /** 공급가액(부가세 별도). 서류 단가 그대로 */
+  inSupply: number
 }
 
 export interface VendorSummary {
   vendor: string
   count: number
+  /** 부가세 포함 총액 */
   amount: number
+  /** 공급가액(부가세 별도) */
+  supply: number
+}
+
+export interface VehicleSummary {
+  plateNo: string
+  vehicleLabel: string | null
+  /** 정비일지(출고 문서) 수 */
+  count: number
+  /** 출고 줄 수 */
+  lineCount: number
+  outQty: number
+}
+
+export interface SettlementDocument {
+  id: number
+  docNo: string
+  direction: Direction
+  day: string
+  vendorName: string | null
+  plateNo: string | null
+  /** 입고 금액(부가세 포함 총액). 출고는 null */
+  amount: number | null
+  /** 입고 공급가액(부가세 별도). 출고는 null */
+  supply: number | null
 }
 
 export interface SettlementData {
   rows: SettlementRow[]
   vendors: VendorSummary[]
-  documents: DocumentSummary[]
+  vehicles: VehicleSummary[]
+  documents: SettlementDocument[]
+  /** 부가세 포함 입고 금액 합계 */
+  totalInAmount: number
+  /** 입고 공급가액(부가세 별도) 합계 */
+  totalInSupply: number
   unapprovedCount: number
-}
-
-export interface Vendor {
-  name: string
-  aliases: string
-  active: boolean
 }

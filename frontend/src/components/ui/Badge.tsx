@@ -66,7 +66,8 @@ const DOC_TONE: Record<DocStatus, [StatusTone, IconName]> = {
   MECHANIC_PENDING: ['info', 'clock'],
   REVIEW_PENDING: ['warning', 'clipboard'],
   CONFIRMED: ['success', 'checkCircle'],
-  CANCELED: ['neutral', 'x'],
+  MECHANIC_CANCELLED: ['neutral', 'x'],
+  REJECTED: ['danger', 'x'],
 }
 
 export function DocStatusBadge({ status }: { status: DocStatus }) {

@@ -1,19 +1,32 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { useAliasesQuery, useStocksQuery, useVehiclesQuery, useVendorsQuery } from '@/api/queries'
+import {
+  downloadMasterCsv,
+  useAliasesQuery,
+  useCandidatesQuery,
+  useStocksQuery,
+  useVehiclesQuery,
+  useVendorsQuery,
+} from '@/api/queries'
+import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { EmptyState, Loading } from '@/components/ui/States'
+import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { formatNumber } from '@/lib/format'
+import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
+import { POWERTRAIN_LABEL } from '@/types/domain'
 
-type Tab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
-const TABS: Tab[] = ['aliases', 'parts', 'vehicles', 'vendors']
-const ADD_LABEL: Record<Tab, string> = { aliases: '별칭 추가', parts: '부품 추가', vehicles: '차량 추가', vendors: '거래처 추가' }
+type MasterTab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
+/** import = 기존 기록 정리(엑셀 대장 표기 → 별칭) */
+type Tab = MasterTab | 'import'
+const TABS: Tab[] = ['aliases', 'parts', 'vehicles', 'vendors', 'import']
+const ADD_LABEL: Record<MasterTab, string> = { aliases: '별칭 추가', parts: '부품 추가', vehicles: '차량 추가', vendors: '거래처 추가' }
+const TAB_LABEL: Record<MasterTab, string> = { aliases: '별칭', parts: '부품', vehicles: '차량', vendors: '거래처' }
 
 const has = (keyword: string, ...values: (string | number | null)[]) => {
   const k = keyword.trim().toLowerCase()
@@ -32,15 +45,17 @@ function Active({ active }: { active: boolean }) {
   )
 }
 
-/** A-08 부품목록·별칭, A-13 차량·거래처 관리 */
+/** A-08 부품목록·별칭, A-13 차량·거래처 관리, A-09 기존 기록 정리 */
 export function DbPage() {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
+  const [importing, setImporting] = useState(false)
   const aliases = useAliasesQuery()
   const parts = useStocksQuery()
   const vehicles = useVehiclesQuery()
   const vendors = useVendorsQuery()
+  const candidates = useCandidatesQuery('PENDING')
 
   const loading =
     (tab === 'aliases' && aliases.isPending) ||
@@ -50,7 +65,7 @@ export function DbPage() {
 
   const aliasRows = (aliases.data ?? []).filter((a) => has(keyword, a.alias, a.partKind, a.fixedCode, a.fixedVendor))
   const partRows = (parts.data ?? []).filter((p) => has(keyword, p.partCode, p.partName, p.partKind))
-  const vehicleRows = (vehicles.data ?? []).filter((v) => has(keyword, v.plateNo, v.vehicleType, v.powertrain, v.modelYear))
+  const vehicleRows = (vehicles.data ?? []).filter((v) => has(keyword, v.plateNo, v.vehicleType, POWERTRAIN_LABEL[v.powertrain], v.modelYear))
   const vendorRows = (vendors.data ?? []).filter((v) => has(keyword, v.name, v.aliases))
 
   return (
@@ -71,149 +86,166 @@ export function DbPage() {
           { value: 'parts', label: '부품목록', count: parts.data?.length },
           { value: 'vehicles', label: '차량', count: vehicles.data?.length },
           { value: 'vendors', label: '거래처', count: vendors.data?.length },
+          { value: 'import', label: '기존 기록 정리', count: candidates.data?.length },
         ]}
       />
-      <Card style={{ marginTop: 16 }}>
-        <CardBody>
-          <Toolbar>
-            <div style={{ flex: 1 }}>
-              <Input type="search" placeholder="검색" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
-            </div>
-            <Button variant="primary" icon="plus" onClick={() => toast('추가·수정은 시안에서 동작하지 않습니다.', 'info')}>
-              {ADD_LABEL[tab]}
-            </Button>
-          </Toolbar>
+      {tab === 'import' ? (
+        <div style={{ marginTop: 16 }}>
+          <LegacyImportPanel />
+        </div>
+      ) : (
+        <Card style={{ marginTop: 16 }}>
+          <CardBody>
+            <Toolbar>
+              <div style={{ flex: 1 }}>
+                <Input type="search" placeholder="검색" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
+              </div>
+              <Button
+                icon="download"
+                onClick={() => downloadMasterCsv(tab, TAB_LABEL[tab]).catch((e) => toast(errorMessage(e), 'danger'))}
+              >
+                내보내기
+              </Button>
+              <Button icon="file" onClick={() => setImporting(true)}>
+                파일로 가져오기
+              </Button>
+              <Button variant="primary" icon="plus" onClick={() => toast('추가·수정은 시안에서 동작하지 않습니다.', 'info')}>
+                {ADD_LABEL[tab]}
+              </Button>
+            </Toolbar>
 
-          {loading ? (
-            <Loading />
-          ) : (
-            <TableWrap>
-              {tab === 'aliases' &&
-                (aliasRows.length === 0 ? (
-                  <EmptyState>별칭이 없습니다.</EmptyState>
-                ) : (
+            {loading ? (
+              <Loading />
+            ) : (
+              <TableWrap>
+                {tab === 'aliases' &&
+                  (aliasRows.length === 0 ? (
+                    <EmptyState>별칭이 없습니다.</EmptyState>
+                  ) : (
+                    <Table>
+                      <caption className="sr-only">별칭</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">서류 표기(별칭)</th>
+                          <th scope="col">부품종류</th>
+                          <th scope="col">고정 코드</th>
+                          <th scope="col">고정 거래처</th>
+                          <th scope="col">출처</th>
+                          <th scope="col">상태</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {aliasRows.map((a) => (
+                          <tr key={a.id}>
+                            <td>
+                              <b>{a.alias}</b>
+                            </td>
+                            <td>{a.partKind}</td>
+                            <td className="code">{a.fixedCode ?? '-'}</td>
+                            <td className="muted">{a.fixedVendor ?? '-'}</td>
+                            <td>
+                              {a.source === 'OPERATION' ? <Badge tone="info">운영 중 추가</Badge> : <Badge>초기 등록</Badge>}
+                            </td>
+                            <td>
+                              <Active active={a.active} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  ))}
+
+                {tab === 'parts' && (
                   <Table>
-                    <caption className="sr-only">별칭</caption>
+                    <caption className="sr-only">부품목록</caption>
                     <thead>
                       <tr>
-                        <th scope="col">서류 표기(별칭)</th>
+                        <th scope="col">표준코드</th>
+                        <th scope="col">표준품명</th>
                         <th scope="col">부품종류</th>
-                        <th scope="col">고정 코드</th>
-                        <th scope="col">고정 거래처</th>
-                        <th scope="col">출처</th>
+                        <th scope="col">단위</th>
+                        <th scope="col" className="num">
+                          기초재고
+                        </th>
+                        <th scope="col" className="num">
+                          안전재고
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {partRows.map((p) => (
+                        <tr key={p.partCode}>
+                          <td className="code">{p.partCode}</td>
+                          <td>{p.partName}</td>
+                          <td>{p.partKind}</td>
+                          <td className="muted">{p.unit}</td>
+                          <td className="num">{formatNumber(p.opening)}</td>
+                          <td className="num">{formatNumber(p.safetyStock)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                )}
+
+                {tab === 'vehicles' && (
+                  <Table>
+                    <caption className="sr-only">차량</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">차량번호</th>
+                        <th scope="col">차종</th>
+                        <th scope="col">동력</th>
+                        <th scope="col" className="num">
+                          연식
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vehicleRows.map((v) => (
+                        <tr key={v.plateNo}>
+                          <td>
+                            <b>{v.plateNo}</b>
+                          </td>
+                          <td>{v.vehicleType}</td>
+                          <td>{v.powertrain === 'ELECTRIC' ? <Badge tone="info">전기</Badge> : <Badge>{POWERTRAIN_LABEL[v.powertrain]}</Badge>}</td>
+                          <td className="num">{v.modelYear}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                )}
+
+                {tab === 'vendors' && (
+                  <Table>
+                    <caption className="sr-only">거래처</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">거래처</th>
+                        <th scope="col">다른 표기</th>
                         <th scope="col">상태</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {aliasRows.map((a) => (
-                        <tr key={a.id}>
+                      {vendorRows.map((v) => (
+                        <tr key={v.name}>
                           <td>
-                            <b>{a.alias}</b>
+                            <b>{v.name}</b>
                           </td>
-                          <td>{a.partKind}</td>
-                          <td className="code">{a.fixedCode ?? '-'}</td>
-                          <td className="muted">{a.fixedVendor ?? '-'}</td>
+                          <td className="muted">{v.aliases || '-'}</td>
                           <td>
-                            {a.source === 'OPERATION' ? <Badge tone="info">운영 중 추가</Badge> : <Badge>초기 등록</Badge>}
-                          </td>
-                          <td>
-                            <Active active={a.active} />
+                            <Active active={v.active} />
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </Table>
-                ))}
-
-              {tab === 'parts' && (
-                <Table>
-                  <caption className="sr-only">부품목록</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">표준코드</th>
-                      <th scope="col">표준품명</th>
-                      <th scope="col">부품종류</th>
-                      <th scope="col">단위</th>
-                      <th scope="col" className="num">
-                        기초재고
-                      </th>
-                      <th scope="col" className="num">
-                        안전재고
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {partRows.map((p) => (
-                      <tr key={p.partCode}>
-                        <td className="code">{p.partCode}</td>
-                        <td>{p.partName}</td>
-                        <td>{p.partKind}</td>
-                        <td className="muted">{p.unit}</td>
-                        <td className="num">{formatNumber(p.opening)}</td>
-                        <td className="num">{formatNumber(p.safetyStock)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              )}
-
-              {tab === 'vehicles' && (
-                <Table>
-                  <caption className="sr-only">차량</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">차량번호</th>
-                      <th scope="col">차종</th>
-                      <th scope="col">동력</th>
-                      <th scope="col" className="num">
-                        연식
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vehicleRows.map((v) => (
-                      <tr key={v.plateNo}>
-                        <td>
-                          <b>{v.plateNo}</b>
-                        </td>
-                        <td>{v.vehicleType}</td>
-                        <td>{v.powertrain === '전기' ? <Badge tone="info">전기</Badge> : <Badge>일반</Badge>}</td>
-                        <td className="num">{v.modelYear}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              )}
-
-              {tab === 'vendors' && (
-                <Table>
-                  <caption className="sr-only">거래처</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">거래처</th>
-                      <th scope="col">다른 표기</th>
-                      <th scope="col">상태</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vendorRows.map((v) => (
-                      <tr key={v.name}>
-                        <td>
-                          <b>{v.name}</b>
-                        </td>
-                        <td className="muted">{v.aliases || '-'}</td>
-                        <td>
-                          <Active active={v.active} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              )}
-            </TableWrap>
-          )}
-        </CardBody>
-      </Card>
+                )}
+              </TableWrap>
+            )}
+          </CardBody>
+        </Card>
+      )}
+      {importing && tab !== 'import' && <MasterImportDialog type={tab} onClose={() => setImporting(false)} />}
     </>
   )
 }

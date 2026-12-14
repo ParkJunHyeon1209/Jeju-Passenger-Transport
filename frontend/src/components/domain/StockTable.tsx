@@ -1,7 +1,7 @@
 import styled from '@emotion/styled'
 import { StockStatusBadge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/States'
-import { Table, TableWrap } from '@/components/ui/Table'
+import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatNumber } from '@/lib/format'
 import type { StockItem } from '@/types/domain'
 
@@ -17,9 +17,11 @@ interface StockTableProps {
   detailed?: boolean
   /** 부족 수량 열(안전재고 - 현재고) */
   showGap?: boolean
+  /** 주면 줄을 눌러 고를 수 있음(재고 현황 → 입출고 내역) */
+  onSelect?: (row: StockItem) => void
 }
 
-export function StockTable({ rows, caption, detailed = false, showGap = false }: StockTableProps) {
+export function StockTable({ rows, caption, detailed = false, showGap = false, onSelect }: StockTableProps) {
   if (rows.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
 
   return (
@@ -60,27 +62,40 @@ export function StockTable({ rows, caption, detailed = false, showGap = false }:
           </tr>
         </thead>
         <tbody>
-          {rows.map((s) => (
-            <tr key={s.partCode}>
-              <td>
-                <StockStatusBadge status={s.status} />
-              </td>
-              <td className="code">{s.partCode}</td>
-              <td>{s.partName}</td>
-              <td className="muted">{s.partKind}</td>
-              {detailed && (
-                <>
-                  <td className="num muted">{formatNumber(s.opening)}</td>
-                  <td className="num muted">{formatNumber(s.confirmedIn)}</td>
-                  <td className="num muted">{formatNumber(s.confirmedOut)}</td>
-                </>
-              )}
-              <td className="num">{s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}</td>
-              <td className="num muted">{formatNumber(s.safetyStock)}</td>
-              {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
-              <td className="muted">{s.unit}</td>
-            </tr>
-          ))}
+          {rows.map((s) => {
+            const Row = onSelect ? ClickableRow : 'tr'
+            return (
+              <Row
+                key={s.partCode}
+                {...(onSelect && {
+                  tabIndex: 0,
+                  'aria-label': `${s.partName} 입출고 내역 보기`,
+                  onClick: () => onSelect(s),
+                  onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && onSelect(s),
+                })}
+              >
+                <td>
+                  <StockStatusBadge status={s.status} />
+                </td>
+                <td className="code">{s.partCode}</td>
+                <td>{s.partName}</td>
+                <td className="muted">{s.partKind}</td>
+                {detailed && (
+                  <>
+                    <td className="num muted">{formatNumber(s.opening)}</td>
+                    <td className="num muted">{formatNumber(s.confirmedIn)}</td>
+                    <td className="num muted">{formatNumber(s.confirmedOut)}</td>
+                  </>
+                )}
+                <td className="num">
+                  {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
+                </td>
+                <td className="num muted">{formatNumber(s.safetyStock)}</td>
+                {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
+                <td className="muted">{s.unit}</td>
+              </Row>
+            )
+          })}
         </tbody>
       </Table>
     </TableWrap>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { setUnauthorizedHandler } from '@/api/client'
 import type { User } from '@/types/domain'
 
 interface AuthState {
@@ -22,3 +23,8 @@ export const useAuthStore = create<AuthState>()(
     { name: 'jeju-auth', partialize: (state) => ({ user: state.user }) },
   ),
 )
+
+// 세션이 끝나 서버가 401을 주면 화면의 로그인 상태도 지움(보호된 화면이 첫 화면으로 보냄)
+setUnauthorizedHandler(() => {
+  if (useAuthStore.getState().user) useAuthStore.getState().clear()
+})

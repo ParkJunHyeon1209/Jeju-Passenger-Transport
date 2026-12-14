@@ -1,8 +1,8 @@
 import styled from '@emotion/styled'
 import { Link } from 'react-router'
-import { useCurrentShiftQuery, useMyDocumentsQuery, useStocksQuery } from '@/api/queries'
+import { useCurrentShiftQuery, useMyRejectedQuery, useStockAlertsQuery } from '@/api/queries'
 import { REFETCH_INTERVAL } from '@/api/queryClient'
-import { Badge, DirectionLabel, ReadStatusBadge } from '@/components/ui/Badge'
+import { Badge, DirectionLabel } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, Loading } from '@/components/ui/States'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -30,7 +30,7 @@ const DocTitle = styled.strong`
   }
 `
 
-/** 오른쪽 끝에 붙는 확인하기·판독 상태 */
+/** 오른쪽 끝에 붙는 ‘다시 찍기’ */
 const RowAction = styled.span`
   margin-left: auto;
   flex-shrink: 0;
@@ -103,13 +103,24 @@ const Figure = styled.div<{ $alert?: boolean }>`
   }
 `
 
+/** 반려 사유 한 줄(길면 말줄임) */
+const Reason = styled.small`
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: ${({ theme }) => theme.status.danger.fg} !important;
+`
+
 export function MechanicHomePage() {
   const user = useAuthStore((s) => s.user)
   const shift = useCurrentShiftQuery()
-  const docs = useMyDocumentsQuery()
-  const lowStocks = useStocksQuery(['SHORTAGE', 'NEGATIVE'], undefined, REFETCH_INTERVAL.mechanicStock)
+  const rejected = useMyRejectedQuery()
+  const lowStocks = useStockAlertsQuery(REFETCH_INTERVAL.mechanicStock)
 
-  const pending = docs.data?.filter((d) => d.status === 'MECHANIC_PENDING') ?? []
+  // 관리팀이 반려했는데 아직 다시 찍거나 등록 취소하지 않은 문서(근무조 마감을 막음)
+  const rejectedDocs = rejected.data ?? []
   const negative = lowStocks.data?.filter((s) => s.status === 'NEGATIVE').length ?? 0
   const shortage = lowStocks.data?.filter((s) => s.status === 'SHORTAGE').length ?? 0
 
@@ -140,17 +151,17 @@ export function MechanicHomePage() {
         </RegisterTile>
       </RegisterGrid>
 
-      <Panel aria-labelledby="pending-title">
+      <Panel aria-labelledby="rejected-title">
         <DividedHead>
-          <h2 id="pending-title">확인이 필요한 문서</h2>
-          {pending.length > 0 && <Badge tone="info">{pending.length}건</Badge>}
+          <h2 id="rejected-title">반려된 문서</h2>
+          {rejectedDocs.length > 0 && <Badge tone="danger">{rejectedDocs.length}건</Badge>}
         </DividedHead>
-        {docs.isPending ? (
+        {rejected.isPending ? (
           <Loading />
-        ) : pending.length === 0 ? (
-          <EmptyState>확인할 문서가 없습니다.</EmptyState>
+        ) : rejectedDocs.length === 0 ? (
+          <EmptyState>관리팀이 반려한 문서가 없습니다.</EmptyState>
         ) : (
-          pending.map((d) => (
+          rejectedDocs.map((d) => (
             <RowLink key={d.id} to={`/mechanic/documents/${d.id}`}>
               <RowText>
                 <DocTitle>
@@ -159,15 +170,12 @@ export function MechanicHomePage() {
                 <small>
                   {d.docNo} · {formatDateTime(d.registeredAt)}
                 </small>
+                {d.rejectReason && <Reason>사유: {d.rejectReason}</Reason>}
               </RowText>
               <RowAction>
-                {d.readStatus === 'DONE' ? (
-                  <Badge tone="warning" icon="clipboard" strong>
-                    확인하기
-                  </Badge>
-                ) : (
-                  <ReadStatusBadge status={d.readStatus} />
-                )}
+                <Badge tone="danger" icon="alertCircle" strong>
+                  다시 찍기
+                </Badge>
               </RowAction>
             </RowLink>
           ))
@@ -195,9 +203,9 @@ export function MechanicHomePage() {
               <span>오늘 출고 등록</span>
               <strong>{shift.data.outCount}건</strong>
             </Figure>
-            <Figure $alert={shift.data.pendingConfirmCount > 0}>
-              <span>확인 대기</span>
-              <strong>{shift.data.pendingConfirmCount}건</strong>
+            <Figure $alert={shift.data.openRejectedCount > 0}>
+              <span>반려 문서</span>
+              <strong>{shift.data.openRejectedCount}건</strong>
             </Figure>
           </Figures>
         )}

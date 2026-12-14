@@ -1,12 +1,12 @@
 import styled from '@emotion/styled'
 import { useEffect, useState, type ChangeEvent } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useRegisterDocumentMutation } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { errorMessage, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { resizeImage } from '@/lib/image'
+import { resizeImage, samplePhoto } from '@/lib/image'
 import type { Direction } from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
 
@@ -135,6 +135,9 @@ const COPY: Record<Direction, { title: string; docs: string }> = {
 
 export function RegisterPage() {
   const { direction } = useParams()
+  const [params] = useSearchParams()
+  /** 반려된 문서를 다시 찍는 중이면 그 문서 번호 */
+  const reshootOf = Number(params.get('reshoot')) || undefined
   const navigate = useNavigate()
   const register = useRegisterDocumentMutation()
   const [photo, setPhoto] = useState<Blob | null>(null)
@@ -164,7 +167,8 @@ export function RegisterPage() {
 
   const submit = async (withPhoto: Blob | null) => {
     try {
-      const doc = await register.mutateAsync({ direction, photo: withPhoto })
+      const photoToSend = withPhoto ?? (await samplePhoto(direction))
+      const doc = await register.mutateAsync({ direction, photo: photoToSend, reshootOf })
       toast('등록했습니다. AI가 서류를 읽고 있습니다.')
       navigate(`/mechanic/documents/${doc.id}`, { replace: true })
     } catch (error) {
@@ -178,8 +182,10 @@ export function RegisterPage() {
         <Icon name="chevronLeft" size={18} />홈
       </BackLink>
       <div>
-        <MobileTitle>{copy.title}</MobileTitle>
-        <MobileLead>{copy.docs}를 찍어 올려 주세요.</MobileLead>
+        <MobileTitle>{reshootOf ? `${copy.title} · 다시 찍기` : copy.title}</MobileTitle>
+        <MobileLead>
+          {reshootOf ? '반려된 서류를 다시 찍어 올려 주세요. 새 문서로 등록됩니다.' : `${copy.docs}를 찍어 올려 주세요.`}
+        </MobileLead>
       </div>
 
       {previewUrl ? (

@@ -1,14 +1,19 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { useDocumentQuery, useMechanicCancelMutation, useMechanicConfirmMutation } from '@/api/queries'
+import {
+  useMechanicCancelMutation,
+  useMechanicConfirmMutation,
+  useMyDocumentQuery,
+  useWithdrawMutation,
+} from '@/api/queries'
 import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
+import { formatDateTime, formatNumber, formatTime, formatWon } from '@/lib/format'
 import { READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
 
@@ -169,10 +174,11 @@ function stepStates(doc: DocumentDetail) {
 export function MechanicDocumentPage() {
   const id = Number(useParams().id)
   const navigate = useNavigate()
-  const { data: doc, isPending, error, refetch } = useDocumentQuery(id)
+  const { data: doc, isPending, error, refetch } = useMyDocumentQuery(id)
   const confirm = useMechanicConfirmMutation(id)
   const cancel = useMechanicCancelMutation(id)
-  const [dialog, setDialog] = useState<'cancel' | 'photo' | null>(null)
+  const withdraw = useWithdrawMutation(id)
+  const [dialog, setDialog] = useState<'cancel' | 'withdraw' | 'photo' | null>(null)
 
   if (isPending) return <Loading />
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />
@@ -202,6 +208,19 @@ export function MechanicDocumentPage() {
     }
   }
 
+  const onWithdraw = async () => {
+    try {
+      await withdraw.mutateAsync(undefined)
+      setDialog(null)
+      toast('등록을 취소했습니다.', 'warning')
+      navigate('/mechanic', { replace: true })
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
+  const openReject = doc.status === 'REJECTED' && !doc.rejectResolution
+
   return (
     <Stack>
       <BackLink to="/mechanic">
@@ -226,7 +245,7 @@ export function MechanicDocumentPage() {
       </Steps>
 
       <Thumb type="button" onClick={() => setDialog('photo')} aria-label="원본 사진 크게 보기">
-        <img src={doc.photoUrl} alt="" />
+        {doc.photoUrl && <img src={doc.photoUrl} alt="" />}
         <span>
           <Icon name="zoom" size={14} />
           원본 보기
@@ -239,9 +258,9 @@ export function MechanicDocumentPage() {
             <Spinner $size={36} />
             <strong>{READ_STATUS_LABEL[doc.readStatus]}</strong>
             <small>
-              AI가 서류를 읽고 있습니다. 화면을 닫아도 계속 진행되며,
+              AI가 서류를 읽고 있습니다. 화면을 닫아도 계속 진행됩니다.
               <br />
-              끝나면 홈의 ‘확인이 필요한 문서’에 나타납니다.
+              판독이 끝나고 3분 안에 확인하지 않으면 자동으로 관리팀 검토로 넘어갑니다.
             </small>
           </Reading>
         </Panel>
@@ -306,7 +325,9 @@ export function MechanicDocumentPage() {
             <Icon name="alertCircle" size={16} />
             <span>
               서류와 같으면 <b>확인</b>을, 틀렸으면 <b>취소</b> 후 다시 찍어 주세요. 정비원은 항목을 고치지 않습니다.
-              확인하지 않으면 내일 07:00에 ‘정비원 미확인’으로 관리팀에 넘어갑니다.
+              {' '}
+              {doc.mechanicDeadlineAt ? <b>{formatTime(doc.mechanicDeadlineAt)}</b> : '3분 뒤'}까지 확인하지 않으면 자동으로
+              관리팀 검토로 넘어갑니다.
             </span>
           </Notice>
           <ActionBar>
@@ -320,14 +341,42 @@ export function MechanicDocumentPage() {
         </>
       )}
 
-      {doc.status !== 'MECHANIC_PENDING' && !reading && (
-        <Notice $tone={doc.status === 'CANCELED' ? 'warning' : 'success'}>
-          <Icon name={doc.status === 'CANCELED' ? 'x' : 'checkCircle'} size={16} />
+      {doc.status === 'REJECTED' && (
+        <>
+          <Notice $tone="warning">
+            <Icon name="alertCircle" size={16} />
+            <span>
+              <DocStatusBadge status={doc.status} /> 관리팀이 돌려보냈습니다. 사유: <b>{doc.rejectReason ?? '-'}</b>
+              {doc.rejectResolution === 'RESHOT' && ' · 다시 찍어 새 문서로 등록했습니다.'}
+              {doc.rejectResolution === 'WITHDRAWN' && ' · 등록을 취소했습니다.'}
+            </span>
+          </Notice>
+          {openReject && (
+            <ActionBar>
+              <Button size="lg" variant="danger" onClick={() => setDialog('withdraw')}>
+                등록 취소
+              </Button>
+              <Button
+                size="lg"
+                variant="primary"
+                icon="camera"
+                onClick={() => navigate(`/mechanic/register/${doc.direction}?reshoot=${doc.id}`)}
+              >
+                다시 찍기
+              </Button>
+            </ActionBar>
+          )}
+        </>
+      )}
+
+      {doc.status !== 'MECHANIC_PENDING' && doc.status !== 'REJECTED' && !reading && (
+        <Notice $tone={doc.status === 'MECHANIC_CANCELLED' ? 'warning' : 'success'}>
+          <Icon name={doc.status === 'MECHANIC_CANCELLED' ? 'x' : 'checkCircle'} size={16} />
           <span>
             <DocStatusBadge status={doc.status} />{' '}
             {doc.status === 'REVIEW_PENDING' && '관리팀이 검토하고 있습니다. 승인되면 재고에 반영됩니다.'}
-            {doc.status === 'CONFIRMED' && `${formatDateTime(doc.approvedAt)}에 승인되어 재고에 반영됐습니다.`}
-            {doc.status === 'CANCELED' && '취소된 문서입니다. 재고에 반영되지 않습니다.'}
+            {doc.status === 'CONFIRMED' && '승인되어 재고에 반영됐습니다.'}
+            {doc.status === 'MECHANIC_CANCELLED' && '취소된 문서입니다. 재고에 반영되지 않습니다.'}
           </span>
         </Notice>
       )}
@@ -343,8 +392,21 @@ export function MechanicDocumentPage() {
       >
         이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
       </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === 'withdraw'}
+        title="반려된 문서의 등록을 취소할까요?"
+        confirmLabel="등록 취소"
+        confirmVariant="danger"
+        loading={withdraw.isPending}
+        onConfirm={onWithdraw}
+        onClose={() => setDialog(null)}
+      >
+        다시 찍지 않고 이 문서를 없던 것으로 합니다. 재고에 반영되지 않습니다.
+      </ConfirmDialog>
       <Dialog open={dialog === 'photo'} title="원본 사진" onClose={() => setDialog(null)} wide>
-        <img src={doc.photoUrl} alt={`${doc.docType} 원본 사진`} style={{ width: '100%', borderRadius: 8 }} />
+        {doc.photoUrl && (
+          <img src={doc.photoUrl} alt={`${doc.docType} 원본 사진`} style={{ width: '100%', borderRadius: 8 }} />
+        )}
       </Dialog>
     </Stack>
   )

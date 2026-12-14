@@ -5,7 +5,8 @@ import { useDocumentsQuery } from '@/api/queries'
 import { Badge, DirectionLabel, DocStatusBadge, IssueCountBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
-import { Input, Select, Toolbar } from '@/components/ui/Field'
+import { Input, Toolbar } from '@/components/ui/Field'
+import { Dropdown } from '@/components/ui/Dropdown'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -15,12 +16,13 @@ import type { DocStatus, DocumentSummary } from '@/types/domain'
 
 type Filter = DocStatus | 'ALL'
 
-const FILTERS: Filter[] = ['REVIEW_PENDING', 'MECHANIC_PENDING', 'CONFIRMED', 'CANCELED', 'ALL']
+const FILTERS: Filter[] = ['REVIEW_PENDING', 'MECHANIC_PENDING', 'CONFIRMED', 'REJECTED', 'MECHANIC_CANCELLED', 'ALL']
 const FILTER_LABEL: Record<Filter, string> = {
   REVIEW_PENDING: '검토 대기',
   MECHANIC_PENDING: '정비원 확인 대기',
   CONFIRMED: '확정',
-  CANCELED: '취소',
+  REJECTED: '반려',
+  MECHANIC_CANCELLED: '정비원 취소',
   ALL: '전체',
 }
 
@@ -83,7 +85,7 @@ export function ReviewListPage() {
   const { data, isPending, error, refetch, dataUpdatedAt } = useDocumentsQuery(filter)
   const pendingDocs = useDocumentsQuery('REVIEW_PENDING').data
   const pendingCount = pendingDocs?.length
-  const blockedCount = pendingDocs?.filter((d) => d.issueCount > 0).length ?? 0
+  const blockedCount = pendingDocs?.filter((d) => !d.canApprove).length ?? 0
   const [keyword, setKeyword] = useState('')
   const [direction, setDirection] = useState<'ALL' | 'IN' | 'OUT'>('ALL')
   const [shownIds, setShownIds] = useState<Set<number> | null>(null)
@@ -138,11 +140,16 @@ export function ReviewListPage() {
                 aria-label="문서 검색"
               />
             </Grow>
-            <Select value={direction} onChange={(e) => setDirection(e.target.value as typeof direction)} aria-label="구분">
-              <option value="ALL">입고·출고 전체</option>
-              <option value="IN">입고</option>
-              <option value="OUT">출고</option>
-            </Select>
+            <Dropdown
+              value={direction}
+              onChange={setDirection}
+              aria-label="구분"
+              options={[
+                { value: 'ALL', label: '입고·출고 전체' },
+                { value: 'IN', label: '입고' },
+                { value: 'OUT', label: '출고' },
+              ]}
+            />
             <Button icon="refresh" onClick={() => refetch()}>
               새로고침
             </Button>
@@ -229,7 +236,7 @@ export function ReviewListPage() {
                           </>
                         )}
                       </td>
-                      <td>{d.status === 'REVIEW_PENDING' ? <IssueCountBadge count={d.issueCount} /> : null}</td>
+                      <td>{d.status === 'REVIEW_PENDING' ? <IssueCountBadge count={d.canApprove ? 0 : Math.max(d.issueCount, 1)} /> : null}</td>
                     </ClickableRow>
                   ))}
                 </tbody>

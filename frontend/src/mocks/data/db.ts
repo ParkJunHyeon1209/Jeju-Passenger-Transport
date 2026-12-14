@@ -1,7 +1,7 @@
 /**
  * 목업 서버(MSW)가 쓰는 메모리 DB. 새로고침하면 처음 상태로 돌아감.
- * 부품·차량·거래처·설정은 프로토타입 시트(DB v2)를 옮겼고, 문서는 오늘을 기준으로 7일치를 만들어 냄.
- * 모두 가상 데이터임.
+ * 부품·차량·거래처·설정은 프로토타입 시트(DB v2)를 옮겼고, 문서는 오늘을 기준으로 14일치를 만들어 냄.
+ * 여기는 화면 도메인 모양으로 들고 있고, 응답할 때 mocks/dto.ts가 백엔드 응답 모양으로 바꿈. 모두 가상 데이터임.
  */
 import doc01 from '../assets/doc01.jpg'
 import doc02 from '../assets/doc02.jpg'
@@ -9,8 +9,8 @@ import doc03 from '../assets/doc03.jpg'
 import doc04 from '../assets/doc04.jpg'
 import doc05 from '../assets/doc05.jpg'
 import doc06 from '../assets/doc06.jpg'
-import { countDocumentIssues } from '@/lib/documentRules'
 import { toYmd } from '@/lib/format'
+import { supplyTotal } from '@/lib/money'
 import type {
   Alias,
   ClosingResult,
@@ -18,9 +18,7 @@ import type {
   Direction,
   DocumentDetail,
   DocumentItem,
-  DocumentSummary,
   MappingMethod,
-  SettingItem,
   ShiftType,
   StockItem,
   StockStatus,
@@ -62,38 +60,39 @@ const pick = <T,>(items: readonly T[]) => items[Math.floor(rand() * items.length
 /* ---------- 사용자 ---------- */
 
 export const users: User[] = [
-  { id: 1, name: '고동현', email: 'donghyun.ko@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 2, name: '강민수', email: 'minsu.kang@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 3, name: '부재원', email: 'jaewon.boo@jejubus.example', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 4, name: '김태훈', email: 'taehoon.kim@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 5, name: '문성호', email: 'sungho.moon@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 6, name: '양승철', email: 'seungchul.yang@jejubus.example', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 7, name: '현은지', email: 'eunji.hyun@jejubus.example', role: 'ADMIN', shiftType: null, isServerAdmin: false },
-  { id: 8, name: '오상우', email: 'sangwoo.oh@jejubus.example', role: 'ADMIN', shiftType: null, isServerAdmin: true },
+  { id: 1, name: '고동현', email: 'mech.a@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 2, name: '강민수', email: 'mech.b@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 3, name: '부재원', email: 'mech.c@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
+  { id: 4, name: '김태훈', email: 'mech.d@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 5, name: '문성호', email: 'mech.e@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 6, name: '양승철', email: 'mech.f@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
+  { id: 7, name: '현은지', email: 'admin.b@example.com', role: 'ADMIN', shiftType: null, isServerAdmin: false },
+  { id: 8, name: '오상우', email: 'admin.a@example.com', role: 'ADMIN', shiftType: null, isServerAdmin: true },
 ]
 
 export const mechanics = users.filter((u) => u.role === 'MECHANIC')
 export const userById = (id: number) => users.find((u) => u.id === id)!
 
-export const SHIFT_TIME: Record<ShiftType, string> = { DAY: '04:30~14:00', NIGHT: '14:00~24:00' }
+export const SHIFT_START: Record<ShiftType, number> = { DAY: 4, NIGHT: 14 }
 
 /* ---------- 차량·거래처 ---------- */
 
 export const vehicles: Vehicle[] = [
-  ['제주70자1234', '일반A', '일반', 2019],
-  ['제주70자2201', '일반A', '일반', 2017],
-  ['제주70자2202', '일반A', '일반', 2018],
-  ['제주70자2203', '일반A', '일반', 2020],
-  ['제주70자4401', '일반B', '일반', 2018],
-  ['제주70자4402', '일반B', '일반', 2020],
-  ['제주70자4403', '일반B', '일반', 2021],
-  ['제주70자5501', '일반C', '일반', 2017],
-  ['제주70자5502', '일반C', '일반', 2019],
-  ['제주70자5678', '전기A', '전기', 2021],
-  ['제주70자5679', '전기A', '전기', 2024],
-  ['제주70자6601', '전기B', '전기', 2021],
-  ['제주70자7701', '전기C', '전기', 2023],
-].map(([plateNo, vehicleType, powertrain, modelYear]) => ({
+  ['제주70자1234', '일반A', 'DIESEL', 2019],
+  ['제주70자2201', '일반A', 'DIESEL', 2017],
+  ['제주70자2202', '일반A', 'DIESEL', 2018],
+  ['제주70자2203', '일반A', 'DIESEL', 2020],
+  ['제주70자4401', '일반B', 'DIESEL', 2018],
+  ['제주70자4402', '일반B', 'DIESEL', 2020],
+  ['제주70자4403', '일반B', 'DIESEL', 2021],
+  ['제주70자5501', '일반C', 'DIESEL', 2017],
+  ['제주70자5502', '일반C', 'DIESEL', 2019],
+  ['제주70자5678', '전기A', 'ELECTRIC', 2021],
+  ['제주70자5679', '전기A', 'ELECTRIC', 2024],
+  ['제주70자6601', '전기B', 'ELECTRIC', 2021],
+  ['제주70자7701', '전기C', 'ELECTRIC', 2023],
+].map(([plateNo, vehicleType, powertrain, modelYear], index) => ({
+  id: index + 1,
   plateNo: plateNo as string,
   vehicleType: vehicleType as string,
   powertrain: powertrain as Vehicle['powertrain'],
@@ -101,15 +100,16 @@ export const vehicles: Vehicle[] = [
 }))
 
 export const vendors = [
-  { name: '한라부품상사', aliases: '(주)한라부품상사, 한라부품', active: true },
-  { name: '제일모터스', aliases: '(주)제일모터스, 제일모타스', active: true },
-  { name: '탐라오토파츠', aliases: '탐라오토', active: true },
-  { name: '대성유압', aliases: '대성유압상사', active: true },
+  { id: 1, name: '한라부품상사', aliases: '(주)한라부품상사, 한라부품', active: true },
+  { id: 2, name: '제일모터스', aliases: '(주)제일모터스, 제일모타스', active: true },
+  { id: 3, name: '탐라오토파츠', aliases: '탐라오토', active: true },
+  { id: 4, name: '대성유압', aliases: '대성유압상사', active: true },
 ]
+export const vendorByName = (name: string | null) => vendors.find((v) => v.name === name)
 
 /* ---------- 부품·재고 ---------- */
 
-interface PartRecord extends StockItem {
+export interface PartRecord extends StockItem {
   price: number
 }
 
@@ -173,16 +173,17 @@ const PART_ROWS: [string, string, string, string, number, number, number, number
   ['ETC-ALL-005', '워셔액', '워셔액', 'L', 40, 0, 6, 20, 2000],
 ]
 
-function stockStatus(onHand: number, safety: number): StockStatus {
+export function stockStatus(onHand: number, safety: number): StockStatus {
   if (onHand < 0) return 'NEGATIVE'
   if (onHand < safety) return 'SHORTAGE'
   return 'NORMAL'
 }
 
 export const parts: PartRecord[] = PART_ROWS.map(
-  ([partCode, partName, partKind, unit, opening, confirmedIn, confirmedOut, safetyStock, price]) => {
+  ([partCode, partName, partKind, unit, opening, confirmedIn, confirmedOut, safetyStock, price], index) => {
     const onHand = opening + confirmedIn - confirmedOut
     return {
+      partId: index + 1,
       partCode,
       partName,
       partKind,
@@ -199,6 +200,19 @@ export const parts: PartRecord[] = PART_ROWS.map(
 )
 
 export const partByCode = (code: string) => parts.find((p) => p.partCode === code)
+export const partById = (id: number) => parts.find((p) => p.partId === id)
+
+/** 부품종류 목록(백엔드 part_kinds). 부품에 쓰인 종류 + 별칭에만 있는 종류 */
+export const partKinds: { id: number; name: string }[] = []
+export const kindId = (name: string) => {
+  let kind = partKinds.find((k) => k.name === name)
+  if (!kind) {
+    kind = { id: partKinds.length + 1, name }
+    partKinds.push(kind)
+  }
+  return kind.id
+}
+parts.forEach((p) => kindId(p.partKind))
 
 /** 확정된 문서의 수량을 재고에 반영 */
 export function applyToStock(code: string, direction: Direction, qty: number) {
@@ -210,9 +224,6 @@ export function applyToStock(code: string, direction: Direction, qty: number) {
   part.status = stockStatus(part.onHand, part.safetyStock)
 }
 
-export function toStockItem({ price: _price, ...item }: PartRecord): StockItem {
-  return item
-}
 
 const TYPE_BY_SEGMENT: Record<string, string> = {
   EA: '전기A',
@@ -228,8 +239,8 @@ export function partFitsVehicle(part: StockItem, vehicle: Vehicle) {
   const segment = part.partCode.split('-')[1]
   let fits: boolean
   if (segment === 'ALL') fits = true
-  else if (segment === 'IC') fits = vehicle.powertrain === '일반'
-  else if (segment === 'EV') fits = vehicle.powertrain === '전기'
+  else if (segment === 'IC') fits = vehicle.powertrain === 'DIESEL'
+  else if (segment === 'EV') fits = vehicle.powertrain === 'ELECTRIC'
   else fits = TYPE_BY_SEGMENT[segment] === vehicle.vehicleType || part.partName.includes(vehicle.vehicleType)
   if (!fits) return false
 
@@ -282,8 +293,11 @@ export const aliases: Alias[] = [
 
 /* ---------- 문서 ---------- */
 
-export interface DocRecord extends DocumentDetail {
+/** 목업은 거래처·차량을 이름(vendorName·plateNo)으로 들고 있고, id·원문은 dto에서 만듦 */
+export interface DocRecord extends Omit<DocumentDetail, 'vendorId' | 'vehicleId' | 'rawVendor' | 'rawPlate'> {
   registeredById: number
+  /** 다시 찍은 문서면 원래(반려된) 문서 번호 */
+  reshootOf: number | null
   /** 새로 등록한 문서의 판독 흉내용 */
   createdAtMs: number | null
   pendingTemplate: ItemSeed[] | null
@@ -309,6 +323,7 @@ function candidatesFor(kind: string, direction: Direction, plateNo: string | nul
   return parts
     .filter((p) => p.partKind === kind)
     .map((p) => ({
+      partId: p.partId,
       code: p.partCode,
       name: p.partName,
       fitsVehicle: direction === 'OUT' && vehicle ? partFitsVehicle(p, vehicle) : null,
@@ -318,19 +333,24 @@ function candidatesFor(kind: string, direction: Direction, plateNo: string | nul
 export function buildItems(seeds: ItemSeed[], direction: Direction, plateNo: string | null): DocumentItem[] {
   return seeds.map((s, index) => {
     const part = s.code ? partByCode(s.code) : undefined
-    const kind = s.kind ?? part?.partKind ?? null
-    const needsCandidates = ['CANDIDATE_NEEDED', 'AI_RECOMMENDED', 'VEHICLE_UNKNOWN'].includes(s.method)
+    // AI 추천은 부품종류를 추천만 한 상태(관리팀이 승인해야 종류가 정해지고 후보가 나옴)
+    const recommended = s.method === 'AI_RECOMMENDED'
+    const kind = recommended ? null : (s.kind ?? part?.partKind ?? null)
+    const needsCandidates = ['CANDIDATE_REQUIRED', 'AI_RECOMMENDED', 'VEHICLE_UNKNOWN'].includes(s.method)
+    const linked = part && !needsCandidates ? part : undefined
     return {
       id: ++itemSeq,
       lineNo: index + 1,
       rawName: s.raw,
       rawPartNo: s.partNo ?? null,
       partKind: kind,
-      partCode: part && !needsCandidates ? part.partCode : null,
-      partName: part && !needsCandidates ? part.partName : null,
+      partId: linked?.partId ?? null,
+      partCode: linked?.partCode ?? null,
+      partName: linked?.partName ?? null,
       mappingMethod: s.method,
-      recommendations: s.recommend ?? (s.method === 'AI_RECOMMENDED' && part ? [part.partCode] : []),
+      recommendations: s.recommend ?? (recommended && part ? [part.partKind] : []),
       candidates: kind ? candidatesFor(kind, direction, plateNo) : [],
+      issue: null,
       quantity: s.qty,
       unitPrice: direction === 'IN' ? (s.price === undefined ? (part?.price ?? null) : s.price) : null,
       notPart: s.notPart ?? false,
@@ -349,9 +369,10 @@ function nextDocNo(date: Date) {
   return `D${key.slice(2).replaceAll('-', '')}-${String(seq).padStart(3, '0')}`
 }
 
+/** 백엔드와 같이 공급가액 합계(부가세 제외)로 들고 있음. 부가세는 화면(api/adapters.ts)이 더함 */
 export function docAmount(doc: Pick<DocumentDetail, 'direction' | 'items'>) {
   if (doc.direction !== 'IN') return null
-  return doc.items.reduce((sum, i) => sum + (i.notPart ? 0 : (i.quantity ?? 0) * (i.unitPrice ?? 0)), 0)
+  return supplyTotal(doc.items)
 }
 
 interface NewDoc {
@@ -372,6 +393,17 @@ interface NewDoc {
 
 let docSeq = 0
 
+/** 정비원 확인 기한: 판독이 끝나고 3분(백엔드 설정 mechanic.confirm_minutes). 지나면 관리팀으로 자동으로 넘어감 */
+export const MECHANIC_CONFIRM_MS = 3 * 60_000
+export const confirmDeadline = (readDoneAt: number) => new Date(readDoneAt + MECHANIC_CONFIRM_MS).toISOString()
+
+/** 시드 문서의 확인 기한. 아직 확인 전인 시연용 문서는 화면을 연 때부터 3분을 줌 */
+function seedDeadline(input: NewDoc) {
+  if ((input.readStatus ?? 'DONE') !== 'DONE') return null
+  if (input.status === 'MECHANIC_PENDING') return confirmDeadline(Date.now())
+  return confirmDeadline(input.registeredAt.getTime())
+}
+
 export function addDoc(input: NewDoc): DocRecord {
   const plateNo = input.plateNo ?? null
   const vehicle = vehicleByPlate(plateNo)
@@ -386,16 +418,22 @@ export function addDoc(input: NewDoc): DocRecord {
     vehicleLabel: vehicle ? `${vehicle.vehicleType} · ${vehicle.modelYear}년식` : null,
     docDate: toYmd(input.docDate ?? input.registeredAt),
     registeredBy: userById(input.registeredById).name,
+    reshootOf: null,
     registeredById: input.registeredById,
     registeredAt: isoLocal(input.registeredAt),
     status: input.status,
     readStatus: input.readStatus ?? 'DONE',
     issueCount: 0,
+    canApprove: false,
     autoForwarded: input.autoForwarded ?? false,
     itemCount: 0,
     amount: null,
+    rejectReason: null,
+    rejectResolution: null,
     photoUrl: input.photoUrl,
     items,
+    documentIssues: [],
+    mechanicDeadlineAt: seedDeadline(input),
     approvedBy: input.status === 'CONFIRMED' ? '현은지' : null,
     approvedAt: input.status === 'CONFIRMED' ? isoLocal(input.approvedAt ?? new Date(input.registeredAt.getTime() + 2 * 3600_000)) : null,
     version: 1,
@@ -408,43 +446,64 @@ export function addDoc(input: NewDoc): DocRecord {
   return doc
 }
 
+/* ---------- 승인 검사(백엔드 CheckCode 흉내) ---------- */
+
+/** 확인 항목 코드 → 화면 문구. 백엔드 CheckCode와 같은 코드 */
+export const CHECK_LABEL: Record<string, string> = {
+  NOT_READ: '판독 전',
+  NO_ITEMS: '판독 결과 없음',
+  READ_FAILED: '판독 실패',
+  UNREGISTERED_NAME: '미등록 품명',
+  CANDIDATE_REQUIRED: '후보 선택 필요',
+  VEHICLE_UNKNOWN: '차량 미확인',
+  NO_TYPE_CODE: '차종 코드 없음',
+  CODE_MISSING: '표준코드 없음',
+  QUANTITY_MISSING: '수량 누락',
+  PRICE_MISSING: '단가 누락',
+}
+
+/** 줄 하나가 승인을 막는 확인 항목 코드. 막지 않으면 null */
+export function itemCheck(item: DocumentItem, direction: Direction): string | null {
+  if (item.notPart) return null
+  switch (item.mappingMethod) {
+    case 'AI_RECOMMENDED':
+    case 'NO_RECOMMENDATION':
+    case 'UNREGISTERED':
+      return 'UNREGISTERED_NAME'
+    case 'CANDIDATE_REQUIRED':
+      return 'CANDIDATE_REQUIRED'
+    case 'VEHICLE_UNKNOWN':
+      return 'VEHICLE_UNKNOWN'
+    case 'NO_TYPE_CODE':
+      return 'NO_TYPE_CODE'
+    case 'READ_FAILED':
+      return 'READ_FAILED'
+  }
+  if (!item.partCode) return 'CODE_MISSING'
+  if (item.quantity == null) return 'QUANTITY_MISSING'
+  if (direction === 'IN' && item.unitPrice == null) return 'PRICE_MISSING'
+  return null
+}
+
+/** 문서 전체가 승인을 막는 확인 항목 코드 */
+export function documentChecks(doc: Pick<DocRecord, 'readStatus' | 'items'>): string[] {
+  if (doc.readStatus === 'FAILED') return ['READ_FAILED']
+  if (doc.readStatus !== 'DONE') return ['NOT_READ']
+  if (doc.items.length === 0) return ['NO_ITEMS']
+  return []
+}
+
 /** 줄이 바뀔 때마다 다시 계산하는 값들 */
 export function refreshDerived(doc: DocRecord) {
-  doc.issueCount = countDocumentIssues(doc, doc.items)
+  for (const item of doc.items) {
+    const code = itemCheck(item, doc.direction)
+    item.issue = code ? CHECK_LABEL[code] : null
+  }
+  doc.documentIssues = documentChecks(doc).map((code) => CHECK_LABEL[code])
+  doc.issueCount = doc.items.filter((i) => i.issue).length
+  doc.canApprove = doc.issueCount === 0 && doc.documentIssues.length === 0
   doc.itemCount = doc.items.length
   doc.amount = docAmount(doc)
-}
-
-export function toSummary(doc: DocRecord): DocumentSummary {
-  return {
-    id: doc.id,
-    docNo: doc.docNo,
-    direction: doc.direction,
-    docType: doc.docType,
-    vendorName: doc.vendorName,
-    plateNo: doc.plateNo,
-    vehicleLabel: doc.vehicleLabel,
-    docDate: doc.docDate,
-    registeredBy: doc.registeredBy,
-    registeredAt: doc.registeredAt,
-    status: doc.status,
-    readStatus: doc.readStatus,
-    issueCount: doc.issueCount,
-    autoForwarded: doc.autoForwarded,
-    itemCount: doc.itemCount,
-    amount: doc.amount,
-  }
-}
-
-export function toDetail(doc: DocRecord): DocumentDetail {
-  const {
-    registeredById: _registeredById,
-    createdAtMs: _createdAtMs,
-    pendingTemplate: _pendingTemplate,
-    pendingHeader: _pendingHeader,
-    ...detail
-  } = doc
-  return detail
 }
 
 /* ---------- 7일치 문서 만들기 ---------- */
@@ -456,8 +515,12 @@ const MECHANIC_WEIGHT: Record<number, number> = { 1: 3, 2: 4, 3: 2, 4: 3, 5: 1, 
 /** 정비원별 휴무일(offset). 휴무일에는 문서를 만들지 않음 */
 export const dayOffs: Record<number, number[]> = { 1: [-4], 2: [-6], 3: [-2, -3], 4: [-5], 5: [-1, -4], 6: [-3] }
 
+/** 휴무일. 최근 6일은 dayOffs, 그 이전은 정비원마다 7일에 한 번 */
+export const isDayOff = (mechanicId: number, offset: number) =>
+  offset >= -6 ? Boolean(dayOffs[mechanicId]?.includes(offset)) : (-offset + mechanicId) % 7 === 0
+
 function weightedMechanic(offset: number) {
-  const pool = mechanics.filter((m) => !dayOffs[m.id]?.includes(offset)).flatMap((m) => Array(MECHANIC_WEIGHT[m.id]).fill(m))
+  const pool = mechanics.filter((m) => !isDayOff(m.id, offset)).flatMap((m) => Array(MECHANIC_WEIGHT[m.id]).fill(m))
   return pick(pool) as User
 }
 
@@ -470,7 +533,7 @@ function randomInItems(): ItemSeed[] {
   return [...codes].map((code) => {
     const part = partByCode(code)!
     const qty = part.unit === 'L' ? pick([20, 40]) : between(2, 6)
-    return { raw: part.partKind, method: pick(['ALIAS', 'PART_NO', 'ALIAS'] as const), code, qty, price: part.price }
+    return { raw: part.partKind, method: pick(['REGISTERED_MATCH', 'PART_NO_MATCH', 'REGISTERED_MATCH'] as const), code, qty, price: part.price }
   })
 }
 
@@ -482,14 +545,17 @@ function randomOutItems(plateNo: string): ItemSeed[] {
   while (chosen.size < count) chosen.add(pick(usable))
   return [...chosen].map((p) => ({
     raw: p.partKind,
-    method: p.partCode.includes('-ALL-') ? ('ALIAS' as const) : ('ALIAS_VEHICLE' as const),
+    method: p.partCode.includes('-ALL-') ? ('REGISTERED_MATCH' as const) : ('REGISTERED_WITH_VEHICLE' as const),
     code: p.partCode,
     qty: p.unit === 'L' ? pick([6, 12, 18]) : between(1, 2),
   }))
 }
 
+/** 시연용 이력 기간(일) */
+export const HISTORY_DAYS = 14
+
 function seedHistory() {
-  for (let offset = -6; offset <= -1; offset++) {
+  for (let offset = -HISTORY_DAYS; offset <= -1; offset++) {
     const inCount = between(1, 3)
     for (let i = 0; i < inCount; i++) {
       addDoc({
@@ -515,7 +581,7 @@ function seedHistory() {
         registeredAt: dayAt(offset, hour, between(0, 59)),
         plateNo,
         photoUrl: pick(PHOTOS_OUT),
-        status: offset === -3 && i === 0 ? 'CANCELED' : 'CONFIRMED',
+        status: offset === -3 && i === 0 ? 'MECHANIC_CANCELLED' : 'CONFIRMED',
         items: randomOutItems(plateNo),
       })
     }
@@ -561,8 +627,8 @@ function seedToday() {
     status: 'CONFIRMED',
     approvedAt: dayAt(0, 8, 55),
     items: [
-      { raw: '엔오 15W-40', method: 'ALIAS', code: 'OIL-IC-001', qty: 40, price: 6500 },
-      { raw: '에어필터', method: 'ALIAS', code: 'FLT-IC-002', qty: 4, price: 23000 },
+      { raw: '엔오 15W-40', method: 'REGISTERED_MATCH', code: 'OIL-IC-001', qty: 40, price: 6500 },
+      { raw: '에어필터', method: 'REGISTERED_MATCH', code: 'FLT-IC-002', qty: 4, price: 23000 },
     ],
   })
   addDoc({
@@ -574,7 +640,7 @@ function seedToday() {
     photoUrl: doc05,
     status: 'CONFIRMED',
     approvedAt: dayAt(0, 9, 10),
-    items: [{ raw: '브레이크 패드 앞', method: 'ALIAS_VEHICLE', code: 'BRK-NB-001', qty: 2 }],
+    items: [{ raw: '브레이크 패드 앞', method: 'REGISTERED_WITH_VEHICLE', code: 'BRK-NB-001', qty: 2 }],
   })
 
   // 가상 서류 사진 6장과 맞춘 문서
@@ -588,8 +654,8 @@ function seedToday() {
     photoUrl: doc01,
     status: 'REVIEW_PENDING',
     items: [
-      { raw: 'PD(전)', method: 'CANDIDATE_NEEDED', kind: '브레이크 패드(전륜)', qty: 4, price: 48000 },
-      { raw: '구리스', method: 'ALIAS', code: 'OIL-ALL-002', qty: 2, price: 18000 },
+      { raw: 'PD(전)', method: 'CANDIDATE_REQUIRED', kind: '브레이크 패드(전륜)', qty: 4, price: 48000 },
+      { raw: '구리스', method: 'REGISTERED_MATCH', code: 'OIL-ALL-002', qty: 2, price: 18000 },
       { raw: '에어 필타', method: 'AI_RECOMMENDED', code: 'FLT-IC-002', qty: 3, price: 23000 },
       { raw: '운반비', method: 'NO_RECOMMENDATION', qty: 1, price: 5000 },
     ],
@@ -604,7 +670,7 @@ function seedToday() {
     photoUrl: doc03,
     status: 'REVIEW_PENDING',
     items: [
-      { raw: '밧데리 150', method: 'CANDIDATE_NEEDED', kind: '배터리(12V)', qty: 1, price: 210000 },
+      { raw: '밧데리 150', method: 'CANDIDATE_REQUIRED', kind: '배터리(12V)', qty: 1, price: 210000 },
       { raw: '헤드라이트 전구', method: 'AI_RECOMMENDED', code: 'ELC-ALL-001', qty: null, price: 7000 },
     ],
   })
@@ -618,9 +684,9 @@ function seedToday() {
     photoUrl: doc04,
     status: 'REVIEW_PENDING',
     items: [
-      { raw: 'SHOCK ABS FR', partNo: '54660-EA500', method: 'PART_NO', code: 'SUS-EA-001', qty: 2, price: 185000 },
-      { raw: 'B/PAD RR', partNo: '58302-EA200', method: 'PART_NO', code: 'BRK-EA-002', qty: 2, price: 52000 },
-      { raw: 'COOLANT', method: 'ALIAS', code: 'OIL-ALL-003', qty: 20, price: 4200 },
+      { raw: 'SHOCK ABS FR', partNo: '54660-EA500', method: 'PART_NO_MATCH', code: 'SUS-EA-001', qty: 2, price: 185000 },
+      { raw: 'B/PAD RR', partNo: '58302-EA200', method: 'PART_NO_MATCH', code: 'BRK-EA-002', qty: 2, price: 52000 },
+      { raw: 'COOLANT', method: 'REGISTERED_MATCH', code: 'OIL-ALL-003', qty: 20, price: 4200 },
     ],
   })
   addDoc({
@@ -633,12 +699,12 @@ function seedToday() {
     photoUrl: doc05,
     status: 'REVIEW_PENDING',
     items: [
-      { raw: 'B패드 앞', method: 'ALIAS_VEHICLE', code: 'BRK-NA-001', qty: 2 },
-      { raw: '구리스', method: 'ALIAS', code: 'OIL-ALL-002', qty: 1 },
-      { raw: '엔진오일', method: 'ALIAS_VEHICLE', code: 'OIL-IC-001', qty: 18 },
+      { raw: 'B패드 앞', method: 'REGISTERED_WITH_VEHICLE', code: 'BRK-NA-001', qty: 2 },
+      { raw: '구리스', method: 'REGISTERED_MATCH', code: 'OIL-ALL-002', qty: 1 },
+      { raw: '엔진오일', method: 'REGISTERED_WITH_VEHICLE', code: 'OIL-IC-001', qty: 18 },
     ],
   })
-  // 정비원(고동현)이 아직 확인하지 않은 문서 → 정비원 화면 M-06 시연용
+  // 정비원(고동현)이 아직 확인하지 않은 문서 → 정비원 화면 M-06 시연용(화면을 열고 3분 뒤 관리팀으로 자동으로 넘어감)
   addDoc({
     direction: 'OUT',
     docType: '정비일지',
@@ -649,9 +715,9 @@ function seedToday() {
     photoUrl: doc06,
     status: 'MECHANIC_PENDING',
     items: [
-      { raw: '쇼바 뒤', method: 'ALIAS_VEHICLE', code: 'SUS-EA-002', qty: 1 },
-      { raw: '에어컨 필타', method: 'ALIAS_VEHICLE', code: 'FLT-EA-003', qty: 2 },
-      { raw: 'V-벨트', method: 'ALIAS', code: 'ETC-ALL-001', qty: 1 },
+      { raw: '쇼바 뒤', method: 'REGISTERED_WITH_VEHICLE', code: 'SUS-EA-002', qty: 1 },
+      { raw: '에어컨 필타', method: 'REGISTERED_WITH_VEHICLE', code: 'FLT-EA-003', qty: 2 },
+      { raw: 'V-벨트', method: 'REGISTERED_MATCH', code: 'ETC-ALL-001', qty: 1 },
     ],
   })
 }
@@ -659,40 +725,75 @@ function seedToday() {
 seedHistory()
 seedToday()
 
+/* ---------- 재고를 문서와 맞추기 ---------- */
+
+/**
+ * 실제 서버처럼 누적 입고·출고를 확정 문서로 다시 계산함(입출고 내역·결산과 숫자가 맞게).
+ * 시연용 재고 상태(음수·부족)가 그대로 나오도록 현재고는 두고 기초재고를 거꾸로 구함.
+ * 기초재고가 음수가 되는 품목만 기초재고 0으로 두고 현재고를 다시 계산함.
+ */
+for (const part of parts) {
+  let confirmedIn = 0
+  let confirmedOut = 0
+  for (const doc of docs) {
+    if (doc.status !== 'CONFIRMED') continue
+    for (const item of doc.items) {
+      if (item.notPart || item.partCode !== part.partCode || !item.quantity) continue
+      if (doc.direction === 'IN') confirmedIn += item.quantity
+      else confirmedOut += item.quantity
+    }
+  }
+  part.confirmedIn = confirmedIn
+  part.confirmedOut = confirmedOut
+  part.opening = Math.max(0, part.onHand - confirmedIn + confirmedOut)
+  part.onHand = part.opening + confirmedIn - confirmedOut
+  part.status = stockStatus(part.onHand, part.safetyStock)
+}
+
 /* ---------- 근무조 마감 ---------- */
 
 /** key: `${정비원id}|${YYYY-MM-DD}` */
 export const closings = new Map<string, ClosingResult>()
 export const closingKey = (mechanicId: number, date: string) => `${mechanicId}|${date}`
 
-/** 마감 안 한 근무조(시연용): 김태훈 어제 야간, 양승철 그제 야간 */
-const UNCLOSED = new Set([closingKey(4, toYmd(dayAt(-1))), closingKey(6, toYmd(dayAt(-2)))])
+/** 마감 안 한 근무조(시연용): 김태훈 어제 야간, 양승철 그제 야간, 강민수 9일 전 */
+const UNCLOSED = new Set([closingKey(4, toYmd(dayAt(-1))), closingKey(6, toYmd(dayAt(-2))), closingKey(2, toYmd(dayAt(-9)))])
 
 for (const m of mechanics) {
-  for (let offset = -6; offset <= -1; offset++) {
+  for (let offset = -HISTORY_DAYS; offset <= -1; offset++) {
     const date = toYmd(dayAt(offset))
     const key = closingKey(m.id, date)
     if (UNCLOSED.has(key)) continue
-    if (dayOffs[m.id]?.includes(offset)) {
+    if (isDayOff(m.id, offset)) {
       closings.set(key, 'DAY_OFF')
       continue
     }
     const hasOut = docs.some(
-      (d) => d.direction === 'OUT' && d.registeredById === m.id && d.registeredAt.startsWith(date) && d.status !== 'CANCELED',
+      (d) => d.direction === 'OUT' && d.registeredById === m.id && d.registeredAt.startsWith(date) && d.status !== 'MECHANIC_CANCELLED',
     )
-    closings.set(key, hasOut ? 'DONE' : 'NO_USE')
+    closings.set(key, hasOut ? 'REGISTERED_ALL' : 'NO_USAGE')
   }
 }
 
-/* ---------- 설정 ---------- */
+/* ---------- 설정 (백엔드 SettingKey와 같은 키) ---------- */
 
-export const settings: SettingItem[] = [
-  { key: 'priceTolerance', label: '단가 오차 기준', value: '30%', description: '직전 단가보다 이 비율 넘게 다르면 단가 오차로 표시(승인은 막지 않음)' },
-  { key: 'dateTolerance', label: '일자 확인 기준', value: '30일', description: '서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시' },
-  { key: 'shifts', label: '근무조 시간', value: '주간 04:30~14:00 / 야간 14:00~24:00', description: '운행 시간(04:30~24:00) 기준 가정. 기업 확인 필요' },
-  { key: 'closingDeadline', label: '마감 기한', value: '다음 날 07:00', description: '이 시각까지 마감이 없으면 누락 경고에 마감 미확인으로 표시' },
-  { key: 'confirmDeadline', label: '정비원 확인 기한', value: '다음 날 07:00', description: '확인하지 않은 문서는 이 시각에 정비원 미확인 표시와 함께 검토 대기로 넘어감' },
-  { key: 'inDocNames', label: '입고 서류 이름', value: '거래명세서, 거래명세표, 영수증', description: '판독한 문서종류에 이 이름이 있으면 입고 서류로 봄' },
-  { key: 'outDocNames', label: '출고 서류 이름', value: '정비일지', description: '판독한 문서종류에 이 이름이 있으면 출고 서류로 봄' },
-  { key: 'readMode', label: 'AI 판독 모드', value: '정밀', description: 'AI 프롬프트·판독 모드. 연결 설정은 서버 관리 담당만 수정' },
-]
+export const settings = [
+  ['price.tolerance_percent', '30', '단가 오차 기준(%). 직전 단가보다 이 비율 넘게 다르면 단가 오차로 표시(승인은 막지 않음)'],
+  ['date_check.days', '30', '일자 확인 기준(일). 서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시'],
+  ['shift.day_start', '04:30', '주간 근무조 시작 시각'],
+  ['shift.night_start', '14:00', '야간 근무조 시작 시각'],
+  ['closing.deadline_time', '07:00', '마감 기한(다음 날). 이 시각까지 마감이 없으면 정비원별 현황에 미확인으로 표시'],
+  ['mechanic.confirm_minutes', '3', '정비원 확인 기한(분)'],
+  ['reading.in_doc_names', '거래명세서,거래명세표,영수증', '입고 서류 이름. 판독한 문서종류에 이 이름이 있으면 입고 서류로 봄'],
+  ['reading.out_doc_names', '정비일지', '출고 서류 이름'],
+  ['reading.mode', 'SIMULATION', 'AI 판독 방식(SIMULATION·AI)'],
+].map(([key, value, description]) => ({
+  key,
+  value,
+  defaultValue: value,
+  type: 'STRING',
+  serverAdminOnly: false,
+  description,
+  updatedBy: null,
+  updatedAt: null,
+}))

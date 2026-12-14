@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
-import { useStocksQuery } from '@/api/queries'
+import { useStockAlertsQuery } from '@/api/queries'
 import { REFETCH_INTERVAL } from '@/api/queryClient'
 import { StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -67,9 +67,7 @@ const Compact = styled(Table)`
 /** M-07 부족·음수 재고 보기(조회 전용) */
 export function MechanicStockPage() {
   const [filter, setFilter] = useState<Filter>('ALL')
-  const { data, isPending, error, refetch, dataUpdatedAt, isFetching } = useStocksQuery(
-    ['SHORTAGE', 'NEGATIVE'],
-    undefined,
+  const { data, isPending, error, refetch, dataUpdatedAt, isFetching } = useStockAlertsQuery(
     REFETCH_INTERVAL.mechanicStock,
   )
 

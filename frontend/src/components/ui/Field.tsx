@@ -34,17 +34,6 @@ export const Input = styled.input`
   }
 `
 
-export const Select = styled.select`
-  ${control}
-  border: 1px solid ${({ theme }) => theme.colors.borderStrong};
-  color: ${({ theme }) => theme.colors.text};
-
-  &:focus {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
-    border-color: ${({ theme }) => theme.colors.primary};
-  }
-`
-
 export const Textarea = styled.textarea`
   min-height: 88px;
   padding: 10px 12px;
