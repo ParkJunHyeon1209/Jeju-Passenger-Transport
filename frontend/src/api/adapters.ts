@@ -314,7 +314,11 @@ export function toDashboard(d: Dashboard): DashboardData {
       in: d.today.registeredIn,
       out: d.today.registeredOut,
     },
-    reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked },
+    todayReviewed: d.today.approved + d.today.rejected,
+    todayInAmount: withVat(d.today.inAmount),
+    reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked, approvable: d.reviewApprovable },
+    readFailed: d.readFailed,
+    unclosedShifts: d.unclosedShifts,
     lowStock: { total: d.stockNegative + d.stockShortage, negative: d.stockNegative },
     mechanicOutbound7d: closings
       .map((row) => ({ name: row.mechanic, count: row.days.reduce((sum, day) => sum + day.outCount, 0) }))

@@ -868,7 +868,7 @@ export const handlers = [
       readFailed: docs.filter((d) => d.readStatus === 'FAILED').length,
       mechanicPending: docs.filter((d) => d.status === 'MECHANIC_PENDING').length,
       openRejected: docs.filter((d) => d.status === 'REJECTED' && !d.rejectResolution).length,
-      unclosedShifts: 0,
+      unclosedShifts: week().reduce((sum, row) => sum + row.days.filter((d) => d.state === 'UNCLOSED').length, 0),
       checkDocuments: 0,
       stockNegative: low.filter((s) => s.status === 'NEGATIVE').length,
       stockShortage: low.filter((s) => s.status === 'SHORTAGE').length,

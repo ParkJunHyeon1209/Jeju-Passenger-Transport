@@ -251,7 +251,15 @@ export interface CurrentShift {
 
 export interface DashboardData {
   todayRegistered: { total: number; in: number; out: number }
-  reviewPending: { total: number; blocked: number }
+  /** 오늘 승인·반려한 문서 수 */
+  todayReviewed: number
+  /** 오늘 승인한 입고 금액(부가세 포함) */
+  todayInAmount: number
+  reviewPending: { total: number; blocked: number; approvable: number }
+  /** 판독에 실패한 열린 문서 수 */
+  readFailed: number
+  /** 기한이 지났는데 마감하지 않은 근무조 수(마감 확인 시작일부터) */
+  unclosedShifts: number
   lowStock: { total: number; negative: number }
   mechanicOutbound7d: { name: string; count: number }[]
   /** 정비원별 최근 7일 마감 현황 */
