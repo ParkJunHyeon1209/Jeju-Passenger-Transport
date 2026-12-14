@@ -27,6 +27,7 @@ import {
 } from './adapters'
 import type {
   AdminDocumentDetail,
+  AuditLogView,
   AliasView,
   CandidateCreateResult,
   CandidateGroup,
@@ -259,6 +260,14 @@ export const useDocumentQuery = (id: number) =>
     queryKey: keys.document(id),
     queryFn: () => api.get<AdminDocumentDetail>(`/documents/${id}`).then(toDocumentDetail),
     refetchInterval: (query) => (isReading(query.state.data) ? REFETCH_INTERVAL.readingStatus : false),
+  })
+
+/** 문서 수정이력(최근 것부터). 창을 열 때만 부름 */
+export const useDocumentAuditQuery = (id: number, enabled: boolean) =>
+  useQuery({
+    queryKey: [...keys.document(id), 'audit'],
+    queryFn: () => api.get<AuditLogView[]>(`/documents/${id}/audit-logs`),
+    enabled,
   })
 
 /** 여러 문서 상세를 한 번에(결산의 차량별 부품 집계). 문서 상세와 같은 캐시를 씀 */

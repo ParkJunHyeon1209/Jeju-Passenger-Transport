@@ -154,6 +154,9 @@ function toAdminItem(i: AdminItemView): DocumentItem {
     notPart: i.notPart,
     issue: i.notPart ? null : (blocking[0]?.label ?? null),
     warnings: i.checks.filter((c) => !c.blocking).map((c) => c.label),
+    checkCodes: i.checks.map((c) => c.code),
+    referencePrice: i.referencePrice,
+    priceDiffPercent: i.priceDiffPercent,
   }
 }
 
@@ -184,6 +187,7 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
     items: d.items.map(toAdminItem),
     // 문서 단위 확인 항목 중 승인을 막는 것. 줄에도 같은 코드가 걸린 것은 줄에서 보여 주므로 뺌
     documentIssues: d.checks.filter((c) => c.blocking && !itemCodes.has(c.code)).map((c) => c.label),
+    priceTolerancePercent: d.basis?.priceTolerancePercent ?? null,
     approvedBy: d.approvedBy?.name ?? null,
     approvedAt: d.approvedAt,
     mechanicDeadlineAt: d.mechanicDeadlineAt,
@@ -213,6 +217,9 @@ function toMechanicItem(i: MechanicItemView): DocumentItem {
     notPart: i.notPart,
     issue: i.needsCheck ? '관리팀 확인 필요' : null,
     warnings: [],
+    checkCodes: [],
+    referencePrice: null,
+    priceDiffPercent: null,
   }
 }
 
@@ -247,6 +254,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     photoUrl: photoUrl(d.photoId),
     items,
     documentIssues: d.readError ? [d.readError] : [],
+    priceTolerancePercent: null,
     approvedBy: null,
     approvedAt: null,
     mechanicDeadlineAt: d.mechanicDeadlineAt,

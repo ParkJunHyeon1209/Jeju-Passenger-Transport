@@ -211,6 +211,8 @@ export interface AdminDocumentDetail {
   canApprove: boolean
   blockingLineCount: number
   checks: CheckView[]
+  /** 판단 근거: 그때 적용한 기준값 */
+  basis: { priceTolerancePercent: number; dateCheckDays: number; registeredDate: string; docDateDiffDays: number | null }
   items: AdminItemView[]
   /** 공급가액 합계(부가세 제외) */
   totalAmount: number | null
@@ -526,4 +528,21 @@ export interface CandidateGroup {
 export interface SuggestResult {
   suggested: number
   remaining: number
+}
+
+/* ---------- 수정이력 (document/DocumentViews.AuditLogView) ---------- */
+
+export interface AuditLogView {
+  id: number
+  at: string
+  action: string
+  actionLabel: string
+  targetType: string | null
+  targetId: number | null
+  targetLabel: string | null
+  field: string | null
+  before: string | null
+  after: string | null
+  reason: string | null
+  user: IdName | null
 }

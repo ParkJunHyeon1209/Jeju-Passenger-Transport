@@ -355,6 +355,9 @@ export function buildItems(seeds: ItemSeed[], direction: Direction, plateNo: str
       unitPrice: direction === 'IN' ? (s.price === undefined ? (part?.price ?? null) : s.price) : null,
       notPart: s.notPart ?? false,
       warnings: [],
+      checkCodes: [],
+      referencePrice: null,
+      priceDiffPercent: null,
     }
   })
 }
@@ -433,6 +436,7 @@ export function addDoc(input: NewDoc): DocRecord {
     photoUrl: input.photoUrl,
     items,
     documentIssues: [],
+    priceTolerancePercent: 30,
     mechanicDeadlineAt: seedDeadline(input),
     approvedBy: input.status === 'CONFIRMED' ? '현은지' : null,
     approvedAt: input.status === 'CONFIRMED' ? isoLocal(input.approvedAt ?? new Date(input.registeredAt.getTime() + 2 * 3600_000)) : null,

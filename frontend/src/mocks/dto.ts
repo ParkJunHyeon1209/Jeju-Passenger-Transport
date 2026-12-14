@@ -132,6 +132,7 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
     version: doc.version,
     canApprove: doc.canApprove,
     blockingLineCount: doc.issueCount,
+    basis: { priceTolerancePercent: 30, dateCheckDays: 30, registeredDate: doc.registeredAt.slice(0, 10), docDateDiffDays: null },
     checks: [
       ...documentChecks(doc).map((code) => check(code)),
       ...(doc.autoForwarded ? [check('MECHANIC_UNCONFIRMED', false)] : []),
@@ -156,7 +157,10 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
         notPart: item.notPart,
         referencePrice: part?.price ?? null,
         referenceSource: part ? 'INITIAL' : null,
-        priceDiffPercent: null,
+        priceDiffPercent:
+          part?.price && item.unitPrice != null
+            ? Math.round(((item.unitPrice - part.price) / part.price) * 1000) / 10
+            : null,
         checks: [...(code ? [check(code)] : []), ...item.warnings.map((w) => ({ code: 'WARNING', label: w, blocking: false }))],
         candidates: item.candidates.map((c) => ({ ...c, scope: 'TYPE' })),
       }
