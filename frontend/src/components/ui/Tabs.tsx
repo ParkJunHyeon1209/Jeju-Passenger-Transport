@@ -28,7 +28,8 @@ const Tab = styled.button<{ $active: boolean }>`
   white-space: nowrap;
 `
 
-const Count = styled.span<{ $alert: boolean }>`
+/** 탭 옆 개수. $alert면 경고색(검토 대기, 부족·음수 재고). 다른 곳의 탭 모양 단추도 이걸 씀 */
+export const TabCount = styled.span<{ $alert?: boolean }>`
   min-width: 20px;
   height: 20px;
   padding: 0 6px;
@@ -67,7 +68,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
           onClick={() => onChange(item.value)}
         >
           {item.label}
-          {item.count !== undefined && <Count $alert={Boolean(item.alert && item.count > 0)}>{item.count}</Count>}
+          {item.count !== undefined && <TabCount $alert={Boolean(item.alert && item.count > 0)}>{item.count}</TabCount>}
         </Tab>
       ))}
     </List>
