@@ -94,8 +94,22 @@ const reject = (doc: DocRecord) =>
       }
     : null
 
+/** 차량번호로 찾은 차량(차종·연식·동력) */
+function vehicleRef(plateNo: string | null) {
+  const vehicle = vehicleByPlate(plateNo)
+  return vehicle
+    ? {
+        id: vehicle.id,
+        plateNo: vehicle.plateNo,
+        typeCode: vehicle.vehicleType,
+        typeName: vehicle.vehicleType,
+        powertrain: vehicle.powertrain,
+        modelYear: vehicle.modelYear,
+      }
+    : null
+}
+
 export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
-  const vehicle = vehicleByPlate(doc.plateNo)
   const vendor = vendorByName(doc.vendorName)
   return {
     id: doc.id,
@@ -107,16 +121,7 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
     docType: doc.docType,
     vendor: vendor ? idName(vendor.id, vendor.name) : null,
     rawVendor: doc.vendorName,
-    vehicle: vehicle
-      ? {
-          id: vehicle.id,
-          plateNo: vehicle.plateNo,
-          typeCode: vehicle.vehicleType,
-          typeName: vehicle.vehicleType,
-          powertrain: vehicle.powertrain,
-          modelYear: vehicle.modelYear,
-        }
-      : null,
+    vehicle: vehicleRef(doc.plateNo),
     rawPlate: doc.plateNo,
     docDate: doc.docDate,
     shiftDate: doc.registeredAt.slice(0, 10),
@@ -208,5 +213,6 @@ export function toMechanicDto(doc: DocRecord): MechanicDocumentView {
     reject: reject(doc),
     reshootOf: doc.reshootOf ? idName(doc.reshootOf, '') : null,
     version: doc.version,
+    vehicle: vehicleRef(doc.plateNo),
   }
 }

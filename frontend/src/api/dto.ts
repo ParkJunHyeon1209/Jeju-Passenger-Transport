@@ -124,6 +124,8 @@ export interface MechanicDocumentView {
   reject: RejectView | null
   reshootOf: IdName | null
   version: number
+  /** 연결된 차량(차종·연식·동력, M-06 차량 카드) */
+  vehicle?: VehicleRef | null
 }
 
 export interface DocumentSummaryDto {

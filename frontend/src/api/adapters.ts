@@ -6,6 +6,7 @@
  * 여기서 withVat를 한 번만 적용함. 백엔드가 총액을 내려주게 되면 toTotal만 지우면 됨.
  */
 import { withVat } from '@/lib/money'
+import { POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   Alias,
   StockHistory,
@@ -237,7 +238,10 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     docType: d.docType ?? (d.direction === 'IN' ? '입고 서류' : '정비일지'),
     vendorName: d.vendorName ?? d.rawVendor,
     plateNo: d.plateNo ?? d.rawPlate,
-    vehicleLabel: null,
+    // 차종 · 연식 · 동력(M-06 차량 카드)
+    vehicleLabel: d.vehicle
+      ? `${d.vehicle.typeName} · ${d.vehicle.modelYear}년식 · ${POWERTRAIN_LABEL[d.vehicle.powertrain]}`
+      : null,
     docDate: d.docDate,
     registeredById: null,
     registeredBy: '',
@@ -260,7 +264,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     mechanicDeadlineAt: d.mechanicDeadlineAt,
     version: d.version,
     vendorId: null,
-    vehicleId: null,
+    vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
   }

@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
   useMechanicCancelMutation,
@@ -13,7 +13,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { formatDateTime, formatNumber, formatTime, formatWon } from '@/lib/format'
+import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
 import { READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
 
@@ -99,27 +99,96 @@ const Reading = styled.div`
   }
 `
 
-const Meta = styled.dl`
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 12px;
-  margin: 0 0 12px;
+const TitleRow = styled.div`
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+`
+
+const PhotoLink = styled.button`
+  flex: none;
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.primary};
+  cursor: pointer;
+`
+
+/** AI가 읽었어요 + 남은 시간 */
+const TimerBar = styled.div<{ $late: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme, $late }) => ($late ? theme.status.warning.bg : theme.status.info.bg)};
+  color: ${({ theme, $late }) => ($late ? theme.status.warning.fg : theme.status.info.fg)};
   font-size: 14px;
 
-  dt {
+  b {
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+`
+
+/** 차량(출고)·거래처(입고) 카드 */
+const Subject = styled.section<{ $unknown: boolean }>`
+  padding: 14px 16px;
+  border: 2px solid ${({ theme, $unknown }) => ($unknown ? theme.status.danger.border : theme.colors.primary)};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: #fff;
+
+  p {
+    margin: 0;
+    font-size: 13px;
     color: ${({ theme }) => theme.colors.textSub};
   }
 
-  dd {
-    margin: 0;
-    font-weight: 600;
+  p b {
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  strong {
+    display: block;
+    margin: 6px 0 4px;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: ${({ theme, $unknown }) => ($unknown ? theme.status.danger.fg : theme.colors.text)};
+  }
+
+  span {
+    font-size: 14px;
+    color: ${({ theme }) => theme.colors.textSub};
+  }
+`
+
+const Guide = styled.p`
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: ${({ theme }) => theme.colors.textSub};
+
+  b {
+    color: ${({ theme }) => theme.colors.text};
   }
 `
 
 const Items = styled.ul`
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  margin: 0;
+  padding: 4px 16px;
+  list-style: none;
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: #fff;
+  border: 1px solid ${({ theme }) => theme.colors.border};
 `
 
 const Item = styled.li`
@@ -127,9 +196,11 @@ const Item = styled.li`
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px;
-  border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme }) => theme.colors.surface};
+  padding: 12px 0;
+
+  & + & {
+    border-top: 1px solid ${({ theme }) => theme.colors.border};
+  }
 
   div {
     display: flex;
@@ -163,6 +234,20 @@ const ActionBar = styled.div`
   background: ${({ theme }) => theme.colors.surface};
 `
 
+/** 확인 기한까지 남은 시간(초). 1초마다 다시 셈 */
+function useRemaining(deadline: string | null) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!deadline) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [deadline])
+  if (!deadline) return null
+  return Math.max(0, Math.ceil((new Date(deadline).getTime() - now) / 1000))
+}
+
+const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+
 function stepStates(doc: DocumentDetail) {
   const reading = doc.readStatus === 'WAITING' || doc.readStatus === 'READING'
   if (reading) return ['done', 'current', 'todo', 'todo'] as const
@@ -179,6 +264,13 @@ export function MechanicDocumentPage() {
   const cancel = useMechanicCancelMutation(id)
   const withdraw = useWithdrawMutation(id)
   const [dialog, setDialog] = useState<'cancel' | 'withdraw' | 'photo' | null>(null)
+  const remaining = useRemaining(doc?.mechanicDeadlineAt ?? null)
+  const confirming = doc?.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING'
+
+  // 기한이 지나면 서버가 관리팀 검토로 넘기므로 상태를 다시 받음
+  useEffect(() => {
+    if (confirming && remaining === 0) refetch()
+  }, [confirming, remaining, refetch])
 
   if (isPending) return <Loading />
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />
@@ -226,31 +318,42 @@ export function MechanicDocumentPage() {
       <BackLink to="/mechanic">
         <Icon name="chevronLeft" size={18} />홈
       </BackLink>
-      <div>
-        <MobileTitle>
-          <DirectionLabel direction={doc.direction} /> {doc.docType}
-        </MobileTitle>
-        <MobileLead>
-          {doc.docNo} · {formatDateTime(doc.registeredAt)} 등록
-        </MobileLead>
-      </div>
+      <TitleRow>
+        <div>
+          <MobileTitle>
+            <DirectionLabel direction={doc.direction} /> {doc.docType}
+          </MobileTitle>
+          <MobileLead>
+            {doc.docNo} · {formatDateTime(doc.registeredAt)} 등록
+          </MobileLead>
+        </div>
+        {confirming && doc.photoUrl && (
+          <PhotoLink type="button" onClick={() => setDialog('photo')}>
+            원본 사진 보기
+          </PhotoLink>
+        )}
+      </TitleRow>
 
-      <Steps aria-label="진행 단계">
-        {['등록', 'AI 판독', '내 확인', '관리팀 검토'].map((label, i) => (
-          <Step key={label} $state={states[i]} aria-current={states[i] === 'current' ? 'step' : undefined}>
-            <span>{states[i] === 'done' ? <Icon name="check" size={15} /> : i + 1}</span>
-            {label}
-          </Step>
-        ))}
-      </Steps>
+      {!confirming && (
+        <>
+          <Steps aria-label="진행 단계">
+            {['등록', 'AI 판독', '내 확인', '관리팀 검토'].map((label, i) => (
+              <Step key={label} $state={states[i]} aria-current={states[i] === 'current' ? 'step' : undefined}>
+                <span>{states[i] === 'done' ? <Icon name="check" size={15} /> : i + 1}</span>
+                {label}
+              </Step>
+            ))}
+          </Steps>
 
-      <Thumb type="button" onClick={() => setDialog('photo')} aria-label="원본 사진 크게 보기">
-        {doc.photoUrl && <img src={doc.photoUrl} alt="" />}
-        <span>
-          <Icon name="zoom" size={14} />
-          원본 보기
-        </span>
-      </Thumb>
+          <Thumb type="button" onClick={() => setDialog('photo')} aria-label="원본 사진 크게 보기">
+            {doc.photoUrl && <img src={doc.photoUrl} alt="" />}
+            <span>
+              <Icon name="zoom" size={14} />
+              원본 보기
+            </span>
+          </Thumb>
+        </>
+      )}
 
       {reading && (
         <Panel>
@@ -280,33 +383,42 @@ export function MechanicDocumentPage() {
         </>
       )}
 
+      {confirming && (
+        <TimerBar $late={remaining === 0} role="status">
+          <span>{remaining === 0 ? '확인 시간이 지났어요' : 'AI가 읽었어요. 확인해 주세요'}</span>
+          {remaining != null && <b>{remaining === 0 ? '관리팀으로' : `${mmss(remaining)} 남음`}</b>}
+        </TimerBar>
+      )}
+
       {doc.readStatus === 'DONE' && (
-        <Panel aria-labelledby="result-title">
-          <h2 id="result-title" style={{ margin: '0 0 12px', fontSize: 16 }}>
-            AI가 읽은 내용
-          </h2>
-          <Meta>
-            {isIn ? (
-              <>
-                <dt>거래처</dt>
-                <dd>{doc.vendorName ?? '-'}</dd>
-              </>
-            ) : (
-              <>
-                <dt>차량번호</dt>
-                <dd>
-                  {doc.plateNo ?? '-'} {doc.vehicleLabel && <small>({doc.vehicleLabel})</small>}
-                </dd>
-              </>
-            )}
-            <dt>서류 일자</dt>
-            <dd>{doc.docDate}</dd>
-          </Meta>
-          <Items>
+        <>
+          {isIn ? (
+            <Subject $unknown={!doc.vendorName} aria-label="거래처">
+              <p>
+                거래처 · 서류에 적힌 이름 <b>‘{doc.rawVendor ?? '-'}’</b>
+              </p>
+              <strong>{doc.vendorId ? doc.vendorName : '거래처 미확인'}</strong>
+              <span>서류 일자 {doc.docDate ?? '-'}</span>
+            </Subject>
+          ) : (
+            <Subject $unknown={!doc.vehicleId} aria-label="차량">
+              <p>
+                차량 · 서류에 적힌 번호 <b>‘{doc.rawPlate ?? '-'}’</b>
+              </p>
+              <strong>{doc.vehicleId ? doc.plateNo : '차량 미확인'}</strong>
+              <span>
+                {doc.vehicleId
+                  ? (doc.vehicleLabel ?? '-')
+                  : '등록된 차량과 맞지 않아요. 다르면 취소 후 다시 찍어 주세요.'}
+              </span>
+            </Subject>
+          )}
+
+          <Items aria-label="AI가 읽은 부품">
             {doc.items.map((item) => (
               <Item key={item.id}>
                 <div>
-                  <strong>{item.partKind ?? item.rawName}</strong>
+                  <strong>{item.partName ?? item.partKind ?? item.rawName}</strong>
                   <small>
                     서류 표기: {item.rawName}
                     {isIn && ` · 단가 ${formatWon(item.unitPrice)}`}
@@ -315,24 +427,24 @@ export function MechanicDocumentPage() {
                 <b>{item.quantity == null ? '수량 ?' : `${formatNumber(item.quantity)}`}</b>
               </Item>
             ))}
+            {doc.items.length === 0 && (
+              <Item>
+                <small>읽은 부품이 없습니다.</small>
+              </Item>
+            )}
           </Items>
-        </Panel>
+        </>
       )}
 
-      {doc.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING' && (
+      {confirming && (
         <>
-          <Notice>
-            <Icon name="alertCircle" size={16} />
-            <span>
-              서류와 같으면 <b>확인</b>을, 틀렸으면 <b>취소</b> 후 다시 찍어 주세요. 정비원은 항목을 고치지 않습니다.
-              {' '}
-              {doc.mechanicDeadlineAt ? <b>{formatTime(doc.mechanicDeadlineAt)}</b> : '3분 뒤'}까지 확인하지 않으면 자동으로
-              관리팀 검토로 넘어갑니다.
-            </span>
-          </Notice>
+          <Guide>
+            {isIn ? '거래처' : '차량'}·부품·수량이 서류와 같으면 <b>확인</b>, 다르면 <b>취소</b> 후 다시 찍어 주세요.
+            3분이 지나면 ‘정비원 미확인’으로 관리팀에 넘어가요.
+          </Guide>
           <ActionBar>
             <Button size="lg" variant="danger" onClick={() => setDialog('cancel')}>
-              취소
+              취소 · 다시 찍기
             </Button>
             <Button size="lg" variant="primary" icon="check" loading={confirm.isPending} onClick={onConfirm}>
               확인

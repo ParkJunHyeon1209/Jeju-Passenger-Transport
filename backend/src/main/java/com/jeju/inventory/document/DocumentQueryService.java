@@ -218,7 +218,7 @@ public class DocumentQueryService {
                             !i.isNotPart() && i.getMappingMethod() != null && i.getMappingMethod().needsCheck(),
                             i.isNotPart(), snapshot.kind(i.getPartKindId()).map(MasterSnapshot.KindInfo::name)
                             .orElse(null), part.map(p -> p.code()).orElse(null), part.map(p -> p.name()).orElse(null));
-                }).toList(), rejectView(doc), reshootOf(doc), doc.getVersion());
+                }).toList(), rejectView(doc), reshootOf(doc), doc.getVersion(), toVehicleView(doc.getVehicle()));
     }
 
     private static VehicleView toVehicleView(Vehicle v) {
