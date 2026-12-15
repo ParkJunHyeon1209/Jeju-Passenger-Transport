@@ -590,6 +590,12 @@ export const handlers = [
     if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
     doc.status = 'MECHANIC_CANCELLED'
     doc.version++
+    // 반려 문서를 다시 찍은 문서를 취소하면 원래 반려 문서를 반려 미처리로 되돌림(다시 찍기·등록 취소를 다시 할 수 있게)
+    const original = doc.reshootOf ? myDoc(String(doc.reshootOf)) : null
+    if (original && original.status === 'REJECTED' && original.rejectResolution === 'RESHOT') {
+      original.rejectResolution = null
+      original.version++
+    }
     return HttpResponse.json(toMechanicDto(doc))
   }),
 

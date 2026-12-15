@@ -2,6 +2,7 @@ import styled from '@emotion/styled'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
+  fetchOpenRejectedOriginal,
   useMechanicCancelMutation,
   useMechanicConfirmMutation,
   useMyDocumentQuery,
@@ -292,9 +293,11 @@ export function MechanicDocumentPage() {
   const onCancel = async () => {
     try {
       await cancel.mutateAsync(undefined)
+      // 반려 문서를 다시 찍은 문서였다면, 다시 열린 반려 문서와 이어서 찍게 함(근무조 날짜도 물려받음)
+      const original = doc.reshootOfId ? await fetchOpenRejectedOriginal(doc.reshootOfId) : null
       setDialog(null)
       toast('취소했습니다. 다시 찍어 주세요.', 'warning')
-      navigate(`/mechanic/register/${doc.direction}`, { replace: true })
+      navigate(`/mechanic/register/${doc.direction}${original ? `?reshoot=${original.id}` : ''}`, { replace: true })
     } catch (e) {
       toast(errorMessage(e), 'danger')
     }
