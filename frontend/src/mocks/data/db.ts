@@ -24,6 +24,7 @@ import type {
   StockStatus,
   User,
   Vehicle,
+  VehicleType,
 } from '@/types/domain'
 
 export const SAMPLE_PHOTOS = { doc01, doc02, doc03, doc04, doc05, doc06 }
@@ -77,6 +78,22 @@ export const SHIFT_START: Record<ShiftType, number> = { DAY: 4, NIGHT: 14 }
 
 /* ---------- 차량·거래처 ---------- */
 
+/** 차종 목록(백엔드 vehicle_types). 시연용이라 이름이 곧 코드 */
+export const vehicleTypes: VehicleType[] = ['일반A', '일반B', '일반C', '전기A', '전기B', '전기C'].map((name, index) => ({
+  id: index + 1,
+  code: name,
+  name,
+  powertrain: name.startsWith('전기') ? 'ELECTRIC' : 'DIESEL',
+}))
+export function vehicleTypeId(name: string) {
+  let type = vehicleTypes.find((t) => t.name === name)
+  if (!type) {
+    type = { id: vehicleTypes.length + 1, code: name, name, powertrain: name.startsWith('전기') ? 'ELECTRIC' : 'DIESEL' }
+    vehicleTypes.push(type)
+  }
+  return type.id
+}
+
 export const vehicles: Vehicle[] = [
   ['제주70자1234', '일반A', 'DIESEL', 2019],
   ['제주70자2201', '일반A', 'DIESEL', 2017],
@@ -94,9 +111,11 @@ export const vehicles: Vehicle[] = [
 ].map(([plateNo, vehicleType, powertrain, modelYear], index) => ({
   id: index + 1,
   plateNo: plateNo as string,
+  typeId: vehicleTypeId(vehicleType as string),
   vehicleType: vehicleType as string,
   powertrain: powertrain as Vehicle['powertrain'],
   modelYear: modelYear as number,
+  active: true,
 }))
 
 export const vendors = [
@@ -194,6 +213,7 @@ export const parts: PartRecord[] = PART_ROWS.map(
       onHand,
       safetyStock,
       status: stockStatus(onHand, safetyStock),
+      active: true,
       price,
     }
   },

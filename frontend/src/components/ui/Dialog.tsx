@@ -44,6 +44,34 @@ const Footer = styled.div`
   padding: 16px 24px 20px;
 `
 
+/**
+ * 모달이 떠 있는 동안 뒤 화면(body)이 스크롤되지 않게 막음.
+ * 창이 겹쳐 열릴 수 있어 열린 개수를 세고, 마지막 창이 닫힐 때 원래대로 돌림.
+ * 스크롤바가 사라지며 화면이 옆으로 밀리지 않게 그 너비만큼 오른쪽 여백을 채움.
+ */
+let lockCount = 0
+let saved: { overflow: string; paddingRight: string } | null = null
+
+function lockBodyScroll() {
+  const { body } = document
+  if (lockCount++ === 0) {
+    saved = { overflow: body.style.overflow, paddingRight: body.style.paddingRight }
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth
+    if (scrollbar > 0) {
+      const current = parseFloat(getComputedStyle(body).paddingRight) || 0
+      body.style.paddingRight = `${current + scrollbar}px`
+    }
+    body.style.overflow = 'hidden'
+  }
+  return () => {
+    if (--lockCount === 0 && saved) {
+      body.style.overflow = saved.overflow
+      body.style.paddingRight = saved.paddingRight
+      saved = null
+    }
+  }
+}
+
 interface DialogProps {
   open: boolean
   title: ReactNode
@@ -67,12 +95,14 @@ export function Dialog({ open, title, children, onClose, footer, wide = false }:
   // 열릴 때 한 번만 창으로 포커스를 옮기고, 닫히면 원래 있던 곳으로 돌려줌
   useEffect(() => {
     if (!open) return
+    const unlock = lockBodyScroll()
     const previous = document.activeElement as HTMLElement | null
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current()
     document.addEventListener('keydown', onKey)
     panelRef.current?.focus()
     return () => {
       document.removeEventListener('keydown', onKey)
+      unlock()
       previous?.focus?.()
     }
   }, [open])

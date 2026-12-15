@@ -23,6 +23,7 @@ import {
   toStockHistory,
   toUser,
   toVehicle,
+  toVehicleType,
   toVendor,
 } from './adapters'
 import type {
@@ -51,6 +52,7 @@ import type {
   SuggestResult,
   UserResponse,
   VehicleView,
+  VehicleTypeView,
   VendorView,
 } from './dto'
 import { REFETCH_INTERVAL } from './queryClient'
@@ -489,9 +491,46 @@ export const useAliasesQuery = () => useMaster<AliasView, ReturnType<typeof toAl
 export const usePartKindsQuery = () =>
   useMaster<PartKindView, ReturnType<typeof toPartKind>>('part-kinds', '/master/part-kinds', toPartKind)
 export const usePartsQuery = () => useMaster<PartView, ReturnType<typeof toPart>>('parts', '/master/parts', toPart)
+export const useVehicleTypesQuery = () =>
+  useMaster<VehicleTypeView, ReturnType<typeof toVehicleType>>('vehicle-types', '/master/vehicle-types', toVehicleType)
 export const useSettingsQuery = () =>
   useMaster<SettingView, ReturnType<typeof toSetting>>('settings', '/settings', toSetting)
 export const useUsersQuery = () => useMaster<UserResponse, User>('users', '/users', toUser)
+
+/* ---------- 기준 정보 수정·삭제 ---------- */
+
+/** 기준 정보 한 줄 수정. 백엔드 PUT /master/{type}/{id} (항목마다 바꿀 수 있는 칸이 다름) */
+export type MasterUpdate =
+  | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
+  | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number; openingStock: number }
+  | { type: 'vehicles'; id: number; vehicleTypeId: number; modelYear: number }
+  | { type: 'vendors'; id: number; name: string }
+
+const invalidateMaster = (client: QueryClient) => {
+  client.invalidateQueries({ queryKey: ['master'] })
+  client.invalidateQueries({ queryKey: ['stocks'] })
+}
+
+export function useUpdateMasterMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ type, id, ...body }: MasterUpdate) => api.put<unknown>(`/master/${type}/${id}`, body),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/**
+ * 삭제(사용 중지)·복구. 예전 문서가 가리킬 수 있어 지우지 않고 사용 안 함으로 둠.
+ * 백엔드 PUT /master/{type}/{id}/active
+ */
+export function useSetMasterActiveMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ type, id, active, reason }: { type: MasterCsvType; id: number; active: boolean; reason?: string }) =>
+      api.put<unknown>(`/master/${type}/${id}/active`, { active, reason: reason?.trim() || null }),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
 
 /* ---------- 기준 정보 파일 가져오기 ---------- */
 

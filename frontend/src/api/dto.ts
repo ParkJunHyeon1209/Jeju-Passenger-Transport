@@ -436,6 +436,17 @@ export interface VehicleView {
   active: boolean
 }
 
+/** GET /api/master/vehicle-types */
+export interface VehicleTypeView {
+  id: number
+  code: string
+  name: string
+  powertrain: Powertrain
+  maker: string | null
+  segment: string | null
+  active: boolean
+}
+
 export interface VendorView {
   id: number
   name: string
