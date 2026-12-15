@@ -1367,4 +1367,59 @@ export const handlers = [
   ),
   http.get(`${API}/settings`, () => HttpResponse.json(settings)),
   http.get(`${API}/users`, () => HttpResponse.json(users.map(toUserResponse))),
+
+  /* ---------- 설정 화면: 사용자 등록, 설정값 바꾸기 (백엔드 UserAdminController·SettingService와 같은 검사) ---------- */
+
+  http.post(`${API}/users`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as {
+      name: string
+      email: string
+      role: 'MECHANIC' | 'ADMIN' | null
+      serverAdmin: boolean
+      shiftType: 'DAY' | 'NIGHT' | null
+    }
+    const name = body.name?.trim()
+    const email = body.email?.trim().toLowerCase()
+    if (!name || !email || !/^[^\s@]+@[^\s@]+$/.test(email) || !body.role)
+      return fail(400, 'INVALID_INPUT', '이름, 올바른 이메일, 역할을 입력하세요.')
+    if (users.some((u) => u.email === email)) return fail(409, 'EMAIL_EXISTS', '이미 등록된 이메일입니다.')
+    const user = {
+      id: Math.max(0, ...users.map((u) => u.id)) + 1,
+      name,
+      email,
+      role: body.role,
+      shiftType: body.role === 'MECHANIC' ? body.shiftType : null,
+      isServerAdmin: body.serverAdmin,
+    }
+    users.push(user)
+    return HttpResponse.json(toUserResponse(user))
+  }),
+
+  http.put(`${API}/settings/:key`, async ({ params, request }) => {
+    await delay(300)
+    const found = settings.find((s) => s.key === params.key)
+    if (!found) return fail(404, 'NOT_FOUND', '설정 항목을 찾을 수 없습니다.')
+    if (found.serverAdminOnly && !users.find((u) => u.id === me())?.isServerAdmin)
+      return fail(403, 'FORBIDDEN', 'AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.')
+    const value = ((await request.json()) as { value: string | null }).value?.trim() ?? ''
+    const invalid = () => fail(400, 'INVALID_SETTING', `${found.key} 값의 형식이 올바르지 않습니다(${found.type}).`)
+    if (value) {
+      if (found.type === 'INT' && !(/^\d+$/.test(value) && Number(value) <= 1_000_000)) return invalid()
+      if (found.type === 'TIME' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return invalid()
+      if (found.type === 'DATE' && Number.isNaN(Date.parse(value))) return invalid()
+      if (found.type === 'MODE' && !['AI', 'SIMULATION'].includes(value.toUpperCase())) return invalid()
+      if (found.type === 'URL' && !/^https?:\/\//.test(value)) return invalid()
+      if (found.type === 'JSON') {
+        try {
+          JSON.parse(value)
+        } catch {
+          return invalid()
+        }
+      }
+    }
+    // 비우면 기본값을 씀(실제 서버는 빈 값을 저장하고 읽을 때 기본값으로 바꿈)
+    found.value = value || found.defaultValue
+    return HttpResponse.json(found)
+  }),
 ]

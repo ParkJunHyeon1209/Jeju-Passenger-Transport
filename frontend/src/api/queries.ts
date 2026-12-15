@@ -3,7 +3,7 @@
  * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
  */
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { ClosingResult, Direction, DocStatus, Powertrain, User } from '@/types/domain'
+import type { ClosingResult, Direction, DocStatus, Powertrain, Role, ShiftType, User } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
 import { api, download } from './client'
@@ -499,6 +499,33 @@ export const useVehicleTypesQuery = () =>
 export const useSettingsQuery = () =>
   useMaster<SettingView, ReturnType<typeof toSetting>>('settings', '/settings', toSetting)
 export const useUsersQuery = () => useMaster<UserResponse, User>('users', '/users', toUser)
+
+/** 사용자 등록. 백엔드 POST /users. 정비원이 아니면 근무는 서버가 비움 */
+export interface UserCreate {
+  name: string
+  email: string
+  role: Role
+  serverAdmin: boolean
+  shiftType: ShiftType | null
+}
+
+export function useCreateUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: UserCreate) => api.post<UserResponse>('/users', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 설정값 하나 바꾸기. 비우면 코드 기본값을 씀. 백엔드 PUT /settings/{key} */
+export function useUpdateSettingMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ key, value }: { key: string; value: string }) =>
+      api.put<SettingView>(`/settings/${encodeURIComponent(key)}`, { value }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('settings') }),
+  })
+}
 
 /* ---------- 기준 정보 수정·삭제 ---------- */
 
