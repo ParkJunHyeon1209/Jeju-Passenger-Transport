@@ -708,15 +708,56 @@ const FootRight = styled.div`
   justify-content: flex-end;
 `;
 
-/** 저장 전 고친 값. 줄 id별 */
+/** 부품종류 바꾸기(저장 전). AI 추천 승인이면 recommended */
+interface KindDraft {
+  name: string;
+  partKindId?: number;
+  recommended?: boolean;
+}
+
+/** 저장 전 고친 값. 줄 id별. 모두 [저장]을 눌러야 서버에 감 */
 interface Draft {
   partId?: number;
   quantity?: string;
   unitPrice?: string;
   remember?: boolean;
+  notPart?: boolean;
+  kind?: KindDraft;
+  /** 있으면 삭제 예정(사유) */
+  removeReason?: string;
 }
 
 type Drafts = Record<number, Draft>;
+
+/** 기본 정보 고친 값(저장 전) */
+interface HeaderDraft {
+  direction: DocumentDetail["direction"];
+  docDate: string | null;
+  vendorId: number | null;
+  vehicleId: number | null;
+}
+
+/** 추가 예정 줄(저장 전) */
+interface NewLine {
+  key: number;
+  rawName: string;
+  rawPartNo: string | null;
+  quantity: number | null;
+  unitPrice: number | null;
+  partId: number | null;
+  remember: boolean;
+}
+
+type PartOpt = { id: number; code: string; name: string; kindName: string };
+
+/** 저장된 값과 다른 코드를 새로 골랐는지(기억 체크를 쓸 수 있는지) */
+const pickedNew = (item: DocumentItem, draft: Draft | undefined) =>
+  draft?.partId !== undefined &&
+  (draft.partId !== item.partId || draft.kind !== undefined);
+
+/** 저장 전 부품 아님 여부 */
+const notPartOf = (item: DocumentItem, draft: Draft | undefined) =>
+  draft?.notPart ?? item.notPart;
 
 const toNum = (v: string) => (v.trim() === "" ? null : Number(v));
 
@@ -735,6 +776,9 @@ function isDirty(item: DocumentItem, draft: Draft | undefined) {
   if (!draft) return false;
   const v = valuesOf(item, draft);
   return (
+    draft.removeReason !== undefined ||
+    notPartOf(item, draft) !== item.notPart ||
+    draft.kind !== undefined ||
     (draft.partId !== undefined && draft.partId !== item.partId) ||
     v.quantity !== item.quantity ||
     v.unitPrice !== item.unitPrice
@@ -746,7 +790,7 @@ interface PartCellProps {
   item: DocumentItem;
   draft: Draft | undefined;
   kinds: { id: number; name: string }[];
-  parts: { id: number; code: string; name: string }[];
+  parts: PartOpt[];
   disabled: boolean;
   onPick: (partId: number) => void;
   onKind: (partKindId: number) => void;
@@ -754,8 +798,9 @@ interface PartCellProps {
 }
 
 /**
- * 연결된 부품 칸. 후보 코드(저장 때 반영), AI 추천 부품종류(확인 창 후 바로 반영),
- * 부품종류 바꾸기(바로 반영해 후보를 다시 받음)를 한 목록에서 고름.
+ * 연결된 부품 칸. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
+ * 모두 저장 전 값으로만 바뀌고 [저장]을 눌러야 반영됨. 부품종류를 바꾸면
+ * 그 종류의 표준코드를 기준 정보에서 후보로 보여 줌.
  */
 function PartCell({
   doc,
@@ -769,13 +814,26 @@ function PartCell({
   onRecommend,
 }: PartCellProps) {
   const isOut = doc.direction === "OUT";
-  const partId = draft?.partId ?? item.partId;
+  const kind = draft?.kind;
+  // 부품종류를 바꿨으면 원래 코드·후보는 버리고 그 종류의 코드를 후보로
+  const partId = kind ? draft?.partId : (draft?.partId ?? item.partId);
+  const kindName = kind ? kind.name : item.partKind;
+  const candidates = kind
+    ? parts
+        .filter((p) => p.kindName === kind.name)
+        .map((p) => ({
+          partId: p.id,
+          code: p.code,
+          name: p.name,
+          fitsVehicle: null as boolean | null,
+        }))
+    : item.candidates;
   const current =
-    item.candidates.find((c) => c.partId === partId) ??
+    candidates.find((c) => c.partId === partId) ??
     parts.find((p) => p.id === partId);
 
   const options: DropdownOption<string>[] = [
-    ...item.candidates.map((c) => ({
+    ...candidates.map((c) => ({
       value: `p:${c.partId}`,
       text: c.name,
       label: (
@@ -786,7 +844,7 @@ function PartCell({
       ),
     })),
     // 후보 밖에서 고른 코드(품번 일치·직접 찾기)
-    ...(current && !item.candidates.some((c) => c.partId === partId)
+    ...(current && !candidates.some((c) => c.partId === partId)
       ? [
           {
             value: `p:${partId}`,
@@ -799,13 +857,15 @@ function PartCell({
           },
         ]
       : []),
-    ...item.recommendations.map((name, i) => ({
-      value: `r:${name}`,
-      text: name,
-      label: `AI 추천 ${i + 1}순위 · ${name}`,
-    })),
+    ...item.recommendations
+      .filter((name) => name !== kindName)
+      .map((name) => ({
+        value: `r:${name}`,
+        text: name,
+        label: `AI 추천 ${item.recommendations.indexOf(name) + 1}순위 · ${name}`,
+      })),
     ...kinds
-      .filter((k) => k.name !== item.partKind)
+      .filter((k) => k.name !== kindName)
       .map((k) => ({
         value: `k:${k.id}`,
         text: k.name,
@@ -822,6 +882,16 @@ function PartCell({
         {draft?.partId !== undefined && draft.partId !== item.partId
           ? " · 저장 전"
           : ` · ${MAPPING_METHOD_LABEL[item.mappingMethod]}`}
+      </small>
+    </PartLabel>
+  ) : kind ? (
+    <PartLabel>
+      {candidates.length > 0
+        ? `부품 선택 (후보 ${candidates.length}개)`
+        : `${kind.name} 코드 선택`}
+      <small>
+        {kind.recommended ? "AI 추천 승인" : "부품종류 바꿈"} · {kind.name} ·
+        저장 전
       </small>
     </PartLabel>
   ) : item.mappingMethod === "AI_RECOMMENDED" && recs.length > 0 ? (
@@ -849,13 +919,13 @@ function PartCell({
       value={partId != null ? `p:${partId}` : ""}
       options={options}
       renderValue={label}
-      invalid={Boolean(item.issue) && draft?.partId === undefined}
+      invalid={Boolean(item.issue) && !isDirty(item, draft)}
       disabled={disabled}
       aria-label={`${item.lineNo}번 줄 연결된 부품`}
       onChange={(v) => {
-        const [kind, rest] = [v.slice(0, 1), v.slice(2)];
-        if (kind === "p") onPick(Number(rest));
-        else if (kind === "k") onKind(Number(rest));
+        const [type, rest] = [v.slice(0, 1), v.slice(2)];
+        if (type === "p") onPick(Number(rest));
+        else if (type === "k") onKind(Number(rest));
         else onRecommend(rest);
       }}
     />
@@ -866,11 +936,12 @@ interface LineDetailProps {
   doc: DocumentDetail;
   item: DocumentItem;
   draft: Draft | undefined;
-  parts: { id: number; code: string; name: string }[];
+  parts: PartOpt[];
   editable: boolean;
   onDraft: (patch: Draft) => void;
   onNotPart: (notPart: boolean) => void;
   onRemove: () => void;
+  onUndoRemove: () => void;
 }
 
 /** 줄을 눌렀을 때 펼쳐지는 칸: 왼쪽 판단 근거, 오른쪽 기억·부품 아님·줄 삭제 */
@@ -883,10 +954,13 @@ function LineDetail({
   onDraft,
   onNotPart,
   onRemove,
+  onUndoRemove,
 }: LineDetailProps) {
   const [search, setSearch] = useState("");
   const reasons = reasonsOf(item, doc);
-  const picked = draft?.partId !== undefined && draft.partId !== item.partId;
+  const notPart = notPartOf(item, draft);
+  const removed = draft?.removeReason !== undefined;
+  const picked = pickedNew(item, draft);
   const results = useMemo(() => {
     const k = search.trim().toLowerCase();
     if (!k) return [];
@@ -923,7 +997,7 @@ function LineDetail({
               </ReasonItem>
             ))}
           </Reasons>
-          {editable && !item.notPart && (
+          {editable && !notPart && !removed && (
             <Section>
               <Input
                 type="search"
@@ -938,7 +1012,10 @@ function LineDetail({
                     <Choice
                       key={p.id}
                       type="button"
-                      $selected={(draft?.partId ?? item.partId) === p.id}
+                      $selected={
+                        (draft?.kind ? draft.partId : (draft?.partId ?? item.partId)) ===
+                        p.id
+                      }
                       onClick={() => {
                         onDraft({ partId: p.id });
                         setSearch("");
@@ -952,9 +1029,19 @@ function LineDetail({
             </Section>
           )}
         </div>
-        {editable && (
+        {editable && removed && (
           <DetailSide>
-            {!item.notPart && (
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+              삭제 예정 · 사유: {draft?.removeReason}
+            </p>
+            <Button size="sm" icon="refresh" onClick={onUndoRemove}>
+              삭제 취소
+            </Button>
+          </DetailSide>
+        )}
+        {editable && !removed && (
+          <DetailSide>
+            {!notPart && (
               <Checkbox>
                 <input
                   type="checkbox"
@@ -965,10 +1052,10 @@ function LineDetail({
                 기억: 고른 코드를 다음부터 자동 연결
               </Checkbox>
             )}
-            <Button size="sm" onClick={() => onNotPart(!item.notPart)}>
-              {item.notPart ? "부품 아님 해제" : "부품 아님으로 표시"}
+            <Button size="sm" onClick={() => onNotPart(!notPart)}>
+              {notPart ? "부품 아님 해제" : "부품 아님으로 표시"}
             </Button>
-            <DeleteRow $besideSearch={!item.notPart}>
+            <DeleteRow $besideSearch={!notPart}>
               <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
                 줄 삭제
               </Button>
@@ -1002,21 +1089,25 @@ const Warn = styled.p`
   }
 `;
 
-/** 문서 기본 정보(구분·서류 일자·거래처·차량) 고치기 */
+/** 문서 기본 정보(구분·서류 일자·거래처·차량) 고치기. [적용]은 저장 전 값으로만 바꿈 */
 function HeaderDialog({
   doc,
+  initial,
+  onApply,
   onClose,
 }: {
   doc: DocumentDetail;
+  /** 지금 보이는 값(저장 전 값 포함) */
+  initial: HeaderDraft;
+  onApply: (next: HeaderDraft) => void;
   onClose: () => void;
 }) {
-  const update = useUpdateHeaderMutation(doc.id);
   const { data: vendors } = useVendorsQuery();
   const { data: vehicles } = useVehiclesQuery();
-  const [direction, setDirection] = useState(doc.direction);
-  const [docDate, setDocDate] = useState(doc.docDate ?? "");
-  const [vendorId, setVendorId] = useState(doc.vendorId ?? 0);
-  const [vehicleId, setVehicleId] = useState<number | null>(doc.vehicleId);
+  const [direction, setDirection] = useState(initial.direction);
+  const [docDate, setDocDate] = useState(initial.docDate ?? "");
+  const [vendorId, setVendorId] = useState(initial.vendorId ?? 0);
+  const [vehicleId, setVehicleId] = useState<number | null>(initial.vehicleId);
   const [search, setSearch] = useState("");
   const isIn = direction === "IN";
 
@@ -1035,37 +1126,21 @@ function HeaderDialog({
   const selectedVehicle = vehicles?.find((v) => v.id === vehicleId);
 
   const directionChanged = direction !== doc.direction;
-  const vehicleChanged =
-    !isIn && vehicleId != null && vehicleId !== doc.vehicleId;
-  const nextDate = docDate || null;
-  const nextVendor = vendorId || null;
-  const headerChanged =
-    nextDate !== doc.docDate || (isIn && nextVendor !== doc.vendorId);
-  const changed = directionChanged || vehicleChanged || headerChanged;
+  const next: HeaderDraft = {
+    direction,
+    docDate: docDate || null,
+    vendorId: vendorId || null,
+    vehicleId,
+  };
+  const changed =
+    next.direction !== initial.direction ||
+    next.docDate !== initial.docDate ||
+    (isIn && next.vendorId !== initial.vendorId) ||
+    (!isIn && next.vehicleId !== initial.vehicleId);
 
-  const submit = async () => {
-    try {
-      await update.mutateAsync({
-        version: doc.version,
-        direction: directionChanged ? direction : undefined,
-        vehicleId: vehicleChanged ? (vehicleId ?? undefined) : undefined,
-        // 출고 문서는 거래처를 건드리지 않음(지금 값 그대로 보냄)
-        header: headerChanged
-          ? { docDate: nextDate, vendorId: isIn ? nextVendor : doc.vendorId }
-          : undefined,
-      });
-      toast(
-        directionChanged ||
-          vehicleChanged ||
-          (isIn && nextVendor !== doc.vendorId)
-          ? "기본 정보를 고쳤습니다. 바뀐 정보로 줄 코드를 다시 찾았습니다."
-          : "기본 정보를 고쳤습니다.",
-        "success",
-      );
-      onClose();
-    } catch (e) {
-      toast(errorMessage(e), "danger");
-    }
+  const submit = () => {
+    onApply(next);
+    onClose();
   };
 
   return (
@@ -1082,21 +1157,24 @@ function HeaderDialog({
           <Button
             variant="primary"
             icon="check"
-            loading={update.isPending}
             disabled={!changed}
             onClick={submit}
           >
-            저장
+            적용
           </Button>
         </>
       }
     >
+      <p style={{ marginTop: 0, fontSize: 13 }}>
+        적용한 내용은 화면에만 표시되고, 아래 ‘저장’을 눌러야 반영됩니다.
+      </p>
       {directionChanged && (
         <Warn role="alert">
           <Icon name="alert" size={15} />
           <span>
-            구분을 {isIn ? "입고" : "출고"}로 바꾸면 모든 줄의 표준코드를
-            처음부터 다시 찾습니다. 직접 고른 코드도 다시 골라야 할 수 있습니다.
+            구분을 {isIn ? "입고" : "출고"}로 바꾸면 저장할 때 모든 줄의
+            표준코드를 처음부터 다시 찾습니다. 직접 고른 코드도 다시 골라야 할
+            수 있습니다.
           </span>
         </Warn>
       )}
@@ -1193,15 +1271,18 @@ function HeaderDialog({
 
 function AddLineDialog({
   doc,
+  isIn,
+  onAdd,
   onClose,
 }: {
   doc: DocumentDetail;
+  /** 저장 전 구분까지 반영한 입고 여부 */
+  isIn: boolean;
+  onAdd: (line: Omit<NewLine, "key">) => void;
   onClose: () => void;
 }) {
-  const add = useAddItemMutation(doc.id);
   const { data: parts } = usePartsQuery();
   const { data: kinds } = usePartKindsQuery();
-  const isIn = doc.direction === "IN";
   const [rawName, setRawName] = useState("");
   const [rawPartNo, setRawPartNo] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -1228,33 +1309,16 @@ function AddLineDialog({
 
   const selected = parts?.find((p) => p.id === partId);
 
-  const submit = async () => {
-    try {
-      const before = new Set(doc.items.map((i) => i.id));
-      const next = await add.mutateAsync({
-        version: doc.version,
-        rawName: rawName.trim(),
-        rawPartNo: rawPartNo.trim() || null,
-        quantity: quantity === "" ? null : Number(quantity),
-        unitPrice: !isIn || unitPrice === "" ? null : Number(unitPrice),
-        partId,
-        remember,
-      });
-      const added = next.items.find((i) => !before.has(i.id));
-      if (added?.issue)
-        toast(
-          `${added.lineNo}번 줄을 추가했습니다. ‘${added.issue}’ 확인이 남아 있습니다.`,
-          "warning",
-        );
-      else
-        toast(
-          added ? `${added.lineNo}번 줄을 추가했습니다.` : "줄을 추가했습니다.",
-          "success",
-        );
-      onClose();
-    } catch (e) {
-      toast(errorMessage(e), "danger");
-    }
+  const submit = () => {
+    onAdd({
+      rawName: rawName.trim(),
+      rawPartNo: rawPartNo.trim() || null,
+      quantity: quantity === "" ? null : Number(quantity),
+      unitPrice: !isIn || unitPrice === "" ? null : Number(unitPrice),
+      partId,
+      remember: Boolean(partId) && remember,
+    });
+    onClose();
   };
 
   return (
@@ -1271,7 +1335,6 @@ function AddLineDialog({
           <Button
             variant="primary"
             icon="plus"
-            loading={add.isPending}
             disabled={!rawName.trim()}
             onClick={submit}
           >
@@ -1282,7 +1345,8 @@ function AddLineDialog({
     >
       <Section>
         <p>
-          서류에 적힌 그대로 입력하세요.
+          서류에 적힌 그대로 입력하세요. 추가한 줄은 아래 ‘저장’을 눌러야
+          반영됩니다.
           {doc.readStatus === "FAILED" &&
             " 판독에 실패한 문서는 직접 입력한 줄로 판독 완료 처리됩니다."}
         </p>
@@ -1404,7 +1468,7 @@ function AddLineDialog({
 
 interface Ask {
   title: string;
-  body: string;
+  body: string[];
   label: string;
   run: () => void | Promise<void>;
 }
@@ -1419,7 +1483,14 @@ export function ReviewDetailPage() {
   const unapprove = useUnapproveMutation(id);
   const update = useUpdateItemMutation(id);
   const removeItem = useRemoveItemMutation(id);
+  const updateHeader = useUpdateHeaderMutation(id);
+  const addItem = useAddItemMutation(id);
+  const { data: vendors } = useVendorsQuery();
+  const { data: vehicles } = useVehiclesQuery();
+  // 모든 고친 값은 저장 전 상태로만 들고 있다가 [저장]에서 한 번에 보냄
   const [drafts, setDrafts] = useState<Drafts>({});
+  const [headerDraft, setHeaderDraft] = useState<HeaderDraft | null>(null);
+  const [newLines, setNewLines] = useState<NewLine[]>([]);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -1430,7 +1501,7 @@ export function ReviewDetailPage() {
     "approve" | "cancel" | "photo" | "audit" | null
   >(null);
   const [reason, setReason] = useState("");
-  // 부품 아님·별칭 등록·AI 추천 승인은 확인 창을 거침(시안 결정 12/14)
+  // 부품 아님·별칭 등록·AI 추천 승인은 [저장] 때 확인 창을 거침(시안 결정 12/14)
   const [ask, setAsk] = useState<Ask | null>(null);
   const [photoOpen, setPhotoOpen] = useState(true);
   const [zoom, setZoom] = useState(1);
@@ -1440,9 +1511,23 @@ export function ReviewDetailPage() {
   if (isPending) return <Loading />;
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />;
 
-  const isIn = doc.direction === "IN";
+  const header: HeaderDraft = headerDraft ?? {
+    direction: doc.direction,
+    docDate: doc.docDate,
+    vendorId: doc.vendorId,
+    vehicleId: doc.vehicleId,
+  };
+  const isIn = header.direction === "IN";
+  const headerChanged =
+    headerDraft != null &&
+    (header.direction !== doc.direction ||
+      header.docDate !== doc.docDate ||
+      (isIn && header.vendorId !== doc.vendorId) ||
+      (!isIn && header.vehicleId !== doc.vehicleId));
   const lineProblems = doc.items.filter((i) => i.issue).length;
   const dirtyItems = doc.items.filter((i) => isDirty(i, drafts[i.id]));
+  const pendingCount =
+    dirtyItems.length + newLines.length + (headerChanged ? 1 : 0);
   const blockedText =
     [
       ...doc.documentIssues,
@@ -1453,14 +1538,34 @@ export function ReviewDetailPage() {
   const reviewing = doc.status === "REVIEW_PENDING";
   const reading = doc.readStatus === "WAITING" || doc.readStatus === "READING";
   const editable = reviewing && !reading;
-  // 고친 값(저장 전)까지 반영한 합계
-  const supply = supplyTotal(
-    doc.items.map((i) => ({ ...i, ...valuesOf(i, drafts[i.id]) })),
-  );
+  // 고친 값(저장 전)까지 반영한 합계. 삭제 예정 줄은 빼고 추가 예정 줄은 넣음
+  const supply = supplyTotal([
+    ...doc.items
+      .filter((i) => drafts[i.id]?.removeReason === undefined)
+      .map((i) => ({
+        ...i,
+        ...valuesOf(i, drafts[i.id]),
+        notPart: notPartOf(i, drafts[i.id]),
+      })),
+    ...newLines.map((l) => ({ ...l, notPart: false })),
+  ]);
   const removingItem = doc.items.find((i) => i.id === removing);
+  const vendorName = vendors?.find((v) => v.id === header.vendorId)?.name;
+  const vehicle = vehicles?.find((v) => v.id === header.vehicleId);
+  const plateNo = headerDraft ? vehicle?.plateNo : doc.plateNo;
+  const vehicleLabel = headerDraft
+    ? vehicle && `${vehicle.vehicleType} · ${vehicle.modelYear}년식`
+    : doc.vehicleLabel;
 
   const setDraft = (itemId: number, patch: Draft) =>
     setDrafts((d) => ({ ...d, [itemId]: { ...d[itemId], ...patch } }));
+  /** 코드 고르기·기억 체크. 원래 코드로 되돌리면 기억 체크도 풂 */
+  const editDraft = (item: DocumentItem, patch: Draft) =>
+    setDrafts((d) => {
+      const next = { ...d[item.id], ...patch };
+      if (!pickedNew(item, next)) next.remember = false;
+      return { ...d, [item.id]: next };
+    });
   const clearDraft = (itemId: number) =>
     setDrafts((d) => {
       const next = { ...d };
@@ -1468,91 +1573,147 @@ export function ReviewDetailPage() {
       return next;
     });
 
+  /** 초기화: 들어왔을 때(마지막으로 저장한) 값으로 되돌림 */
+  const resetAll = () => {
+    setDrafts({});
+    setHeaderDraft(null);
+    setNewLines([]);
+  };
+
   const failed = (e: unknown) => {
     toast(errorMessage(e), "danger");
     if (e instanceof ApiError && e.status === 409) refetch();
   };
 
-  /** 부품종류를 바로 바꿈(후보가 새로 옴). 고르던 코드는 버림 */
-  const changeKind = async (
-    item: DocumentItem,
-    patch: Pick<ItemPatch, "recommendedKind" | "partKindId">,
-  ) => {
-    try {
-      await update.mutateAsync({
-        itemId: item.id,
-        version: doc.version,
-        ...patch,
-      });
-      setDraft(item.id, { partId: undefined, remember: false });
-    } catch (e) {
-      failed(e);
+  /** 부품종류 바꾸기(저장 전). 고르던 코드는 버림 */
+  const changeKind = (item: DocumentItem, kind: KindDraft) => {
+    if (kind.name === item.partKind) {
+      // 원래 종류로 되돌림
+      setDraft(item.id, { kind: undefined, partId: undefined, remember: false });
+      return;
     }
+    setDraft(item.id, { kind, partId: undefined, remember: false });
   };
 
-  const recommend = (item: DocumentItem, kindName: string) =>
-    setAsk({
-      title: `AI 추천 ‘${kindName}’을(를) 승인할까요?`,
-      body: `${item.lineNo}번 줄(${item.rawName})의 부품종류를 ‘${kindName}’로 정하고 그 종류의 표준코드 후보를 불러옵니다. 승인 기록은 수정이력에 남습니다.`,
-      label: "승인",
-      run: async () => {
-        await changeKind(item, { recommendedKind: kindName });
-        setAsk(null);
-      },
-    });
-
   const markNotPart = (item: DocumentItem, notPart: boolean) =>
-    setAsk({
-      title: notPart
-        ? `${item.lineNo}번 줄을 부품 아님으로 표시할까요?`
-        : `${item.lineNo}번 줄의 부품 아님을 해제할까요?`,
-      body: notPart
-        ? `‘${item.rawName}’ 줄을 운반비·공임처럼 부품이 아닌 줄로 보고 재고와 승인 검사에서 뺍니다.`
-        : `‘${item.rawName}’ 줄을 다시 부품으로 보고 재고와 승인 검사에 넣습니다.`,
-      label: notPart ? "부품 아님으로 표시" : "해제",
-      run: async () => {
-        try {
-          await update.mutateAsync({
-            itemId: item.id,
-            version: doc.version,
-            notPart,
-          });
-          clearDraft(item.id);
-          setAsk(null);
-        } catch (e) {
-          setAsk(null);
-          failed(e);
-        }
-      },
-    });
+    setDraft(
+      item.id,
+      notPart
+        ? { notPart, kind: undefined, partId: undefined, remember: false }
+        : { notPart },
+    );
 
-  /** 고친 줄들을 차례로 보냄. 매번 돌아온 version을 다음 요청에 씀 */
+  /**
+   * 고친 것을 차례로 보냄. 매번 돌아온 version을 다음 요청에 씀.
+   * 순서: 기본 정보(코드를 다시 찾음) → 줄 삭제 → 줄 고치기 → 줄 추가
+   */
   const saveAll = async () => {
     setSaving(true);
     let version = doc.version;
     let saved = 0;
+    let warned: string | null = null;
     try {
+      if (headerChanged && headerDraft) {
+        const next = await updateHeader.mutateAsync({
+          version,
+          direction:
+            header.direction !== doc.direction ? header.direction : undefined,
+          vehicleId:
+            !isIn && header.vehicleId != null && header.vehicleId !== doc.vehicleId
+              ? header.vehicleId
+              : undefined,
+          header:
+            header.docDate !== doc.docDate ||
+            (isIn && header.vendorId !== doc.vendorId)
+              ? {
+                  docDate: header.docDate,
+                  vendorId: isIn ? header.vendorId : doc.vendorId,
+                }
+              : undefined,
+        });
+        version = next.version;
+        setHeaderDraft(null);
+        saved++;
+      }
+
       for (const item of dirtyItems) {
         const draft = drafts[item.id];
-        const v = valuesOf(item, draft);
-        const patch: ItemPatch = { itemId: item.id, version };
-        if (draft.partId !== undefined && draft.partId !== item.partId) {
-          patch.partId = draft.partId;
-          patch.remember = Boolean(draft.remember);
-        }
-        if (v.quantity !== item.quantity || v.unitPrice !== item.unitPrice)
-          patch.values = {
-            quantity: v.quantity,
-            unitPrice: isIn ? v.unitPrice : item.unitPrice,
-          };
-        const next = await update.mutateAsync(patch);
+        if (draft.removeReason === undefined) continue;
+        const next = await removeItem.mutateAsync({
+          itemId: item.id,
+          version,
+          reason: draft.removeReason,
+        });
         version = next.version;
         clearDraft(item.id);
         saved++;
       }
-      toast(`${saved}개 줄을 저장했습니다.`);
+
+      for (const item of dirtyItems) {
+        const draft = drafts[item.id];
+        if (draft.removeReason !== undefined) continue;
+        const notPart = notPartOf(item, draft);
+        if (notPart !== item.notPart) {
+          const next = await update.mutateAsync({
+            itemId: item.id,
+            version,
+            notPart,
+          });
+          version = next.version;
+        }
+        if (!notPart) {
+          if (draft.kind) {
+            const next = await update.mutateAsync({
+              itemId: item.id,
+              version,
+              ...(draft.kind.recommended
+                ? { recommendedKind: draft.kind.name }
+                : { partKindId: draft.kind.partKindId }),
+            });
+            version = next.version;
+          }
+          const v = valuesOf(item, draft);
+          const patch: ItemPatch = { itemId: item.id, version };
+          if (
+            draft.partId !== undefined &&
+            (draft.partId !== item.partId || draft.kind)
+          ) {
+            patch.partId = draft.partId;
+            patch.remember = Boolean(draft.remember);
+          }
+          if (v.quantity !== item.quantity || v.unitPrice !== item.unitPrice)
+            patch.values = {
+              quantity: v.quantity,
+              unitPrice: isIn ? v.unitPrice : item.unitPrice,
+            };
+          if (patch.partId !== undefined || patch.values) {
+            const next = await update.mutateAsync(patch);
+            version = next.version;
+          }
+        }
+        clearDraft(item.id);
+        saved++;
+      }
+
+      let ids = new Set(doc.items.map((i) => i.id));
+      for (const line of newLines) {
+        const { key, ...body } = line;
+        const next = await addItem.mutateAsync({ ...body, version });
+        version = next.version;
+        setNewLines((ls) => ls.filter((l) => l.key !== key));
+        const added = next.items.find((i) => !ids.has(i.id));
+        ids = new Set(next.items.map((i) => i.id));
+        if (added?.issue && !warned)
+          warned = `${added.lineNo}번 줄은 ‘${added.issue}’ 확인이 남아 있습니다.`;
+        saved++;
+      }
+
+      toast(
+        warned ? `${saved}건을 저장했습니다. ${warned}` : `${saved}건을 저장했습니다.`,
+        warned ? "warning" : "success",
+      );
     } catch (e) {
-      if (saved > 0) toast(`${saved}개 줄은 저장했습니다.`, "warning");
+      if (saved > 0) toast(`${saved}건은 저장했습니다.`, "warning");
       failed(e);
     } finally {
       setSaving(false);
@@ -1561,22 +1722,45 @@ export function ReviewDetailPage() {
   };
 
   const onSave = () => {
-    const remembered = dirtyItems.filter(
-      (i) =>
-        drafts[i.id].remember &&
-        drafts[i.id].partId !== undefined &&
-        drafts[i.id].partId !== i.partId,
-    );
-    if (remembered.length === 0) return saveAll();
-    const names = remembered
-      .map((i) => {
-        const p = parts?.find((x) => x.id === drafts[i.id].partId);
-        return `‘${i.rawName}’ → ${p ? `${p.name}(${p.code})` : "고른 코드"}`;
-      })
-      .join(", ");
+    const partName = (pid: number | undefined) => {
+      const p = parts?.find((x) => x.id === pid);
+      return p ? `${p.name}(${p.code})` : "고른 코드";
+    };
+    const notes: string[] = [];
+    if (headerChanged) {
+      notes.push(
+        header.direction !== doc.direction ||
+          (isIn ? header.vendorId !== doc.vendorId : header.vehicleId !== doc.vehicleId)
+          ? "기본 정보를 고치고, 바뀐 정보로 줄 코드를 다시 찾습니다."
+          : "기본 정보를 고칩니다.",
+      );
+    }
+    for (const i of dirtyItems) {
+      const d = drafts[i.id];
+      if (d.removeReason !== undefined)
+        notes.push(`${i.lineNo}번 줄(${i.rawName})을 삭제합니다.`);
+      else if (notPartOf(i, d) !== i.notPart)
+        notes.push(
+          d.notPart
+            ? `${i.lineNo}번 줄(${i.rawName})을 부품 아님으로 표시해 재고와 승인 검사에서 뺍니다.`
+            : `${i.lineNo}번 줄(${i.rawName})의 부품 아님을 해제합니다.`,
+        );
+      if (d.removeReason === undefined && !notPartOf(i, d)) {
+        if (d.kind?.recommended)
+          notes.push(
+            `${i.lineNo}번 줄의 AI 추천 부품종류 ‘${d.kind.name}’을(를) 승인합니다.`,
+          );
+        if (d.remember && pickedNew(i, d))
+          notes.push(
+            `‘${i.rawName}’ → ${partName(d.partId)}을(를) 별칭으로 등록해 다음 서류부터 자동으로 연결합니다.`,
+          );
+      }
+    }
+    if (newLines.length > 0) notes.push(`줄 ${newLines.length}개를 추가합니다.`);
+    if (notes.length === 0) return saveAll();
     setAsk({
-      title: `${dirtyItems.length}개 줄을 저장할까요?`,
-      body: `${names}을(를) 별칭으로 등록해 다음 서류부터 자동으로 연결합니다.`,
+      title: `변경 ${pendingCount}건을 저장할까요?`,
+      body: notes,
       label: "저장",
       run: saveAll,
     });
@@ -1587,21 +1771,14 @@ export function ReviewDetailPage() {
     setRemoveReason("");
   };
 
-  const onRemove = async () => {
+  /** 줄 삭제(저장 전). 사유만 받아 두고 [저장] 때 지움 */
+  const onRemove = () => {
     if (!removingItem) return;
-    try {
-      await removeItem.mutateAsync({
-        itemId: removingItem.id,
-        version: doc.version,
-        reason: removeReason.trim(),
-      });
-      toast(`${removingItem.lineNo}번 줄을 삭제했습니다.`, "warning");
-      clearDraft(removingItem.id);
-      setExpanded(null);
-      closeRemove();
-    } catch (e) {
-      failed(e);
-    }
+    setDrafts((d) => ({
+      ...d,
+      [removingItem.id]: { removeReason: removeReason.trim() },
+    }));
+    closeRemove();
   };
 
   const onApprove = async () => {
@@ -1670,10 +1847,10 @@ export function ReviewDetailPage() {
           </MetaLine>
         </div>
         <Actions>
-          {reviewing && !reading && dirtyItems.length > 0 ? (
+          {reviewing && !reading && pendingCount > 0 ? (
             <BlockedHint>
               <Icon name="alertCircle" size={15} />
-              저장하지 않은 줄 {dirtyItems.length}개
+              저장하지 않은 변경 {pendingCount}건
             </BlockedHint>
           ) : (
             reviewing &&
@@ -1694,7 +1871,7 @@ export function ReviewDetailPage() {
             <Button
               variant="primary"
               icon="check"
-              disabled={!doc.canApprove || dirtyItems.length > 0}
+              disabled={!doc.canApprove || pendingCount > 0}
               onClick={() => setDialog("approve")}
             >
               승인
@@ -1758,7 +1935,7 @@ export function ReviewDetailPage() {
           <h2 id="items-title">문서 내용</h2>
           <p>
             {editable
-              ? "수량·단가는 칸에서 고치고 아래 ‘저장’, 줄을 누르면 근거가 펼쳐집니다"
+              ? "고친 내용은 아래 ‘저장’을 눌러야 반영되고 ‘초기화’로 되돌릴 수 있습니다. 줄을 누르면 근거가 펼쳐집니다"
               : "줄을 누르면 판단 근거가 펼쳐집니다. 검토 대기 문서만 고칠 수 있습니다."}
           </p>
         </TableTop>
@@ -1767,9 +1944,14 @@ export function ReviewDetailPage() {
             {isIn ? (
               <div>
                 <dt>거래처</dt>
-                <dd className={doc.vendorId ? undefined : "bad"}>
-                  {doc.vendorId ? doc.vendorName : "거래처 미확인"}
-                  {!doc.vendorId && doc.rawVendor && (
+                <dd className={header.vendorId ? undefined : "bad"}>
+                  {header.vendorId
+                    ? headerDraft
+                      ? vendorName
+                      : doc.vendorName
+                    : "거래처 미확인"}
+                  {headerChanged && <small>저장 전</small>}
+                  {!header.vendorId && doc.rawVendor && (
                     <small>
                       서류 표기 ‘{doc.rawVendor}’ · 기준 정보에 없음
                     </small>
@@ -1779,10 +1961,11 @@ export function ReviewDetailPage() {
             ) : (
               <div>
                 <dt>차량</dt>
-                <dd className={doc.vehicleId ? undefined : "bad"}>
-                  {doc.vehicleId ? doc.plateNo : "차량 미확인"}
-                  {doc.vehicleId
-                    ? doc.vehicleLabel && <small>{doc.vehicleLabel}</small>
+                <dd className={header.vehicleId ? undefined : "bad"}>
+                  {header.vehicleId ? plateNo : "차량 미확인"}
+                  {headerChanged && <small>저장 전</small>}
+                  {header.vehicleId
+                    ? vehicleLabel && <small>{vehicleLabel}</small>
                     : doc.rawPlate && (
                         <small>
                           서류 표기 ‘{doc.rawPlate}’ · 기준 정보에 없음
@@ -1793,8 +1976,8 @@ export function ReviewDetailPage() {
             )}
             <div>
               <dt>서류 일자</dt>
-              <dd className={doc.docDate ? undefined : "bad"}>
-                {doc.docDate ?? "읽지 못함"}
+              <dd className={header.docDate ? undefined : "bad"}>
+                {header.docDate ?? "읽지 못함"}
               </dd>
             </div>
           </dl>
@@ -1831,7 +2014,9 @@ export function ReviewDetailPage() {
                   const status = lineStatusOf(item);
                   const open = expanded === item.id;
                   const v = valuesOf(item, draft);
-                  const lineEditable = editable && !item.notPart;
+                  const notPart = notPartOf(item, draft);
+                  const removed = draft?.removeReason !== undefined;
+                  const lineEditable = editable && !notPart && !removed;
                   return (
                     <Line
                       key={item.id}
@@ -1839,7 +2024,12 @@ export function ReviewDetailPage() {
                       $open={open}
                     >
                       <LineMain
-                        $muted={item.notPart}
+                        $muted={notPart || removed}
+                        style={
+                          removed
+                            ? { textDecoration: "line-through" }
+                            : undefined
+                        }
                         onClick={(e) => {
                           // 칸 안의 입력·드롭다운을 누른 것은 펼치지 않음
                           if (
@@ -1859,7 +2049,7 @@ export function ReviewDetailPage() {
                           </Raw>
                         </div>
                         <div className="c-part">
-                          {item.notPart ? (
+                          {notPart ? (
                             <span className="muted">부품 아님</span>
                           ) : lineEditable ? (
                             <PartCell
@@ -1868,12 +2058,19 @@ export function ReviewDetailPage() {
                               draft={draft}
                               kinds={kinds ?? []}
                               parts={parts ?? []}
-                              disabled={update.isPending || saving}
-                              onPick={(partId) => setDraft(item.id, { partId })}
+                              disabled={saving}
+                              onPick={(partId) => editDraft(item, { partId })}
                               onKind={(partKindId) =>
-                                changeKind(item, { partKindId })
+                                changeKind(item, {
+                                  partKindId,
+                                  name:
+                                    kinds?.find((k) => k.id === partKindId)
+                                      ?.name ?? "",
+                                })
                               }
-                              onRecommend={(name) => recommend(item, name)}
+                              onRecommend={(name) =>
+                                changeKind(item, { name, recommended: true })
+                              }
                             />
                           ) : (
                             <Raw>
@@ -1939,7 +2136,11 @@ export function ReviewDetailPage() {
                           )}
                         </div>
                         <div className="c-status">
-                          {dirty ? (
+                          {removed ? (
+                            <Badge tone="danger" icon="x">
+                              삭제 예정
+                            </Badge>
+                          ) : dirty ? (
                             <Badge tone="info" icon="edit">
                               저장 전
                             </Badge>
@@ -1968,15 +2169,83 @@ export function ReviewDetailPage() {
                           draft={draft}
                           parts={parts ?? []}
                           editable={editable}
-                          onDraft={(patch) => setDraft(item.id, patch)}
-                          onNotPart={(notPart) => markNotPart(item, notPart)}
+                          onDraft={(patch) => editDraft(item, patch)}
+                          onNotPart={(next) => markNotPart(item, next)}
                           onRemove={() => setRemoving(item.id)}
+                          onUndoRemove={() =>
+                            setDraft(item.id, { removeReason: undefined })
+                          }
                         />
                       )}
                     </Line>
                   );
                 })}
-                {doc.items.length === 0 && (
+                {newLines.map((line, idx) => {
+                  const p = parts?.find((x) => x.id === line.partId);
+                  return (
+                    <Line key={`new-${line.key}`} $issue={false} $open={false}>
+                      <LineMain $muted={false} style={{ cursor: "default" }}>
+                        <div className="c-no num muted">
+                          +{idx + 1}
+                        </div>
+                        <div className="c-raw">
+                          <Raw>
+                            {line.rawName}
+                            {line.rawPartNo && <small>{line.rawPartNo}</small>}
+                          </Raw>
+                        </div>
+                        <div className="c-part">
+                          <Raw>
+                            {p ? (
+                              <span>
+                                {p.name} <code>{p.code}</code>
+                              </span>
+                            ) : (
+                              <span className="muted">
+                                저장할 때 자동으로 찾기
+                              </span>
+                            )}
+                            {line.remember && <Method>별칭으로 기억</Method>}
+                          </Raw>
+                        </div>
+                        <div className="c-nums">
+                          <div className="num">
+                            <span className="c-label">수량</span>
+                            {formatNumber(line.quantity)}
+                          </div>
+                          {isIn && (
+                            <div className="num">
+                              <span className="c-label">단가</span>
+                              {formatWon(line.unitPrice)}
+                            </div>
+                          )}
+                        </div>
+                        <div className="c-status">
+                          <Badge tone="info" icon="plus">
+                            추가 예정
+                          </Badge>
+                        </div>
+                        <div className="c-toggle">
+                          <Toggle
+                            type="button"
+                            $open={false}
+                            aria-label={`추가 예정 줄 ‘${line.rawName}’ 빼기`}
+                            title="추가 취소"
+                            disabled={saving}
+                            onClick={() =>
+                              setNewLines((ls) =>
+                                ls.filter((l) => l.key !== line.key),
+                              )
+                            }
+                          >
+                            <Icon name="x" size={16} />
+                          </Toggle>
+                        </div>
+                      </LineMain>
+                    </Line>
+                  );
+                })}
+                {doc.items.length === 0 && newLines.length === 0 && (
                   <li>
                     <NoLines>
                       읽힌 줄이 없습니다.{" "}
@@ -2012,15 +2281,15 @@ export function ReviewDetailPage() {
                 {editable && (
                   <>
                     <Button
-                      disabled={dirtyItems.length === 0 || saving}
-                      onClick={() => setDrafts({})}
+                      disabled={pendingCount === 0 || saving}
+                      onClick={resetAll}
                     >
                       초기화
                     </Button>
                     <Button
                       variant="primary"
                       loading={saving}
-                      disabled={dirtyItems.length === 0}
+                      disabled={pendingCount === 0}
                       onClick={onSave}
                     >
                       저장
@@ -2033,20 +2302,38 @@ export function ReviewDetailPage() {
         )}
       </Card>
 
-      {adding && <AddLineDialog doc={doc} onClose={() => setAdding(false)} />}
+      {adding && (
+        <AddLineDialog
+          doc={doc}
+          isIn={isIn}
+          onAdd={(line) =>
+            setNewLines((ls) => [...ls, { ...line, key: Date.now() }])
+          }
+          onClose={() => setAdding(false)}
+        />
+      )}
       {editingHeader && (
-        <HeaderDialog doc={doc} onClose={() => setEditingHeader(false)} />
+        <HeaderDialog
+          doc={doc}
+          initial={header}
+          onApply={setHeaderDraft}
+          onClose={() => setEditingHeader(false)}
+        />
       )}
 
       <ConfirmDialog
         open={ask != null}
         title={ask?.title}
         confirmLabel={ask?.label ?? "확인"}
-        loading={update.isPending || saving}
+        loading={saving}
         onConfirm={() => ask?.run()}
         onClose={() => setAsk(null)}
       >
-        {ask?.body}
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {ask?.body.map((b) => (
+            <li key={b}>{b}</li>
+          ))}
+        </ul>
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -2055,15 +2342,15 @@ export function ReviewDetailPage() {
         confirmLabel="삭제"
         confirmVariant="danger"
         confirmDisabled={!removeReason.trim()}
-        loading={removeItem.isPending}
         onConfirm={onRemove}
         onClose={closeRemove}
       >
         <p style={{ marginTop: 0 }}>
-          ‘{removingItem?.rawName}’ 줄을 문서에서 뺍니다. 지운 내용과 사유는
-          수정이력에 남습니다.
+          ‘{removingItem?.rawName}’ 줄을 삭제 예정으로 표시합니다. 아래
+          ‘저장’을 누르면 문서에서 빠지고, 지운 내용과 사유는 수정이력에
+          남습니다.
           {removingItem &&
-            !removingItem.notPart &&
+            !notPartOf(removingItem, drafts[removingItem.id]) &&
             " 운반비·공임처럼 부품이 아닌 줄이면 삭제 대신 ‘부품 아님으로 표시’를 쓰세요."}
         </p>
         <Label>
