@@ -39,10 +39,10 @@ export function closingState(day: ClosingDay, compact = false): { tone: ClosingT
 }
 
 
-/** 근무조 퇴근 시각(KST). 주간은 근무일 14:00, 야간은 다음 날 04:30 */
+/** 근무조 퇴근 시각(KST). 주간은 근무일 14:00, 야간은 근무일 24:00(다음 날 00:00) */
 const SHIFT_END: Record<CurrentShift['shiftType'], { addDays: number; time: string }> = {
   DAY: { addDays: 0, time: '14:00' },
-  NIGHT: { addDays: 1, time: '04:30' },
+  NIGHT: { addDays: 1, time: '00:00' },
 }
 
 function kstDate(ymd: string, addDays: number, time: string) {
@@ -52,12 +52,15 @@ function kstDate(ymd: string, addDays: number, time: string) {
   return new Date(`${y}-${m}-${d}T${time}:00+09:00`)
 }
 
-/** 마감 버튼을 누를 수 있는 시간: 퇴근 1시간 전부터 퇴근한 날 23:59까지 */
-export function closingWindow(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType'>) {
+/**
+ * 마감 버튼을 누를 수 있는 시간: 퇴근 1시간 전부터 마감 기한(근무일 다음 날 07:00, 서버 설정)까지.
+ * 주간 13:00 ~ 다음 날 07:00, 야간 23:00 ~ 다음 날 07:00
+ */
+export function closingWindow(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType' | 'deadline'>) {
   const end = SHIFT_END[shift.shiftType]
   const offAt = kstDate(shift.shiftDate, end.addDays, end.time)
   const opensAt = new Date(offAt.getTime() - 3600_000)
-  const closesAt = new Date(kstDate(shift.shiftDate, end.addDays, '23:59').getTime() + 60_000 - 1)
+  const closesAt = new Date(shift.deadline)
   return { opensAt, closesAt }
 }
 
@@ -69,17 +72,20 @@ export function formatKst(date: Date) {
 }
 
 /** 지금 마감 시간이 아니면 그 이유, 마감 시간이면 null */
-export function closingTimeReason(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType'>, now: Date = new Date()): string | null {
+export function closingTimeReason(
+  shift: Pick<CurrentShift, 'shiftDate' | 'shiftType' | 'deadline'>,
+  now: Date = new Date(),
+): string | null {
   const { opensAt, closesAt } = closingWindow(shift)
   if (now < opensAt) return `${formatKst(opensAt)}부터 마감 가능`
-  if (now > closesAt) return '마감 가능 시간이 지남'
+  if (now >= closesAt) return '마감 기한이 지남'
   return null
 }
 
 /**
  * 정비원 마감 버튼을 누를 수 없는 이유. 누를 수 있으면 null.
  * 서버 판단(canRegisteredAll·canNoUsage)을 따르고, 확인 안 한 문서가 있으면 화면에서도 막음.
- * 마감은 퇴근 1시간 전부터 퇴근한 날 23:59까지만 가능.
+ * 마감은 퇴근 1시간 전부터 마감 기한(다음 날 07:00)까지만 가능.
  */
 export function closingBlockedReason(
   shift: CurrentShift,
