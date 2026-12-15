@@ -278,7 +278,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
 /* ---------- 근무조 ---------- */
 
 /** 근무 시간은 정비원이 설정을 읽을 수 없어 기본값으로 표시(설정 shift.day_start · shift.night_start) */
-const SHIFT_TIME = { DAY: '04:30 ~ 14:00', NIGHT: '14:00 ~ 다음 날 04:30' } as const
+const SHIFT_TIME = { DAY: '04:30 ~ 14:00', NIGHT: '14:00 ~ 24:00' } as const
 
 /**
  * 서버는 [지금 근무조, 바로 전 근무조]를 줌.

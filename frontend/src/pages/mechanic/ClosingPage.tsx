@@ -253,8 +253,8 @@ export function ClosingPage() {
 
       <Notice>
         <Icon name="clock" size={16} />
-        마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 그날 23:59까지)에만 할 수 있습니다.
-        마감 기한({formatDateTime(shift.deadline)}) 안에는 결과만 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의 ‘정비원별 마감 현황’에 ‘미확인’으로
+        마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 다음 날 07:00 마감 기한까지)에만 할 수
+        있고, 그 안에는 결과를 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의 ‘정비원별 마감 현황’에 ‘미확인’으로
         표시됩니다.
       </Notice>
 
