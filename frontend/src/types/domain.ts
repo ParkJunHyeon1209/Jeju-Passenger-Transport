@@ -352,7 +352,12 @@ export interface SettingItem {
   label: string
   value: string
   description: string
+  /** 값 형식(백엔드 SettingKey.Type: INT·TIME·DATE·LIST·MODE·URL·STRING·JSON·TEXT) */
+  type: string
 }
+
+/** 줄을 따로 잡아 펼쳐 보여야 하는 긴 값(판독 결과 JSON, AI 프롬프트) */
+export const isLongSetting = (s: Pick<SettingItem, 'type'>) => s.type === 'JSON' || s.type === 'TEXT'
 
 export interface Vendor {
   id: number

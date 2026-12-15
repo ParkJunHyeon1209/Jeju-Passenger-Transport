@@ -6,7 +6,7 @@
  * 여기서 withVat를 한 번만 적용함. 백엔드가 총액을 내려주게 되면 toTotal만 지우면 됨.
  */
 import { withVat } from '@/lib/money'
-import { POWERTRAIN_LABEL } from '@/types/domain'
+import { isLongSetting, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   Alias,
   StockHistory,
@@ -426,9 +426,19 @@ export const toPartKind = (k: PartKindView): PartKind => ({ id: k.id, name: k.na
 
 export const toPart = (p: PartView): Part => ({ id: p.id, code: p.code, name: p.name, kindName: p.kindName })
 
-export const toSetting = (s: SettingView): SettingItem => ({
-  key: s.key,
-  label: s.description,
-  value: s.value,
-  description: s.value === s.defaultValue ? `${s.key} · 기본값` : `${s.key} · 기본값 ${s.defaultValue}`,
-})
+export const toSetting = (s: SettingView): SettingItem => {
+  const long = isLongSetting(s)
+  return {
+    key: s.key,
+    label: s.description,
+    value: s.value,
+    type: s.type,
+    // 긴 값(JSON·프롬프트)은 기본값을 그대로 적으면 화면을 덮으므로 바뀌었는지만 표시
+    description:
+      s.value === s.defaultValue
+        ? `${s.key} · 기본값`
+        : long
+          ? `${s.key} · 기본값에서 바뀜`
+          : `${s.key} · 기본값 ${s.defaultValue}`,
+  }
+}

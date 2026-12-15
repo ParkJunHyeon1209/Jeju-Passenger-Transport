@@ -826,11 +826,17 @@ export const settings = [
   ['reading.in_doc_names', '거래명세서,거래명세표,영수증', '입고 서류 이름. 판독한 문서종류에 이 이름이 있으면 입고 서류로 봄'],
   ['reading.out_doc_names', '정비일지', '출고 서류 이름'],
   ['reading.mode', 'SIMULATION', 'AI 판독 방식(SIMULATION·AI)'],
-].map(([key, value, description]) => ({
+  [
+    'reading.simulation_result_in',
+    '{"문서종류":"거래명세서","거래처":"한라부품상사","일자":"2026-11-20","판독상태":"성공","품목":[{"원문품명":"PD(전)","품번":null,"수량":4,"단가":48000},{"원문품명":"구리스","품번":null,"수량":2,"단가":18000}]}',
+    '시뮬레이션 판독결과(입고)',
+    'JSON',
+  ],
+].map(([key, value, description, type = 'STRING']) => ({
   key,
   value,
   defaultValue: value,
-  type: 'STRING',
+  type,
   serverAdminOnly: false,
   description,
   updatedBy: null,

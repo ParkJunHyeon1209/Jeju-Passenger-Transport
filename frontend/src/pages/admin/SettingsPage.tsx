@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
-import { SHIFT_LABEL } from '@/types/domain'
+import { isLongSetting, SHIFT_LABEL } from '@/types/domain'
 
 const Grid = styled.div`
   display: grid;
@@ -41,8 +41,10 @@ const SettingList = styled.dl`
 
   dd {
     margin: 0;
+    max-width: 240px;
     font-weight: 700;
     text-align: right;
+    overflow-wrap: anywhere;
   }
 
   small {
@@ -50,7 +52,45 @@ const SettingList = styled.dl`
     font-size: 12px;
     color: ${({ theme }) => theme.colors.textSub};
   }
+
+  /* 긴 값(판독 결과 JSON, AI 프롬프트): 이름·키 아래에 전체 폭으로 펼침 */
+  div.long {
+    grid-template-columns: 1fr;
+  }
+
+  div.long dd {
+    order: 3;
+    max-width: none;
+    margin-top: 6px;
+    text-align: left;
+  }
 `
+
+const LongValue = styled.pre`
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme }) => theme.colors.surface};
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`
+
+/** JSON이면 들여쓰기해 읽기 쉽게, 아니면(프롬프트 등) 그대로 */
+function prettyValue(value: string, type: string) {
+  if (type !== 'JSON') return value
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2)
+  } catch {
+    return value
+  }
+}
 
 const notReady = () => toast('수정은 시안에서 동작하지 않습니다.', 'info')
 
@@ -130,13 +170,25 @@ export function SettingsPage() {
               <Loading />
             ) : (
               <SettingList>
-                {settings.data?.map((s) => (
-                  <div key={s.key}>
-                    <dt>{s.label}</dt>
-                    <dd>{s.value}</dd>
-                    <small>{s.description}</small>
-                  </div>
-                ))}
+                {settings.data?.map((s) =>
+                  isLongSetting(s) ? (
+                    <div key={s.key} className="long">
+                      <dt>{s.label}</dt>
+                      <small>{s.description}</small>
+                      <dd>
+                        <LongValue tabIndex={0} aria-label={`${s.label} 값`}>
+                          {prettyValue(s.value, s.type)}
+                        </LongValue>
+                      </dd>
+                    </div>
+                  ) : (
+                    <div key={s.key}>
+                      <dt>{s.label}</dt>
+                      <dd>{s.value || '-'}</dd>
+                      <small>{s.description}</small>
+                    </div>
+                  ),
+                )}
               </SettingList>
             )}
           </CardBody>
