@@ -3,7 +3,7 @@
  * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
  */
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { ClosingResult, Direction, DocStatus, User } from '@/types/domain'
+import type { ClosingResult, Direction, DocStatus, Powertrain, User } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
 import { api, download } from './client'
@@ -521,6 +521,48 @@ export function useUpdateMasterMutation() {
     onSuccess: () => invalidateMaster(client),
   })
 }
+
+/** 부품 적용범위(백엔드 PartScope). 빈칸 = 조건 없음 */
+export type PartScope = 'ALL' | 'POWERTRAIN' | 'TYPE' | 'TYPE_YEAR'
+export const PART_SCOPE_LABEL: Record<PartScope, string> = {
+  ALL: '공통',
+  POWERTRAIN: '동력원',
+  TYPE: '차종',
+  TYPE_YEAR: '차종+연식',
+}
+
+/** 기준 정보 한 줄 추가. 백엔드 POST /master/{type} */
+export type MasterCreate =
+  | { type: 'aliases'; aliasText: string; partKindId: number; fixedPartId: number | null; fixedVendorId: number | null }
+  | {
+      type: 'parts'
+      code: string
+      name: string
+      partKindId: number
+      scope: PartScope
+      powertrain: Powertrain | null
+      yearFrom: number | null
+      yearTo: number | null
+      vehicleTypeIds: number[]
+      unit: string
+      safetyStock: number
+      openingStock: number
+      lastPrice: number | null
+    }
+  | { type: 'vehicles'; plateNo: string; vehicleTypeId: number; modelYear: number }
+  | { type: 'vendors'; name: string }
+
+export function useCreateMasterMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ type, ...body }: MasterCreate) => api.post<unknown>(`/master/${type}`, body),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 다음 표준코드 제안(같은 앞부분의 가장 큰 번호 + 1). prefix 예: BRK-D1 */
+export const fetchNextPartCode = (prefix: string) =>
+  api.get<{ code: string }>(`/master/parts/next-code?prefix=${encodeURIComponent(prefix)}`).then((r) => r.code)
 
 /**
  * 삭제(사용 중지)·복구. 예전 문서가 가리킬 수 있어 지우지 않고 사용 안 함으로 둠.
