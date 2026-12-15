@@ -456,9 +456,6 @@ const AuditList = styled.ol`
   list-style: none;
 
   li {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid ${({ theme }) => theme.colors.border};
     color: ${({ theme }) => theme.colors.text};
@@ -466,6 +463,25 @@ const AuditList = styled.ol`
 
   li:last-child {
     border-bottom: none;
+  }
+
+  /* 날짜·시간, 이름, 작업, 대상을 한 줄로. 넘치면 대상만 말줄임 */
+  .line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  .target {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .detail {
+    display: block;
+    margin-top: 2px;
   }
 
   time,
@@ -2119,24 +2135,22 @@ export function ReviewDetailPage() {
           <AuditList>
             {audit.data.map((log) => (
               <li key={log.id}>
-                <time dateTime={log.at}>{formatDateTime(log.at)}</time>
-                <div>
+                <div className="line">
+                  <time dateTime={log.at}>{formatDateTime(log.at)}</time>
+                  <span>{log.user?.name ?? "시스템"}</span>
                   <b>{log.actionLabel}</b>
-                  {log.targetLabel && ` · ${log.targetLabel}`}
-                  {log.before != null && log.after != null && (
-                    <div>
-                      <small>
-                        {log.before} → {log.after}
-                      </small>
-                    </div>
+                  {log.targetLabel && (
+                    <span className="target" title={log.targetLabel}>
+                      · {log.targetLabel}
+                    </span>
                   )}
-                  <div>
-                    <small>
-                      {log.user?.name ?? "시스템"}
-                      {log.reason && ` · 사유: ${log.reason}`}
-                    </small>
-                  </div>
                 </div>
+                {log.before != null && log.after != null && (
+                  <small className="detail">
+                    {log.before} → {log.after}
+                  </small>
+                )}
+                {log.reason && <small className="detail">사유: {log.reason}</small>}
               </li>
             ))}
           </AuditList>
