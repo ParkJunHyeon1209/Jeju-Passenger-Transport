@@ -9,7 +9,12 @@ import {
   useVehiclesQuery,
   useVendorsQuery,
 } from '@/api/queries'
-import { MasterDeleteDialog, MasterEditDialog, type MasterTarget } from '@/components/domain/MasterEditDialog'
+import {
+  MasterCreateDialog,
+  MasterDeleteDialog,
+  MasterEditDialog,
+  type MasterTarget,
+} from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -77,6 +82,7 @@ export function DbPage() {
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
   const [importing, setImporting] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<MasterTarget | null>(null)
   const [deleting, setDeleting] = useState<MasterTarget | null>(null)
   const actions = (target: MasterTarget) => (
@@ -142,7 +148,7 @@ export function DbPage() {
               <Button icon="file" onClick={() => setImporting(true)}>
                 파일로 가져오기
               </Button>
-              <Button variant="primary" icon="plus" onClick={() => toast('추가는 시안에서 동작하지 않습니다.', 'info')}>
+              <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
                 {ADD_LABEL[tab]}
               </Button>
             </Toolbar>
@@ -303,6 +309,7 @@ export function DbPage() {
         </Card>
       )}
       {importing && tab !== 'import' && <MasterImportDialog type={tab} onClose={() => setImporting(false)} />}
+      {creating && tab !== 'import' && <MasterCreateDialog type={tab} onClose={() => setCreating(false)} />}
       {editing && <MasterEditDialog key={`${editing.type}-${editing.type === 'parts' ? editing.row.partId : editing.row.id}`} target={editing} onClose={() => setEditing(null)} />}
       {deleting && <MasterDeleteDialog target={deleting} onClose={() => setDeleting(null)} />}
     </>
