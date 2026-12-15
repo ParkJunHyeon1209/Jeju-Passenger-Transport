@@ -1108,6 +1108,137 @@ export const handlers = [
     ),
   ),
 
+  /* ---------- 기준 정보 추가 (백엔드 MasterAdminService.create*와 같은 검사) ---------- */
+
+  http.get(`${API}/master/parts/next-code`, ({ request }) => {
+    const prefix = new URL(request.url).searchParams.get('prefix')?.trim() ?? ''
+    if (!/^[A-Z]{3}-[A-Z0-9]{2,3}$/.test(prefix))
+      return fail(400, 'INVALID_PREFIX', '부품군-적용 형식으로 입력하세요(예: BRK-D1).')
+    const max = Math.max(
+      0,
+      ...parts.filter((p) => p.partCode.startsWith(`${prefix}-`)).map((p) => Number(p.partCode.split('-')[2]) || 0),
+    )
+    return HttpResponse.json({ code: `${prefix}-${String(max + 1).padStart(3, '0')}` })
+  }),
+
+  http.post(`${API}/master/aliases`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as {
+      aliasText: string
+      partKindId: number
+      fixedPartId: number | null
+      fixedVendorId: number | null
+    }
+    const text = body.aliasText?.trim()
+    if (!text) return fail(400, 'ALIAS_REQUIRED', '별칭 표기를 입력하세요.')
+    const kind = partKinds.find((k) => k.id === body.partKindId)
+    if (!kind) return fail(404, 'NOT_FOUND', '부품종류를 찾을 수 없습니다.')
+    const fixed = body.fixedPartId == null ? null : partById(body.fixedPartId)
+    if (body.fixedPartId != null && !fixed) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
+    if (fixed && fixed.partKind !== kind.name)
+      return fail(400, 'FIXED_PART_KIND', '고정 코드는 고른 부품종류의 부품이어야 합니다.')
+    const vendor = body.fixedVendorId == null ? null : vendors.find((v) => v.id === body.fixedVendorId)
+    if (body.fixedVendorId != null && !vendor) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+    const normalized = text.replace(/\s/g, '')
+    if (aliases.some((a) => a.alias.replace(/\s/g, '') === normalized && a.fixedVendor === (vendor?.name ?? null)))
+      return fail(409, 'ALIAS_EXISTS', '같은 표기(같은 고정거래처)의 별칭이 이미 있습니다.')
+    const id = Math.max(0, ...aliases.map((a) => a.id)) + 1
+    aliases.push({
+      id,
+      alias: text,
+      partKind: kind.name,
+      fixedCode: fixed?.partCode ?? null,
+      fixedVendor: vendor?.name ?? null,
+      source: 'OPERATION',
+      active: true,
+    })
+    return HttpResponse.json({ id })
+  }),
+
+  http.post(`${API}/master/parts`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as {
+      code: string
+      name: string
+      partKindId: number
+      scope: string | null
+      powertrain: string | null
+      yearFrom: number | null
+      yearTo: number | null
+      vehicleTypeIds: number[]
+      unit: string
+      safetyStock: number
+      openingStock: number
+      lastPrice: number | null
+    }
+    const code = body.code?.trim() ?? ''
+    if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(code))
+      return fail(400, 'INVALID_CODE', '표준코드 형식은 부품군-적용-번호입니다(예: BRK-D1-007).')
+    if (partByCode(code)) return fail(409, 'CODE_EXISTS', '이미 있는 표준코드입니다.')
+    if (!body.name?.trim() || !body.unit?.trim()) return fail(400, 'PART_REQUIRED', '표준품명과 단위를 입력하세요.')
+    const kind = partKinds.find((k) => k.id === body.partKindId)
+    if (!kind) return fail(404, 'NOT_FOUND', '부품종류를 찾을 수 없습니다.')
+    if (!body.scope) return fail(400, 'SCOPE_REQUIRED', '적용범위를 고르세요.')
+    if (body.scope === 'POWERTRAIN' && !body.powertrain)
+      return fail(400, 'POWERTRAIN_REQUIRED', '적용 동력원을 고르세요.')
+    if (body.scope === 'TYPE' && !body.vehicleTypeIds?.length)
+      return fail(400, 'TYPES_REQUIRED', '적용 차종을 하나 이상 고르세요.')
+    if (body.scope === 'TYPE_YEAR' && (!body.vehicleTypeIds?.length || (body.yearFrom == null && body.yearTo == null)))
+      return fail(400, 'TYPE_YEAR_REQUIRED', '적용 차종과 연식(시작 또는 끝)을 입력하세요.')
+    const opening = body.openingStock ?? 0
+    const safety = body.safetyStock ?? 0
+    const partId = Math.max(0, ...parts.map((p) => p.partId)) + 1
+    parts.push({
+      partId,
+      partCode: code,
+      partName: body.name.trim(),
+      partKind: kind.name,
+      unit: body.unit.trim(),
+      opening,
+      confirmedIn: 0,
+      confirmedOut: 0,
+      onHand: opening,
+      safetyStock: safety,
+      status: stockStatus(opening, safety),
+      active: true,
+      price: body.lastPrice ?? 0,
+    })
+    return HttpResponse.json({ id: partId, code })
+  }),
+
+  http.post(`${API}/master/vehicles`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { plateNo: string; vehicleTypeId: number; modelYear: number | null }
+    if (!body.plateNo?.trim() || body.modelYear == null)
+      return fail(400, 'VEHICLE_REQUIRED', '차량번호와 연식을 입력하세요.')
+    const plate = body.plateNo.replace(/\s+/g, '')
+    if (vehicles.some((v) => v.plateNo === plate)) return fail(409, 'PLATE_EXISTS', '이미 있는 차량번호입니다.')
+    const type = vehicleTypes.find((t) => t.id === body.vehicleTypeId)
+    if (!type) return fail(404, 'NOT_FOUND', '차종을 찾을 수 없습니다.')
+    const id = Math.max(0, ...vehicles.map((v) => v.id)) + 1
+    vehicles.push({
+      id,
+      plateNo: plate,
+      typeId: type.id,
+      vehicleType: type.name,
+      powertrain: type.powertrain,
+      modelYear: body.modelYear,
+      active: true,
+    })
+    return HttpResponse.json({ id, plateNo: plate })
+  }),
+
+  http.post(`${API}/master/vendors`, async ({ request }) => {
+    await delay(300)
+    const { name } = (await request.json()) as { name: string }
+    const n = name?.trim()
+    if (!n) return fail(400, 'VENDOR_REQUIRED', '거래처명을 입력하세요.')
+    if (vendors.some((v) => v.name === n)) return fail(409, 'VENDOR_EXISTS', '이미 있는 거래처입니다.')
+    const id = Math.max(0, ...vendors.map((v) => v.id)) + 1
+    vendors.push({ id, name: n, aliases: '', active: true })
+    return HttpResponse.json({ id, name: n })
+  }),
+
   /* ---------- 기준 정보 수정·삭제(사용 중지) ---------- */
 
   http.put(`${API}/master/:type/:id/active`, async ({ params, request }) => {
@@ -1188,7 +1319,7 @@ export const handlers = [
         id: v.id,
         name: v.name,
         active: v.active,
-        aliases: v.aliases.split(',').map((alias, i) => ({ id: v.id * 100 + i, alias: alias.trim() })),
+        aliases: v.aliases.split(',').filter((alias) => alias.trim()).map((alias, i) => ({ id: v.id * 100 + i, alias: alias.trim() })),
       })),
     ),
   ),
