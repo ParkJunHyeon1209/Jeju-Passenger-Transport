@@ -1,3 +1,4 @@
+import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -8,6 +9,7 @@ import {
   useVehiclesQuery,
   useVendorsQuery,
 } from '@/api/queries'
+import { MasterDeleteDialog, MasterEditDialog, type MasterTarget } from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -45,12 +47,43 @@ function Active({ active }: { active: boolean }) {
   )
 }
 
+const DeleteButton = styled(Button)`
+  color: ${({ theme }) => theme.colors.danger};
+`
+
+/** 줄 끝 수정·삭제(중지된 줄은 복구) 버튼 */
+function RowActions({ target, onEdit, onDelete }: { target: MasterTarget; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+      <Button size="sm" variant="ghost" icon="edit" onClick={onEdit} disabled={!target.row.active}>
+        수정
+      </Button>
+      {target.row.active ? (
+        <DeleteButton size="sm" variant="ghost" icon="x" onClick={onDelete}>
+          삭제
+        </DeleteButton>
+      ) : (
+        <Button size="sm" variant="ghost" icon="refresh" onClick={onDelete}>
+          복구
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /** A-08 부품목록·별칭, A-13 차량·거래처 관리, A-09 기존 기록 정리 */
 export function DbPage() {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
   const [importing, setImporting] = useState(false)
+  const [editing, setEditing] = useState<MasterTarget | null>(null)
+  const [deleting, setDeleting] = useState<MasterTarget | null>(null)
+  const actions = (target: MasterTarget) => (
+    <td>
+      <RowActions target={target} onEdit={() => setEditing(target)} onDelete={() => setDeleting(target)} />
+    </td>
+  )
   const aliases = useAliasesQuery()
   const parts = useStocksQuery()
   const vehicles = useVehiclesQuery()
@@ -109,7 +142,7 @@ export function DbPage() {
               <Button icon="file" onClick={() => setImporting(true)}>
                 파일로 가져오기
               </Button>
-              <Button variant="primary" icon="plus" onClick={() => toast('추가·수정은 시안에서 동작하지 않습니다.', 'info')}>
+              <Button variant="primary" icon="plus" onClick={() => toast('추가는 시안에서 동작하지 않습니다.', 'info')}>
                 {ADD_LABEL[tab]}
               </Button>
             </Toolbar>
@@ -132,6 +165,9 @@ export function DbPage() {
                           <th scope="col">고정 거래처</th>
                           <th scope="col">출처</th>
                           <th scope="col">상태</th>
+                          <th scope="col" className="num">
+                            관리
+                          </th>
                         </tr>
                       </thead>
                       <tbody>
@@ -149,6 +185,7 @@ export function DbPage() {
                             <td>
                               <Active active={a.active} />
                             </td>
+                            {actions({ type: 'aliases', row: a })}
                           </tr>
                         ))}
                       </tbody>
@@ -170,6 +207,10 @@ export function DbPage() {
                         <th scope="col" className="num">
                           안전재고
                         </th>
+                        <th scope="col">상태</th>
+                        <th scope="col" className="num">
+                          관리
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -181,6 +222,10 @@ export function DbPage() {
                           <td className="muted">{p.unit}</td>
                           <td className="num">{formatNumber(p.opening)}</td>
                           <td className="num">{formatNumber(p.safetyStock)}</td>
+                          <td>
+                            <Active active={p.active} />
+                          </td>
+                          {actions({ type: 'parts', row: p })}
                         </tr>
                       ))}
                     </tbody>
@@ -198,6 +243,10 @@ export function DbPage() {
                         <th scope="col" className="num">
                           연식
                         </th>
+                        <th scope="col">상태</th>
+                        <th scope="col" className="num">
+                          관리
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -209,6 +258,10 @@ export function DbPage() {
                           <td>{v.vehicleType}</td>
                           <td>{v.powertrain === 'ELECTRIC' ? <Badge tone="info">전기</Badge> : <Badge>{POWERTRAIN_LABEL[v.powertrain]}</Badge>}</td>
                           <td className="num">{v.modelYear}</td>
+                          <td>
+                            <Active active={v.active} />
+                          </td>
+                          {actions({ type: 'vehicles', row: v })}
                         </tr>
                       ))}
                     </tbody>
@@ -223,6 +276,9 @@ export function DbPage() {
                         <th scope="col">거래처</th>
                         <th scope="col">다른 표기</th>
                         <th scope="col">상태</th>
+                        <th scope="col" className="num">
+                          관리
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -235,6 +291,7 @@ export function DbPage() {
                           <td>
                             <Active active={v.active} />
                           </td>
+                          {actions({ type: 'vendors', row: v })}
                         </tr>
                       ))}
                     </tbody>
@@ -246,6 +303,8 @@ export function DbPage() {
         </Card>
       )}
       {importing && tab !== 'import' && <MasterImportDialog type={tab} onClose={() => setImporting(false)} />}
+      {editing && <MasterEditDialog key={`${editing.type}-${editing.type === 'parts' ? editing.row.partId : editing.row.id}`} target={editing} onClose={() => setEditing(null)} />}
+      {deleting && <MasterDeleteDialog target={deleting} onClose={() => setDeleting(null)} />}
     </>
   )
 }

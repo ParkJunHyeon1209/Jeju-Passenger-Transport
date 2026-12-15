@@ -28,6 +28,8 @@ import {
   SAMPLE_PHOTOS,
   settings,
   users,
+  stockStatus,
+  vehicleTypes,
   vehicles,
   vendors,
   type DocRecord,
@@ -1073,20 +1075,98 @@ export const handlers = [
     })
   }),
 
+  http.get(`${API}/master/vehicle-types`, () =>
+    HttpResponse.json(vehicleTypes.map((t) => ({ ...t, maker: null, segment: null, active: true }))),
+  ),
   http.get(`${API}/master/vehicles`, () =>
     HttpResponse.json(
       vehicles.map((v) => ({
         id: v.id,
         plateNo: v.plateNo,
-        typeId: 0,
+        typeId: v.typeId,
         typeCode: v.vehicleType,
         typeName: v.vehicleType,
         powertrain: v.powertrain,
         modelYear: v.modelYear,
-        active: true,
+        active: v.active,
       })),
     ),
   ),
+
+  /* ---------- 기준 정보 수정·삭제(사용 중지) ---------- */
+
+  http.put(`${API}/master/:type/:id/active`, async ({ params, request }) => {
+    await delay(300)
+    const id = Number(params.id)
+    const { active } = (await request.json()) as { active: boolean }
+    const target =
+      params.type === 'aliases'
+        ? aliases.find((a) => a.id === id)
+        : params.type === 'parts'
+          ? partById(id)
+          : params.type === 'vehicles'
+            ? vehicles.find((v) => v.id === id)
+            : params.type === 'vendors'
+              ? vendors.find((v) => v.id === id)
+              : undefined
+    if (!target) return fail(404, 'NOT_FOUND', '항목을 찾을 수 없습니다.')
+    target.active = active
+    return HttpResponse.json({ id, active })
+  }),
+
+  http.put(`${API}/master/aliases/:id`, async ({ params, request }) => {
+    await delay(300)
+    const found = aliases.find((a) => a.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '별칭을 찾을 수 없습니다.')
+    const body = (await request.json()) as { partKindId: number; fixedPartId: number | null }
+    const kind = partKinds.find((k) => k.id === body.partKindId)
+    if (!kind) return fail(400, 'INVALID_INPUT', '부품종류를 골라 주세요.')
+    const fixed = body.fixedPartId == null ? null : partById(body.fixedPartId)
+    if (fixed && fixed.partKind !== kind.name)
+      return fail(400, 'FIXED_PART_KIND', '고정 코드는 고른 부품종류의 부품이어야 합니다.')
+    Object.assign(found, { partKind: kind.name, fixedCode: fixed?.partCode ?? null })
+    return HttpResponse.json({ id: found.id })
+  }),
+
+  http.put(`${API}/master/parts/:id`, async ({ params, request }) => {
+    await delay(300)
+    const found = partById(Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
+    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock: number }
+    if (body.openingStock !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0))
+      return fail(409, 'OPENING_LOCKED', '확정된 입출고가 있는 부품은 기초재고를 바꿀 수 없습니다.')
+    if (body.name?.trim()) found.partName = body.name.trim()
+    if (body.unit?.trim()) found.unit = body.unit.trim()
+    found.safetyStock = body.safetyStock
+    found.opening = body.openingStock
+    found.onHand = found.opening + found.confirmedIn - found.confirmedOut
+    found.status = stockStatus(found.onHand, found.safetyStock)
+    return HttpResponse.json({ id: found.partId })
+  }),
+
+  http.put(`${API}/master/vehicles/:id`, async ({ params, request }) => {
+    await delay(300)
+    const found = vehicles.find((v) => v.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '차량을 찾을 수 없습니다.')
+    const body = (await request.json()) as { vehicleTypeId: number; modelYear: number }
+    const type = vehicleTypes.find((t) => t.id === body.vehicleTypeId)
+    if (!type) return fail(400, 'INVALID_INPUT', '차종을 골라 주세요.')
+    Object.assign(found, { typeId: type.id, vehicleType: type.name, powertrain: type.powertrain, modelYear: body.modelYear })
+    return HttpResponse.json({ id: found.id })
+  }),
+
+  http.put(`${API}/master/vendors/:id`, async ({ params, request }) => {
+    await delay(300)
+    const found = vendors.find((v) => v.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+    const { name } = (await request.json()) as { name: string }
+    const next = name?.trim()
+    if (!next) return fail(400, 'INVALID_INPUT', '거래처명을 입력해 주세요.')
+    if (vendors.some((v) => v.id !== found.id && v.name === next))
+      return fail(409, 'DUPLICATE', '같은 이름의 거래처가 이미 있습니다.')
+    found.name = next
+    return HttpResponse.json({ id: found.id })
+  }),
   http.get(`${API}/master/vendors`, () =>
     HttpResponse.json(
       vendors.map((v) => ({
@@ -1135,7 +1215,7 @@ export const handlers = [
         name: p.partName,
         kindId: kindId(p.partKind),
         kindName: p.partKind,
-        active: true,
+        active: p.active,
       })),
     ),
   ),

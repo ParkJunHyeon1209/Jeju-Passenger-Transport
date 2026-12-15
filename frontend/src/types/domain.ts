@@ -40,6 +40,8 @@ export interface StockItem {
   onHand: number
   safetyStock: number
   status: StockStatus
+  /** false면 사용 중지(삭제)된 부품 */
+  active: boolean
 }
 
 /** 품목 입출고 내역 한 줄. balance는 이 문서까지 반영한 재고 */
@@ -305,9 +307,18 @@ export const POWERTRAIN_LABEL: Record<Powertrain, string> = { ELECTRIC: '전기'
 export interface Vehicle {
   id: number
   plateNo: string
+  typeId: number
   vehicleType: string
   powertrain: Powertrain
   modelYear: number
+  active: boolean
+}
+
+export interface VehicleType {
+  id: number
+  code: string
+  name: string
+  powertrain: Powertrain
 }
 
 export interface Alias {

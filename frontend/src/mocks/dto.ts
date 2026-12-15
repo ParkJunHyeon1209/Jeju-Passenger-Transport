@@ -48,7 +48,7 @@ export const toStockRow = (p: PartRecord): StockRow => ({
   onHand: p.onHand,
   status: p.status,
   statusLabel: p.status === 'NEGATIVE' ? '음수' : p.status === 'SHORTAGE' ? '부족' : '정상',
-  active: true,
+  active: p.active,
 })
 
 const check = (code: string, blocking = true): CheckView => ({ code, label: CHECK_LABEL[code] ?? code, blocking })

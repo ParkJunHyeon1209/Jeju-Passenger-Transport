@@ -5,7 +5,7 @@
  */
 import type { ImportAction, ImportResult, ImportRowResult, MasterCsvType } from '@/api/dto'
 import { MASTER_CSV_COLUMNS } from '@/api/queries'
-import { aliases, kindId, partByCode, partKinds, parts, stockStatus, vehicles, vendors } from './data/db'
+import { aliases, kindId, partByCode, partKinds, parts, stockStatus, vehicleTypeId, vehicles, vendors } from './data/db'
 
 const LABEL: Record<MasterCsvType, string> = { vehicles: '차량', vendors: '거래처', parts: '부품', aliases: '별칭' }
 const LIST_SEPARATOR = ';'
@@ -153,9 +153,11 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
           vehicles.push({
             id: Math.max(0, ...vehicles.map((v) => v.id)) + 1,
             plateNo: plate,
+            typeId: vehicleTypeId(typeCode),
             vehicleType: typeCode,
             powertrain: typeCode.startsWith('전기') ? 'ELECTRIC' : 'DIESEL',
             modelYear: year,
+            active: true,
           }),
       }
     }
@@ -234,6 +236,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
             onHand: opening,
             safetyStock: safety,
             status: stockStatus(opening, safety),
+            active: true,
             price: price ?? 0,
           })
         },

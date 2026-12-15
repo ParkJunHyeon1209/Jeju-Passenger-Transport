@@ -25,6 +25,7 @@ import type {
   StockItem,
   User,
   Vehicle,
+  VehicleType,
   Vendor,
 } from '@/types/domain'
 import type {
@@ -44,6 +45,7 @@ import type {
   ShiftStatusView,
   StockRow,
   VehicleView,
+  VehicleTypeView,
   VendorView,
   WeekRow,
 } from './dto'
@@ -79,6 +81,7 @@ export const toStockItem = (s: StockRow): StockItem => ({
   onHand: s.onHand,
   safetyStock: s.safetyStock,
   status: s.status,
+  active: s.active,
 })
 
 /** 품목 입출고 내역 한 페이지 */
@@ -386,9 +389,18 @@ export const toSettlement = (s: Settlement): SettlementData => ({
 export const toVehicle = (v: VehicleView): Vehicle => ({
   id: v.id,
   plateNo: v.plateNo,
+  typeId: v.typeId,
   vehicleType: v.typeName,
   powertrain: v.powertrain,
   modelYear: v.modelYear,
+  active: v.active,
+})
+
+export const toVehicleType = (t: VehicleTypeView): VehicleType => ({
+  id: t.id,
+  code: t.code,
+  name: t.name,
+  powertrain: t.powertrain,
 })
 
 export const toVendor = (v: VendorView): Vendor => ({
