@@ -152,7 +152,10 @@ export const useMyDocumentsQuery = () =>
     refetchInterval: (query) => (query.state.data?.some(isReading) ? REFETCH_INTERVAL.readingStatus : false),
   })
 
-/** 처리하지 않은 반려 문서(다시 찍거나 등록 취소해야 함) */
+/**
+ * 다시 찍어야 할 문서: 처리하지 않은 반려 문서 + AI 판독이 재촬영을 요구한 문서(retakeReason 있음).
+ * 둘 다 정비원이 다시 찍거나 등록 취소해야 함
+ */
 export const useMyRejectedQuery = () =>
   useQuery({
     queryKey: [...keys.myDocuments, 'rejected'] as const,
@@ -198,7 +201,7 @@ export const useMechanicConfirmMutation = (id: number) =>
 export const useMechanicCancelMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
-/** 반려 문서 등록 취소 */
+/** 반려 문서·재촬영 요구 문서 등록 취소 */
 export const useWithdrawMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/withdraw`))
 
@@ -212,7 +215,7 @@ const photoForm = (photo: Blob, direction?: Direction) => {
 export function useRegisterDocumentMutation() {
   const client = useQueryClient()
   return useMutation({
-    /** reshootOf가 있으면 반려 문서를 다시 찍음(구분은 원래 문서와 같음). 응답은 새 문서 */
+    /** reshootOf가 있으면 반려·재촬영 요구 문서를 다시 찍음(구분은 원래 문서와 같음). 응답은 새 문서 */
     mutationFn: ({ direction, photo, reshootOf }: { direction: Direction; photo: Blob; reshootOf?: number }) =>
       (reshootOf
         ? api.post<MechanicDocumentView>(`/documents/mine/${reshootOf}/reshoot`, photoForm(photo))

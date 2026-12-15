@@ -184,7 +184,7 @@ export function RegisterPage() {
       <div>
         <MobileTitle>{reshootOf ? `${copy.title} · 다시 찍기` : copy.title}</MobileTitle>
         <MobileLead>
-          {reshootOf ? '반려된 서류를 다시 찍어 올려 주세요. 새 문서로 등록됩니다.' : `${copy.docs}를 찍어 올려 주세요.`}
+          {reshootOf ? '서류를 다시 찍어 올려 주세요. 새 문서로 등록됩니다.' : `${copy.docs}를 찍어 올려 주세요.`}
         </MobileLead>
       </div>
 

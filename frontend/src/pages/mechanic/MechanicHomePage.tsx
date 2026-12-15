@@ -103,7 +103,7 @@ const Figure = styled.div<{ $alert?: boolean }>`
   }
 `
 
-/** 반려 사유 한 줄(길면 말줄임) */
+/** 다시 찍어야 하는 까닭 한 줄(누가 요청했는지 + 사유, 길면 말줄임) */
 const Reason = styled.small`
   display: block;
   margin-top: 2px;
@@ -111,7 +111,18 @@ const Reason = styled.small`
   text-overflow: ellipsis;
   white-space: nowrap;
   color: ${({ theme }) => theme.status.danger.fg} !important;
+
+  b {
+    margin-right: 4px;
+    font-weight: 700;
+  }
 `
+
+/** 다시 찍으라고 한 쪽과 사유: AI 판독(재촬영 요구) 또는 관리팀 반려 */
+const retakeSource = (d: { retakeReason?: string | null; rejectReason: string | null }) =>
+  d.retakeReason
+    ? { label: 'AI 판독', reason: d.retakeReason }
+    : { label: '관리팀 반려', reason: d.rejectReason ?? '-' }
 
 export function MechanicHomePage() {
   const user = useAuthStore((s) => s.user)
@@ -119,7 +130,7 @@ export function MechanicHomePage() {
   const rejected = useMyRejectedQuery()
   const lowStocks = useStockAlertsQuery(REFETCH_INTERVAL.mechanicStock)
 
-  // 관리팀이 반려했는데 아직 다시 찍거나 등록 취소하지 않은 문서(근무조 마감을 막음)
+  // 다시 찍거나 등록 취소해야 할 문서: 관리팀 반려 + AI 판독의 재촬영 요구(둘 다 근무조 마감을 막음)
   const rejectedDocs = rejected.data ?? []
   const negative = lowStocks.data?.filter((s) => s.status === 'NEGATIVE').length ?? 0
   const shortage = lowStocks.data?.filter((s) => s.status === 'SHORTAGE').length ?? 0
@@ -153,15 +164,17 @@ export function MechanicHomePage() {
 
       <Panel aria-labelledby="rejected-title">
         <DividedHead>
-          <h2 id="rejected-title">반려된 문서</h2>
+          <h2 id="rejected-title">다시 찍어야 할 문서</h2>
           {rejectedDocs.length > 0 && <Badge tone="danger">{rejectedDocs.length}건</Badge>}
         </DividedHead>
         {rejected.isPending ? (
           <Loading />
         ) : rejectedDocs.length === 0 ? (
-          <EmptyState>관리팀이 반려한 문서가 없습니다.</EmptyState>
+          <EmptyState>다시 찍어야 할 문서가 없습니다.</EmptyState>
         ) : (
-          rejectedDocs.map((d) => (
+          rejectedDocs.map((d) => {
+            const source = retakeSource(d)
+            return (
             <RowLink key={d.id} to={`/mechanic/documents/${d.id}`}>
               <RowText>
                 <DocTitle>
@@ -170,7 +183,10 @@ export function MechanicHomePage() {
                 <small>
                   {d.docNo} · {formatDateTime(d.registeredAt)}
                 </small>
-                {d.rejectReason && <Reason>사유: {d.rejectReason}</Reason>}
+                <Reason>
+                  <b>{source.label}</b>
+                  {source.reason}
+                </Reason>
               </RowText>
               <RowAction>
                 <Badge tone="danger" icon="alertCircle" strong>
@@ -178,7 +194,8 @@ export function MechanicHomePage() {
                 </Badge>
               </RowAction>
             </RowLink>
-          ))
+            )
+          })
         )}
       </Panel>
 
@@ -203,9 +220,9 @@ export function MechanicHomePage() {
               <span>오늘 출고 등록</span>
               <strong>{shift.data.outCount}건</strong>
             </Figure>
-            <Figure $alert={shift.data.openRejectedCount > 0}>
-              <span>반려 문서</span>
-              <strong>{shift.data.openRejectedCount}건</strong>
+            <Figure $alert={shift.data.openRejectedCount + shift.data.openRetakeCount > 0}>
+              <span>다시 찍을 문서</span>
+              <strong>{shift.data.openRejectedCount + shift.data.openRetakeCount}건</strong>
             </Figure>
           </Figures>
         )}

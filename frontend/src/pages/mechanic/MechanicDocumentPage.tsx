@@ -312,6 +312,9 @@ export function MechanicDocumentPage() {
   }
 
   const openReject = doc.status === 'REJECTED' && !doc.rejectResolution
+  /** AI 판독이 재촬영을 요구했는데 아직 처리하지 않음(반려처럼 다시 찍거나 등록 취소) */
+  const openRetake = doc.status === 'MECHANIC_PENDING' && Boolean(doc.retakeReason)
+  const reshoot = () => navigate(`/mechanic/register/${doc.direction}?reshoot=${doc.id}`)
 
   return (
     <Stack>
@@ -369,16 +372,43 @@ export function MechanicDocumentPage() {
         </Panel>
       )}
 
-      {doc.readStatus === 'FAILED' && (
+      {openRetake && (
+        <>
+          <Notice $tone="danger">
+            <Icon name="camera" size={16} />
+            <span>
+              <b>AI 판독이 다시 찍기를 요청했습니다.</b> {doc.retakeReason}
+              <br />
+              다시 찍거나 등록을 취소하기 전에는 관리팀으로 넘어가지 않고, 근무조 마감도 할 수 없습니다.
+            </span>
+          </Notice>
+          <ActionBar>
+            <Button size="lg" variant="danger" onClick={() => setDialog('withdraw')}>
+              등록 취소
+            </Button>
+            <Button size="lg" variant="primary" icon="camera" onClick={reshoot}>
+              다시 찍기
+            </Button>
+          </ActionBar>
+        </>
+      )}
+
+      {doc.readStatus === 'FAILED' && !doc.retakeReason && (
         <>
           <Notice $tone="danger">
             <Icon name="alertCircle" size={16} />
-            서류를 읽지 못했습니다. 흐리거나 잘린 사진일 수 있으니 다시 찍어 주세요.
+            서류를 읽지 못했습니다. 흐리거나 잘린 사진이면 다시 찍어 주세요. 사진에 문제가 없으면 관리팀으로 넘기면
+            관리팀이 직접 입력합니다.
           </Notice>
           {doc.status === 'MECHANIC_PENDING' && (
-            <Button variant="primary" size="lg" block icon="camera" onClick={() => setDialog('cancel')}>
-              다시 촬영
-            </Button>
+            <ActionBar>
+              <Button size="lg" variant="danger" onClick={() => setDialog('cancel')}>
+                취소 · 다시 찍기
+              </Button>
+              <Button size="lg" variant="primary" icon="check" loading={confirm.isPending} onClick={onConfirm}>
+                관리팀으로 넘기기
+              </Button>
+            </ActionBar>
           )}
         </>
       )}
@@ -468,12 +498,7 @@ export function MechanicDocumentPage() {
               <Button size="lg" variant="danger" onClick={() => setDialog('withdraw')}>
                 등록 취소
               </Button>
-              <Button
-                size="lg"
-                variant="primary"
-                icon="camera"
-                onClick={() => navigate(`/mechanic/register/${doc.direction}?reshoot=${doc.id}`)}
-              >
+              <Button size="lg" variant="primary" icon="camera" onClick={reshoot}>
                 다시 찍기
               </Button>
             </ActionBar>
@@ -506,7 +531,7 @@ export function MechanicDocumentPage() {
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === 'withdraw'}
-        title="반려된 문서의 등록을 취소할까요?"
+        title={openRetake ? '이 문서의 등록을 취소할까요?' : '반려된 문서의 등록을 취소할까요?'}
         confirmLabel="등록 취소"
         confirmVariant="danger"
         loading={withdraw.isPending}

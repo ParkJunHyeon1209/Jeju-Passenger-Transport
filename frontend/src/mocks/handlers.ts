@@ -54,6 +54,10 @@ const today = () => toYmd(new Date())
 const isToday = (iso: string) => iso.startsWith(today())
 const findDoc = (id: unknown) => docs.find((d) => d.id === Number(id))
 const myDoc = (id: unknown) => docs.find((d) => d.id === Number(id) && d.registeredById === me())
+/** 처리하지 않은 반려 문서 */
+const isOpenRejected = (d: DocRecord) => d.status === 'REJECTED' && !d.rejectResolution
+/** AI 판독이 재촬영을 요구했는데 아직 다시 찍거나 취소하지 않은 문서 */
+const isOpenRetake = (d: DocRecord) => d.status === 'MECHANIC_PENDING' && Boolean(d.retakeReason)
 
 /* ---------- 판독 흉내: 등록 뒤 약 2.5초 대기, 약 4.5초 판독 ---------- */
 
@@ -263,9 +267,8 @@ function shiftStatus(userId: number, date: string): ShiftStatusView {
   const user = users.find((u) => u.id === userId)!
   const mine = docs.filter((d) => d.registeredById === userId && d.registeredAt.startsWith(date) && d.direction === 'OUT')
   const outCount = mine.filter((d) => d.status !== 'MECHANIC_CANCELLED' && d.status !== 'REJECTED').length
-  const openRejectedCount = docs.filter(
-    (d) => d.registeredById === userId && d.status === 'REJECTED' && !d.rejectResolution,
-  ).length
+  const openRejectedCount = docs.filter((d) => d.registeredById === userId && isOpenRejected(d)).length
+  const openRetakeCount = docs.filter((d) => d.registeredById === userId && isOpenRetake(d)).length
   const result = closings.get(closingKey(userId, date)) ?? null
   return {
     shiftDate: date,
@@ -273,11 +276,12 @@ function shiftStatus(userId: number, date: string): ShiftStatusView {
     outCount,
     pendingMechanicCount: mine.filter((d) => d.status === 'MECHANIC_PENDING').length,
     openRejectedCount,
+    openRetakeCount,
     closingDeadlineAt: deadlineOf(date).toISOString(),
     closing: result
       ? { result, resultLabel: result, outCount, closedAt: new Date().toISOString(), processedBy: userId, note: null }
       : null,
-    canRegisteredAll: outCount > 0 && openRejectedCount === 0,
+    canRegisteredAll: outCount > 0 && openRejectedCount === 0 && openRetakeCount === 0,
     canNoUsage: outCount === 0,
   }
 }
@@ -527,7 +531,7 @@ export const handlers = [
     if (result === 'NO_USAGE' && !status.canNoUsage)
       return fail(409, 'HAS_OUT', '이번 근무조에 출고 등록이 있어 "쓴 부품 없음"을 고를 수 없습니다.')
     if (result === 'REGISTERED_ALL' && !status.canRegisteredAll)
-      return fail(409, 'CANNOT_CLOSE', '출고 등록이 없거나 처리하지 않은 반려 문서가 있습니다.')
+      return fail(409, 'CANNOT_CLOSE', '출고 등록이 없거나 처리하지 않은 반려·재촬영 요구 문서가 있습니다.')
     closings.set(closingKey(me(), shiftDate), result)
     return HttpResponse.json(shiftStatus(me(), shiftDate))
   }),
@@ -546,7 +550,10 @@ export const handlers = [
 
   http.get(`${API}/documents/mine/rejected`, async () => {
     await delay(200)
-    const list = docs.filter((d) => d.registeredById === me() && d.status === 'REJECTED' && !d.rejectResolution)
+    // 처리하지 않은 반려 문서 + AI 판독이 재촬영을 요구한 문서(정비원 홈 '다시 찍어야 할 문서')
+    const list = docs
+      .filter((d) => d.registeredById === me() && (isOpenRejected(d) || isOpenRetake(d)))
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
     return HttpResponse.json(list.map(toMechanicDto))
   }),
 
@@ -570,6 +577,7 @@ export const handlers = [
     const doc = myDoc(params.id)
     if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
     if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
+    if (doc.retakeReason) return fail(409, 'RETAKE_REQUIRED', 'AI 판독이 다시 찍기를 요청한 문서입니다. 다시 찍거나 등록을 취소해 주세요.')
     doc.status = 'REVIEW_PENDING'
     doc.version++
     return HttpResponse.json(toMechanicDto(doc))
@@ -588,8 +596,13 @@ export const handlers = [
   http.post(`${API}/documents/mine/:id/withdraw`, async ({ params }) => {
     await delay(400)
     const doc = myDoc(params.id)
-    if (!doc || doc.status !== 'REJECTED' || doc.rejectResolution)
-      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려 문서가 아닙니다.')
+    if (doc && isOpenRetake(doc)) {
+      doc.status = 'MECHANIC_CANCELLED'
+      doc.version++
+      return HttpResponse.json(toMechanicDto(doc))
+    }
+    if (!doc || !isOpenRejected(doc))
+      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려·재촬영 요구 문서가 아닙니다.')
     doc.rejectResolution = 'WITHDRAWN'
     doc.version++
     return HttpResponse.json(toMechanicDto(doc))
@@ -598,11 +611,13 @@ export const handlers = [
   http.post(`${API}/documents/mine/:id/reshoot`, async ({ params, request }) => {
     await delay(700)
     const original = myDoc(params.id)
-    if (!original || original.status !== 'REJECTED' || original.rejectResolution)
-      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려 문서가 아닙니다.')
+    if (!original || !(isOpenRejected(original) || isOpenRetake(original)))
+      return fail(409, 'NOT_OPEN_REJECTED', '처리하지 않은 반려·재촬영 요구 문서가 아닙니다.')
     const form = await request.formData()
     const doc = registerDoc(original.direction, form.get('photo'), original.id)
-    original.rejectResolution = 'RESHOT'
+    // 재촬영 요구 문서는 관리팀에 간 적이 없으므로 취소로 닫음. 반려 문서는 다시 촬영으로 기록
+    if (isOpenRetake(original)) original.status = 'MECHANIC_CANCELLED'
+    else original.rejectResolution = 'RESHOT'
     original.version++
     return HttpResponse.json(toMechanicDto(doc))
   }),

@@ -185,9 +185,9 @@ export function ClosingPage() {
             <dt>출고 등록</dt>
             <dd>{shift.outCount}건</dd>
           </div>
-          <div className={shift.openRejectedCount > 0 ? 'alert' : undefined}>
-            <dt>반려 문서</dt>
-            <dd>{shift.openRejectedCount}건</dd>
+          <div className={shift.openRejectedCount + shift.openRetakeCount > 0 ? 'alert' : undefined}>
+            <dt>다시 찍을 문서</dt>
+            <dd>{shift.openRejectedCount + shift.openRetakeCount}건</dd>
           </div>
           <div>
             <dt>마감 기한</dt>
@@ -210,12 +210,12 @@ export function ClosingPage() {
         </Facts>
       </Panel>
 
-      {shift.openRejectedCount > 0 && (
+      {shift.openRejectedCount + shift.openRetakeCount > 0 && (
         <Notice $tone="warning">
           <Icon name="alert" size={16} />
           <span>
-            반려된 문서를 다시 찍거나 등록 취소해야 ‘출고 등록 모두 완료’를 고를 수 있습니다.{' '}
-            <Link to="/mechanic">홈에서 반려된 문서 보기 →</Link>
+            관리팀이 반려했거나 AI 판독이 다시 찍기를 요청한 문서를 다시 찍거나 등록 취소해야 ‘출고 등록 모두 완료’를
+            고를 수 있습니다. <Link to="/mechanic">홈에서 다시 찍어야 할 문서 보기 →</Link>
           </span>
         </Notice>
       )}

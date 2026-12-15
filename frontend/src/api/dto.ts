@@ -108,6 +108,11 @@ export interface MechanicDocumentView {
   status: DocStatus
   readStatus: ReadStatus
   readError: string | null
+  /**
+   * AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 찍으라고 한 사유. 없으면 null.
+   * 시스템 오류로 인한 판독 실패(readError)와 다름. 백엔드 미구현이라 없으면 null로 봄
+   */
+  retakeReason?: string | null
   docType: string | null
   rawVendor: string | null
   vendorName: string | null
@@ -239,6 +244,8 @@ export interface ShiftStatusView {
   outCount: number
   pendingMechanicCount: number
   openRejectedCount: number
+  /** AI 판독이 재촬영을 요구했는데 아직 다시 찍거나 취소하지 않은 문서 수(백엔드 미구현이면 0) */
+  openRetakeCount?: number
   closingDeadlineAt: string
   closing: ClosingView | null
   canRegisteredAll: boolean

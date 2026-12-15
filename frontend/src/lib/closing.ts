@@ -88,6 +88,7 @@ export function closingBlockedReason(
 ): string | null {
   if (value === 'REGISTERED_ALL') {
     if (shift.openRejectedCount > 0) return `반려 문서 ${shift.openRejectedCount}건 처리 필요`
+    if (shift.openRetakeCount > 0) return `재촬영 ${shift.openRetakeCount}건 처리 필요`
     if (shift.outCount === 0) return '출고 등록 없음'
   }
   if (value === 'NO_USAGE' && shift.outCount > 0) return `출고 등록 ${shift.outCount}건 있음`
