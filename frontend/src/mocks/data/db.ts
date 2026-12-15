@@ -412,6 +412,8 @@ interface NewDoc {
   items: ItemSeed[]
   autoForwarded?: boolean
   approvedAt?: Date
+  /** AI 판독이 재촬영을 요구한 사유(readStatus FAILED와 같이 씀) */
+  retakeReason?: string
 }
 
 let docSeq = 0
@@ -453,6 +455,7 @@ export function addDoc(input: NewDoc): DocRecord {
     amount: null,
     rejectReason: null,
     rejectResolution: null,
+    retakeReason: input.retakeReason ?? null,
     photoUrl: input.photoUrl,
     items,
     documentIssues: [],
@@ -727,6 +730,18 @@ function seedToday() {
       { raw: '구리스', method: 'REGISTERED_MATCH', code: 'OIL-ALL-002', qty: 1 },
       { raw: '엔진오일', method: 'REGISTERED_WITH_VEHICLE', code: 'OIL-IC-001', qty: 18 },
     ],
+  })
+  // AI 판독이 사진이 흐리다며 재촬영을 요구한 문서 → 정비원 홈 '다시 찍어야 할 문서' 시연용
+  addDoc({
+    direction: 'IN',
+    docType: '거래명세서',
+    registeredById: 1,
+    registeredAt: dayAt(0, 10, 40),
+    photoUrl: doc04,
+    status: 'MECHANIC_PENDING',
+    readStatus: 'FAILED',
+    retakeReason: '사진이 흐려 글자를 읽을 수 없습니다. 서류 전체가 나오게 밝은 곳에서 다시 찍어 주세요.',
+    items: [],
   })
   // 정비원(고동현)이 아직 확인하지 않은 문서 → 정비원 화면 M-06 시연용(화면을 열고 3분 뒤 관리팀으로 자동으로 넘어감)
   addDoc({

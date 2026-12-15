@@ -210,6 +210,8 @@ export interface DocumentSummary {
   rejectReason: string | null
   /** 반려 문서를 정비원이 처리했는지(다시 촬영·등록 취소). 처리 전이면 null */
   rejectResolution: 'RESHOT' | 'WITHDRAWN' | null
+  /** AI 판독이 사진 품질 때문에 다시 찍으라고 한 사유(정비원 화면). 없으면 null */
+  retakeReason?: string | null
 }
 
 export interface DocumentDetail extends DocumentSummary {
@@ -252,6 +254,8 @@ export interface CurrentShift {
   pendingConfirmCount: number
   /** 처리하지 않은 반려 문서 수 */
   openRejectedCount: number
+  /** AI 판독이 재촬영을 요구했는데 처리하지 않은 문서 수 */
+  openRetakeCount: number
   result: ClosingResult | null
   canRegisteredAll: boolean
   canNoUsage: boolean
