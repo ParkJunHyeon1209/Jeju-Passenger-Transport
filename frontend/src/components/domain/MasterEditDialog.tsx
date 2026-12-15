@@ -254,22 +254,25 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
 
 function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
   const types = useVehicleTypesQuery()
+  const [plate, setPlate] = useState(row.plateNo)
   const [typeId, setTypeId] = useState(row.typeId)
   const [year, setYear] = useState(String(row.modelYear))
 
   const build = (): MasterUpdate | string => {
+    const plateNo = plate.replace(/\s+/g, '')
     const modelYear = toNumber(year)
+    if (!plateNo) return '차량번호를 입력해 주세요.'
     if (!typeId) return '차종을 골라 주세요.'
     if (!Number.isInteger(modelYear) || modelYear < 1990 || modelYear > maxYear)
       return `연식은 1990~${maxYear} 사이로 입력해 주세요.`
-    return { type: 'vehicles', id: row.id, vehicleTypeId: typeId, modelYear }
+    return { type: 'vehicles', id: row.id, plateNo, vehicleTypeId: typeId, modelYear }
   }
 
   return (
     <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-      <ReadOnly>
-        차량번호<b>{row.plateNo}</b>
-      </ReadOnly>
+      <Field label="차량번호">
+        <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="예: 제주70자1234" required />
+      </Field>
       <Grid2>
         <Field label="차종">
           <Dropdown
@@ -285,7 +288,6 @@ function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
           <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
         </Field>
       </Grid2>
-      <Hint>차량번호를 바꾸려면 새 차량으로 추가하고 이 차량을 삭제해 주세요.</Hint>
     </Form>
   )
 }

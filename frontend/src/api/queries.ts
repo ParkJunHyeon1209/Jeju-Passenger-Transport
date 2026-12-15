@@ -545,7 +545,7 @@ export function useUpdateSettingMutation() {
 export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
   | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number; openingStock: number }
-  | { type: 'vehicles'; id: number; vehicleTypeId: number; modelYear: number }
+  | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; id: number; name: string }
 
 const invalidateMaster = (client: QueryClient) => {

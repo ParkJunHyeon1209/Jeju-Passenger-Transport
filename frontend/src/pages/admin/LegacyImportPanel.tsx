@@ -20,6 +20,7 @@ import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { TabCount } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
+import { Icon } from '@/components/ui/Icon'
 import { formatNumber } from '@/lib/format'
 import type { StatusTone } from '@/styles/theme'
 
@@ -155,6 +156,27 @@ const TextChip = styled.span`
   small {
     font-size: 11px;
     color: ${({ theme }) => theme.colors.textSub};
+  }
+`
+
+const ChipRemove = styled.button`
+  display: inline-flex;
+  align-self: center;
+  margin: 0 -4px 0 0;
+  padding: 1px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: ${({ theme }) => theme.colors.textMuted};
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: ${({ theme }) => theme.status.danger.bg};
+    color: ${({ theme }) => theme.colors.danger};
+  }
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
   }
 `
 
@@ -498,6 +520,16 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
     }
   }
 
+  /** 묶음 안의 표기 하나만 제외(‘제외함’에서 되돌릴 수 있음) */
+  const excludeOne = async (item: CandidateGroup['items'][number]) => {
+    try {
+      await action.mutateAsync({ type: 'exclude', ids: [item.id], reason: null })
+      toast(`‘${item.rawText}’ 표기를 제외했습니다. ‘제외함’에서 되돌릴 수 있습니다.`, 'warning')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
   /** 서버가 한 번에 몇 묶음씩만 하므로 남은 수가 0이 될 때까지 이어서 부름 */
   const runSuggest = async () => {
     let total = 0
@@ -604,6 +636,17 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                           {i.rawText}
                           {g.items.length > 1 && <small>×{i.count}</small>}
                           {i.rawPartNo && <small>{i.rawPartNo}</small>}
+                          {g.items.length > 1 && (
+                            <ChipRemove
+                              type="button"
+                              aria-label={`‘${i.rawText}’ 표기만 제외`}
+                              title="이 표기만 제외"
+                              disabled={action.isPending}
+                              onClick={() => excludeOne(i)}
+                            >
+                              <Icon name="x" size={12} />
+                            </ChipRemove>
+                          )}
                         </TextChip>
                       ))}
                     </Texts>
