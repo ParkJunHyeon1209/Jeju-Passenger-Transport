@@ -212,6 +212,8 @@ export interface DocumentSummary {
   rejectResolution: 'RESHOT' | 'WITHDRAWN' | null
   /** AI 판독이 사진 품질 때문에 다시 찍으라고 한 사유(정비원 화면). 없으면 null */
   retakeReason?: string | null
+  /** 이 문서가 다시 찍은 원래 문서(반려·재촬영 요구 문서) id(정비원 화면). 없으면 null */
+  reshootOfId?: number | null
 }
 
 export interface DocumentDetail extends DocumentSummary {

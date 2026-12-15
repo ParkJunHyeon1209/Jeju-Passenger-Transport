@@ -201,6 +201,17 @@ export const useMechanicConfirmMutation = (id: number) =>
 export const useMechanicCancelMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
+/**
+ * 다시 찍은 문서를 취소한 뒤, 원래 반려 문서가 다시 열렸는지(반려 미처리) 확인.
+ * 열려 있으면 그 문서를, 아니면 null을 돌려준다(다시 찍기를 원래 문서와 이을지 정할 때 씀).
+ */
+export const fetchOpenRejectedOriginal = (id: number) =>
+  api
+    .get<MechanicDocumentView>(`/documents/mine/${id}`)
+    .then(toMechanicDocument)
+    .then((doc) => (doc.status === 'REJECTED' && !doc.rejectResolution ? doc : null))
+    .catch(() => null)
+
 /** 반려 문서·재촬영 요구 문서 등록 취소 */
 export const useWithdrawMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/withdraw`))
