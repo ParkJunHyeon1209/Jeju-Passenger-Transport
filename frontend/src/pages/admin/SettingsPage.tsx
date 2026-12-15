@@ -1,12 +1,14 @@
 import styled from '@emotion/styled'
+import { useState } from 'react'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
+import { SettingEditDialog, UserCreateDialog } from '@/components/domain/SettingsDialogs'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { toast } from '@/components/ui/Toast'
-import { isLongSetting, SHIFT_LABEL } from '@/types/domain'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { isLongSetting, SHIFT_LABEL, type SettingItem } from '@/types/domain'
 
 const Grid = styled.div`
   display: grid;
@@ -24,8 +26,9 @@ const SettingList = styled.dl`
 
   div {
     display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px 16px;
+    grid-template-columns: 1fr auto auto;
+    align-items: start;
+    gap: 2px 12px;
     padding: 12px 0;
     border-top: 1px solid ${({ theme }) => theme.colors.border};
   }
@@ -55,7 +58,7 @@ const SettingList = styled.dl`
 
   /* 긴 값(판독 결과 JSON, AI 프롬프트): 이름·키 아래에 전체 폭으로 펼침 */
   div.long {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr auto;
   }
 
   div.long dd {
@@ -92,12 +95,31 @@ function prettyValue(value: string, type: string) {
   }
 }
 
-const notReady = () => toast('수정은 시안에서 동작하지 않습니다.', 'info')
-
 /** A-14 사용자, A-15 설정값 */
 export function SettingsPage() {
   const users = useUsersQuery()
   const settings = useSettingsQuery()
+  const isServerAdmin = useAuthStore((s) => s.user?.isServerAdmin ?? false)
+  const [addingUser, setAddingUser] = useState(false)
+  const [editing, setEditing] = useState<SettingItem | null>(null)
+
+  /** 줄 끝 수정 버튼. AI 연결 설정은 서버 관리 담당만 바꿀 수 있음 */
+  const editButton = (s: SettingItem) => {
+    const locked = s.serverAdminOnly && !isServerAdmin
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        icon="edit"
+        onClick={() => setEditing(s)}
+        disabled={locked}
+        title={locked ? 'AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.' : undefined}
+        aria-label={`${s.label} 수정`}
+      >
+        수정
+      </Button>
+    )
+  }
 
   return (
     <>
@@ -108,7 +130,7 @@ export function SettingsPage() {
             title="사용자"
             description="관리팀이 등록한 이메일로만 로그인할 수 있습니다."
             actions={
-              <Button size="sm" variant="primary" icon="plus" onClick={notReady}>
+              <Button size="sm" variant="primary" icon="plus" onClick={() => setAddingUser(true)}>
                 사용자 추가
               </Button>
             }
@@ -157,14 +179,7 @@ export function SettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader
-            title="운영 설정"
-            actions={
-              <Button size="sm" onClick={notReady}>
-                수정
-              </Button>
-            }
-          />
+          <CardHeader title="운영 설정" description="비워 두거나 ‘기본값으로’를 누르면 기본값을 씁니다. 바꾼 값은 수정이력에 남습니다." />
           <CardBody>
             {settings.isPending ? (
               <Loading />
@@ -174,6 +189,7 @@ export function SettingsPage() {
                   isLongSetting(s) ? (
                     <div key={s.key} className="long">
                       <dt>{s.label}</dt>
+                      {editButton(s)}
                       <small>{s.description}</small>
                       <dd>
                         <LongValue tabIndex={0} aria-label={`${s.label} 값`}>
@@ -185,6 +201,7 @@ export function SettingsPage() {
                     <div key={s.key}>
                       <dt>{s.label}</dt>
                       <dd>{s.value || '-'}</dd>
+                      {editButton(s)}
                       <small>{s.description}</small>
                     </div>
                   ),
@@ -194,6 +211,8 @@ export function SettingsPage() {
           </CardBody>
         </Card>
       </Grid>
+      {addingUser && <UserCreateDialog onClose={() => setAddingUser(false)} />}
+      {editing && <SettingEditDialog setting={editing} onClose={() => setEditing(null)} />}
     </>
   )
 }

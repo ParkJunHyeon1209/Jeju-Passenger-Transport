@@ -354,6 +354,10 @@ export interface SettingItem {
   description: string
   /** 값 형식(백엔드 SettingKey.Type: INT·TIME·DATE·LIST·MODE·URL·STRING·JSON·TEXT) */
   type: string
+  /** 비우면 쓰는 코드 기본값 */
+  defaultValue: string
+  /** AI 연결 설정: 서버 관리 담당만 바꿀 수 있음 */
+  serverAdminOnly: boolean
 }
 
 /** 줄을 따로 잡아 펼쳐 보여야 하는 긴 값(판독 결과 JSON, AI 프롬프트) */

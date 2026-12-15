@@ -433,6 +433,8 @@ export const toSetting = (s: SettingView): SettingItem => {
     label: s.description,
     value: s.value,
     type: s.type,
+    defaultValue: s.defaultValue,
+    serverAdminOnly: s.serverAdminOnly,
     // 긴 값(JSON·프롬프트)은 기본값을 그대로 적으면 화면을 덮으므로 바뀌었는지만 표시
     description:
       s.value === s.defaultValue
