@@ -117,7 +117,12 @@ const Secret = styled.code`
 `;
 
 /** 서버가 요구하는 로그인 다음 단계(백엔드 LoginStep) + 복구 코드 안내 */
-type Step = "LOGIN" | "PASSWORD_CHANGE" | "OTP_SETUP" | "OTP" | "RECOVERY_CODES";
+type Step =
+  | "LOGIN"
+  | "PASSWORD_CHANGE"
+  | "OTP_SETUP"
+  | "OTP"
+  | "RECOVERY_CODES";
 
 export function LoginPage() {
   const [params] = useSearchParams();
@@ -132,7 +137,10 @@ export function LoginPage() {
   const [newPassword, setNewPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<OtpSetup | null>(null);
-  const [recovery, setRecovery] = useState<{ codes: string[]; user: User } | null>(null);
+  const [recovery, setRecovery] = useState<{
+    codes: string[];
+    user: User;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const next = params.get("next") ?? "";
   const team = next.startsWith("/mechanic")
@@ -170,11 +178,18 @@ export function LoginPage() {
   const submitLogin = run(async () => {
     // signIn은 DONE이면 바로 이동함. 다음 단계가 있으면 이어서 진행
     const result = await signIn(email, password, next || undefined);
-    if (result.next !== "DONE" || result.recoveryCodes.length > 0) await proceed(result);
+    if (result.next !== "DONE" || result.recoveryCodes.length > 0)
+      await proceed(result);
   });
-  const submitPassword = run(async () => proceed(await firstPassword.mutateAsync(newPassword)));
-  const submitOtpSetup = run(async () => proceed(await otpConfirm.mutateAsync(code.trim())));
-  const submitOtp = run(async () => proceed(await otpVerify.mutateAsync(code.trim())));
+  const submitPassword = run(async () =>
+    proceed(await firstPassword.mutateAsync(newPassword)),
+  );
+  const submitOtpSetup = run(async () =>
+    proceed(await otpConfirm.mutateAsync(code.trim())),
+  );
+  const submitOtp = run(async () =>
+    proceed(await otpVerify.mutateAsync(code.trim())),
+  );
 
   const errorBox = error && (
     <ErrorText role="alert">
@@ -188,7 +203,6 @@ export function LoginPage() {
       인증 앱의 6자리 코드
       <Input
         type="text"
-        inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={6}
         value={code}
@@ -205,7 +219,10 @@ export function LoginPage() {
         <Panel onSubmit={submitPassword} noValidate autoComplete="off">
           <div>
             <h1>새 비밀번호 정하기</h1>
-            <p>처음 로그인했거나 임시 비밀번호로 들어왔습니다. 앞으로 쓸 비밀번호를 정해 주세요.</p>
+            <p>
+              처음 로그인했거나 임시 비밀번호로 들어왔습니다. 앞으로 쓸
+              비밀번호를 정해 주세요.
+            </p>
           </div>
           <Label>
             새 비밀번호
@@ -220,7 +237,14 @@ export function LoginPage() {
             />
           </Label>
           {errorBox}
-          <Button type="submit" variant="primary" size="lg" block loading={firstPassword.isPending} disabled={!newPassword}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            block
+            loading={firstPassword.isPending}
+            disabled={!newPassword}
+          >
             비밀번호 저장
           </Button>
         </Panel>
@@ -234,12 +258,23 @@ export function LoginPage() {
         <Panel onSubmit={submitOtpSetup} noValidate autoComplete="off">
           <div>
             <h1>인증 앱 등록</h1>
-            <p>관리팀은 인증 앱(Google Authenticator 등)으로 한 번 더 확인합니다. 앱에서 ‘설정 키 입력’으로 아래 키를 등록한 뒤, 앱에 나온 코드를 넣어 주세요.</p>
+            <p>
+              관리팀은 인증 앱(Google Authenticator 등)으로 한 번 더 확인합니다.
+              앱에서 ‘설정 키 입력’으로 아래 키를 등록한 뒤, 앱에 나온 코드를
+              넣어 주세요.
+            </p>
           </div>
           {setup && <Secret aria-label="설정 키">{setup.secret}</Secret>}
           {codeInput}
           {errorBox}
-          <Button type="submit" variant="primary" size="lg" block loading={otpConfirm.isPending} disabled={code.length !== 6}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            block
+            loading={otpConfirm.isPending}
+            disabled={code.length !== 6}
+          >
             등록하고 로그인
           </Button>
         </Panel>
@@ -257,7 +292,14 @@ export function LoginPage() {
           </div>
           {codeInput}
           {errorBox}
-          <Button type="submit" variant="primary" size="lg" block loading={otpVerify.isPending} disabled={code.length !== 6}>
+          <Button
+            type="submit"
+            variant="primary"
+            size="lg"
+            block
+            loading={otpVerify.isPending}
+            disabled={code.length !== 6}
+          >
             확인
           </Button>
         </Panel>
@@ -276,7 +318,10 @@ export function LoginPage() {
         >
           <div>
             <h1>복구 코드</h1>
-            <p>휴대폰을 잃어버렸을 때 인증 앱 대신 쓰는 코드입니다. 지금 한 번만 보여 주니 안전한 곳에 적어 두세요.</p>
+            <p>
+              휴대폰을 잃어버렸을 때 인증 앱 대신 쓰는 코드입니다. 지금 한 번만
+              보여 주니 안전한 곳에 적어 두세요.
+            </p>
           </div>
           <Codes>
             {recovery.codes.map((c) => (
@@ -358,7 +403,8 @@ export function LoginPage() {
           </div>
         </Demo>
         <Note>
-          개발 서버는 비밀번호 칸을 비워도 이메일만으로 들어갑니다. 운영 서버는 비밀번호와(관리팀은) 인증 앱 코드를 확인합니다.
+          개발 서버는 비밀번호 칸을 비워도 이메일만으로 들어갑니다. 운영 서버는
+          비밀번호와(관리팀은) 인증 앱 코드를 확인합니다.
         </Note>
       </Panel>
     </Wrap>
