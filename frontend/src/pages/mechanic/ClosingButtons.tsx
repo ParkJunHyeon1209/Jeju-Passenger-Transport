@@ -1,4 +1,4 @@
-import { closingBlockedReason } from '@/lib/closing'
+import { closingBlockedReason, useNow } from '@/lib/closing'
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useCloseShiftMutation } from '@/api/queries'
@@ -56,8 +56,9 @@ const OPTIONS: { value: Choice; label: string }[] = [
 export function ClosingButtons({ shift }: { shift: CurrentShift }) {
   const close = useCloseShiftMutation()
   const [choice, setChoice] = useState<Choice | null>(null)
+  const now = useNow()
 
-  const blockedReason = (value: Choice) => closingBlockedReason(shift, value)
+  const blockedReason = (value: Choice) => closingBlockedReason(shift, value, now)
 
   const submit = async () => {
     if (!choice) return

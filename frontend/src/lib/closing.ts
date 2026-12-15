@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { IconName } from '@/components/ui/Icon'
 import type { ClosingDay, ClosingResult, CurrentShift } from '@/types/domain'
 
@@ -38,18 +39,71 @@ export function closingState(day: ClosingDay, compact = false): { tone: ClosingT
 }
 
 
+/** 근무조 퇴근 시각(KST). 주간은 근무일 14:00, 야간은 다음 날 04:30 */
+const SHIFT_END: Record<CurrentShift['shiftType'], { addDays: number; time: string }> = {
+  DAY: { addDays: 0, time: '14:00' },
+  NIGHT: { addDays: 1, time: '04:30' },
+}
+
+function kstDate(ymd: string, addDays: number, time: string) {
+  const base = new Date(`${ymd}T00:00:00+09:00`)
+  base.setUTCDate(base.getUTCDate() + addDays)
+  const [y, m, d] = new Date(base.getTime() + 9 * 3600_000).toISOString().slice(0, 10).split('-')
+  return new Date(`${y}-${m}-${d}T${time}:00+09:00`)
+}
+
+/** 마감 버튼을 누를 수 있는 시간: 퇴근 1시간 전부터 퇴근한 날 23:59까지 */
+export function closingWindow(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType'>) {
+  const end = SHIFT_END[shift.shiftType]
+  const offAt = kstDate(shift.shiftDate, end.addDays, end.time)
+  const opensAt = new Date(offAt.getTime() - 3600_000)
+  const closesAt = new Date(kstDate(shift.shiftDate, end.addDays, '23:59').getTime() + 60_000 - 1)
+  return { opensAt, closesAt }
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** KST 기준 'M/D HH:mm' */
+export function formatKst(date: Date) {
+  const k = new Date(date.getTime() + 9 * 3600_000)
+  return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${pad(k.getUTCHours())}:${pad(k.getUTCMinutes())}`
+}
+
+/** 지금 마감 시간이 아니면 그 이유, 마감 시간이면 null */
+export function closingTimeReason(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType'>, now: Date = new Date()): string | null {
+  const { opensAt, closesAt } = closingWindow(shift)
+  if (now < opensAt) return `${formatKst(opensAt)}부터 마감 가능`
+  if (now > closesAt) return '마감 가능 시간이 지남'
+  return null
+}
+
 /**
  * 정비원 마감 버튼을 누를 수 없는 이유. 누를 수 있으면 null.
  * 서버 판단(canRegisteredAll·canNoUsage)을 따르고, 확인 안 한 문서가 있으면 화면에서도 막음.
+ * 마감은 퇴근 1시간 전부터 퇴근한 날 23:59까지만 가능.
  */
-export function closingBlockedReason(shift: CurrentShift, value: 'REGISTERED_ALL' | 'NO_USAGE'): string | null {
+export function closingBlockedReason(
+  shift: CurrentShift,
+  value: 'REGISTERED_ALL' | 'NO_USAGE',
+  now: Date = new Date(),
+): string | null {
   if (value === 'REGISTERED_ALL') {
     if (shift.openRejectedCount > 0) return `반려 문서 ${shift.openRejectedCount}건 처리 필요`
     if (shift.outCount === 0) return '출고 등록 없음'
-    if (!shift.canRegisteredAll) return '지금은 고를 수 없음'
   }
-  if (value === 'NO_USAGE' && !shift.canNoUsage) {
-    return shift.outCount > 0 ? `출고 등록 ${shift.outCount}건 있음` : '지금은 고를 수 없음'
-  }
+  if (value === 'NO_USAGE' && shift.outCount > 0) return `출고 등록 ${shift.outCount}건 있음`
+  const timeReason = closingTimeReason(shift, now)
+  if (timeReason) return timeReason
+  if (value === 'REGISTERED_ALL' && !shift.canRegisteredAll) return '지금은 고를 수 없음'
+  if (value === 'NO_USAGE' && !shift.canNoUsage) return '지금은 고를 수 없음'
   return null
+}
+
+/** 마감 시간 경계에서 버튼 상태가 바뀌도록 30초마다 현재 시각을 갱신 */
+export function useNow(intervalMs = 30_000) {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), intervalMs)
+    return () => window.clearInterval(id)
+  }, [intervalMs])
+  return now
 }

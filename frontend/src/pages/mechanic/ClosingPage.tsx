@@ -1,4 +1,4 @@
-import { closingBlockedReason } from '@/lib/closing'
+import { closingBlockedReason, closingWindow, formatKst, useNow } from '@/lib/closing'
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -49,27 +49,50 @@ const Option = styled.button<{ $selected: boolean }>`
   align-items: center;
   gap: 14px;
   width: 100%;
+  position: relative;
   min-height: 84px;
   padding: 16px;
   border-radius: ${({ theme }) => theme.radius.lg};
-  border: 2px solid ${({ theme, $selected }) => ($selected ? theme.colors.primary : theme.colors.border)};
-  background: ${({ theme, $selected }) => ($selected ? theme.colors.primarySoft : '#fff')};
+  border: 2px solid ${({ theme, $selected }) => ($selected ? theme.status.success.border : theme.colors.primary)};
+  background: ${({ theme, $selected }) => ($selected ? theme.status.success.bg : '#fff')};
+  box-shadow: ${({ theme, $selected }) => ($selected ? 'none' : `0 3px 0 ${theme.colors.primaryDark}22, ${theme.shadow.card}`)};
   text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease,
+    background 0.15s ease;
 
-  > svg {
+  .icon {
+    display: grid;
+    place-items: center;
     flex-shrink: 0;
-    color: ${({ theme, $selected }) => ($selected ? theme.colors.primary : theme.colors.textMuted)};
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    color: #fff;
+    background: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.colors.primary)};
   }
 
-  div {
+  .body {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 3px;
+    min-width: 0;
+  }
+
+  .go {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    color: ${({ theme }) => theme.colors.primary};
   }
 
   strong {
     font-size: 17px;
-    color: ${({ theme }) => theme.colors.text};
+    color: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.colors.primary)};
   }
 
   small {
@@ -77,9 +100,32 @@ const Option = styled.button<{ $selected: boolean }>`
     color: ${({ theme }) => theme.colors.textSub};
   }
 
+  &:not(:disabled):hover {
+    background: ${({ theme }) => theme.colors.primarySoft};
+  }
+
+  &:not(:disabled):active {
+    transform: translateY(2px);
+    box-shadow: ${({ theme }) => theme.shadow.card};
+  }
+
+  &:focus-visible {
+    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
+    outline-offset: 2px;
+  }
+
   &:disabled {
     cursor: not-allowed;
+  }
+
+  &:disabled:not([aria-pressed='true']) {
+    border-color: ${({ theme }) => theme.colors.border};
     background: ${({ theme }) => theme.colors.surface};
+    box-shadow: none;
+
+    .icon {
+      background: ${({ theme }) => theme.colors.borderStrong};
+    }
 
     strong {
       color: ${({ theme }) => theme.colors.textMuted};
@@ -105,11 +151,13 @@ export function ClosingPage() {
   const { data: shift, isPending, error, refetch } = useCurrentShiftQuery()
   const close = useCloseShiftMutation()
   const [choice, setChoice] = useState<ClosingResult | null>(null)
+  const now = useNow()
 
   if (isPending) return <Loading />
   if (error || !shift) return <ErrorState error={error} onRetry={refetch} />
 
-  const blockedReason = (value: 'REGISTERED_ALL' | 'NO_USAGE') => closingBlockedReason(shift, value)
+  const blockedReason = (value: 'REGISTERED_ALL' | 'NO_USAGE') => closingBlockedReason(shift, value, now)
+  const closingTime = closingWindow(shift)
 
   const submit = async () => {
     if (!choice) return
@@ -184,8 +232,10 @@ export function ClosingPage() {
             onClick={() => setChoice(option.value)}
             aria-pressed={selected}
           >
-            <Icon name={selected ? 'checkCircle' : 'calendarCheck'} size={28} />
-            <div>
+            <span className="icon">
+              <Icon name={selected ? 'checkCircle' : 'calendarCheck'} size={24} />
+            </span>
+            <div className="body">
               <strong>{option.title}</strong>
               <small>{option.text}</small>
               {reason && (
@@ -196,12 +246,14 @@ export function ClosingPage() {
               )}
               {selected && <small>선택한 결과입니다</small>}
             </div>
+            {!reason && !selected && <Icon name="chevronRight" size={22} className="go" />}
           </Option>
         )
       })}
 
       <Notice>
         <Icon name="clock" size={16} />
+        마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 그날 23:59까지)에만 할 수 있습니다.
         마감 기한({formatDateTime(shift.deadline)}) 안에는 결과만 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의 ‘정비원별 마감 현황’에 ‘미확인’으로
         표시됩니다.
       </Notice>
