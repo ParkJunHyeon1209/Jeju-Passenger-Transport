@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { ApiError } from "@/api/client";
 import {
   useAddItemMutation,
+  useAliasesQuery,
   useApproveMutation,
   useDocumentAuditQuery,
   useDocumentQuery,
@@ -14,6 +15,7 @@ import {
   useUnapproveMutation,
   useUpdateHeaderMutation,
   useUpdateItemMutation,
+  useVehicleFitQuery,
   useVehiclesQuery,
   useVendorsQuery,
   type ItemPatch,
@@ -623,6 +625,17 @@ const PartLabel = styled.span`
   line-height: 1.3;
   padding: 4px 0;
 
+  .fit {
+    font-weight: 700;
+    margin-right: 4px;
+  }
+  .fit.ok {
+    color: ${({ theme }) => theme.status.success.fg};
+  }
+  .fit.no {
+    color: ${({ theme }) => theme.status.danger.fg};
+  }
+
   small {
     font-size: 12px;
     color: ${({ theme }) => theme.colors.textSub};
@@ -786,11 +799,12 @@ function isDirty(item: DocumentItem, draft: Draft | undefined) {
 }
 
 interface PartCellProps {
-  doc: DocumentDetail;
   item: DocumentItem;
   draft: Draft | undefined;
   kinds: { id: number; name: string }[];
   parts: PartOpt[];
+  /** 출고 차량에 맞는 부품인지(입고·차량 없음·불러오는 중이면 null) */
+  fits: (partId: number, fallback: boolean | null) => boolean | null;
   disabled: boolean;
   onPick: (partId: number) => void;
   onKind: (partKindId: number) => void;
@@ -803,17 +817,17 @@ interface PartCellProps {
  * 그 종류의 표준코드를 기준 정보에서 후보로 보여 줌.
  */
 function PartCell({
-  doc,
   item,
   draft,
   kinds,
   parts,
+  fits,
   disabled,
   onPick,
   onKind,
   onRecommend,
 }: PartCellProps) {
-  const isOut = doc.direction === "OUT";
+  const mark = (fit: boolean | null) => (fit === null ? "" : fit ? "✓ " : "✗ ");
   const kind = draft?.kind;
   // 부품종류를 바꿨으면 원래 코드·후보는 버리고 그 종류의 코드를 후보로
   const partId = kind ? draft?.partId : (draft?.partId ?? item.partId);
@@ -825,9 +839,12 @@ function PartCell({
           partId: p.id,
           code: p.code,
           name: p.name,
-          fitsVehicle: null as boolean | null,
+          fitsVehicle: fits(p.id, null),
         }))
-    : item.candidates;
+    : item.candidates.map((c) => ({
+        ...c,
+        fitsVehicle: fits(c.partId, c.fitsVehicle),
+      }));
   const current =
     candidates.find((c) => c.partId === partId) ??
     parts.find((p) => p.id === partId);
@@ -838,7 +855,7 @@ function PartCell({
       text: c.name,
       label: (
         <>
-          {isOut && c.fitsVehicle !== null && (c.fitsVehicle ? "✓ " : "✗ ")}
+          {mark(c.fitsVehicle)}
           {c.name} <code>{c.code}</code>
         </>
       ),
@@ -851,6 +868,7 @@ function PartCell({
             text: current.name,
             label: (
               <>
+                {partId != null && mark(fits(partId, null))}
                 {current.name} <code>{current.code}</code>
               </>
             ),
@@ -874,9 +892,24 @@ function PartCell({
   ];
 
   const recs = item.recommendations;
+  const currentFit =
+    partId == null
+      ? null
+      : (candidates.find((c) => c.partId === partId)?.fitsVehicle ??
+        fits(partId, null));
   const label = current ? (
     <PartLabel>
-      {current.name}
+      <span>
+        {currentFit !== null && (
+          <span
+            className={`fit ${currentFit ? "ok" : "no"}`}
+            title={currentFit ? "이 차량에 맞는 부품" : "이 차량에 맞지 않는 부품"}
+          >
+            {currentFit ? "✓" : "✗"}
+          </span>
+        )}
+        {current.name}
+      </span>
       <small>
         {current.code}
         {draft?.partId !== undefined && draft.partId !== item.partId
@@ -1469,6 +1502,8 @@ function AddLineDialog({
 interface Ask {
   title: string;
   body: string[];
+  /** 저장 전에 꼭 봐야 할 경고(부품종류 불일치·차량 부적합·별칭 덮어쓰기) */
+  warnings?: string[];
   label: string;
   run: () => void | Promise<void>;
 }
@@ -1487,10 +1522,19 @@ export function ReviewDetailPage() {
   const addItem = useAddItemMutation(id);
   const { data: vendors } = useVendorsQuery();
   const { data: vehicles } = useVehiclesQuery();
+  const { data: aliases } = useAliasesQuery();
   // 모든 고친 값은 저장 전 상태로만 들고 있다가 [저장]에서 한 번에 보냄
   const [drafts, setDrafts] = useState<Drafts>({});
   const [headerDraft, setHeaderDraft] = useState<HeaderDraft | null>(null);
   const [newLines, setNewLines] = useState<NewLine[]>([]);
+  // 출고 문서면 (저장 전 값까지 반영한) 차량에 맞는 부품 id. ✓/✗ 표시에 씀
+  const fitVehicleId =
+    doc && (headerDraft?.direction ?? doc.direction) === "OUT"
+      ? headerDraft
+        ? headerDraft.vehicleId
+        : doc.vehicleId
+      : null;
+  const { data: fitSet } = useVehicleFitQuery(fitVehicleId);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -1556,6 +1600,16 @@ export function ReviewDetailPage() {
   const vehicleLabel = headerDraft
     ? vehicle && `${vehicle.vehicleType} · ${vehicle.modelYear}년식`
     : doc.vehicleLabel;
+
+  /** 차량에 맞는 부품인지. 차량 목록을 못 받았으면 서버 후보 값(fallback)을 씀 */
+  const fits = (partId: number, fallback: boolean | null) =>
+    isIn || header.vehicleId == null
+      ? null
+      : fitSet
+        ? fitSet.has(partId)
+        : headerChanged
+          ? null
+          : fallback;
 
   const setDraft = (itemId: number, patch: Draft) =>
     setDrafts((d) => ({ ...d, [itemId]: { ...d[itemId], ...patch } }));
@@ -1750,20 +1804,126 @@ export function ReviewDetailPage() {
           notes.push(
             `${i.lineNo}번 줄의 AI 추천 부품종류 ‘${d.kind.name}’을(를) 승인합니다.`,
           );
-        if (d.remember && pickedNew(i, d))
+        if (d.remember && pickedNew(i, d)) {
+          // 입고+거래처면 코드까지(거래처 전용), 아니면 부품종류만 공용 별칭으로 남음(서버 규칙)
+          const p = parts?.find((x) => x.id === d.partId);
           notes.push(
-            `‘${i.rawName}’ → ${partName(d.partId)}을(를) 별칭으로 등록해 다음 서류부터 자동으로 연결합니다.`,
+            isIn && header.vendorId != null
+              ? `‘${i.rawName}’ → ${partName(d.partId)}을(를) 이 거래처 전용 별칭으로 등록해 다음 서류부터 자동으로 연결합니다.`
+              : `‘${i.rawName}’ → ${p?.kindName ?? "고른 부품종류"}을(를) 별칭으로 등록해 다음 서류부터 이 부품종류로 연결합니다.`,
           );
+        }
       }
     }
     if (newLines.length > 0) notes.push(`줄 ${newLines.length}개를 추가합니다.`);
-    if (notes.length === 0) return saveAll();
+
+    const warnings = collectWarnings();
+    if (notes.length === 0 && warnings.length === 0) return saveAll();
     setAsk({
       title: `변경 ${pendingCount}건을 저장할까요?`,
       body: notes,
-      label: "저장",
+      warnings,
+      label: warnings.length > 0 ? "그래도 저장" : "저장",
       run: saveAll,
     });
+  };
+
+  /** 차량에 맞지 않는 코드가 연결된 줄(저장 전 값 반영, 삭제 예정·부품 아님 제외) */
+  const unfitLines = () =>
+    doc.items.flatMap((i) => {
+      const d = drafts[i.id];
+      if (d?.removeReason !== undefined || notPartOf(i, d)) return [];
+      const pid = d?.kind ? d.partId : (d?.partId ?? i.partId);
+      if (pid == null) return [];
+      const fallback =
+        pid === i.partId
+          ? (i.candidates.find((c) => c.partId === pid)?.fitsVehicle ?? null)
+          : null;
+      if (fits(pid, fallback) !== false) return [];
+      const p = parts?.find((x) => x.id === pid);
+      return [
+        `${i.lineNo}번 줄 ‘${i.rawName}’의 ${p ? `${p.name}(${p.code})` : "연결된 코드"}은(는) 이 차량(${plateNo ?? "선택한 차량"})에 맞지 않는 부품입니다.`,
+      ];
+    });
+
+  /**
+   * 저장 전에 알릴 위험한 변경.
+   * - 부품종류가 원래(서류 표기로 연결된) 종류와 달라짐
+   * - 출고 차량에 맞지 않는 코드
+   * - 별칭 등록이 같은 표기의 기존 별칭을 다른 대상으로 바꿈(서버는 덮어씀)
+   */
+  const collectWarnings = () => {
+    const warnings: string[] = [];
+    const partOf = (pid: number | null | undefined) =>
+      pid == null ? undefined : parts?.find((x) => x.id === pid);
+    const norm = (t: string) => t.replace(/\s+/g, "").toUpperCase();
+    // 입고이고 거래처가 있으면 거래처 전용 별칭, 아니면 공용 별칭에 저장됨
+    const vendorName =
+      isIn && header.vendorId != null
+        ? (vendors?.find((v) => v.id === header.vendorId)?.name ?? null)
+        : null;
+    const aliasWarning = (
+      rawName: string,
+      kindName: string,
+      fixedCode: string | null,
+    ) => {
+      const found = aliases?.find(
+        (a) =>
+          norm(a.alias) === norm(rawName) &&
+          (a.fixedVendor ?? null) === (vendorName && fixedCode ? vendorName : null),
+      );
+      if (!found) return;
+      if (found.partKind === kindName && (found.fixedCode ?? null) === fixedCode)
+        return;
+      const before = found.fixedCode
+        ? `${found.partKind} / ${found.fixedCode}`
+        : found.partKind;
+      const after = fixedCode ? `${kindName} / ${fixedCode}` : kindName;
+      warnings.push(
+        `기존 별칭 ‘${found.alias}’ → ${before}${found.fixedVendor ? `(${found.fixedVendor} 전용)` : "(공용)"}이(가) ‘${after}’(으)로 바뀝니다. 다음 서류부터 ‘${found.alias}’은(는) 모두 바뀐 대상으로 연결됩니다.`,
+      );
+    };
+
+    for (const i of dirtyItems) {
+      const d = drafts[i.id];
+      if (d.removeReason !== undefined || notPartOf(i, d)) continue;
+      const picked = pickedNew(i, d) ? partOf(d.partId) : undefined;
+      const newKind = d.kind?.name ?? picked?.kindName;
+      if (i.partKind && newKind && newKind !== i.partKind)
+        warnings.push(
+          `${i.lineNo}번 줄 ‘${i.rawName}’의 부품종류가 ‘${i.partKind}’에서 ‘${newKind}’(으)로 바뀝니다. 서류 표기와 맞는지 확인하세요. 승인하면 ‘${newKind}’ 재고가 움직입니다.`,
+        );
+      if (picked && d.remember)
+        aliasWarning(
+          i.rawName,
+          picked.kindName,
+          vendorName ? picked.code : null,
+        );
+      // AI 추천 승인은 '기억'과 상관없이 공용 별칭을 남김
+      if (d.kind?.recommended) {
+        const found = aliases?.find(
+          (a) => norm(a.alias) === norm(i.rawName) && a.fixedVendor == null,
+        );
+        if (found && (found.partKind !== d.kind.name || found.fixedCode))
+          warnings.push(
+            `AI 추천 승인으로 기존 별칭 ‘${found.alias}’ → ${found.partKind}(공용)이(가) ‘${d.kind.name}’(으)로 바뀝니다.`,
+          );
+      }
+    }
+
+    // 고치지 않은 줄도 차량에 맞지 않으면 알림(차량을 바꿨거나 전에 잘못 고른 경우)
+    warnings.push(...unfitLines());
+
+    for (const l of newLines) {
+      const p = partOf(l.partId);
+      if (!p) continue;
+      if (fits(p.id, null) === false)
+        warnings.push(
+          `추가할 줄 ‘${l.rawName}’에 고른 ${p.name}(${p.code})은(는) 이 차량에 맞지 않는 부품입니다.`,
+        );
+      if (l.remember) aliasWarning(l.rawName, p.kindName, vendorName ? p.code : null);
+    }
+    return warnings;
   };
 
   const closeRemove = () => {
@@ -2053,11 +2213,11 @@ export function ReviewDetailPage() {
                             <span className="muted">부품 아님</span>
                           ) : lineEditable ? (
                             <PartCell
-                              doc={doc}
                               item={item}
                               draft={draft}
                               kinds={kinds ?? []}
                               parts={parts ?? []}
+                              fits={fits}
                               disabled={saving}
                               onPick={(partId) => editDraft(item, { partId })}
                               onKind={(partKindId) =>
@@ -2329,11 +2489,25 @@ export function ReviewDetailPage() {
         onConfirm={() => ask?.run()}
         onClose={() => setAsk(null)}
       >
-        <ul style={{ margin: 0, paddingLeft: 18 }}>
-          {ask?.body.map((b) => (
-            <li key={b}>{b}</li>
-          ))}
-        </ul>
+        {ask?.warnings && ask.warnings.length > 0 && (
+          <Warn role="alert">
+            <Icon name="alert" size={15} />
+            <span>
+              {ask.warnings.map((w) => (
+                <span key={w} style={{ display: "block", marginBottom: 4 }}>
+                  {w}
+                </span>
+              ))}
+            </span>
+          </Warn>
+        )}
+        {ask && ask.body.length > 0 && (
+          <ul style={{ margin: 0, paddingLeft: 18 }}>
+            {ask.body.map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        )}
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -2367,11 +2541,25 @@ export function ReviewDetailPage() {
       <ConfirmDialog
         open={dialog === "approve"}
         title={`${doc.docNo}를 승인할까요?`}
-        confirmLabel="승인"
+        confirmLabel={
+          dialog === "approve" && unfitLines().length > 0 ? "그래도 승인" : "승인"
+        }
         loading={approve.isPending}
         onConfirm={onApprove}
         onClose={() => setDialog(null)}
       >
+        {dialog === "approve" && unfitLines().length > 0 && (
+          <Warn role="alert">
+            <Icon name="alert" size={15} />
+            <span>
+              {unfitLines().map((w) => (
+                <span key={w} style={{ display: "block", marginBottom: 4 }}>
+                  {w}
+                </span>
+              ))}
+            </span>
+          </Warn>
+        )}
         {doc.items.filter((i) => !i.notPart).length}개 줄이{" "}
         {isIn ? "입고" : "출고"}로 재고에 반영됩니다. 승인한 문서는 고칠 수
         없고, 잘못 승인했다면 ‘승인 취소’(사유 필수) 후 다시 처리합니다.

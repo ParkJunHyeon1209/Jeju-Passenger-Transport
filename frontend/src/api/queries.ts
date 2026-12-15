@@ -437,6 +437,18 @@ export const useStocksQuery = (vehicleId?: number) =>
     queryFn: () => api.get<StockRow[]>('/stock', { query: { vehicleId } }).then((list) => list.map(toStockItem)),
   })
 
+/**
+ * 차량에 맞는 부품 id 모음. 재고 목록(vehicleId)과 같은 차량 조건(동력원·차종·연식)을 씀.
+ * vehicleId가 없으면 부르지 않음
+ */
+export const useVehicleFitQuery = (vehicleId: number | null | undefined) =>
+  useQuery({
+    queryKey: keys.stocks(vehicleId ?? undefined),
+    queryFn: () => api.get<StockRow[]>('/stock', { query: { vehicleId: vehicleId ?? undefined } }).then((list) => list.map(toStockItem)),
+    select: (list) => new Set(list.map((s) => s.partId)),
+    enabled: vehicleId != null,
+  })
+
 export interface StockHistoryParams {
   from: string
   to: string
