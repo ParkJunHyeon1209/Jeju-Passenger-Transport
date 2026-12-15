@@ -1294,10 +1294,12 @@ export const handlers = [
     await delay(300)
     const found = vehicles.find((v) => v.id === Number(params.id))
     if (!found) return fail(404, 'NOT_FOUND', '차량을 찾을 수 없습니다.')
-    const body = (await request.json()) as { vehicleTypeId: number; modelYear: number }
+    const body = (await request.json()) as { plateNo?: string; vehicleTypeId: number; modelYear: number }
     const type = vehicleTypes.find((t) => t.id === body.vehicleTypeId)
     if (!type) return fail(400, 'INVALID_INPUT', '차종을 골라 주세요.')
-    Object.assign(found, { typeId: type.id, vehicleType: type.name, powertrain: type.powertrain, modelYear: body.modelYear })
+    const plate = body.plateNo?.replace(/\s+/g, '') || found.plateNo
+    if (vehicles.some((v) => v.id !== found.id && v.plateNo === plate)) return fail(409, 'PLATE_EXISTS', '이미 있는 차량번호입니다.')
+    Object.assign(found, { plateNo: plate, typeId: type.id, vehicleType: type.name, powertrain: type.powertrain, modelYear: body.modelYear })
     return HttpResponse.json({ id: found.id })
   }),
 
