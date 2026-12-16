@@ -6,6 +6,7 @@ import com.jeju.inventory.common.TableFiles.SheetData;
 import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.document.DocumentStatus;
+import com.jeju.inventory.document.Vat;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -93,7 +94,7 @@ public class SettlementExcel {
                 .query((rs, i) -> {
                     BigDecimal supply = rs.getBigDecimal("supply");
                     BigDecimal included = rs.getBigDecimal("included_written");
-                    BigDecimal total = included != null ? included : SettlementService.withVat(supply);
+                    BigDecimal total = included != null ? included : Vat.add(supply);
                     return row(rs.getString("doc_no"), Direction.valueOf(rs.getString("direction")).label(),
                             rs.getString("doc_type"), DocumentStatus.valueOf(rs.getString("status")).label(),
                             rs.getObject("doc_date", LocalDate.class), time(rs, "registered_at"),

@@ -8,6 +8,7 @@ import com.jeju.inventory.document.DocumentQueryService.AdminListFilter;
 import com.jeju.inventory.document.DocumentStatus;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
 import com.jeju.inventory.document.ReadStatus;
+import com.jeju.inventory.document.Vat;
 import com.jeju.inventory.reading.JobStatus;
 import com.jeju.inventory.reading.ReadingJobRepository;
 import com.jeju.inventory.shift.ShiftService;
@@ -34,15 +35,21 @@ public class DashboardService {
     private static final int MAX_OPEN = 500;
 
     private final DocumentQueryService documents;
+    private final SettlementService settlement;
     private final ShiftService shiftService;
     private final StockQueryService stockQueryService;
     private final ReadingJobRepository readingJobRepository;
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    /** 오늘(Asia/Seoul) 한 일. 입고 금액은 오늘 승인한 입고 문서의 금액(부품 아님 줄 제외). */
-    public record Today(LocalDate date, int approved, int rejected, BigDecimal inAmount, int registeredIn,
-                        int registeredOut) {
+    /**
+     * 오늘(Asia/Seoul) 한 일. 입고 금액은 오늘 승인한 입고 문서의 금액(부품 아님 줄 제외)이고 결산과 같은 계산이다.
+     *
+     * @param inAmount        부가세를 뺀 금액
+     * @param inAmountWithVat 부가세 포함 금액
+     */
+    public record Today(LocalDate date, int approved, int rejected, BigDecimal inAmount,
+                        BigDecimal inAmountWithVat, int registeredIn, int registeredOut) {
     }
 
     public record TrendDay(LocalDate date, int in, int out) {
@@ -134,18 +141,27 @@ public class DashboardService {
         Timestamp from = Timestamp.from(day.atStartOfDay(TimeConfig.KST).toInstant());
         Timestamp to = Timestamp.from(day.plusDays(1).atStartOfDay(TimeConfig.KST).toInstant());
         return jdbc.sql("""
+                        WITH %s, today_in AS (
+                            SELECT COALESCE(SUM(am.supply), 0) AS supply,
+                                   COALESCE(SUM(am.supply) FILTER (WHERE NOT am.vat_included), 0) AS excluded_supply,
+                                   COALESCE(SUM(am.written) FILTER (WHERE am.vat_included), 0) AS included_written
+                            FROM amounts am JOIN documents x ON x.id = am.document_id
+                            WHERE x.status = 'CONFIRMED' AND x.direction = 'IN'
+                              AND x.approved_at >= :from AND x.approved_at < :to
+                        )
                         SELECT COUNT(*) FILTER (WHERE status = 'CONFIRMED' AND approved_at >= :from AND approved_at < :to) AS approved,
                                COUNT(*) FILTER (WHERE rejected_at >= :from AND rejected_at < :to) AS rejected,
                                COUNT(*) FILTER (WHERE direction = 'IN' AND registered_at >= :from AND registered_at < :to) AS reg_in,
                                COUNT(*) FILTER (WHERE direction = 'OUT' AND registered_at >= :from AND registered_at < :to) AS reg_out,
-                               (SELECT COALESCE(SUM(di.quantity * di.unit_price), 0)
-                                FROM document_items di JOIN documents x ON x.id = di.document_id
-                                WHERE x.status = 'CONFIRMED' AND x.direction = 'IN' AND di.not_part = false
-                                  AND x.approved_at >= :from AND x.approved_at < :to) AS in_amount
-                        FROM documents""")
-                .param("from", from).param("to", to)
+                               (SELECT supply FROM today_in) AS in_amount,
+                               (SELECT excluded_supply FROM today_in) AS excluded_supply,
+                               (SELECT included_written FROM today_in) AS included_written
+                        FROM documents""".formatted(SettlementService.AMOUNTS))
+                .param("from", from).param("to", to).param("vatIncludedNames", settlement.vatIncludedNames())
                 .query((rs, i) -> new Today(day, rs.getInt("approved"), rs.getInt("rejected"),
-                        rs.getBigDecimal("in_amount"), rs.getInt("reg_in"), rs.getInt("reg_out"))).single();
+                        rs.getBigDecimal("in_amount"),
+                        Vat.add(rs.getBigDecimal("excluded_supply")).add(rs.getBigDecimal("included_written")),
+                        rs.getInt("reg_in"), rs.getInt("reg_out"))).single();
     }
 
     private int openRejected() {

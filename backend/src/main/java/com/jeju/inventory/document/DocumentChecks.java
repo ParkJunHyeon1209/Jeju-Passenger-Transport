@@ -40,6 +40,12 @@ public class DocumentChecks {
         return new Evaluation(ctx, DocumentChecker.check(doc, ctx), refs);
     }
 
+    /** 서류에 적힌 금액에 부가세가 이미 들어 있는지(영수증). 문서종류를 모르면 거래명세서처럼 별도로 본다. */
+    public boolean vatIncluded(Document doc) {
+        return doc.getDocType() != null && settings.getList(SettingKey.VAT_INCLUDED_DOC_NAMES).stream()
+                .anyMatch(doc.getDocType()::contains);
+    }
+
     /** 목록용 가벼운 계산: 직전단가는 보지 않는다(단가 오차는 상세에서만). 승인 가능 여부는 같다. */
     public DocumentChecker.Result evaluateLight(Document doc) {
         DocumentChecker.Context ctx = new DocumentChecker.Context(

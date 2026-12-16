@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * 결산의 부가세(PRD 7장 마): 거래명세서 단가는 부가세 별도, 영수증 금액은 부가세 포함.
+ * 결산 · 대시보드 · 문서 목록의 부가세(PRD 7장 마): 거래명세서 단가는 부가세 별도, 영수증 금액은 부가세 포함.
  * 문서마다 61,200원과 1,000원 두 줄(62,200원)을 넣고, 다른 시험의 문서와 섞이지 않게 날짜를 멀리 떨어뜨린다.
  */
 class SettlementVatTest extends ApiTest {
@@ -74,6 +74,44 @@ class SettlementVatTest extends ApiTest {
         try (Workbook book = excel(admin, "2001-03-05")) {
             assertAmounts(book, 118746, 11874, 130620);
         }
+    }
+
+    @Test
+    void 대시보드와_문서_목록도_영수증에_부가세를_또_더하지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        JsonNode before = read(admin, "/api/report/dashboard").get("today");
+        String receipt = confirmed(admin, "영수증", "2001-04-05");
+        JsonNode after = read(admin, "/api/report/dashboard").get("today");
+        // 다른 시험이 오늘 승인한 거래명세서 금액은 그대로이므로 늘어난 만큼이 이 영수증이다
+        assertThat(won(after.get("inAmount")).subtract(won(before.get("inAmount")))).isEqualByComparingTo("56546");
+        assertThat(won(after.get("inAmountWithVat")).subtract(won(before.get("inAmountWithVat"))))
+                .isEqualByComparingTo("62200");
+
+        JsonNode row = listed(admin, receipt);
+        assertThat(won(row.get("totalAmount"))).isEqualByComparingTo("56546");
+        assertThat(won(row.get("totalAmountWithVat"))).isEqualByComparingTo("62200");
+
+        // 상세도 합계는 목록과 같고, 줄의 단가는 사진과 견줄 수 있게 적힌 그대로
+        JsonNode detail = read(admin, "/api/documents/" + row.get("id").asLong());
+        assertThat(won(detail.get("totalAmount"))).isEqualByComparingTo("56546");
+        assertThat(detail.get("vatIncluded").asBoolean()).isTrue();
+        assertThat(won(detail.at("/items/0/unitPrice"))).isEqualByComparingTo("61200");
+
+        // 거래명세서와 문서종류를 못 읽은 서류는 예전처럼 부가세를 더한다
+        JsonNode statement = listed(admin, confirmed(admin, "거래명세서", "2001-04-05"));
+        assertThat(won(statement.get("totalAmount"))).isEqualByComparingTo("62200");
+        assertThat(won(statement.get("totalAmountWithVat"))).isEqualByComparingTo("68420");
+        JsonNode unknown = listed(admin, confirmed(admin, null, "2001-04-05"));
+        assertThat(won(unknown.get("totalAmountWithVat"))).isEqualByComparingTo("68420");
+    }
+
+    private JsonNode listed(MockHttpSession admin, String docNo) throws Exception {
+        for (JsonNode d : read(admin, "/api/documents?status=CONFIRMED&direction=IN&limit=500")) {
+            if (d.get("docNo").asText().equals(docNo)) {
+                return d;
+            }
+        }
+        throw new AssertionError("목록에 " + docNo + "이(가) 없음");
     }
 
     /** 부품 두 줄짜리 확정 입고 문서를 만들고 문서번호를 돌려준다. */

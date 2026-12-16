@@ -124,8 +124,8 @@ public class DocumentQueryService {
 
         List<AdminItemView> items = doc.getItems().stream()
                 .map(item -> toItemView(doc, item, eval, snapshot, vehicleInfo)).toList();
-        BigDecimal total = items.stream().filter(i -> !i.notPart()).map(AdminItemView::amount)
-                .filter(a -> a != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean vatIncluded = checks.vatIncluded(doc);
+        BigDecimal total = Vat.supplyOf(writtenAmount(doc), vatIncluded);
         var ctx = eval.context();
         Long dateDiff = doc.getDocDate() == null ? null
                 : Math.abs(ChronoUnit.DAYS.between(doc.getDocDate(), ctx.registeredDate()));
@@ -142,7 +142,7 @@ public class DocumentQueryService {
                 eval.result().canApprove(), eval.result().blockingLineCount(),
                 eval.result().documentCodes().stream().map(CheckView::of).toList(),
                 new Basis(ctx.priceTolerancePercent(), ctx.dateCheckDays(), ctx.registeredDate(), dateDiff),
-                items, total, rejectView(doc), reshootOf(doc));
+                items, total, vatIncluded, rejectView(doc), reshootOf(doc));
     }
 
     @Transactional(readOnly = true)
@@ -202,6 +202,9 @@ public class DocumentQueryService {
 
     private DocumentSummary toSummary(Document doc) {
         DocumentChecker.Result r = checks.evaluateLight(doc);
+        BigDecimal written = writtenAmount(doc);
+        boolean vatIncluded = checks.vatIncluded(doc);
+        BigDecimal supply = Vat.supplyOf(written, vatIncluded);
         return new DocumentSummary(doc.getId(), doc.getDocNo(), doc.getDirection(), doc.getStatus(),
                 doc.getReadStatus(), doc.getDocType(), doc.getVendor() == null ? null : doc.getVendor().getName(),
                 doc.getRawVendor(), doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(),
@@ -209,11 +212,12 @@ public class DocumentQueryService {
                 doc.getDocDate(), doc.getShiftDate(), doc.getRegisteredAt(),
                 new IdName(doc.getRegisteredBy().getId(), doc.getRegisteredBy().getName()),
                 doc.getMechanicDeadlineAt(), doc.isAutoForwarded(), doc.getItems().size(),
-                r.blockingLineCount(), r.canApprove(), totalAmount(doc), doc.getApprovedAt(), doc.getRejectReason(),
-                doc.getRejectResolution());
+                r.blockingLineCount(), r.canApprove(), supply, vatIncluded ? written : Vat.add(supply),
+                doc.getApprovedAt(), doc.getRejectReason(), doc.getRejectResolution());
     }
 
-    private static BigDecimal totalAmount(Document doc) {
+    /** 서류에 적힌 금액 합계. 영수증이면 부가세가 들어 있다. */
+    private static BigDecimal writtenAmount(Document doc) {
         return doc.getItems().stream()
                 .filter(i -> !i.isNotPart() && i.getQuantity() != null && i.getUnitPrice() != null)
                 .map(i -> i.getQuantity().multiply(i.getUnitPrice())).reduce(BigDecimal.ZERO, BigDecimal::add);

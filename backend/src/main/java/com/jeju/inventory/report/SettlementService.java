@@ -2,10 +2,10 @@ package com.jeju.inventory.report;
 
 import com.jeju.inventory.common.ApiException;
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.document.Vat;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -23,8 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class SettlementService {
-
-    private static final BigDecimal VAT_RATE = new BigDecimal("0.1");
 
     /** 문서종류에 부가세 포함 서류 이름이 들어 있는지. %s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames(). */
     static final String VAT_INCLUDED = """
@@ -78,7 +76,8 @@ public class SettlementService {
 
     public record Settlement(LocalDate from, LocalDate to, String dateBasis, List<PartRow> byPart,
                              List<VendorRow> byVendor, List<VehicleRow> byVehicle, List<DocRow> documents,
-                             BigDecimal totalInAmount, BigDecimal totalInAmountWithVat, int unconfirmedCount, List<DocRow> unconfirmed) {
+                             BigDecimal totalInAmount, BigDecimal totalInAmountWithVat, int unconfirmedCount,
+                             List<DocRow> unconfirmed) {
     }
 
     @Transactional(readOnly = true)
@@ -134,7 +133,7 @@ public class SettlementService {
                 .param("from", from).param("to", to).param("vatIncludedNames", vatIncludedNames)
                 .query((rs, i) -> new VendorRow((Long) rs.getObject("id"), rs.getString("name"), rs.getInt("docs"),
                         rs.getBigDecimal("amount"),
-                        withVat(rs.getBigDecimal("excluded_supply")).add(rs.getBigDecimal("included_written"))))
+                        Vat.add(rs.getBigDecimal("excluded_supply")).add(rs.getBigDecimal("included_written"))))
                 .list();
 
         List<VehicleRow> byVehicle = jdbc.sql("""
@@ -157,7 +156,7 @@ public class SettlementService {
         BigDecimal totalIn = byPart.stream().map(PartRow::inAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
         // 거래명세서는 합계에 부가세를 한 번 더하고(문서마다 버린 1원 미만이 쌓이지 않게), 영수증은 적힌 금액을 그대로 더한다
         BigDecimal includedSupply = sumIncluded(documents, DocRow::amount);
-        BigDecimal totalWithVat = withVat(totalIn.subtract(includedSupply))
+        BigDecimal totalWithVat = Vat.add(totalIn.subtract(includedSupply))
                 .add(sumIncluded(documents, DocRow::amountWithVat));
         return new Settlement(from, to, "서류 일자(없으면 등록일)", byPart, byVendor, byVehicle, documents, totalIn,
                 totalWithVat,
@@ -184,7 +183,7 @@ public class SettlementService {
                         rs.getObject("day", LocalDate.class), rs.getString("vendor_name"), rs.getString("plate_no"),
                         rs.getBigDecimal("amount"),
                         rs.getBoolean("vat_included") ? rs.getBigDecimal("written")
-                                : withVat(rs.getBigDecimal("amount")),
+                                : Vat.add(rs.getBigDecimal("amount")),
                         rs.getBoolean("vat_included"),
                         rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toInstant()))
                 .list();
@@ -198,10 +197,5 @@ public class SettlementService {
     private static BigDecimal sumIncluded(List<DocRow> documents, Function<DocRow, BigDecimal> amount) {
         return documents.stream().filter(d -> d.direction() == Direction.IN && d.vatIncluded()).map(amount)
                 .filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
-
-    /** 부가세를 뺀 금액에 10%(원 미만 버림)를 더한다(프론트 lib/money.ts와 같은 규칙). 금액이 없으면 null */
-    static BigDecimal withVat(BigDecimal supply) {
-        return supply == null ? null : supply.add(supply.multiply(VAT_RATE).setScale(0, RoundingMode.FLOOR));
     }
 }
