@@ -8,6 +8,7 @@ import com.jeju.inventory.support.ApiTest;
 import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.ShiftType;
 import com.jeju.inventory.user.User;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -49,6 +50,37 @@ class ClosingTimeTest extends ApiTest {
         mech = login(second);
         assertThat(shiftDate(mech, 0)).isEqualTo(day);
         close(mech, day, "NO_USAGE", 200);
+    }
+
+    @Test
+    void 야간_정비원이_14시_전에_등록한_출고는_전날_근무조로_센다() throws Exception {
+        User night = night("다");
+        User day = user(Role.MECHANIC);
+        clock.advanceTo(LocalTime.of(10, 0));
+        String today = LocalDate.now(clock).toString();
+        String yesterday = LocalDate.now(clock).minusDays(1).toString();
+
+        // 같은 오전 10시라도 야간은 전날, 주간은 오늘 근무조
+        MockHttpSession nightMech = login(night);
+        assertThat(documentShiftDate(nightMech, register(nightMech, "OUT"))).isEqualTo(yesterday);
+        JsonNode current = read(nightMech, "/api/shift/mine").get(0);
+        assertThat(current.get("shiftDate").asText()).isEqualTo(yesterday);
+        assertThat(current.get("outCount").asInt()).isEqualTo(1);
+        MockHttpSession dayMech = login(day);
+        assertThat(documentShiftDate(dayMech, register(dayMech, "OUT"))).isEqualTo(today);
+        assertThat(shiftDate(dayMech, 0)).isEqualTo(today);
+
+        // 관리팀 7일 표는 날짜 칸이 모두 같고, 출고는 각자의 근무조 날짜 칸에 들어간다
+        JsonNode week = read(admin(), "/api/report/dashboard").get("week");
+        assertThat(weekOut(week, night, yesterday)).isEqualTo(1);
+        assertThat(weekOut(week, night, today)).isZero();
+        assertThat(weekOut(week, day, yesterday)).isZero();
+        assertThat(weekOut(week, day, today)).isEqualTo(1);
+
+        clock.advanceTo(LocalTime.of(14, 0)); // 야간 근무가 시작되면 오늘 근무조
+        nightMech = login(night);
+        assertThat(documentShiftDate(nightMech, register(nightMech, "OUT"))).isEqualTo(today);
+        assertThat(shiftDate(nightMech, 0)).isEqualTo(today);
     }
 
     @Test
@@ -103,6 +135,23 @@ class ClosingTimeTest extends ApiTest {
     /** 0 = 지금 근무조, 1 = 바로 전 근무조. */
     private String shiftDate(MockHttpSession mech, int index) throws Exception {
         return read(mech, "/api/shift/mine").get(index).get("shiftDate").asText();
+    }
+
+    private String documentShiftDate(MockHttpSession mech, long id) throws Exception {
+        return read(mech, "/api/documents/mine/" + id).get("shiftDate").asText();
+    }
+
+    private int weekOut(JsonNode week, User user, String day) {
+        for (JsonNode row : week) {
+            if (row.get("userId").asLong() == user.getId()) {
+                for (JsonNode cell : row.get("days")) {
+                    if (cell.get("shiftDate").asText().equals(day)) {
+                        return cell.get("outCount").asInt();
+                    }
+                }
+            }
+        }
+        throw new AssertionError(user.getName() + "의 " + day + " 칸이 없음");
     }
 
     private JsonNode close(MockHttpSession mech, String day, String result, int expected) throws Exception {

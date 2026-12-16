@@ -82,7 +82,7 @@ public class ShiftService {
     @Transactional(readOnly = true)
     public List<ShiftStatusView> mechanicStatus(LoginUser me) {
         User user = mechanicWithShift(me);
-        LocalDate current = currentShiftDate();
+        LocalDate current = currentShiftDate(user.getShiftType());
         List<ShiftStatusView> result = new ArrayList<>();
         for (LocalDate day : List.of(current, current.minusDays(1))) {
             result.add(statusOf(user, day));
@@ -96,7 +96,7 @@ public class ShiftService {
         if (result == null || result.byAdmin()) {
             throw ApiException.badRequest("INVALID_RESULT", "정비원 마감은 출고 등록 다 했음 또는 사용 부품 없음입니다.");
         }
-        LocalDate current = currentShiftDate();
+        LocalDate current = currentShiftDate(user.getShiftType());
         if (shiftDate == null || shiftDate.isAfter(current) || shiftDate.isBefore(current.minusDays(1))) {
             throw ApiException.badRequest("INVALID_SHIFT_DATE", "지금 근무조나 바로 전 근무조만 마감할 수 있습니다.");
         }
@@ -153,7 +153,7 @@ public class ShiftService {
         LocalDate from = settings.getDate(SettingKey.CLOSING_CHECK_START_DATE);
         LocalTime deadlineTime = settings.getTime(SettingKey.CLOSING_DEADLINE_TIME);
         Instant now = Instant.now(clock);
-        LocalDate last = currentShiftDate();
+        LocalDate last = currentShiftDate(ShiftType.DAY); // 기한이 지난 날만 고르므로 야간도 이 날짜까지 보면 된다
         Map<String, Counts> counts = countsSince(from);
         Map<String, ShiftClosing> closings = new HashMap<>();
         closingRepository.findByShiftDateGreaterThanEqual(from)
@@ -189,7 +189,8 @@ public class ShiftService {
     /** 관리팀: 정비원별 최근 7일 마감 현황(A-06, A-10). 오래된 날부터. */
     @Transactional(readOnly = true)
     public List<WeekRow> week() {
-        LocalDate today = currentShiftDate();
+        // 표의 날짜 칸은 모두 같아야 하므로 먼저 시작하는 주간에 맞춘다. 아직 시작 전인 야간 칸은 '마감 전'으로 보인다
+        LocalDate today = currentShiftDate(ShiftType.DAY);
         LocalDate from = today.minusDays(6);
         LocalDate checkFrom = settings.getDate(SettingKey.CLOSING_CHECK_START_DATE);
         LocalTime deadlineTime = settings.getTime(SettingKey.CLOSING_DEADLINE_TIME);
@@ -266,9 +267,9 @@ public class ShiftService {
         }
     }
 
-    LocalDate currentShiftDate() {
-        return ShiftCalculator.shiftDate(Instant.now(clock), settings.getTime(SettingKey.SHIFT_DAY_START),
-                TimeConfig.KST);
+    private LocalDate currentShiftDate(ShiftType shiftType) {
+        return ShiftCalculator.shiftDate(Instant.now(clock), shiftType, settings.getTime(SettingKey.SHIFT_DAY_START),
+                settings.getTime(SettingKey.SHIFT_NIGHT_START), TimeConfig.KST);
     }
 
     private ShiftStatusView statusOf(User user, LocalDate day) {
