@@ -196,7 +196,7 @@ export function RegisterPage() {
         </Preview>
       ) : (
         <Capture>
-          <input type="file" accept="image/*" capture="environment" onChange={onFile} />
+          <input type="file" accept="image/*" onChange={onFile} />
           {preparing ? (
             <Spinner $size={32} />
           ) : (
@@ -229,7 +229,7 @@ export function RegisterPage() {
       <Actions>
         {previewUrl && (
           <Retake>
-            <input type="file" accept="image/*" capture="environment" onChange={onFile} />
+            <input type="file" accept="image/*" onChange={onFile} />
             <Icon name="camera" size={18} />
             다시 찍기
           </Retake>
