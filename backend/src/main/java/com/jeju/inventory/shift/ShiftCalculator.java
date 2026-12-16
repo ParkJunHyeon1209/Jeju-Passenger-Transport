@@ -1,5 +1,6 @@
 package com.jeju.inventory.shift;
 
+import com.jeju.inventory.user.ShiftType;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -25,5 +26,15 @@ public final class ShiftCalculator {
     /** 마감 미확인 표시 시각: 근무조 날짜 다음 날 마감 기한 시각(기본 07:00). */
     public static Instant closingDeadline(LocalDate shiftDate, LocalTime deadlineTime, ZoneId zone) {
         return shiftDate.plusDays(1).atTime(deadlineTime).atZone(zone).toInstant();
+    }
+
+    /**
+     * 마감할 수 있게 되는 시각: 퇴근 1시간 전(M-03). 너무 일찍 눌러 마감이 의미 없어지는 것을 막는다.
+     * 주간 퇴근은 야간 시작 시각(기본 14:00), 야간 퇴근은 자정으로 정해져 있어 설정값이 따로 없다.
+     */
+    public static Instant closingOpensAt(LocalDate shiftDate, ShiftType shiftType, LocalTime nightStart, ZoneId zone) {
+        LocalDateTime off = shiftType == ShiftType.DAY
+                ? shiftDate.atTime(nightStart) : shiftDate.plusDays(1).atStartOfDay();
+        return off.minusHours(1).atZone(zone).toInstant();
     }
 }

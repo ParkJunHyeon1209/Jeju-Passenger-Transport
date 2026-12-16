@@ -16,6 +16,7 @@ import com.jeju.inventory.support.MutableClock;
 import com.jeju.inventory.support.TestDatabaseConfig;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -256,6 +257,7 @@ class AcceptanceTest {
 
     @Test
     void 사용_부품_없음은_출고가_없을_때만() throws Exception {
+        clock.advanceTo(LocalTime.of(13, 30)); // 주간 근무조가 마감할 수 있는 시간
         MockHttpSession mech = login("mech.c@example.com");
         JsonNode current = body(mvc.perform(get("/api/shift/mine").session(mech))).get(0);
         assertThat(current.get("canNoUsage").asBoolean()).isTrue();
@@ -281,6 +283,7 @@ class AcceptanceTest {
 
     @Test
     void 출고_등록_다_했음은_정비원_확인_대기가_있어도_된다() throws Exception {
+        clock.advanceTo(LocalTime.of(23, 30)); // 야간 근무조가 마감할 수 있는 시간
         MockHttpSession mech = login("mech.d@example.com");
         String shiftDate = body(mvc.perform(get("/api/shift/mine").session(mech))).get(0)
                 .get("shiftDate").asText();

@@ -238,11 +238,11 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 |---|---|
 | 화면 | `/mechanic/closing` |
 | 입력 | `shiftDate`, `result`(`REGISTERED_ALL` 출고 등록 다 했음 / `NO_USAGE` 사용 부품 없음), `note` |
-| 처리 | 1) 근무조가 있는 정비원만<br>2) 지금 근무조와 **바로 전 근무조만** 마감·변경 가능<br>3) 버튼 조건 확인([7.4.3](#743-마감-버튼-조건))<br>4) 첫 마감은 "근무조 마감", 결과를 바꾸면 "마감 결과 변경"으로 수정이력에 남김(그때 출고 건수·마감 기한 포함). 같은 결과를 다시 누르면 기록이 늘지 않음 |
+| 처리 | 1) 근무조가 있는 정비원만<br>2) 지금 근무조와 **바로 전 근무조만** 마감·변경 가능<br>3) 마감 가능 시간 확인(서버 시각, [7.4.2](#742-마감-기한))<br>4) 버튼 조건 확인([7.4.3](#743-마감-버튼-조건))<br>5) 첫 마감은 "근무조 마감", 결과를 바꾸면 "마감 결과 변경"으로 수정이력에 남김(그때 출고 건수·마감 기한 포함). 같은 결과를 다시 누르면 기록이 늘지 않음 |
 | 출력 | 근무조 상태 2건(지금·바로 전): 근무조 날짜, 출고 건수, 확인 대기 건수, 처리 안 한 반려 수, 마감 기한, 마감 결과, `canRegisteredAll`, `canNoUsage` |
-| 예외 | 근무조 없음 `400 NO_SHIFT`, 잘못된 결과 `400 INVALID_RESULT`, 범위 밖 날짜 `400 INVALID_SHIFT_DATE`, 출고 0건인데 등록 다 했음 `409 NO_OUT_DOCUMENT`, 반려 미처리 `409 REJECTED_EXISTS`, 출고가 있는데 사용 부품 없음 `409 OUT_DOCUMENT_EXISTS` |
+| 예외 | 근무조 없음 `400 NO_SHIFT`, 잘못된 결과 `400 INVALID_RESULT`, 범위 밖 날짜 `400 INVALID_SHIFT_DATE`, 퇴근 1시간 전보다 이름 `409 CLOSING_NOT_OPEN`, 마감 기한 지남 `409 CLOSING_DEADLINE_PASSED`, 출고 0건인데 등록 다 했음 `409 NO_OUT_DOCUMENT`, 반려 미처리 `409 REJECTED_EXISTS`, 출고가 있는데 사용 부품 없음 `409 OUT_DOCUMENT_EXISTS` |
 | 화면 표시 | 누를 수 없는 버튼은 이유를 바로 아래 보여 줌("반려 문서 N건 처리 필요", "출고 등록 없음", "출고 등록 N건 있음") |
-| 완료 기준 | 서버 판단(`can*`)과 화면 버튼 상태가 같다 / 기한을 넘겨 마감해도 기록에서 기한 초과를 알 수 있다 |
+| 완료 기준 | 서버 판단(`can*`, 건수 조건)과 화면 버튼 상태가 같다 / 마감 가능 시간 밖의 마감과 결과 변경은 서버가 거절하고 기록을 바꾸지 않는다 |
 
 ### F-07 재고 조회·등록 내역 (정비원)
 
@@ -613,6 +613,8 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 
 ```
 마감 기한 = (근무조 날짜 + 1일) closing.deadline_time(07:00), Asia/Seoul
+마감 시작 = 퇴근 1시간 전. 주간 = shift.night_start(14:00) − 1시간 = 13:00, 야간 = 자정 − 1시간 = 23:00
+마감 가능 = 마감 시작 ≤ 지금 < 마감 기한
 ```
 
 #### 7.4.3 마감 버튼 조건
@@ -676,6 +678,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | | `REASON_REQUIRED` | 400 | 반려·승인 취소·줄 삭제 사유 없음 |
 | | `NEGATIVE_VALUE` · `NAME_REQUIRED` · `PART_INACTIVE` · `NOT_RECOMMENDED` | 400 | 값 오류 |
 | 근무조 | `NO_SHIFT` · `INVALID_RESULT` · `INVALID_SHIFT_DATE` · `NOT_MECHANIC` | 400 | 입력 |
+| | `CLOSING_NOT_OPEN` · `CLOSING_DEADLINE_PASSED` | 409 | 마감 가능 시간이 아님 |
 | | `NO_OUT_DOCUMENT` · `REJECTED_EXISTS` · `OUT_DOCUMENT_EXISTS` · `ALREADY_CLOSED` | 409 | 마감 조건 불충족 |
 | 기준 정보 | `INVALID_CODE` · `INVALID_PREFIX` · `INVALID_TYPE_CODE` · `*_REQUIRED` · `KIND_LOCKED` · `KIND_MISMATCH` · `PRICE_LOCKED` · `VALUE_INVALID` | 400 | 형식·필수값 |
 | | `CODE_EXISTS` · `KIND_EXISTS` · `TYPE_EXISTS` · `PLATE_EXISTS` · `VENDOR_EXISTS` · `ALIAS_EXISTS` · `PART_NO_EXISTS` · `OPENING_LOCKED` | 409 | 중복·잠김 |
@@ -720,6 +723,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | S3 | 판독 중 정비원 확인 | `409 READ_NOT_FINISHED` | `AcceptanceTest.판독이_끝나기_전에는_…` |
 | S4 | 정비원이 3분간 확인 안 함 | 검토 대기로 자동 이동, "정비원 미확인" 경고와 이력 | `AcceptanceTest.정비원_확인_기한이_지나면_…` |
 | S5 | 근무조 마감 | 출고 0건이면 사용 부품 없음만, 1건 이상이면 등록 다 했음(확인 대기가 있어도 가능) | `AcceptanceTest.사용_부품_없음은_…`, `…출고_등록_다_했음은_…` |
+| S5-1 | 마감 가능 시간 | 주간 13:00·야간 23:00 전에는 거절, 다음 날 07:00부터 마감·결과 변경 거절, 기한 뒤 관리팀 정리는 가능 | `ClosingTimeTest` |
 | S6 | 반려 → 다시 촬영 / 등록 취소 | 반려 미처리 중에는 마감 불가, 처리 후 가능. 등록 취소한 출고는 건수에서 빠짐 | `RejectAndItemTest` |
 | S7 | 판독 실패 문서에 줄 직접 추가 | 승인 가능 | `RejectAndItemTest.판독에_실패한_문서도_…` |
 | S8 | 기준 정보 수정 후 코드 다시 찾기 | 검토 대기 문서에 반영, 사람이 고른 줄은 유지 | `RejectAndItemTest.기준_정보를_고친_뒤_…` |
@@ -777,7 +781,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `price.tolerance_percent` | 30 | 단가 오차 기준(%) |
 | `date_check.days` | 30 | 일자 확인 기준(일) |
 | `shift.day_start` | 04:30 | 근무조 날짜 경계 |
-| `shift.night_start` | 14:00 | 야간 근무조 시작(안내용) |
+| `shift.night_start` | 14:00 | 야간 근무조 시작 = 주간 퇴근. 주간 마감은 이 시각 1시간 전부터 |
 | `closing.deadline_time` | 07:00 | 마감 기한(근무조 다음 날) |
 | `closing.check_start_date` | 2026-11-25 | 마감 누락 확인 시작일 |
 | `mechanic.confirm_minutes` | 3 | 정비원 확인 기한(분) |

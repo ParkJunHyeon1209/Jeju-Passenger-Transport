@@ -19,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -88,6 +89,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     @Test
     void 흐린_사진은_OCR_AI에_보내지_않고_다시_찍게_하며_확인_마감_자동넘김을_막는다() throws Exception {
+        clock.advanceTo(LocalTime.of(13, 30)); // 시간 때문이 아니라 다시 찍기 때문에 막히는지 보려고
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT", jpeg(blurry()));
 

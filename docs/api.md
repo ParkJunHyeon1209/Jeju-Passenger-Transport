@@ -52,7 +52,7 @@
 | `POST /documents/mine/{id}/confirm` · `/cancel` · `/direction` | 확인 → 검토 대기 · 취소 `{reason}` · 입고/출고 바꾸기 `{direction}` |
 | `GET /documents/mine/rejected` | 다시 찍어야 할 문서: 처리할 반려 문서 + AI 재촬영 요구 문서(`retakeReason` 있음, 예정) |
 | `POST /documents/mine/{id}/reshoot` · `/withdraw` | 반려·재촬영 요구 문서 다시 촬영(form `photo`) · 등록 취소 |
-| `GET /shift/mine` · `POST /shift/mine` | 지금·바로 전 근무조 상태 · 마감 `{shiftDate, result, note}` |
+| `GET /shift/mine` · `POST /shift/mine` | 지금·바로 전 근무조 상태 · 마감 `{shiftDate, result, note}`(퇴근 1시간 전부터 마감 기한 전까지. 밖이면 409 `CLOSING_NOT_OPEN`·`CLOSING_DEADLINE_PASSED`) |
 
 ## 관리팀
 

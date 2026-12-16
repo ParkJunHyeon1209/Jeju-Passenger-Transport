@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.support.ApiTest;
 import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.User;
-import java.time.Duration;
+import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -19,6 +19,7 @@ class RejectAndItemTest extends ApiTest {
 
     @Test
     void 반려하면_정비원에게_사유와_함께_보이고_마감을_막는다() throws Exception {
+        clock.advanceTo(LocalTime.of(13, 30)); // 시간 때문이 아니라 반려 때문에 막히는지 보려고
         MockHttpSession mech = mechanic();
         MockHttpSession admin = admin();
         long id = confirmed(mech, "OUT");
@@ -51,13 +52,14 @@ class RejectAndItemTest extends ApiTest {
 
     @Test
     void 다시_촬영하면_새_문서가_반려_문서와_이어지고_마감할_수_있다() throws Exception {
+        clock.advanceTo(LocalTime.of(13, 30));
         User user = user(Role.MECHANIC);
         MockHttpSession mech = login(user);
         MockHttpSession admin = admin();
         long id = rejected(mech, admin);
         String shiftDate = read(mech, "/api/documents/mine/" + id).get("shiftDate").asText();
 
-        clock.advance(Duration.ofHours(30)); // 다음 날 다시 찍어도 부품을 쓴 근무조는 그대로
+        clock.advanceTo(LocalTime.of(6, 30)); // 다음 날(마감 기한 07:00 전) 다시 찍어도 부품을 쓴 근무조는 그대로
         mech = login(user); // 그 사이 자동 로그아웃되었으므로 다시 로그인
         admin = admin();
         JsonNode fresh = photo(mech, "/api/documents/mine/" + id + "/reshoot", Map.of(), 200);
