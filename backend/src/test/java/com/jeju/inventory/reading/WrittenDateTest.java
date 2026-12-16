@@ -35,17 +35,14 @@ class WrittenDateTest {
             "2026-12-16|12/3|2026-12-03", "2026-12-16|11월 30일|2026-11-30",
             "2026-12-16|12/16|2026-12-16",  // 등록한 날은 미래가 아니다
             "2027-01-05|12/20|2026-12-20",  // 해를 넘기면 전년도
+            "2027-01-05|12/3|2026-12-03",   // PRD 9장 라 예시(33일 전)
             "2027-02-01|1/30|2027-01-30",   // 제대로 읽은 1월 서류는 그대로
-            "2026-12-16|11/16|2026-11-16"}) // 딱 30일은 빈칸이 아니다
+            "2026-12-16|11/15|2026-11-15",  // 30일보다 오래돼도 비우지 않는다(일자 확인 경고만)
+            "2026-12-16|1/30|2026-01-30",   // 11/30을 잘못 읽은 것이어도 서버는 모른다
+            "2026-12-16|12/17|2025-12-17"}) // 등록일보다 하루라도 미래면 전년도
     void 연도가_없으면_등록일에서_가장_가까운_지난_날짜(LocalDate registered, String written, LocalDate expected) {
         assertThat(resolve(written, registered)).isEqualTo(expected);
         assertThat(WrittenDate.parse(written).year()).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"1/30", "1/28", "11/15", "12/17"})
-    void 연도가_없는데_30일보다_오래된_날짜가_되면_빈칸(String written) {
-        assertThat(resolve(written, DEC_16)).isNull();
     }
 
     @ParameterizedTest
@@ -66,6 +63,6 @@ class WrittenDateTest {
     }
 
     private static LocalDate resolve(String written, LocalDate registered) {
-        return WrittenDate.parse(written).resolve(registered, 30);
+        return WrittenDate.parse(written).resolve(registered);
     }
 }

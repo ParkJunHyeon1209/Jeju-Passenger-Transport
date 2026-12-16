@@ -328,15 +328,24 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     @Test
-    void 너무_오래된_일자와_없는_날짜는_빈칸이지만_적힌_글자는_남고_검토로_넘어간다() throws Exception {
+    void 연도가_없는_일자가_30일보다_오래돼도_날짜는_남고_경고만_나온다() throws Exception {
         LocalDate old = today().minusDays(100);
-        for (String raw : List.of(old.getMonthValue() + "/" + old.getDayOfMonth(), "17월30일")) {
-            JsonNode doc = read(admin(), "/api/documents/" + registerDated(raw, raw));
-            assertThat(doc.get("docDate").isNull()).as(raw).isTrue();
-            assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw);
-            assertThat(doc.get("readStatus").asText()).isEqualTo("DONE");
-            assertThat(doc.get("checks").toString()).doesNotContain("YEAR_FILLED", "DATE_CHECK");
-        }
+        String raw = old.getMonthValue() + "/" + old.getDayOfMonth();
+        JsonNode doc = read(admin(), "/api/documents/" + registerDated(raw, raw));
+        assertThat(doc.get("docDate").asText()).isEqualTo(old.toString());
+        assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw);
+        assertThat(check(doc.get("checks"), "YEAR_FILLED").get("blocking").asBoolean()).isFalse();
+        assertThat(check(doc.get("checks"), "DATE_CHECK").get("blocking").asBoolean()).isFalse();
+    }
+
+    @Test
+    void 없는_날짜는_빈칸이지만_적힌_글자는_남고_검토로_넘어간다() throws Exception {
+        String raw = "17월30일";
+        JsonNode doc = read(admin(), "/api/documents/" + registerDated(raw, raw));
+        assertThat(doc.get("docDate").isNull()).isTrue();
+        assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw);
+        assertThat(doc.get("readStatus").asText()).isEqualTo("DONE");
+        assertThat(doc.get("checks").toString()).doesNotContain("YEAR_FILLED", "DATE_CHECK");
     }
 
     @Test

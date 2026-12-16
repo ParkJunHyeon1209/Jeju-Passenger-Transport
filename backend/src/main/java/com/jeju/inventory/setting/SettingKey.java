@@ -10,8 +10,7 @@ public enum SettingKey {
     PRICE_TOLERANCE_PERCENT("price.tolerance_percent", "30", Type.INT, false,
             "단가 오차 기준(%). 입고 단가가 직전단가와 이 비율보다 많이 다르면 단가 오차로 표시(승인은 막지 않음). 기업 확인 후 확정"),
     DATE_CHECK_DAYS("date_check.days", "30", Type.INT, false,
-            "일자 확인 기준(일). 서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시(승인은 막지 않음). "
-                    + "연도가 안 적힌 일자는 이 일수보다 오래된 날짜가 되면 잘못 읽은 것으로 보고 빈칸으로 둠"),
+            "일자 확인 기준(일). 서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시(승인은 막지 않음)"),
     SHIFT_DAY_START("shift.day_start", "04:30", Type.TIME, false,
             "주간 근무조 시작 시각(가정: 주간 04:30~14:00). 이 시각 전에 등록한 출고는 전날 근무조로 셈"),
     SHIFT_NIGHT_START("shift.night_start", "14:00", Type.TIME, false,

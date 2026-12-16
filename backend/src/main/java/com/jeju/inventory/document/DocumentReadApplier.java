@@ -118,8 +118,8 @@ public class DocumentReadApplier {
     /** 적힌 일자를 날짜로. 재판독이어도 처음 등록한 날을 기준으로 연도를 붙여 결과가 달라지지 않게 한다. */
     private LocalDate docDateOf(Document doc, String rawDate) {
         WrittenDate written = WrittenDate.parse(rawDate);
-        return written == null ? null : written.resolve(LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST),
-                settings.getInt(SettingKey.DATE_CHECK_DAYS));
+        return written == null ? null
+                : written.resolve(LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST));
     }
 
     /**
