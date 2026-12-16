@@ -61,7 +61,7 @@
 | 주소 | 본문 | 설명 |
 |---|---|---|
 | `GET /documents?status=&direction=&limit=200` | | 목록 |
-| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천) · 이 문서 수정이력 |
+| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력 |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
 | `PUT /{id}/items/{itemId}/values` · `/not-part` | `{version, quantity, unitPrice}` · `{version, notPart}` | 수량·단가 · 부품 아님 |

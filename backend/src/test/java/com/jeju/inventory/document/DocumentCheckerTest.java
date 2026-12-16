@@ -39,6 +39,7 @@ class DocumentCheckerTest {
         assertThat(CheckCode.PRICE_MISSING.blocking()).isTrue();
         assertThat(CheckCode.PRICE_DEVIATION.blocking()).isFalse();
         assertThat(CheckCode.DATE_CHECK.blocking()).isFalse();
+        assertThat(CheckCode.YEAR_FILLED.blocking()).isFalse();
         assertThat(CheckCode.PLATE_LAST_DIGITS.blocking()).isFalse();
         assertThat(CheckCode.MECHANIC_UNCONFIRMED.blocking()).isFalse();
     }

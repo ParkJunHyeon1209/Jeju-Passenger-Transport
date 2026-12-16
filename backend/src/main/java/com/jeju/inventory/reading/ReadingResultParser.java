@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeju.inventory.common.Texts;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +34,7 @@ public class ReadingResultParser {
             }
         }
         return new ReadResult(textOf(root, "문서종류"), textOf(root, "거래처"), textOf(root, "차량번호"),
-                dateOf(root, "일자"), outcomeOf(textOf(root, "판독상태")), textOf(root, "실패사유"),
+                textOf(root, "일자"), outcomeOf(textOf(root, "판독상태")), textOf(root, "실패사유"),
                 lines, text, null);
     }
 
@@ -93,19 +92,6 @@ public class ReadingResultParser {
         try {
             return new BigDecimal(s);
         } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static LocalDate dateOf(JsonNode node, String field) {
-        String s = textOf(node, field);
-        if (s == null) {
-            return null;
-        }
-        String normalized = s.replace('.', '-').replace('/', '-');
-        try {
-            return LocalDate.parse(normalized);
-        } catch (Exception e) {
             return null;
         }
     }

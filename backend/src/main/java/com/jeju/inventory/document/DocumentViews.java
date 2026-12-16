@@ -96,9 +96,11 @@ public final class DocumentViews {
                         Long docDateDiffDays) {
     }
 
+    /** @param rawDocDate 서류에 적힌 일자 글자 그대로(V5). docDate가 비어 있을 때 무엇을 읽었는지 보여 줄 수 있다 */
     public record AdminDocumentDetail(Long id, String docNo, Direction direction, DocumentStatus status,
                                       ReadStatus readStatus, String readError, String docType, IdName vendor,
-                                      String rawVendor, VehicleView vehicle, String rawPlate, LocalDate docDate,
+                                      String rawVendor, VehicleView vehicle, String rawPlate,
+                                      String rawDocDate, LocalDate docDate,
                                       LocalDate shiftDate, Instant registeredAt, IdName registeredBy,
                                       Instant mechanicDeadlineAt, Instant mechanicConfirmedAt,
                                       boolean autoForwarded, IdName approvedBy, Instant approvedAt,

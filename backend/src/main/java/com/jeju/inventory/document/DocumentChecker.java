@@ -1,5 +1,6 @@
 package com.jeju.inventory.document;
 
+import com.jeju.inventory.reading.WrittenDate;
 import com.jeju.inventory.resolve.MappingMethod;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -73,6 +74,9 @@ public final class DocumentChecker {
                 && Math.abs(ChronoUnit.DAYS.between(doc.getDocDate(), ctx.registeredDate())) > ctx.dateCheckDays()) {
             docCodes.add(CheckCode.DATE_CHECK);
         }
+        if (isYearFilled(doc.getRawDocDate(), doc.getDocDate(), ctx)) {
+            docCodes.add(CheckCode.YEAR_FILLED);
+        }
         if (doc.getDirection() == Direction.IN && doc.getVendor() == null) {
             docCodes.add(CheckCode.VENDOR_UNREGISTERED);
         }
@@ -95,6 +99,13 @@ public final class DocumentChecker {
         }
         boolean docBlocked = docCodes.stream().anyMatch(CheckCode::blocking);
         return new Result(docCodes, itemCodes, blockingLines, !docBlocked && blockingLines == 0);
+    }
+
+    /** 연도 없이 적힌 일자에 서버가 붙인 날짜가 그대로 있는지. 관리팀이 다른 날짜로 고치면 경고가 사라진다. */
+    static boolean isYearFilled(String rawDocDate, LocalDate docDate, Context ctx) {
+        WrittenDate written = WrittenDate.parse(rawDocDate);
+        return docDate != null && written != null && written.year() == null
+                && docDate.equals(written.resolve(ctx.registeredDate(), ctx.dateCheckDays()));
     }
 
     static List<CheckCode> checkItem(Direction direction, DocumentItem item, Context ctx) {

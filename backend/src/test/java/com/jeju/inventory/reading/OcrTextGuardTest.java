@@ -56,6 +56,36 @@ class OcrTextGuardTest {
     }
 
     @Test
+    void AI가_붙인_연도는_OCR에_없으면_떼어_낸다() {
+        // 양식 아래 "2026.11 개정"이 있어도 서류 일자의 연도는 아니다
+        OcrTextGuard.Guarded g = date("2026-12-03", "12/3주간", "정비-03(2026.11개정)");
+        assertThat(g.result().rawDate()).isEqualTo("12/3");
+        assertThat(g.changes().get(0)).containsEntry("칸", "일자").containsEntry("AI", "2026-12-03")
+                .containsEntry("OCR로_되돌림", "12/3");
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.SUCCESS);
+    }
+
+    @Test
+    void 일자는_OCR에_적힌_글자로_둔다() {
+        assertThat(date("12/3", "12/3").changes()).isEmpty();
+        assertThat(date("2026-12-10", "2026,12.10").result().rawDate()).isEqualTo("2026,12.10");
+        assertThat(date("17월30일", "17월30일").result().rawDate()).isEqualTo("17월30일"); // 없는 날짜도 읽은 글자는 남긴다
+        assertThat(date("12/3", "2026.12.03").result().rawDate()).isEqualTo("2026.12.03"); // 적힌 연도를 AI가 빠뜨림
+        assertThat(date("2026-12-03", "2026년", "12월", "3일").result().rawDate()).isEqualTo("2026년 12월 3일");
+        assertThat(date("2026-12-02 13:55", "거래일시:2026-12-0213:55").result().rawDate()).isEqualTo("2026-12-02");
+    }
+
+    @Test
+    void OCR에_없는_일자는_비슷해도_비우고_일부로_한다() {
+        for (String[] c : new String[][]{{"11/30", "1/30"}, {"1/30", "11/30"}, {"2025-12-03", "2026.12.03"}}) {
+            OcrTextGuard.Guarded g = date(c[0], c[1]);
+            assertThat(g.result().rawDate()).as(c[0]).isNull();
+            assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
+            assertThat(g.changes().get(0)).containsEntry("처리", "OCR에 없는 일자라 비움");
+        }
+    }
+
+    @Test
     void AI가_이미_실패라고_한_결과는_그대로_실패() {
         ReadResult failed = new ReadResult(null, null, null, null, ReadResult.Outcome.FAILED, "품목 없음", List.of(),
                 "{}", null);
@@ -65,6 +95,11 @@ class OcrTextGuardTest {
     private static ReadResult result(String vendor, ReadResult.Line... lines) {
         return new ReadResult("거래명세서", vendor, null, null, ReadResult.Outcome.SUCCESS, null, List.of(lines), "{}",
                 null);
+    }
+
+    private static OcrTextGuard.Guarded date(String ai, String... ocr) {
+        return OcrTextGuard.apply(new ReadResult("정비일지", null, null, ai, ReadResult.Outcome.SUCCESS, null,
+                List.of(), "{}", null), lines(ocr));
     }
 
     private static ReadResult.Line line(String name, String partNo, Integer qty, Integer price) {
