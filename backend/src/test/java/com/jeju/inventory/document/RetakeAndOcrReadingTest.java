@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.reading.PhotoQuality;
@@ -19,7 +20,9 @@ import java.io.ByteArrayOutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -297,6 +300,73 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     // ───── 준비물 ─────
+
+    @Test
+    void 연도가_없는_일자는_서버가_연도를_붙이고_경고만_하며_날짜를_고치면_경고가_사라진다() throws Exception {
+        LocalDate written = today().minusDays(3);
+        String raw = written.getMonthValue() + "/" + written.getDayOfMonth();
+        long id = registerDated(raw, written.toString()); // 지시문을 어기고 AI가 연도를 붙였다고 하자
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE id = %d AND raw_doc_date = '%s' AND doc_date = '%s'"
+                .formatted(id, raw, written))).isEqualTo(1);
+        MockHttpSession admin = admin();
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.get("docDate").asText()).isEqualTo(written.toString());
+        assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw);
+        assertThat(check(doc.get("checks"), "YEAR_FILLED").get("label").asText()).isEqualTo("연도 보완");
+        assertThat(check(doc.get("checks"), "YEAR_FILLED").get("blocking").asBoolean()).isFalse();
+
+        clock.advance(Duration.ofMinutes(4)); // 정비원 확인 기한이 지나 검토 대기로
+        registration.autoForwardOverdue();
+        doc = read(admin, "/api/documents/" + id);
+        Map<String, Object> header = new HashMap<>();
+        header.put("version", doc.get("version").asLong());
+        header.put("docDate", written.minusDays(1).toString());
+        header.put("vendorId", null);
+        doc = call(put("/api/documents/" + id + "/header"), admin, header, 200);
+        assertThat(doc.get("checks").toString()).doesNotContain("YEAR_FILLED");
+        assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw); // 적힌 글자는 증빙이라 그대로
+    }
+
+    @Test
+    void 너무_오래된_일자와_없는_날짜는_빈칸이지만_적힌_글자는_남고_검토로_넘어간다() throws Exception {
+        LocalDate old = today().minusDays(100);
+        for (String raw : List.of(old.getMonthValue() + "/" + old.getDayOfMonth(), "17월30일")) {
+            JsonNode doc = read(admin(), "/api/documents/" + registerDated(raw, raw));
+            assertThat(doc.get("docDate").isNull()).as(raw).isTrue();
+            assertThat(doc.get("rawDocDate").asText()).isEqualTo(raw);
+            assertThat(doc.get("readStatus").asText()).isEqualTo("DONE");
+            assertThat(doc.get("checks").toString()).doesNotContain("YEAR_FILLED", "DATE_CHECK");
+        }
+    }
+
+    @Test
+    void 연도가_적힌_일자는_그대로이고_오래됐으면_전처럼_일자_확인만_나온다() throws Exception {
+        LocalDate old = today().minusDays(100);
+        JsonNode doc = read(admin(), "/api/documents/" + registerDated(old.toString(), old.toString()));
+        assertThat(doc.get("docDate").asText()).isEqualTo(old.toString());
+        assertThat(check(doc.get("checks"), "DATE_CHECK").get("blocking").asBoolean()).isFalse();
+        assertThat(doc.get("checks").toString()).doesNotContain("YEAR_FILLED");
+    }
+
+    @Test
+    void AI에_일자를_적힌_그대로_옮기라고_한다() throws Exception {
+        registerDated("12/3", "12/3");
+        assertThat(aiRequest.get()).contains("일자는 서류에 적힌 글자 그대로").doesNotContain("YYYY-MM-DD");
+        assertThat(SettingKey.AI_READ_PROMPT.defaultValue()).contains("일자는 서류에 적힌 글자 그대로")
+                .doesNotContain("YYYY-MM-DD");
+    }
+
+    private LocalDate today() {
+        return LocalDate.ofInstant(clock.instant(), clock.getZone());
+    }
+
+    /** 일자만 바꿔 가며 쓰는 정비일지. ocrDate는 OCR이 읽은 글자, aiDate는 AI가 일자 칸에 넣은 글자 */
+    private long registerDated(String ocrDate, String aiDate) throws Exception {
+        ocrAnswer.set(ocr(0.97, "정비일지", ocrDate, "79아3114", "와이퍼 고무", "2EA"));
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", "79아3114", "일자", aiDate,
+                "판독상태", "성공", "품목", List.of(Map.of("원문품명", "와이퍼 고무", "수량", 2)))));
+        return registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
+    }
 
     private long registerPhoto(MockHttpSession session, String direction, byte[] jpeg) throws Exception {
         var request = multipart("/api/documents/mine")

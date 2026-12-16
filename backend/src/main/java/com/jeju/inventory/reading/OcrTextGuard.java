@@ -13,6 +13,8 @@ import java.util.Map;
  * <ul>
  *   <li>품명·품번·거래처·차량번호: OCR 줄에 그대로 있으면 둔다. 없으면 가장 비슷한 OCR 글자로 되돌린다.
  *       비슷한 것도 없으면 품번·거래처·차량번호는 비우고, 품명(빈칸 불가)은 그대로 둔 채 판독상태를 '일부'로 한다</li>
+ *   <li>일자: OCR에 있는 일자와 월·일(적혀 있으면 연도까지)이 같으면 OCR 글자로 둔다. AI가 없는 연도를 붙였으면 OCR 글자로
+ *       되돌아간다. 같은 일자가 OCR에 없으면 비우고 '일부'로 한다(비슷한 다른 날짜로 바꾸지 않음)</li>
  *   <li>수량·단가: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
  * </ul>
  * 바꾼 것은 모두 changes로 돌려주어 판독 로그(ai_raw)에 남긴다.
@@ -38,7 +40,8 @@ public final class OcrTextGuard {
 
         Fixed vendor = fixText("거래처", r.vendor(), texts, pieces, changes);
         Fixed plate = fixText("차량번호", r.plate(), texts, pieces, changes);
-        partial |= vendor.lost() || plate.lost();
+        Fixed date = fixDate(r.rawDate(), texts, changes);
+        partial |= vendor.lost() || plate.lost() || date.lost();
 
         List<ReadResult.Line> lines = new ArrayList<>();
         int no = 1;
@@ -59,7 +62,7 @@ public final class OcrTextGuard {
             outcome = ReadResult.Outcome.PARTIAL;
         }
         String failReason = partial && r.failReason() == null ? "AI가 OCR에 없는 글자를 써서 일부 칸을 비움" : r.failReason();
-        return new Guarded(new ReadResult(r.docType(), vendor.value(), plate.value(), r.date(), outcome, failReason,
+        return new Guarded(new ReadResult(r.docType(), vendor.value(), plate.value(), date.value(), outcome, failReason,
                 lines, r.raw(), r.retakeReason()), changes);
     }
 
@@ -93,6 +96,31 @@ public final class OcrTextGuard {
         }
         changes.add(Map.of("칸", field, "AI", value, "처리", "OCR에 비슷한 글자 없음"));
         return new Fixed(null, true);
+    }
+
+    /** 줄을 이어서 찾는다: 인쇄 양식은 "2026년", "12월", "3일"이 따로 읽히기도 한다. */
+    private static Fixed fixDate(String value, List<String> texts, List<Map<String, String>> changes) {
+        if (value == null || value.isBlank()) {
+            return new Fixed(value, false);
+        }
+        WrittenDate ai = WrittenDate.parse(value);
+        WrittenDate found = null;
+        if (ai != null) {
+            for (WrittenDate d : WrittenDate.findAll(String.join(" ", texts))) {
+                // 연도까지 적힌 글자가 있으면 그쪽을 쓴다(AI가 적힌 연도를 빠뜨린 경우)
+                if (d.matches(ai) && (found == null || found.year() == null && d.year() != null)) {
+                    found = d;
+                }
+            }
+        }
+        if (found == null) {
+            changes.add(Map.of("칸", "일자", "AI", value, "처리", "OCR에 없는 일자라 비움"));
+            return new Fixed(null, true);
+        }
+        if (!squash(found.text()).equals(squash(value))) {
+            changes.add(Map.of("칸", "일자", "AI", value, "OCR로_되돌림", found.text()));
+        }
+        return new Fixed(found.text(), false);
     }
 
     private static BigDecimal checkNumber(String field, BigDecimal value, String allText,

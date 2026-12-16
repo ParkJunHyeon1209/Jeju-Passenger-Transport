@@ -59,6 +59,9 @@ public class Document {
 
     private String rawPlate;
 
+    /** 서류에 적힌 일자 글자 그대로(V5). 날짜로 바꾼 값이 docDate */
+    private String rawDocDate;
+
     private LocalDate docDate;
 
     private LocalDate shiftDate;
@@ -153,12 +156,13 @@ public class Document {
     }
 
     public void applyReadHeader(String docType, String rawVendor, Vendor vendor, String rawPlate, Vehicle vehicle,
-                                LocalDate docDate) {
+                                String rawDocDate, LocalDate docDate) {
         this.docType = docType;
         this.rawVendor = rawVendor;
         this.vendor = vendor;
         this.rawPlate = rawPlate;
         this.vehicle = vehicle;
+        this.rawDocDate = rawDocDate;
         this.docDate = docDate;
     }
 
