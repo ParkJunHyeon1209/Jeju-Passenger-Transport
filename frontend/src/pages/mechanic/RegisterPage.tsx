@@ -124,7 +124,8 @@ const Retake = styled.label`
   }
 
   &:focus-within {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 2px;
   }
 `
 

@@ -428,7 +428,7 @@ export function MechanicDocumentPage() {
 
       {doc.readStatus === 'FAILED' && !doc.retakeReason && (
         <>
-          <Notice $tone="danger">
+          <Notice $tone="warning">
             <Icon name="alertCircle" size={16} />
             서류를 읽지 못했습니다. 흐리거나 잘린 사진이면 다시 찍어 주세요. 사진에 문제가 없으면 관리팀으로 넘기면
             관리팀이 직접 입력합니다.

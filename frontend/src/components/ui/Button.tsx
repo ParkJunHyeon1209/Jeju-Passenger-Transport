@@ -80,8 +80,8 @@ const baseStyle = ({ theme, $variant, $size, $block }: StyleProps & { theme: The
   ${variantStyle(theme, $variant)}
 
   &:focus-visible {
-    outline: 3px solid ${theme.colors.primarySoft};
-    outline-offset: 1px;
+    outline: 2px solid ${theme.colors.primary};
+    outline-offset: 3px;
   }
 
   &:disabled {

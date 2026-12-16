@@ -36,11 +36,11 @@ const Facts = styled.dl`
   }
 
   .alert {
-    background: ${({ theme }) => theme.status.danger.bg};
+    background: ${({ theme }) => theme.status.warning.bg};
   }
 
   .alert dd {
-    color: ${({ theme }) => theme.status.danger.fg};
+    color: ${({ theme }) => theme.status.warning.fg};
   }
 `
 
@@ -53,9 +53,9 @@ const Option = styled.button<{ $selected: boolean }>`
   min-height: 84px;
   padding: 16px;
   border-radius: ${({ theme }) => theme.radius.lg};
-  border: 2px solid ${({ theme, $selected }) => ($selected ? theme.status.success.border : theme.colors.primary)};
+  border: 2px solid ${({ theme, $selected }) => ($selected ? theme.status.success.border : theme.chart.outStrong)};
   background: ${({ theme, $selected }) => ($selected ? theme.status.success.bg : '#fff')};
-  box-shadow: ${({ theme, $selected }) => ($selected ? 'none' : `0 3px 0 ${theme.colors.primaryDark}22, ${theme.shadow.card}`)};
+  box-shadow: ${({ theme, $selected }) => ($selected ? 'none' : `0 3px 0 ${theme.chart.outStrongHover}22, ${theme.shadow.card}`)};
   text-align: left;
   cursor: pointer;
   transition:
@@ -71,7 +71,7 @@ const Option = styled.button<{ $selected: boolean }>`
     height: 48px;
     border-radius: 50%;
     color: #fff;
-    background: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.colors.primary)};
+    background: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.chart.outStrong)};
   }
 
   .body {
@@ -87,12 +87,12 @@ const Option = styled.button<{ $selected: boolean }>`
     top: 50%;
     right: 8px;
     transform: translateY(-50%);
-    color: ${({ theme }) => theme.colors.primary};
+    color: ${({ theme }) => theme.chart.outStrong};
   }
 
   strong {
     font-size: 17px;
-    color: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.colors.primary)};
+    color: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.chart.outStrong)};
   }
 
   small {
@@ -101,7 +101,7 @@ const Option = styled.button<{ $selected: boolean }>`
   }
 
   &:not(:disabled):hover {
-    background: ${({ theme }) => theme.colors.primarySoft};
+    background: ${({ theme }) => theme.chart.outSoft};
   }
 
   &:not(:disabled):active {
@@ -110,8 +110,8 @@ const Option = styled.button<{ $selected: boolean }>`
   }
 
   &:focus-visible {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
-    outline-offset: 2px;
+    outline: 2px solid ${({ theme }) => theme.chart.outStrong};
+    outline-offset: 3px;
   }
 
   &:disabled {

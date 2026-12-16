@@ -90,8 +90,8 @@ const Count = styled.span`
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #f47230;
-  color: #1f2933;
+  background: ${({ theme }) => theme.colors.background};
+  color: ${({ theme }) => theme.colors.text};
   font-size: 12px;
   font-weight: 700;
   line-height: 20px;

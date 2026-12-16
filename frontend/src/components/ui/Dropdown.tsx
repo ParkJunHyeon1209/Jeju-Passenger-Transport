@@ -50,7 +50,8 @@ const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boole
   outline: ${({ theme, $open }) => ($open ? `3px solid ${theme.colors.primarySoft}` : 'none')};
 
   &:focus-visible {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 1px;
     border-color: ${({ theme }) => theme.colors.primary};
   }
 

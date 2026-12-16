@@ -51,6 +51,12 @@ const Who = styled.div`
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
   }
+
+  /* 파랑 헤더 위에서는 흰 포커스 링 */
+  button:focus-visible {
+    outline-color: #fff;
+    outline-offset: 1px;
+  }
 `
 
 const Main = styled.main`

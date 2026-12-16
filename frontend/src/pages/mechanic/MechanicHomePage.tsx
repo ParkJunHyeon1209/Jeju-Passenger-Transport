@@ -50,7 +50,7 @@ const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWit
   min-height: 140px;
   padding: 18px 16px;
   border-radius: ${({ theme }) => theme.radius.lg};
-  background: ${({ $direction }) => ($direction === 'IN' ? '#0067b1' : '#1f2933')};
+  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.outStrong)};
   color: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
 
@@ -65,7 +65,8 @@ const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWit
 
   small {
     font-size: 13px;
-    color: rgba(255, 255, 255, 0.78);
+    font-weight: 500;
+    color: inherit;
   }
 `
 
@@ -76,7 +77,7 @@ const TileIcon = styled.span`
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.2);
 `
 
 const Figures = styled.div`
@@ -89,7 +90,7 @@ const Figures = styled.div`
 const Figure = styled.div<{ $alert?: boolean }>`
   padding: 10px 12px;
   border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme, $alert }) => ($alert ? theme.status.danger.bg : theme.colors.surface)};
+  background: ${({ theme, $alert }) => ($alert ? theme.status.warning.bg : theme.colors.surface)};
 
   span {
     display: block;
@@ -99,7 +100,7 @@ const Figure = styled.div<{ $alert?: boolean }>`
 
   strong {
     font-size: 20px;
-    color: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.text)};
+    color: ${({ theme, $alert }) => ($alert ? theme.status.warning.fg : theme.colors.text)};
   }
 `
 
@@ -110,7 +111,7 @@ const Reason = styled.small`
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: ${({ theme }) => theme.status.danger.fg} !important;
+  color: ${({ theme }) => theme.status.warning.fg} !important;
 
   b {
     margin-right: 4px;
@@ -165,7 +166,7 @@ export function MechanicHomePage() {
       <Panel aria-labelledby="rejected-title">
         <DividedHead>
           <h2 id="rejected-title">다시 찍어야 할 문서</h2>
-          {rejectedDocs.length > 0 && <Badge tone="danger">{rejectedDocs.length}건</Badge>}
+          {rejectedDocs.length > 0 && <Badge tone="warning">{rejectedDocs.length}건</Badge>}
         </DividedHead>
         {rejected.isPending ? (
           <Loading />
@@ -189,7 +190,7 @@ export function MechanicHomePage() {
                 </Reason>
               </RowText>
               <RowAction>
-                <Badge tone="danger" icon="alertCircle" strong>
+                <Badge tone="warning" icon="alertCircle" strong>
                   다시 찍기
                 </Badge>
               </RowAction>

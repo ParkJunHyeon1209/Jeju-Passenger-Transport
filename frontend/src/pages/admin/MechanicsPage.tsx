@@ -36,7 +36,7 @@ const Rate = styled.div<{ $value: number }>`
     width: 64px;
     height: 6px;
     border-radius: 3px;
-    background: ${({ theme }) => theme.colors.surface};
+    background: ${({ theme }) => theme.colors.border};
     overflow: hidden;
   }
 
@@ -45,7 +45,7 @@ const Rate = styled.div<{ $value: number }>`
     position: absolute;
     inset: 0 auto 0 0;
     width: ${({ $value }) => $value}%;
-    background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.fg : theme.status.success.fg)};
+    background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.solid : theme.status.success.solid)};
   }
 `
 

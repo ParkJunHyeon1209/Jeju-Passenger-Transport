@@ -25,6 +25,20 @@ const Cell = styled.div`
     height: 56px;
     font-size: 15px;
   }
+
+  /* 마감 버튼은 출고 남색. 브랜드 파랑(헤더)과 구분 */
+  button[aria-pressed='false'] {
+    background: ${({ theme }) => theme.chart.outStrong};
+    border-color: ${({ theme }) => theme.chart.outStrong};
+  }
+
+  button[aria-pressed='false']:hover:not(:disabled) {
+    background: ${({ theme }) => theme.chart.outStrongHover};
+  }
+
+  button[aria-pressed='false']:focus-visible {
+    outline-color: ${({ theme }) => theme.chart.outStrong};
+  }
 `
 
 const Reason = styled.small`
