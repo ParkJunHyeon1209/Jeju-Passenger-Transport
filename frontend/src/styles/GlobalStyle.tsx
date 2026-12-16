@@ -25,6 +25,9 @@ export function GlobalStyle() {
           color: ${theme.colors.text};
           background: ${theme.colors.background};
           -webkit-font-smoothing: antialiased;
+          /* 한글도 단어(띄어쓰기) 단위로 줄바꿈. 칸보다 긴 단어(이메일·부품번호 등)만 중간에서 끊음 */
+          word-break: keep-all;
+          overflow-wrap: break-word;
         }
 
         a {
@@ -54,12 +57,6 @@ export function GlobalStyle() {
           border: 0;
         }
 
-        h1,
-        h2,
-        h3,
-        p {
-          word-break: keep-all;
-        }
 
         ul,
         ol {
