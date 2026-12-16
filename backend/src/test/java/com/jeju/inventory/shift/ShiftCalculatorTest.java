@@ -2,6 +2,7 @@ package com.jeju.inventory.shift;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jeju.inventory.user.ShiftType;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -27,6 +28,19 @@ class ShiftCalculatorTest {
     void 마감_기한은_근무조_다음_날_07시() {
         assertThat(ShiftCalculator.closingDeadline(LocalDate.parse("2026-12-10"), DEADLINE, KST))
                 .isEqualTo(at("2026-12-11T07:00"));
+    }
+
+    @Test
+    void 마감은_퇴근_1시간_전부터() {
+        LocalDate day = LocalDate.parse("2026-12-10");
+        LocalTime nightStart = LocalTime.of(14, 0);
+        assertThat(ShiftCalculator.closingOpensAt(day, ShiftType.DAY, nightStart, KST))
+                .isEqualTo(at("2026-12-10T13:00"));
+        assertThat(ShiftCalculator.closingOpensAt(day, ShiftType.NIGHT, nightStart, KST))
+                .isEqualTo(at("2026-12-10T23:00"));
+        // 주간 퇴근은 설정(야간 시작 시각)을 따른다
+        assertThat(ShiftCalculator.closingOpensAt(day, ShiftType.DAY, LocalTime.of(15, 30), KST))
+                .isEqualTo(at("2026-12-10T14:30"));
     }
 
     private static java.time.Instant at(String local) {

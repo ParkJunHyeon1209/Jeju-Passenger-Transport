@@ -14,7 +14,8 @@ public enum SettingKey {
     SHIFT_DAY_START("shift.day_start", "04:30", Type.TIME, false,
             "주간 근무조 시작 시각(가정: 주간 04:30~14:00). 이 시각 전에 등록한 출고는 전날 근무조로 셈"),
     SHIFT_NIGHT_START("shift.night_start", "14:00", Type.TIME, false,
-            "야간 근무조 시작 시각(가정: 야간 14:00~24:00). 새벽 2시 등록 출고는 전날 야간 근무조로 셈"),
+            "야간 근무조 시작 시각(가정: 야간 14:00~24:00). 새벽 2시 등록 출고는 전날 야간 근무조로 셈. "
+                    + "주간 근무조는 이 시각 1시간 전부터 마감할 수 있음"),
     CLOSING_DEADLINE_TIME("closing.deadline_time", "07:00", Type.TIME, false,
             "마감 미확인 표시 시각. 근무조 날짜 다음 날 이 시각까지 마감이 없으면 누락 경고에 마감 미확인으로 표시"),
     MECHANIC_CONFIRM_MINUTES("mechanic.confirm_minutes", "3", Type.INT, false,

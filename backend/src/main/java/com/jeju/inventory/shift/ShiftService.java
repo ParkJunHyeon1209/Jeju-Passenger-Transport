@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -30,11 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 근무조 마감(M-03, A-06). 정비원은 근무가 끝나면 "출고 등록 다 했음" 또는 "사용 부품 없음"을 남긴다.
- * 다음 날 기한(기본 07:00)까지 마감이 없으면 관리팀 누락 경고에 마감 미확인으로 보인다.
+ * 마감과 결과 변경은 퇴근 1시간 전부터 다음 날 기한(기본 07:00)까지만 받는다.
+ * 기한까지 마감이 없으면 관리팀 누락 경고에 마감 미확인으로 보인다.
  */
 @Service
 @RequiredArgsConstructor
 public class ShiftService {
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M/d HH:mm").withZone(TimeConfig.KST);
 
     private final ShiftClosingRepository closingRepository;
     private final UserRepository userRepository;
@@ -56,7 +60,8 @@ public class ShiftService {
     }
 
     /**
-     * 정비원 근무조 상태.
+     * 정비원 근무조 상태. can* 값은 출고·반려 건수만 본 것이고 마감 가능 시간은 들어 있지 않다
+     * (화면이 받아 둔 값은 시간이 되어도 저절로 바뀌지 않으므로, 시간은 마감할 때 검사한다).
      *
      * @param openRejectedCount 처리하지 않은 반려 문서 수(근무조와 상관없이 이 정비원의 것 모두)
      * @param openRetakeCount  판독이 다시 찍으라고 했는데 처리하지 않은 문서 수(V4, 반려처럼 마감을 막는다)
@@ -95,6 +100,11 @@ public class ShiftService {
         if (shiftDate == null || shiftDate.isAfter(current) || shiftDate.isBefore(current.minusDays(1))) {
             throw ApiException.badRequest("INVALID_SHIFT_DATE", "지금 근무조나 바로 전 근무조만 마감할 수 있습니다.");
         }
+        Instant now = Instant.now(clock);
+        Instant deadline = ShiftCalculator.closingDeadline(shiftDate,
+                settings.getTime(SettingKey.CLOSING_DEADLINE_TIME), TimeConfig.KST);
+        // 화면도 버튼을 막지만 휴대폰 시계로 판단하므로, 기한이 지난 마감이 미확인을 덮지 않게 서버 시각으로 다시 본다
+        requireClosingTime(user, shiftDate, now, deadline);
         Counts counts = counts(user.getId(), shiftDate);
         if (result == ClosingResult.REGISTERED_ALL) {
             if (counts.outCount() == 0) {
@@ -115,13 +125,11 @@ public class ShiftService {
             throw ApiException.conflict("OUT_DOCUMENT_EXISTS",
                     "등록한 출고가 " + counts.outCount() + "건 있습니다. 출고 등록 다 했음으로 마감하세요.");
         }
-        Instant now = Instant.now(clock);
         String cleanNote = Texts.trimToNull(note);
-        // 판단 근거: 그때 출고 건수와 그때 설정의 마감 기한(기한을 넘겨 마감했는지 나중에 볼 수 있게)
+        // 판단 근거: 그때 출고 건수와 그때 설정의 마감 기한(나중에 설정이 바뀌어도 그때 기한을 볼 수 있게)
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("출고건수", counts.outCount());
-        detail.put("마감기한", ShiftCalculator.closingDeadline(shiftDate,
-                settings.getTime(SettingKey.CLOSING_DEADLINE_TIME), TimeConfig.KST).toString());
+        detail.put("마감기한", deadline.toString());
         ShiftClosing existing = closingRepository.findByUserIdAndShiftDate(user.getId(), shiftDate).orElse(null);
         if (existing == null) {
             ShiftClosing saved = closingRepository.save(new ShiftClosing(user.getId(), shiftDate,
@@ -243,6 +251,19 @@ public class ShiftService {
                 .reason(Texts.trimToNull(note)).detail(detail).by(admin.id()).save();
         return new UnclosedView(userId, user.getName(), user.getShiftType(), shiftDate, counts.outCount(),
                 counts.pendingMechanicCount(), deadline);
+    }
+
+    /** 마감은 퇴근 1시간 전부터 마감 기한 전까지(M-03). 기한이 된 순간부터는 마감 미확인이다. */
+    private void requireClosingTime(User user, LocalDate shiftDate, Instant now, Instant deadline) {
+        Instant opensAt = ShiftCalculator.closingOpensAt(shiftDate, user.getShiftType(),
+                settings.getTime(SettingKey.SHIFT_NIGHT_START), TimeConfig.KST);
+        if (now.isBefore(opensAt)) {
+            throw ApiException.conflict("CLOSING_NOT_OPEN", WHEN.format(opensAt) + "부터 마감할 수 있습니다.");
+        }
+        if (!now.isBefore(deadline)) {
+            throw ApiException.conflict("CLOSING_DEADLINE_PASSED",
+                    "마감 기한(" + WHEN.format(deadline) + ")이 지나 마감할 수 없습니다.");
+        }
     }
 
     LocalDate currentShiftDate() {

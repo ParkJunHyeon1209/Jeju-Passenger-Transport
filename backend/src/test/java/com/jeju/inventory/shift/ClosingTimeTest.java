@@ -1,0 +1,128 @@
+package com.jeju.inventory.shift;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.jeju.inventory.support.ApiTest;
+import com.jeju.inventory.user.Role;
+import com.jeju.inventory.user.ShiftType;
+import com.jeju.inventory.user.User;
+import java.time.LocalTime;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
+
+/** 마감 가능 시간(M-03): 퇴근 1시간 전부터 다음 날 07:00 전까지. 시각을 크게 옮길 때마다 자동 로그아웃되어 다시 로그인한다. */
+class ClosingTimeTest extends ApiTest {
+
+    @Test
+    void 주간은_13시부터_마감할_수_있다() throws Exception {
+        User user = user(Role.MECHANIC);
+        clock.advanceTo(LocalTime.of(12, 59));
+        MockHttpSession mech = login(user);
+        String day = shiftDate(mech, 0);
+        JsonNode early = close(mech, day, "NO_USAGE", 409);
+        assertThat(early.get("code").asText()).isEqualTo("CLOSING_NOT_OPEN");
+        assertThat(early.get("message").asText()).endsWith(" 13:00부터 마감할 수 있습니다.");
+        assertThat(closings(user)).isZero(); // 거절된 시도는 마감도 수정이력도 남지 않는다
+        assertThat(closeLogs(user)).isZero();
+
+        clock.advanceTo(LocalTime.of(13, 0));
+        assertThat(close(mech, day, "NO_USAGE", 200).at("/closing/result").asText()).isEqualTo("NO_USAGE");
+        assertThat(closings(user)).isEqualTo(1);
+        assertThat(closeLogs(user)).isEqualTo(1);
+    }
+
+    @Test
+    void 야간은_23시부터_자정을_넘겨도_마감할_수_있다() throws Exception {
+        User first = night("가");
+        User second = night("나");
+        clock.advanceTo(LocalTime.of(22, 59));
+        MockHttpSession mech = login(first);
+        String day = shiftDate(mech, 0);
+        assertThat(close(mech, day, "NO_USAGE", 409).get("code").asText()).isEqualTo("CLOSING_NOT_OPEN");
+        clock.advanceTo(LocalTime.of(23, 0));
+        close(mech, day, "NO_USAGE", 200);
+
+        clock.advanceTo(LocalTime.of(2, 0)); // 새벽 2시는 아직 전날 야간 근무조
+        mech = login(second);
+        assertThat(shiftDate(mech, 0)).isEqualTo(day);
+        close(mech, day, "NO_USAGE", 200);
+    }
+
+    @Test
+    void 다음_날_07시_전까지는_바로_전_근무조를_마감하고_결과를_바꿀_수_있다() throws Exception {
+        User user = user(Role.MECHANIC);
+        clock.advanceTo(LocalTime.of(13, 30));
+        MockHttpSession mech = login(user);
+        String day = shiftDate(mech, 0);
+        close(mech, day, "NO_USAGE", 200);
+        register(mech, "OUT");
+
+        clock.advanceTo(LocalTime.of(6, 59));
+        mech = login(user);
+        assertThat(shiftDate(mech, 1)).isEqualTo(day);
+        assertThat(close(mech, day, "REGISTERED_ALL", 200).at("/closing/result").asText()).isEqualTo("REGISTERED_ALL");
+    }
+
+    @Test
+    void 기한이_지나면_마감도_결과_변경도_안_되고_관리팀이_정리한다() throws Exception {
+        User closedUser = user(Role.MECHANIC);
+        User lateUser = user(Role.MECHANIC);
+        clock.advanceTo(LocalTime.of(13, 30));
+        MockHttpSession mech = login(closedUser);
+        String day = shiftDate(mech, 0);
+        close(mech, day, "NO_USAGE", 200);
+        register(mech, "OUT");
+
+        clock.advanceTo(LocalTime.of(7, 0));
+        JsonNode change = close(login(closedUser), day, "REGISTERED_ALL", 409);
+        assertThat(change.get("code").asText()).isEqualTo("CLOSING_DEADLINE_PASSED");
+        assertThat(change.get("message").asText()).contains(" 07:00)이 지나");
+        assertThat(count("SELECT COUNT(*) FROM shift_closings WHERE result = 'NO_USAGE' AND user_id = "
+                + closedUser.getId())).isEqualTo(1); // 먼저 한 마감은 그대로
+
+        assertThat(close(login(lateUser), day, "NO_USAGE", 409).get("code").asText())
+                .isEqualTo("CLOSING_DEADLINE_PASSED");
+        assertThat(closings(lateUser)).isZero();
+
+        // 관리팀 화면에는 마감 미확인으로 남고, 관리팀 정리는 기한 뒤에도 그대로 된다
+        MockHttpSession admin = admin();
+        assertThat(unclosed(admin, lateUser, day)).isTrue();
+        call(post("/api/shift/resolve"), admin,
+                Map.of("userId", lateUser.getId(), "shiftDate", day, "result", "DAY_OFF"), 200);
+        assertThat(unclosed(admin, lateUser, day)).isFalse();
+    }
+
+    private User night(String name) {
+        return users.save(new User("야간 " + name, "closing-night-" + System.nanoTime() + "@example.com",
+                Role.MECHANIC, false, ShiftType.NIGHT));
+    }
+
+    /** 0 = 지금 근무조, 1 = 바로 전 근무조. */
+    private String shiftDate(MockHttpSession mech, int index) throws Exception {
+        return read(mech, "/api/shift/mine").get(index).get("shiftDate").asText();
+    }
+
+    private JsonNode close(MockHttpSession mech, String day, String result, int expected) throws Exception {
+        return call(post("/api/shift/mine"), mech, Map.of("shiftDate", day, "result", result), expected);
+    }
+
+    private boolean unclosed(MockHttpSession admin, User user, String day) throws Exception {
+        for (JsonNode u : read(admin, "/api/shift/unclosed")) {
+            if (u.get("userId").asLong() == user.getId() && u.get("shiftDate").asText().equals(day)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int closings(User user) {
+        return count("SELECT COUNT(*) FROM shift_closings WHERE user_id = " + user.getId());
+    }
+
+    private int closeLogs(User user) {
+        return count("SELECT COUNT(*) FROM audit_logs WHERE action = 'SHIFT_CLOSE' AND user_id = " + user.getId());
+    }
+}
