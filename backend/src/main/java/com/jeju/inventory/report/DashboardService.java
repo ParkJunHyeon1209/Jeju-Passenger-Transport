@@ -3,6 +3,7 @@ package com.jeju.inventory.report;
 import com.jeju.inventory.common.LabeledCode;
 import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.document.DocumentAmounts;
 import com.jeju.inventory.document.DocumentQueryService;
 import com.jeju.inventory.document.DocumentQueryService.AdminListFilter;
 import com.jeju.inventory.document.DocumentStatus;
@@ -35,7 +36,7 @@ public class DashboardService {
     private static final int MAX_OPEN = 500;
 
     private final DocumentQueryService documents;
-    private final SettlementService settlement;
+    private final DocumentAmounts amounts;
     private final ShiftService shiftService;
     private final StockQueryService stockQueryService;
     private final ReadingJobRepository readingJobRepository;
@@ -156,8 +157,8 @@ public class DashboardService {
                                (SELECT supply FROM today_in) AS in_amount,
                                (SELECT excluded_supply FROM today_in) AS excluded_supply,
                                (SELECT included_written FROM today_in) AS included_written
-                        FROM documents""".formatted(SettlementService.AMOUNTS))
-                .param("from", from).param("to", to).param("vatIncludedNames", settlement.vatIncludedNames())
+                        FROM documents""".formatted(DocumentAmounts.AMOUNTS))
+                .param("from", from).param("to", to).param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> new Today(day, rs.getInt("approved"), rs.getInt("rejected"),
                         rs.getBigDecimal("in_amount"),
                         Vat.add(rs.getBigDecimal("excluded_supply")).add(rs.getBigDecimal("included_written")),

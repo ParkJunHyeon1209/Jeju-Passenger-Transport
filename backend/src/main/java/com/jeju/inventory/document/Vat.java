@@ -6,7 +6,7 @@ import java.math.RoundingMode;
 /**
  * 부가세 10% 계산(PRD 7장 마). 거래명세서 단가는 부가세 별도, 영수증 금액은 부가세 포함이다.
  * DB에는 서류에 적힌 값을 그대로 두고, 보여 줄 때 여기서 나눈다. 원 미만은 버린다(프론트 lib/money.ts와 같은 규칙).
- * 결산처럼 여러 문서를 더할 때는 같은 규칙을 SQL로 적은 SettlementService.AMOUNTS를 쓴다.
+ * 결산처럼 여러 문서를 더할 때는 같은 규칙을 SQL로 적은 DocumentAmounts를 쓴다.
  */
 public final class Vat {
 

@@ -2,9 +2,8 @@ package com.jeju.inventory.report;
 
 import com.jeju.inventory.common.ApiException;
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.document.DocumentAmounts;
 import com.jeju.inventory.document.Vat;
-import com.jeju.inventory.setting.SettingKey;
-import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,35 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SettlementService {
 
-    /** 문서종류에 부가세 포함 서류 이름이 들어 있는지. %s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames(). */
-    static final String VAT_INCLUDED = """
-            EXISTS (SELECT 1 FROM unnest(string_to_array(:vatIncludedNames, ',')) AS n
-                    WHERE POSITION(n IN %s.doc_type) > 0)""";
-
-    /**
-     * 줄별 금액. written은 서류에 적힌 수량 × 단가, supply는 부가세를 뺀 금액이다.
-     * 거래명세서는 단가가 공급가라 둘이 같고, 영수증은 부가세가 이미 들어 있어 11분의 1(원 미만 버림)을 뺀다.
-     * 줄마다 따로 버리면 합계가 영수증의 부가세와 어긋나므로, 문서에서 쌓인 금액의 부가세 차이로 줄에 나눈다.
-     * 그래서 코드별·거래처별·문서별로 더해도 합계가 같다.
-     */
-    static final String AMOUNTS = """
-            amounts AS (
-                SELECT x.id, x.document_id, x.part_id, x.vat_included, x.written,
-                       x.written - CASE WHEN x.vat_included
-                                        THEN FLOOR(x.running / 11) - FLOOR((x.running - x.written) / 11)
-                                        ELSE 0 END AS supply
-                FROM (SELECT di.id, di.document_id, di.part_id, di.quantity * di.unit_price AS written,
-                             %s AS vat_included,
-                             SUM(COALESCE(di.quantity * di.unit_price, 0))
-                                 OVER (PARTITION BY di.document_id ORDER BY di.line_no, di.id) AS running
-                      FROM document_items di JOIN documents vd ON vd.id = di.document_id
-                      WHERE di.not_part = false) x
-            )""".formatted(VAT_INCLUDED.formatted("vd"));
-
     static final String DAY = "COALESCE(d.doc_date, CAST((d.registered_at AT TIME ZONE 'Asia/Seoul') AS date))";
 
     private final JdbcClient jdbc;
-    private final SettingService settings;
+    private final DocumentAmounts amounts;
 
     /** inAmount: 부가세를 뺀 금액. */
     public record PartRow(Long partId, String code, String name, String kindName, String unit, BigDecimal start,
@@ -85,7 +59,7 @@ public class SettlementService {
         if (from == null || to == null || to.isBefore(from)) {
             throw ApiException.badRequest("INVALID_PERIOD", "기간을 확인하세요(시작일 ≤ 끝일).");
         }
-        String vatIncludedNames = vatIncludedNames();
+        String vatIncludedNames = amounts.vatIncludedNames();
         List<PartRow> byPart = jdbc.sql("""
                         WITH %2$s, mv AS (
                             SELECT di.part_id,
@@ -108,7 +82,7 @@ public class SettlementService {
                         FROM parts p JOIN part_kinds k ON k.id = p.part_kind_id
                                      LEFT JOIN mv ON mv.part_id = p.id
                         ORDER BY p.code
-                        """.formatted(DAY, AMOUNTS))
+                        """.formatted(DAY, DocumentAmounts.AMOUNTS))
                 .param("from", from).param("to", to).param("vatIncludedNames", vatIncludedNames)
                 .query((rs, i) -> {
                     BigDecimal start = rs.getBigDecimal("start_qty");
@@ -129,7 +103,7 @@ public class SettlementService {
                                          LEFT JOIN amounts am ON am.document_id = d.id
                         WHERE d.status = 'CONFIRMED' AND d.direction = 'IN' AND %1$s BETWEEN :from AND :to
                         GROUP BY v.id, v.name ORDER BY amount DESC
-                        """.formatted(DAY, AMOUNTS))
+                        """.formatted(DAY, DocumentAmounts.AMOUNTS))
                 .param("from", from).param("to", to).param("vatIncludedNames", vatIncludedNames)
                 .query((rs, i) -> new VendorRow((Long) rs.getObject("id"), rs.getString("name"), rs.getInt("docs"),
                         rs.getBigDecimal("amount"),
@@ -176,8 +150,8 @@ public class SettlementService {
                         WHERE %2$s AND %1$s BETWEEN :from AND :to
                         GROUP BY d.id, v.name, ve.plate_no
                         ORDER BY day, d.doc_no
-                        """.formatted(DAY, statusWhere, AMOUNTS))
-                .param("from", from).param("to", to).param("vatIncludedNames", vatIncludedNames())
+                        """.formatted(DAY, statusWhere, DocumentAmounts.AMOUNTS))
+                .param("from", from).param("to", to).param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> new DocRow(rs.getLong("id"), rs.getString("doc_no"),
                         Direction.valueOf(rs.getString("direction")), rs.getString("status"),
                         rs.getObject("day", LocalDate.class), rs.getString("vendor_name"), rs.getString("plate_no"),
@@ -187,11 +161,6 @@ public class SettlementService {
                         rs.getBoolean("vat_included"),
                         rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toInstant()))
                 .list();
-    }
-
-    /** AMOUNTS에 넣는 값. 서류 이름에는 쉼표가 들어가지 않는다(설정이 쉼표로 나눈 목록). */
-    String vatIncludedNames() {
-        return String.join(",", settings.getList(SettingKey.VAT_INCLUDED_DOC_NAMES));
     }
 
     private static BigDecimal sumIncluded(List<DocRow> documents, Function<DocRow, BigDecimal> amount) {

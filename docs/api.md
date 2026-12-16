@@ -78,7 +78,7 @@
 | `GET /report/dashboard` | 첫 화면 숫자, 7일 추이, 정비원별 7일 마감 |
 | `GET /report/warnings` | 누락 경고(마감 안 함, 자동 넘김, 판독 실패, 음수 재고) |
 | `GET /stock?vehicleId=` · `/stock/excel` | 재고 현황(차량을 주면 맞는 코드만) · 엑셀 |
-| `GET /stock/{partId}/history?from=&to=&page=0&size=50` | 품목 하나의 입출고 내역. 승인한 문서만, 최근 승인부터. 기간은 승인일(한국 시간), `size`는 200까지. 합계·시작/끝 재고는 기간 전체 값, 금액은 공급가. 기간이 거꾸로면 `400 INVALID_PERIOD` |
+| `GET /stock/{partId}/history?from=&to=&page=0&size=50` | 품목 하나의 입출고 내역. 승인한 문서만, 최근 승인부터. 기간은 승인일(한국 시간), `size`는 200까지. 합계·시작/끝 재고는 기간 전체 값. `inAmount`는 부가세를 뺀 금액, `inAmountWithVat`·줄의 `amountWithVat`는 포함 금액, 줄의 `vatIncluded`는 적힌 단가에 부가세가 들어 있는지. 기간이 거꾸로면 `400 INVALID_PERIOD` |
 | `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀. `amount`는 부가세를 뺀 금액, `amountWithVat`·`totalInAmountWithVat`는 부가세 포함 금액, `vatIncluded`는 적힌 금액에 부가세가 들어 있는 서류(영수증) |
 | `GET /audit` | 최근 수정이력 200줄 |
 | `GET /shift/unclosed` | 마감 누락 목록(보기만 함, PRD v0.17) |

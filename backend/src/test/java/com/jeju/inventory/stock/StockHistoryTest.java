@@ -93,6 +93,25 @@ class StockHistoryTest extends ApiTest {
     }
 
     @Test
+    void 영수증은_적힌_금액이_부가세_포함_금액이고_거래명세서는_부가세를_더한다() throws Exception {
+        long receipt = approved("IN", 2, 61200, "2026-11-02T01:00:00Z");
+        jdbc.sql("UPDATE documents SET doc_type = '영수증' WHERE id = :id").param("id", receipt).update();
+        approved("IN", 1, 1000, "2026-11-03T01:00:00Z");
+        approved("OUT", 1, null, "2026-11-04T01:00:00Z");
+
+        JsonNode h = history(WIDE);
+        assertThat(h.at("/entries/0/amountWithVat").isNull()).isTrue(); // 출고는 금액이 없다
+        assertThat(h.at("/entries/0/vatIncluded").asBoolean()).isFalse();
+        assertThat(h.at("/entries/1/amountWithVat").asInt()).isEqualTo(1100);
+        assertThat(h.at("/entries/1/vatIncluded").asBoolean()).isFalse();
+        assertThat(h.at("/entries/2/unitPrice").asInt()).isEqualTo(61200); // 단가는 적힌 그대로
+        assertThat(h.at("/entries/2/amountWithVat").asInt()).isEqualTo(122400);
+        assertThat(h.at("/entries/2/vatIncluded").asBoolean()).isTrue();
+        assertThat(h.get("inAmountWithVat").asInt()).isEqualTo(123500);
+        assertThat(h.get("inAmount").asInt()).isEqualTo(112273); // (122,400 - 부가세 11,127) + 1,000
+    }
+
+    @Test
     void 페이지를_나눠도_합계와_재고는_기간_전체_값이다() throws Exception {
         String same = "2026-11-02T01:00:00Z"; // 같은 시각에 승인돼도 순서가 흔들리지 않아야 한다
         long a = approved("IN", 1, 100, same);

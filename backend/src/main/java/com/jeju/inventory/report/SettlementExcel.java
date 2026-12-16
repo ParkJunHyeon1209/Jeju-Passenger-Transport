@@ -5,6 +5,7 @@ import com.jeju.inventory.common.TableFiles;
 import com.jeju.inventory.common.TableFiles.SheetData;
 import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.document.DocumentAmounts;
 import com.jeju.inventory.document.DocumentStatus;
 import com.jeju.inventory.document.Vat;
 import java.math.BigDecimal;
@@ -39,6 +40,7 @@ public class SettlementExcel {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(TimeConfig.KST);
 
     private final SettlementService settlementService;
+    private final DocumentAmounts amounts;
     private final JdbcClient jdbc;
 
     /** photoBaseUrl: 사진 주소 앞부분. 사진은 로그인한 관리팀만 열 수 있다. */
@@ -89,8 +91,8 @@ public class SettlementExcel {
                                                     FROM amounts GROUP BY document_id) am ON am.document_id = d.id
                         WHERE d.status IN ('CONFIRMED', 'REVIEW_PENDING', 'MECHANIC_PENDING')
                           AND %1$s BETWEEN :from AND :to
-                        ORDER BY %1$s, d.doc_no""".formatted(SettlementService.DAY, SettlementService.AMOUNTS))
-                .param("from", from).param("to", to).param("vatIncludedNames", settlementService.vatIncludedNames())
+                        ORDER BY %1$s, d.doc_no""".formatted(SettlementService.DAY, DocumentAmounts.AMOUNTS))
+                .param("from", from).param("to", to).param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> {
                     BigDecimal supply = rs.getBigDecimal("supply");
                     BigDecimal included = rs.getBigDecimal("included_written");
@@ -115,8 +117,8 @@ public class SettlementExcel {
                                                LEFT JOIN parts p ON p.id = di.part_id
                         WHERE d.status = 'CONFIRMED' AND %1$s BETWEEN :from AND :to
                         ORDER BY %1$s, d.doc_no, di.line_no""".formatted(SettlementService.DAY,
-                        SettlementService.VAT_INCLUDED.formatted("d")))
-                .param("from", from).param("to", to).param("vatIncludedNames", settlementService.vatIncludedNames())
+                        DocumentAmounts.VAT_INCLUDED.formatted("d")))
+                .param("from", from).param("to", to).param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> row(rs.getString("doc_no"), Direction.valueOf(rs.getString("direction")).label(),
                         rs.getInt("line_no"), rs.getString("raw_name"), rs.getString("raw_part_no"),
                         rs.getString("code"), rs.getString("name"), rs.getBigDecimal("quantity"),
