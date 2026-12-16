@@ -25,7 +25,8 @@ export const Input = styled.input`
   color: ${({ theme }) => theme.colors.text};
 
   &:focus {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 1px;
     border-color: ${({ theme }) => theme.colors.primary};
   }
 
@@ -44,7 +45,8 @@ export const Textarea = styled.textarea`
   resize: none;
 
   &:focus {
-    outline: 3px solid ${({ theme }) => theme.colors.primarySoft};
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 1px;
     border-color: ${({ theme }) => theme.colors.primary};
   }
 `
