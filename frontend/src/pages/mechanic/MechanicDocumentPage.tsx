@@ -17,6 +17,7 @@ import { toast } from '@/components/ui/Toast'
 import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
 import { READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
+import { RetakeRequest } from './RetakeRequest'
 
 const Steps = styled.ol`
   display: grid;
@@ -319,6 +320,56 @@ export function MechanicDocumentPage() {
   const openRetake = doc.status === 'MECHANIC_PENDING' && Boolean(doc.retakeReason)
   const reshoot = () => navigate(`/mechanic/register/${doc.direction}?reshoot=${doc.id}`)
 
+  const dialogs = (
+    <>
+      <ConfirmDialog
+        open={dialog === 'cancel'}
+        title="이 문서를 취소하고 다시 찍을까요?"
+        confirmLabel="취소하고 다시 찍기"
+        confirmVariant="danger"
+        loading={cancel.isPending}
+        onConfirm={onCancel}
+        onClose={() => setDialog(null)}
+      >
+        이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === 'withdraw'}
+        title={openRetake ? '이 문서의 등록을 취소할까요?' : '반려된 문서의 등록을 취소할까요?'}
+        confirmLabel="등록 취소"
+        confirmVariant="danger"
+        loading={withdraw.isPending}
+        onConfirm={onWithdraw}
+        onClose={() => setDialog(null)}
+      >
+        다시 찍지 않고 이 문서를 없던 것으로 합니다. 재고에 반영되지 않습니다.
+      </ConfirmDialog>
+      <Dialog open={dialog === 'photo'} title="원본 사진" onClose={() => setDialog(null)} wide>
+        {doc.photoUrl && (
+          <img src={doc.photoUrl} alt={`${doc.docType} 원본 사진`} style={{ width: '100%', borderRadius: 8 }} />
+        )}
+      </Dialog>
+    </>
+  )
+
+  // 판독이 다시 찍기를 요청한 문서는 읽은 내용이 없으므로 진행 단계·품목 대신 다시 찍기 화면만 보여 줌
+  if (openRetake) {
+    return (
+      <Stack>
+        <BackLink to="/mechanic">
+          <Icon name="chevronLeft" size={18} />홈
+        </BackLink>
+        <RetakeRequest
+          doc={doc}
+          onReshoot={reshoot}
+          onWithdraw={() => setDialog('withdraw')}
+          onPhoto={() => setDialog('photo')}
+        />
+        {dialogs}
+      </Stack>
+    )
+  }
+
   return (
     <Stack>
       <BackLink to="/mechanic">
@@ -373,27 +424,6 @@ export function MechanicDocumentPage() {
             </small>
           </Reading>
         </Panel>
-      )}
-
-      {openRetake && (
-        <>
-          <Notice $tone="danger">
-            <Icon name="camera" size={16} />
-            <span>
-              <b>AI 판독이 다시 찍기를 요청했습니다.</b> {doc.retakeReason}
-              <br />
-              다시 찍거나 등록을 취소하기 전에는 관리팀으로 넘어가지 않고, 근무조 마감도 할 수 없습니다.
-            </span>
-          </Notice>
-          <ActionBar>
-            <Button size="lg" variant="danger" onClick={() => setDialog('withdraw')}>
-              등록 취소
-            </Button>
-            <Button size="lg" variant="primary" icon="camera" onClick={reshoot}>
-              다시 찍기
-            </Button>
-          </ActionBar>
-        </>
       )}
 
       {doc.readStatus === 'FAILED' && !doc.retakeReason && (
@@ -521,33 +551,7 @@ export function MechanicDocumentPage() {
         </Notice>
       )}
 
-      <ConfirmDialog
-        open={dialog === 'cancel'}
-        title="이 문서를 취소하고 다시 찍을까요?"
-        confirmLabel="취소하고 다시 찍기"
-        confirmVariant="danger"
-        loading={cancel.isPending}
-        onConfirm={onCancel}
-        onClose={() => setDialog(null)}
-      >
-        이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={dialog === 'withdraw'}
-        title={openRetake ? '이 문서의 등록을 취소할까요?' : '반려된 문서의 등록을 취소할까요?'}
-        confirmLabel="등록 취소"
-        confirmVariant="danger"
-        loading={withdraw.isPending}
-        onConfirm={onWithdraw}
-        onClose={() => setDialog(null)}
-      >
-        다시 찍지 않고 이 문서를 없던 것으로 합니다. 재고에 반영되지 않습니다.
-      </ConfirmDialog>
-      <Dialog open={dialog === 'photo'} title="원본 사진" onClose={() => setDialog(null)} wide>
-        {doc.photoUrl && (
-          <img src={doc.photoUrl} alt={`${doc.docType} 원본 사진`} style={{ width: '100%', borderRadius: 8 }} />
-        )}
-      </Dialog>
+      {dialogs}
     </Stack>
   )
 }

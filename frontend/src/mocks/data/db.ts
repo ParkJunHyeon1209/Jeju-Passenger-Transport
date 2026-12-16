@@ -740,7 +740,7 @@ function seedToday() {
     photoUrl: doc04,
     status: 'MECHANIC_PENDING',
     readStatus: 'FAILED',
-    retakeReason: '사진이 흐려 글자를 읽을 수 없습니다. 서류 전체가 나오게 밝은 곳에서 다시 찍어 주세요.',
+    retakeReason: '사진이 흐려 글자를 읽을 수 없습니다. 초점을 맞춰 서류 전체가 나오게 다시 찍어 주세요.',
     items: [],
   })
   // 정비원(고동현)이 아직 확인하지 않은 문서 → 정비원 화면 M-06 시연용(화면을 열고 3분 뒤 관리팀으로 자동으로 넘어감)
