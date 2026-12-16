@@ -35,4 +35,15 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     long countByRegisteredBy_IdAndStatusAndRejectResolutionIsNull(Long userId, DocumentStatus status);
 
     List<Document> findByStatusAndMechanicDeadlineAtBefore(DocumentStatus status, Instant now);
+
+    /** 판독이 다시 찍으라고 했는데 아직 다시 찍지도 취소하지도 않은 문서(V4 retake_reason). 반려 문서처럼 마감을 막는다 */
+    @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
+    List<Document> findByRegisteredBy_IdAndStatusAndRetakeReasonIsNotNullOrderByRegisteredAtDesc(
+            Long userId, DocumentStatus status);
+
+    default long countOpenRetake(Long userId) {
+        return countByRegisteredBy_IdAndStatusAndRetakeReasonIsNotNull(userId, DocumentStatus.MECHANIC_PENDING);
+    }
+
+    long countByRegisteredBy_IdAndStatusAndRetakeReasonIsNotNull(Long userId, DocumentStatus status);
 }

@@ -1,0 +1,78 @@
+package com.jeju.inventory.reading;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** AI가 나눈 칸을 OCR 글자와 맞춰 보는 안전장치(2026-12-16 결정: 글자는 OCR이 원문, VLM이 글자를 만들어 내면 안 됨). */
+class OcrTextGuardTest {
+
+    private static final List<OcrClient.Line> OCR = lines("한라부품상사", "제주여객자동차(주) 귀하", "후미등",
+            "92401-E130", "1", "61,200", "02휠너트", "4,000 × 10", "컴프레서 필터");
+
+    @Test
+    void OCR에_그대로_있는_값은_건드리지_않는다_띄어쓰기_쉼표는_무시() {
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result("한라부품상사",
+                line("휠 너트", null, 10, 4000), line("컴프레서필터", null, 6, null)), OCR);
+        assertThat(g.changes()).isEmpty();
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.SUCCESS);
+        assertThat(g.result().lines().get(0).rawName()).isEqualTo("휠 너트");
+        assertThat(g.result().lines().get(0).unitPrice()).isEqualByComparingTo("4000");
+    }
+
+    @Test
+    void AI가_오타를_고친_품명_품번은_가장_비슷한_OCR_글자로_되돌린다() {
+        // 한 글자만 고쳐도 OCR 글자로 되돌린다(휠→활처럼 OCR이 틀렸어도 AI가 예측한 글자는 쓰지 않음)
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result("한라부품상사",
+                line("후미등램프", "92401-E13O", 1, 61200)), OCR);
+        ReadResult.Line l = g.result().lines().get(0);
+        assertThat(l.rawPartNo()).isEqualTo("92401-E130");
+        assertThat(l.rawName()).isEqualTo("후미등");
+        assertThat(g.changes()).hasSize(2);
+        assertThat(g.changes().get(0)).containsEntry("칸", "1줄 품명").containsEntry("OCR로_되돌림", "후미등");
+        // 되돌린 것뿐이면 믿을 수 있는 값이라 '일부'로 바꾸지 않는다
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.SUCCESS);
+    }
+
+    @Test
+    void OCR에_없는_숫자는_비우고_일부로_한다() {
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result("한라부품상사", line("후미등", "92401-E130", 1, 61300)), OCR);
+        assertThat(g.result().lines().get(0).unitPrice()).isNull();
+        assertThat(g.result().lines().get(0).quantity()).isEqualByComparingTo("1");
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
+        assertThat(g.result().failReason()).contains("OCR에 없는 글자");
+        assertThat(g.changes().get(0)).containsEntry("칸", "1줄 단가").containsEntry("AI", "61300");
+    }
+
+    @Test
+    void 비슷한_OCR_글자도_없는_품번_거래처는_비운다_품명은_남기고_일부() {
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result("삼다오일", line("브레이크 패드", "58302-E220", 1, 61200)), OCR);
+        assertThat(g.result().vendor()).isNull();
+        assertThat(g.result().lines().get(0).rawPartNo()).isNull();
+        assertThat(g.result().lines().get(0).rawName()).isEqualTo("브레이크 패드"); // 품명은 빈칸이 될 수 없다
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
+    }
+
+    @Test
+    void AI가_이미_실패라고_한_결과는_그대로_실패() {
+        ReadResult failed = new ReadResult(null, null, null, null, ReadResult.Outcome.FAILED, "품목 없음", List.of(),
+                "{}", null);
+        assertThat(OcrTextGuard.apply(failed, OCR).result().outcome()).isEqualTo(ReadResult.Outcome.FAILED);
+    }
+
+    private static ReadResult result(String vendor, ReadResult.Line... lines) {
+        return new ReadResult("거래명세서", vendor, null, null, ReadResult.Outcome.SUCCESS, null, List.of(lines), "{}",
+                null);
+    }
+
+    private static ReadResult.Line line(String name, String partNo, Integer qty, Integer price) {
+        return new ReadResult.Line(name, partNo, qty == null ? null : BigDecimal.valueOf(qty),
+                price == null ? null : BigDecimal.valueOf(price));
+    }
+
+    private static List<OcrClient.Line> lines(String... texts) {
+        return java.util.Arrays.stream(texts).map(t -> new OcrClient.Line(t, 0.98, List.of(0, 0, 10, 10))).toList();
+    }
+}

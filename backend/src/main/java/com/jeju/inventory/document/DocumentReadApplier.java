@@ -68,6 +68,10 @@ public class DocumentReadApplier {
     public boolean applyRead(Long documentId, ReadResult result, Long requestedBy) {
         Document doc = documentRepository.findDetail(documentId).orElseThrow(() -> ApiException.notFound("문서"));
         Instant now = Instant.now(clock);
+        if (result.retake()) {
+            applyRetake(doc, result.retakeReason(), now);
+            return false;
+        }
         boolean reread = !doc.getItems().isEmpty();
 
         Vendor vendor = headerMatcher.matchVendor(result.vendor());
@@ -104,6 +108,21 @@ public class DocumentReadApplier {
         doc.markReadDone(now);
         startDeadline(doc, now);
         return doc.getItems().stream().anyMatch(i -> i.getMappingMethod() == MappingMethod.UNREGISTERED);
+    }
+
+    /**
+     * 사진 상태 판정에 걸린 문서. 정비원 확인 대기 문서는 다시 찍게 하고(확인 기한을 정하지 않아 자동으로 넘어가지 않음),
+     * 이미 관리팀에 있는 문서(재판독)는 다시 찍을 사람이 없으므로 판독 실패로 둔다. 앞서 읽은 줄은 지운다.
+     */
+    private void applyRetake(Document doc, String reason, Instant now) {
+        doc.replaceItems(List.of());
+        documentRepository.flush();
+        if (doc.getStatus() == DocumentStatus.MECHANIC_PENDING) {
+            doc.markRetake(reason, now);
+            return;
+        }
+        doc.replaceItems(List.of(DocumentItem.readFailed(reason)));
+        doc.markReadFailed(reason, now);
     }
 
     @Transactional

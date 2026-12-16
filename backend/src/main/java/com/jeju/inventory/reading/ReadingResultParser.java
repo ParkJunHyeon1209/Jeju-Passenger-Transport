@@ -36,7 +36,7 @@ public class ReadingResultParser {
         }
         return new ReadResult(textOf(root, "문서종류"), textOf(root, "거래처"), textOf(root, "차량번호"),
                 dateOf(root, "일자"), outcomeOf(textOf(root, "판독상태")), textOf(root, "실패사유"),
-                lines, text);
+                lines, text, null);
     }
 
     public List<String> parseRecommend(String text) {
