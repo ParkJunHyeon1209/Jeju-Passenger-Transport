@@ -99,7 +99,7 @@ class ClosingTimeTest extends ApiTest {
     }
 
     @Test
-    void 기한이_지나면_마감도_결과_변경도_안_되고_관리팀이_정리한다() throws Exception {
+    void 기한이_지나면_마감도_결과_변경도_안_되고_관리팀에는_마감_미확인으로_남는다() throws Exception {
         User closedUser = user(Role.MECHANIC);
         User lateUser = user(Role.MECHANIC);
         clock.advanceTo(LocalTime.of(13, 30));
@@ -119,12 +119,13 @@ class ClosingTimeTest extends ApiTest {
                 .isEqualTo("CLOSING_DEADLINE_PASSED");
         assertThat(closings(lateUser)).isZero();
 
-        // 관리팀 화면에는 마감 미확인으로 남고, 관리팀 정리는 기한 뒤에도 그대로 된다
+        // 관리팀 화면에는 마감 미확인으로 남는다. 관리팀은 보기만 하고 결과를 대신 넣을 수 없다(PRD v0.17)
         MockHttpSession admin = admin();
         assertThat(unclosed(admin, lateUser, day)).isTrue();
         call(post("/api/shift/resolve"), admin,
-                Map.of("userId", lateUser.getId(), "shiftDate", day, "result", "DAY_OFF"), 200);
-        assertThat(unclosed(admin, lateUser, day)).isFalse();
+                Map.of("userId", lateUser.getId(), "shiftDate", day, "result", "DAY_OFF"), 404);
+        assertThat(unclosed(admin, lateUser, day)).isTrue();
+        assertThat(closings(lateUser)).isZero();
     }
 
     private User night(String name) {

@@ -18,8 +18,17 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
     List<Document> findByRegisteredBy_IdOrderByRegisteredAtDesc(Long userId, Pageable pageable);
 
+    /** 관리팀 목록. 조건을 모두 여기서 걸러야 건수 제한에 잘려 빠지는 문서가 없다. registeredBy가 null이면 모든 정비원 */
     @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
-    List<Document> findByStatusInOrderByRegisteredAtDesc(Collection<DocumentStatus> statuses, Pageable pageable);
+    @Query("""
+            select d from Document d
+            where d.status in :statuses and d.direction in :directions
+              and (:registeredBy is null or d.registeredBy.id = :registeredBy)
+              and d.registeredAt >= :from and d.registeredAt < :until
+            order by d.registeredAt desc
+            """)
+    List<Document> findForAdmin(Collection<DocumentStatus> statuses, Collection<Direction> directions,
+                                Long registeredBy, Instant from, Instant until, Pageable pageable);
 
     @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
     List<Document> findByRegisteredBy_IdAndStatusAndRejectResolutionIsNullOrderByRejectedAtDesc(

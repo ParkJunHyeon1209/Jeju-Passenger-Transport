@@ -39,6 +39,7 @@ public enum AuditAction implements LabeledCode {
     USER_RECOVERY("복구 코드 사용"),
     SHIFT_CLOSE("근무조 마감"),
     SHIFT_CLOSE_CHANGE("마감 결과 변경"),
+    /** PRD v0.17에서 없어져 새로 남기지 않는다. 예전 이력을 읽을 수 있게 둔다 */
     SHIFT_RESOLVE("마감 미확인 정리"),
     MASTER_CREATE("기준 정보 추가"),
     MASTER_UPDATE("기준 정보 변경"),

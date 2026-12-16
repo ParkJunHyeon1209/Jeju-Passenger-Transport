@@ -3,6 +3,7 @@ package com.jeju.inventory.document;
 import com.jeju.inventory.audit.AuditLog;
 import com.jeju.inventory.audit.AuditLogRepository;
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AdminItemView;
 import com.jeju.inventory.document.DocumentViews.AuditLogView;
@@ -24,10 +25,12 @@ import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -43,6 +46,10 @@ public class DocumentQueryService {
 
     /** 정비원 홈의 최근 등록 목록 건수(M-02). */
     static final int MECHANIC_RECENT = 15;
+
+    /** 기간을 안 정했을 때의 처음과 끝. 모든 등록일이 들어간다. */
+    private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
+    private static final LocalDate LATEST = LocalDate.of(9999, 1, 1);
 
     private final DocumentRepository documentRepository;
     private final DocumentChecks checks;
@@ -82,12 +89,29 @@ public class DocumentQueryService {
         return toMechanicView(doc);
     }
 
+    /**
+     * 관리팀 목록 조건. statuses 말고는 null이면 거르지 않는다.
+     *
+     * @param registeredBy 등록한 정비원
+     * @param from         등록일(한국 시간) 시작. 근무조 날짜가 아니다
+     * @param to           등록일(한국 시간) 끝. 그날까지 들어간다
+     */
+    public record AdminListFilter(Collection<DocumentStatus> statuses, Direction direction, Long registeredBy,
+                                  LocalDate from, LocalDate to) {
+    }
+
     @Transactional(readOnly = true)
-    public List<DocumentSummary> adminList(Collection<DocumentStatus> statuses, Direction direction, int limit) {
-        return documentRepository.findByStatusInOrderByRegisteredAtDesc(statuses, PageRequest.of(0, limit))
-                .stream()
-                .filter(d -> direction == null || d.getDirection() == direction)
-                .map(this::toSummary).toList();
+    public List<DocumentSummary> adminList(AdminListFilter filter, int limit) {
+        LocalDate from = filter.from() == null ? EARLIEST : filter.from();
+        LocalDate to = filter.to() == null ? LATEST : filter.to();
+        if (to.isBefore(from)) {
+            throw ApiException.badRequest("INVALID_PERIOD", "기간을 확인하세요(시작일 ≤ 끝일).");
+        }
+        return documentRepository.findForAdmin(filter.statuses(),
+                        filter.direction() == null ? EnumSet.allOf(Direction.class) : EnumSet.of(filter.direction()),
+                        filter.registeredBy(), from.atStartOfDay(TimeConfig.KST).toInstant(),
+                        to.plusDays(1).atStartOfDay(TimeConfig.KST).toInstant(), PageRequest.of(0, limit))
+                .stream().map(this::toSummary).toList();
     }
 
     @Transactional(readOnly = true)

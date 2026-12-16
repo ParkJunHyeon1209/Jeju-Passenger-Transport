@@ -4,6 +4,7 @@ import com.jeju.inventory.common.LabeledCode;
 import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.document.DocumentQueryService;
+import com.jeju.inventory.document.DocumentQueryService.AdminListFilter;
 import com.jeju.inventory.document.DocumentStatus;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
 import com.jeju.inventory.document.ReadStatus;
@@ -107,7 +108,8 @@ public class DashboardService {
     }
 
     private List<DocumentSummary> open() {
-        return documents.adminList(EnumSet.of(DocumentStatus.REVIEW_PENDING, DocumentStatus.MECHANIC_PENDING), null,
+        return documents.adminList(new AdminListFilter(
+                EnumSet.of(DocumentStatus.REVIEW_PENDING, DocumentStatus.MECHANIC_PENDING), null, null, null, null),
                 MAX_OPEN);
     }
 
