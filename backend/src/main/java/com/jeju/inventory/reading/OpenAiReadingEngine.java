@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.document.HeaderMatcher;
+import com.jeju.inventory.master.Vehicle;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.awt.image.BufferedImage;
@@ -27,8 +29,8 @@ import org.springframework.web.client.RestClient;
  * 주소·모델·토큰·프롬프트는 설정값, API 키는 환경변수 APP_AI_API_KEY 로 받는다(키는 Git·DB에 두지 않는다).
  *
  * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② OCR 서버(PaddleOCR)로 글자 읽기 →
- * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리면 읽지 않고
- * 다시 찍게 한다. OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
+ * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리거나 출고 서류에
+ * 차량이 두 대 이상 적혀 있으면 읽지 않고 다시 찍게 한다. OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
  */
 @Component
@@ -40,6 +42,7 @@ public class OpenAiReadingEngine implements ReadingEngine {
     private final ReadingResultParser parser;
     private final ObjectMapper objectMapper;
     private final OcrClient ocr;
+    private final HeaderMatcher headerMatcher;
 
     @Override
     public ReadMode mode() {
@@ -64,6 +67,17 @@ public class OpenAiReadingEngine implements ReadingEngine {
             if (ocrResult.lines().isEmpty() || ocrResult.avgScore() * 100 < minPercent) {
                 log.put("판정", "글자 못 읽음");
                 return ReadResult.retake(settings.get(SettingKey.RETAKE_UNREADABLE), toJson(log));
+            }
+            if (direction == Direction.OUT) {
+                // AI는 차량번호를 하나만 돌려주어 두 대라는 사실이 사라지므로, AI에 보내기 전에 OCR 줄에서 센다
+                List<String> plates = headerMatcher.vehiclesIn(
+                        ocrResult.lines().stream().map(OcrClient.Line::text).toList())
+                        .stream().map(Vehicle::getPlateNo).toList();
+                if (plates.size() > 1) {
+                    log.put("판정", "차량 두 대 이상");
+                    log.put("찾은_차량", plates);
+                    return ReadResult.retake(settings.get(SettingKey.RETAKE_SEVERAL_VEHICLES), toJson(log));
+                }
             }
             prompt = settings.get(SettingKey.AI_OCR_READ_PROMPT) + "\n\nOCR 글자 줄:\n" + ocrText(ocrResult);
         }

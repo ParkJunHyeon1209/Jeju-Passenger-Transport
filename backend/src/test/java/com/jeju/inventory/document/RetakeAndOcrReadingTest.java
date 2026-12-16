@@ -215,6 +215,51 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     @Test
+    void 끝_4자리만_적힌_출고_서류는_경고_없이_차량과_표준코드가_정해진다() throws Exception {
+        long id = registerWorklog("3114번 차");
+        assertThat(count("""
+                SELECT COUNT(*) FROM documents d JOIN vehicles v ON v.id = d.vehicle_id
+                WHERE d.id = %d AND v.plate_no = '79아3114' AND d.raw_plate = '3114번 차'""".formatted(id))).isEqualTo(1);
+        JsonNode doc = read(admin(), "/api/documents/" + id);
+        assertThat(doc.get("checks").toString()).doesNotContain("PLATE_LAST_DIGITS");
+        assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("ELC-IC-001"); // 79아3114는 디젤이라 디젤용
+    }
+
+    @Test
+    void 앞부분이_다르면_경고만_하고_못_읽은_번호는_차량_미확인_그대로다() throws Exception {
+        JsonNode other = read(admin(), "/api/documents/" + registerWorklog("80바3114"));
+        assertThat(other.at("/vehicle/plateNo").asText()).isEqualTo("79아3114");
+        assertThat(check(other.get("checks"), "PLATE_LAST_DIGITS").get("blocking").asBoolean()).isFalse();
+
+        JsonNode misread = read(admin(), "/api/documents/" + registerWorklog("34번차"));
+        assertThat(misread.get("vehicle").isNull()).isTrue();
+        assertThat(misread.get("rawPlate").asText()).isEqualTo("34번차");
+        assertThat(misread.at("/items/0/checks").toString()).contains("VEHICLE_UNKNOWN");
+        assertThat(misread.get("checks").toString()).doesNotContain("PLATE_LAST_DIGITS");
+    }
+
+    @Test
+    void 출고_서류에_차량이_두_대면_AI에_보내지_않고_나눠_찍게_한다() throws Exception {
+        ocrAnswer.set(ocr(0.97, "정비일지", "3164", "와이퍼 날", "2EA", "3124", "LED 헤드램프", "1개"));
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        JsonNode doc = read(mech, "/api/documents/mine/" + id);
+        assertThat(doc.get("retakeReason").asText()).isEqualTo(SettingKey.RETAKE_SEVERAL_VEHICLES.defaultValue());
+        assertThat(aiCalls.get()).isZero();
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE id = %d AND vehicle_id IS NULL".formatted(id)))
+                .isEqualTo(1);
+        JsonNode log = aiRaw(id);
+        assertThat(log.get("판정").asText()).isEqualTo("차량 두 대 이상");
+        assertThat(log.get("찾은_차량").toString()).contains("79아3164", "79아3124");
+        assertThat(call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 409).get("code").asText())
+                .isEqualTo("RETAKE_REQUIRED");
+
+        // 그대로여야 하는 것: 입고 서류는 차량을 쓰지 않으므로 막지 않는다
+        long in = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
+        assertThat(read(mech, "/api/documents/mine/" + in).get("readStatus").asText()).isEqualTo("DONE");
+    }
+
+    @Test
     void OCR_서버가_꺼져_있으면_판독_실패로_남는다_다시_찍기가_아니다() throws Exception {
         setting(SettingKey.OCR_BASE_URL, "http://127.0.0.1:1");
         MockHttpSession mech = mechanic();
@@ -259,6 +304,23 @@ class RetakeAndOcrReadingTest extends ApiTest {
         long id = json.readTree(text).get("id").asLong();
         readingJobRunner.runPendingNow();
         return id;
+    }
+
+    /** 차량번호만 바꿔 가며 쓰는 정비일지. AI는 OCR 글자를 그대로 칸에 넣었다고 하자 */
+    private long registerWorklog(String plate) throws Exception {
+        ocrAnswer.set(ocr(0.97, "정비일지", plate, "와이퍼 고무", "2EA"));
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", plate, "일자", "2026-12-06",
+                "판독상태", "성공", "품목", List.of(Map.of("원문품명", "와이퍼 고무", "수량", 2)))));
+        return registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
+    }
+
+    private static JsonNode check(JsonNode checks, String code) {
+        for (JsonNode c : checks) {
+            if (code.equals(c.get("code").asText())) {
+                return c;
+            }
+        }
+        throw new AssertionError(code + " 없음: " + checks);
     }
 
     private JsonNode aiRaw(long documentId) throws Exception {

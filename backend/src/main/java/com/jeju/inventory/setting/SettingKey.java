@@ -116,7 +116,10 @@ public enum SettingKey {
     RETAKE_SMALL("retake.small", "사진이 너무 작아 글자를 읽을 수 없습니다. 서류에 가까이 대고 다시 찍어 주세요.",
             Type.TEXT, false, "작은 사진으로 다시 찍게 할 때 정비원 화면에 보이는 문장"),
     RETAKE_UNREADABLE("retake.unreadable", "사진의 글자를 알아보기 어렵습니다. 흔들리거나 빛이 반사되지 않게 서류 전체를 다시 찍어 주세요.",
-            Type.TEXT, false, "OCR 자신감이 낮아 다시 찍게 할 때 정비원 화면에 보이는 문장");
+            Type.TEXT, false, "OCR 자신감이 낮아 다시 찍게 할 때 정비원 화면에 보이는 문장"),
+    RETAKE_SEVERAL_VEHICLES("retake.several_vehicles",
+            "한 장에 차량이 두 대 이상 적혀 있습니다. 차량마다 나눠서 한 장씩 찍어 주세요.",
+            Type.TEXT, false, "출고 서류 한 장에 차량이 두 대 이상 적혀 다시 찍게 할 때 정비원 화면에 보이는 문장");
 
     public enum Type { INT, TIME, DATE, LIST, MODE, JSON, URL, STRING, TEXT }
 
