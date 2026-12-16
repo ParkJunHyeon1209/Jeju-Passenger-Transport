@@ -24,6 +24,8 @@ public enum CheckCode implements LabeledCode {
     PRICE_DEVIATION("단가 오차", false),
     DATE_CHECK("일자 확인", false),
     VENDOR_UNREGISTERED("거래처 미등록", false),
+    /** 끝 4자리는 같지만 앞부분이 다르게 읽힘(80바3114 → 79아3114). 맞는 차량인지 사진과 대조할 것. */
+    PLATE_LAST_DIGITS("차량번호 끝 4자리만 일치", false),
     MECHANIC_UNCONFIRMED("정비원 미확인", false);
 
     private final String label;

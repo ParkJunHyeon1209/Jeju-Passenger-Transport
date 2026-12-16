@@ -76,6 +76,10 @@ public final class DocumentChecker {
         if (doc.getDirection() == Direction.IN && doc.getVendor() == null) {
             docCodes.add(CheckCode.VENDOR_UNREGISTERED);
         }
+        if (doc.getDirection() == Direction.OUT
+                && HeaderMatcher.matchedOnlyByLastDigits(doc.getRawPlate(), doc.getVehicle())) {
+            docCodes.add(CheckCode.PLATE_LAST_DIGITS);
+        }
         if (doc.isAutoForwarded()) {
             docCodes.add(CheckCode.MECHANIC_UNCONFIRMED);
         }
