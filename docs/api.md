@@ -106,7 +106,7 @@
 
 | 주소 | 설명 |
 |---|---|
-| `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지 |
+| `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지. `serverAdmin: true`로 정하면 앞 담당은 저절로 풀림(1명) |
 | `POST /auth/password/temporary/{userId}` | 임시 비밀번호 발급(**한 번만** 보임, 잠금도 풀림) |
 | `POST /auth/unlock/{userId}` · `/auth/otp/reset/{userId}` | 잠금 풀기 · 다른 관리팀 인증 앱 초기화 |
 | `GET /auth/history` | 접속기록 |

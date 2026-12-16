@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.common.RetentionJob;
 import com.jeju.inventory.support.ApiTest;
 import com.jeju.inventory.user.Role;
@@ -190,6 +191,53 @@ class SessionAndRoleTest extends ApiTest {
         assertThat(call(put("/api/users/" + admin.getId()), session, Map.of("name", admin.getName(), "email",
                 admin.getEmail(), "role", "MECHANIC", "serverAdmin", false, "shiftType", "DAY"), 400).get("code")
                 .asText()).isEqualTo("SELF_ROLE");
+    }
+
+    @Test
+    void 서버_관리_담당은_한_명이고_새로_정하면_앞사람은_풀린다() throws Exception {
+        User original = users.findByEmail("admin.a@example.com").orElseThrow();
+        User next = user(Role.ADMIN);
+        try {
+            MockHttpSession before = login(original);
+            read(before, "/api/system/health");
+            // 담당이 다른 관리팀에게 직접 넘긴다
+            assertThat(designate(before, next, Role.ADMIN).get("serverAdmin").asBoolean()).isTrue();
+            assertThat(serverAdmins()).containsExactly(next.getId());
+            assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE field = 'is_server_admin' AND before_value = 'true'"
+                    + " AND after_value = 'false' AND target_id = " + original.getId())).isPositive();
+
+            // 넘긴 사람은 바로 로그아웃되고, 다시 들어오면 보통 관리팀이다
+            read(before, "/api/users", 401);
+            read(login(original), "/api/system/health", 403);
+            read(login(original), "/api/users");
+            read(login(next), "/api/system/health");
+
+            // 사용자를 새로 등록하면서 정해도 한 명이다
+            long created = call(post("/api/users"), admin(), Map.of("name", "새 담당", "email",
+                    "new-server-admin@example.com", "role", "ADMIN", "serverAdmin", true), 200).get("id").asLong();
+            assertThat(serverAdmins()).containsExactly(created);
+        } finally {
+            designate(admin(), original, Role.ADMIN); // 다른 시험은 admin.a가 담당이라고 본다
+        }
+        assertThat(serverAdmins()).containsExactly(original.getId());
+    }
+
+    @Test
+    void 정비원은_서버_관리_담당이_될_수_없고_지금_담당도_그대로다() throws Exception {
+        List<Long> before = serverAdmins();
+        User mechanic = user(Role.MECHANIC);
+        assertThat(designate(admin(), mechanic, Role.MECHANIC).get("serverAdmin").asBoolean()).isFalse();
+        assertThat(serverAdmins()).isEqualTo(before).doesNotContain(mechanic.getId());
+    }
+
+    private JsonNode designate(MockHttpSession session, User target, Role role)
+            throws Exception {
+        return call(put("/api/users/" + target.getId()), session, Map.of("name", target.getName(), "email",
+                target.getEmail(), "role", role.name(), "serverAdmin", true), 200);
+    }
+
+    private List<Long> serverAdmins() {
+        return jdbc.sql("SELECT id FROM users WHERE is_server_admin ORDER BY id").query(Long.class).list();
     }
 
     private List<String> endpoints() {
