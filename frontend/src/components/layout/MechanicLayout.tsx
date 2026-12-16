@@ -10,6 +10,7 @@ import { Brand } from './Brand'
 /** 정비원 화면: 휴대폰 한 손 사용 기준. PC에서는 가운데 휴대폰 폭으로 보여 줌 */
 const Backdrop = styled.div`
   min-height: 100vh;
+  min-height: 100dvh;
   background: ${({ theme }) => theme.colors.canvas};
 `
 
@@ -17,10 +18,16 @@ const Phone = styled.div`
   position: relative;
   max-width: ${({ theme }) => theme.layout.mobileWidth};
   min-height: 100vh;
+  /* 휴대폰 브라우저 주소창 높이까지 더해 아래가 비는 것을 막음 */
+  min-height: 100dvh;
   margin: 0 auto;
   background: ${({ theme }) => theme.colors.surface};
   box-shadow: 0 0 0 1px ${({ theme }) => theme.colors.border};
-  padding-bottom: 76px;
+  /* 하단 탭바(64px) 높이만큼. 콘텐츠와의 간격은 Main 안쪽 여백 16px */
+  padding-bottom: 64px;
+  /* 내용이 짧은 화면은 Main이 남는 높이를 채워, 화면 안에서 아래쪽에 붙일 수 있게 */
+  display: flex;
+  flex-direction: column;
 `
 
 const Top = styled.header`
@@ -60,6 +67,9 @@ const Who = styled.div`
 `
 
 const Main = styled.main`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding: 16px;
 `
 
