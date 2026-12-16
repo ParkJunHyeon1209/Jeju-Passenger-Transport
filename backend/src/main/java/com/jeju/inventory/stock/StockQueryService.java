@@ -1,12 +1,15 @@
 package com.jeju.inventory.stock;
 
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.master.PartScope;
 import com.jeju.inventory.master.VehicleRepository;
 import com.jeju.inventory.resolve.MasterSnapshot;
 import com.jeju.inventory.resolve.MasterSnapshotLoader;
 import com.jeju.inventory.resolve.VehicleInfo;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +25,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StockQueryService {
 
+    private static final int HISTORY_MAX_SIZE = 200;
+
+    /**
+     * 품목 하나의 재고가 움직인 줄. 고르는 조건은 stock_view와 같아야 한다(다르면 내역의 끝 재고와 현재고가 어긋남).
+     * 같은 시각에 승인된 줄은 문서·줄 순서로 세워, 다시 조회하거나 페이지를 넘겨도 순서와 잔량이 바뀌지 않게 한다.
+     */
+    private static final String MOVES = """
+            WITH moves AS (
+                SELECT d.id AS document_id, d.doc_no, d.direction, d.doc_date, d.approved_at, di.line_no,
+                       CAST((d.approved_at AT TIME ZONE 'Asia/Seoul') AS date) AS day,
+                       v.name AS vendor_name, ve.plate_no, di.quantity, di.unit_price,
+                       CASE WHEN d.direction = 'IN' THEN di.quantity ELSE -di.quantity END AS signed
+                FROM document_items di JOIN documents d ON d.id = di.document_id
+                                       LEFT JOIN vendors v ON v.id = d.vendor_id
+                                       LEFT JOIN vehicles ve ON ve.id = d.vehicle_id
+                WHERE di.part_id = :partId AND d.status = 'CONFIRMED'
+                  AND di.not_part = false AND di.quantity IS NOT NULL
+            )
+            """;
+
     private final JdbcClient jdbc;
     private final MasterSnapshotLoader snapshotLoader;
     private final VehicleRepository vehicleRepository;
@@ -30,6 +53,31 @@ public class StockQueryService {
                            PartScope scope, String unit, BigDecimal safetyStock, BigDecimal opening,
                            BigDecimal confirmedIn, BigDecimal confirmedOut, BigDecimal onHand, StockStatus status,
                            String statusLabel, boolean active) {
+    }
+
+    /**
+     * 입출고 내역 한 줄.
+     *
+     * @param approvedAt   재고에 반영된 시각(승인 시각)
+     * @param unitPrice    입고만. 서류 단가 그대로의 공급가(부가세 별도)
+     * @param balanceAfter 이 줄까지 반영한 재고
+     */
+    public record HistoryEntry(Long documentId, String docNo, Direction direction, LocalDate docDate,
+                               Instant approvedAt, String vendorName, String plateNo, BigDecimal quantity,
+                               BigDecimal unitPrice, BigDecimal balanceAfter) {
+    }
+
+    /**
+     * 품목 하나의 기간별 입출고 내역. 합계와 재고는 이 페이지가 아니라 기간 전체 값이다.
+     *
+     * @param startBalance 기간 시작 직전 재고
+     * @param endBalance   기간 끝 재고
+     * @param inAmount     기간 입고 금액 합계, 공급가(부가세 별도)
+     */
+    public record StockHistory(Long partId, String code, String name, String unit, LocalDate from, LocalDate to,
+                               BigDecimal startBalance, BigDecimal endBalance, BigDecimal inQuantity,
+                               BigDecimal outQuantity, BigDecimal inAmount, int totalCount, int page, int size,
+                               List<HistoryEntry> entries) {
     }
 
     /** 전체 재고. vehicleId를 주면 그 차량에 맞는 코드만(차량별 부품 찾기). */
@@ -53,6 +101,58 @@ public class StockQueryService {
         return query("WHERE p.active AND s.status <> 'NORMAL'").stream()
                 .sorted(Comparator.comparing((StockRow r) -> r.onHand().subtract(r.safetyStock()))
                         .thenComparing(StockRow::code)).toList();
+    }
+
+    /** 품목 하나의 입출고 내역. 승인한 문서만, 최근에 승인한 것부터. 승인을 취소하면 내역에서도 바로 빠진다. */
+    @Transactional(readOnly = true)
+    public StockHistory history(Long partId, LocalDate from, LocalDate to, int page, int size) {
+        if (to.isBefore(from)) {
+            throw ApiException.badRequest("INVALID_PERIOD", "기간을 확인하세요(시작일 ≤ 끝일).");
+        }
+        int pageNo = Math.max(0, page);
+        int pageSize = Math.min(Math.max(1, size), HISTORY_MAX_SIZE);
+        // 재고는 기간 밖 줄까지 더해야 나오므로, 잔량을 먼저 다 계산한 뒤에 기간과 페이지로 자른다
+        List<HistoryEntry> entries = jdbc.sql(MOVES + """
+                        , balanced AS (
+                            SELECT m.*, (SELECT opening_stock FROM parts WHERE id = :partId)
+                                       + SUM(m.signed) OVER (ORDER BY m.approved_at, m.document_id, m.line_no) AS balance
+                            FROM moves m
+                        )
+                        SELECT * FROM balanced WHERE day BETWEEN :from AND :to
+                        ORDER BY approved_at DESC, document_id DESC, line_no DESC
+                        LIMIT :size OFFSET :offset
+                        """)
+                .param("partId", partId).param("from", from).param("to", to)
+                .param("size", pageSize).param("offset", (long) pageNo * pageSize)
+                .query((rs, i) -> {
+                    Direction direction = Direction.valueOf(rs.getString("direction"));
+                    return new HistoryEntry(rs.getLong("document_id"), rs.getString("doc_no"), direction,
+                            rs.getObject("doc_date", LocalDate.class), rs.getTimestamp("approved_at").toInstant(),
+                            rs.getString("vendor_name"), rs.getString("plate_no"), rs.getBigDecimal("quantity"),
+                            direction == Direction.IN ? rs.getBigDecimal("unit_price") : null,
+                            rs.getBigDecimal("balance"));
+                }).list();
+        return jdbc.sql(MOVES + """
+                        SELECT p.id, p.code, p.name, p.unit,
+                               p.opening_stock + COALESCE(SUM(m.signed) FILTER (WHERE m.day < :from), 0) AS start_qty,
+                               COALESCE(SUM(m.quantity) FILTER (WHERE m.direction = 'IN' AND m.day BETWEEN :from AND :to), 0) AS qty_in,
+                               COALESCE(SUM(m.quantity) FILTER (WHERE m.direction = 'OUT' AND m.day BETWEEN :from AND :to), 0) AS qty_out,
+                               COALESCE(SUM(m.quantity * m.unit_price)
+                                        FILTER (WHERE m.direction = 'IN' AND m.day BETWEEN :from AND :to), 0) AS in_amount,
+                               COUNT(m.document_id) FILTER (WHERE m.day BETWEEN :from AND :to) AS total
+                        FROM parts p LEFT JOIN moves m ON true
+                        WHERE p.id = :partId
+                        GROUP BY p.id
+                        """)
+                .param("partId", partId).param("from", from).param("to", to)
+                .query((rs, i) -> {
+                    BigDecimal start = rs.getBigDecimal("start_qty");
+                    BigDecimal in = rs.getBigDecimal("qty_in");
+                    BigDecimal out = rs.getBigDecimal("qty_out");
+                    return new StockHistory(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
+                            rs.getString("unit"), from, to, start, start.add(in).subtract(out), in, out,
+                            rs.getBigDecimal("in_amount"), rs.getInt("total"), pageNo, pageSize, entries);
+                }).optional().orElseThrow(() -> ApiException.notFound("표준코드"));
     }
 
     private List<StockRow> query(String where) {
