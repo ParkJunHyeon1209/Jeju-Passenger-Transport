@@ -30,7 +30,7 @@ const Facts = styled.dl`
   }
 
   dd {
-    margin: 2px 0 0;
+    margin: 8px 0 0;
     font-size: 17px;
     font-weight: 700;
   }
@@ -42,6 +42,20 @@ const Facts = styled.dl`
   .alert dd {
     color: ${({ theme }) => theme.status.warning.fg};
   }
+`
+
+/** 남는 높이를 채워 안내 상자를 하단 탭바 바로 위에 붙임. 내용이 화면보다 길면 그대로 이어짐 */
+const Page = styled(Stack)`
+  flex: 1;
+`
+
+const BottomNotice = styled(Notice)`
+  margin-top: auto;
+`
+
+/** 따옴표로 묶은 이름이 따옴표 앞뒤에서 줄바꿈되지 않게 */
+const NoWrap = styled.span`
+  white-space: nowrap;
 `
 
 const Option = styled.button<{ $selected: boolean }>`
@@ -171,7 +185,7 @@ export function ClosingPage() {
   }
 
   return (
-    <Stack>
+    <Page>
       <div>
         <MobileTitle>근무조 마감</MobileTitle>
         <MobileLead>
@@ -251,12 +265,14 @@ export function ClosingPage() {
         )
       })}
 
-      <Notice>
+      <BottomNotice>
         <Icon name="clock" size={16} />
-        마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 다음 날 07:00 마감 기한까지)에만 할 수
-        있고, 그 안에는 결과를 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의 ‘정비원별 마감 현황’에 ‘미확인’으로
-        표시됩니다.
-      </Notice>
+        <span>
+          마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 다음 날 07:00 마감
+          기한까지)에만 할 수 있고, 그 안에는 결과를 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의{' '}
+          <NoWrap>‘정비원별 마감 현황’에</NoWrap> <NoWrap>‘미확인’으로</NoWrap> 표시됩니다.
+        </span>
+      </BottomNotice>
 
       <ConfirmDialog
         open={choice !== null}
@@ -268,6 +284,6 @@ export function ClosingPage() {
       >
         {SHIFT_LABEL[shift.shiftType]} 근무조({shift.shiftDate})를 마감합니다. 기한 안에는 다른 결과로 바꿀 수 있습니다.
       </ConfirmDialog>
-    </Stack>
+    </Page>
   )
 }
