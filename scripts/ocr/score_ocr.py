@@ -10,7 +10,7 @@ OCR은 칸을 모르므로 "정답 값이 OCR 글자 줄 안에 그대로 있나
 "가장자리 글자"는 사진 끝 3px 안에 닿은 글자 줄 수다(잘림을 OCR 결과로 알아챌 수 있는지 보려는 값).
 
 실행(Git Bash, 저장소 맨 위에서):
-  /c/devtools/paddleocr-venv/Scripts/python.exe scripts/ocr/score_ocr.py <정답지.xlsx> <OCR 결과 폴더> [...]
+  /c/devtools/paddleocr-venv-test/Scripts/python.exe scripts/ocr/score_ocr.py <정답지.xlsx> <OCR 결과 폴더> [...]
 """
 import csv
 import json

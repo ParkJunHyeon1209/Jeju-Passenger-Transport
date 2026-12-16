@@ -1,0 +1,12 @@
+# OCR 서버(ocr_server.py)와 시험 도구가 쓰는 Python 프로그램. Python 3.12에서 확인함.
+# 설치·켜는 순서는 docs/local-dev.md "7. OCR 서버 켜기".
+#
+# 버전을 고정한 이유:
+# - paddlepaddle 3.3.1은 CPU 가속(oneDNN)을 켜면 오류가 나서 3.2.2로 둔다(2026-12-16 확인).
+# - 백엔드의 "글자 못 읽음" 기준(ocr.min_confidence_percent 86)은 이 버전과 기본 모델로 정한 숫자라,
+#   버전을 바꾸면 120장 시험을 다시 돌려 기준을 확인해야 한다.
+paddlepaddle==3.2.2
+paddleocr==3.8.0
+paddlex==3.8.0
+opencv-contrib-python==4.10.0.84
+numpy==2.3.5

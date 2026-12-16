@@ -10,7 +10,7 @@
 - 같은 사진·지시문·모델이면 저장해 둔 답을 다시 쓴다(개발 중 무료 한도 아끼기). 새로 부르려면 VLM_NO_CACHE=1
 
 실행(Git Bash, 저장소 맨 위에서):
-  CF_ACCOUNT_ID=... /c/devtools/paddleocr-venv/Scripts/python.exe scripts/ocr/vlm_split.py \
+  CF_ACCOUNT_ID=... /c/devtools/paddleocr-venv-test/Scripts/python.exe scripts/ocr/vlm_split.py \
       <결과 폴더> <사진> <paddle_read.py가 만든 JSON> [cloudflare,gemma26,gemma31]
 """
 import base64

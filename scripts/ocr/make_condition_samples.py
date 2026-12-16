@@ -5,7 +5,8 @@
 파일 이름 끝에 _밝기NN, _긴변NNN, _회전NN, _잘림오른쪽NN 처럼 무엇을 얼마나 바꿨는지 붙인다(score_ocr.py가 읽는다).
 
 실행(Git Bash, 저장소 맨 위에서):
-  /c/devtools/paddleocr-venv/Scripts/python.exe scripts/ocr/make_condition_samples.py <결과 폴더> <사진> [...]
+  /c/devtools/paddleocr-venv-test/Scripts/python.exe scripts/ocr/make_condition_samples.py <결과 폴더> <사진> [...]
+  (Python 환경 만들기는 docs/local-dev.md "7. OCR 서버 켜기")
 
 경계를 더 촘촘히 볼 때는 만들 조건과 밝기 목표를 고를 수 있다(2026-12-16, 어두움 경계 25~40 사이 확인용):
   COND_KINDS=밝기 COND_BRIGHTNESS=50,45,35,30 .../python.exe scripts/ocr/make_condition_samples.py ...
