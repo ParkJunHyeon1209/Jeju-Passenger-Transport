@@ -54,7 +54,7 @@ npm start          # 개발 DB + 백엔드(8080) + 화면(5173)
 
 | 문서 | 내용 |
 |---|---|
-| [docs/flows.md](docs/flows.md) | 업무 흐름: 문서 상태, 표준코드 정하는 순서, 확인 항목, 근무조 마감 |
+| [docs/flows.md](docs/flows.md) | 사용자 흐름: 누가 어떤 순서로 무엇을 하는지, 문서 상태, 잘 안 됐을 때 |
 | [docs/api.md](docs/api.md) | API 주소와 공통 규칙 |
 | [docs/architecture.md](docs/architecture.md) | 코드 구조와 지킬 원칙 |
 | [docs/local-dev.md](docs/local-dev.md) | 로컬 실행, 설정값, AI 판독 켜기 |
