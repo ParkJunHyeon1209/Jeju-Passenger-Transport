@@ -105,7 +105,7 @@ public final class DocumentChecker {
     static boolean isYearFilled(String rawDocDate, LocalDate docDate, Context ctx) {
         WrittenDate written = WrittenDate.parse(rawDocDate);
         return docDate != null && written != null && written.year() == null
-                && docDate.equals(written.resolve(ctx.registeredDate(), ctx.dateCheckDays()));
+                && docDate.equals(written.resolve(ctx.registeredDate()));
     }
 
     static List<CheckCode> checkItem(Direction direction, DocumentItem item, Context ctx) {

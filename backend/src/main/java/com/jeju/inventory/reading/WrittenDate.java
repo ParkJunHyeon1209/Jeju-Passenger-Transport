@@ -70,10 +70,10 @@ public record WrittenDate(Integer year, int month, int day, String text) {
 
     /**
      * 저장할 서류 일자. 없는 날짜(17월 30일)는 null.
-     * 연도가 적혀 있으면 그대로 쓴다. 없으면 등록일에서 가장 가까운 지난 날짜로 보되, 그 날짜가 등록일보다
-     * recentDays일 넘게 오래됐으면 null이다: 지난 서류는 올리지 않으므로 잘못 읽은 것으로 본다(11/30 → 1/30).
+     * 연도가 적혀 있으면 그대로 쓴다. 없으면 등록일의 연도를 붙이고, 등록일보다 미래가 되면 전년도로 본다(PRD 9장 라).
+     * 오래된 날짜도 비우지 않는다: 잘못 읽은 것인지(11/30 → 1/30)는 서버가 알 수 없어, 일자 확인 경고를 보고 관리팀이 정한다.
      */
-    public LocalDate resolve(LocalDate registeredDate, int recentDays) {
+    public LocalDate resolve(LocalDate registeredDate) {
         if (year != null) {
             return dateOf(year);
         }
@@ -81,7 +81,7 @@ public record WrittenDate(Integer year, int month, int day, String text) {
         if (date == null || date.isAfter(registeredDate)) {
             date = dateOf(registeredDate.getYear() - 1);
         }
-        return date == null || date.isBefore(registeredDate.minusDays(recentDays)) ? null : date;
+        return date;
     }
 
     private LocalDate dateOf(int y) {
