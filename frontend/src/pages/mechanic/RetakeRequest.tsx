@@ -98,11 +98,11 @@ const Check = styled.li<{ $bad: boolean }>`
   gap: 4px;
   min-height: 44px;
   border-radius: ${({ theme }) => theme.radius.md};
-  border: 1px solid ${({ theme, $bad }) => ($bad ? theme.status.warning.border : theme.status.success.border)};
+  border: 1px solid ${({ theme, $bad }) => ($bad ? theme.status.danger.border : theme.status.success.border)};
   background: #fff;
   font-size: 15px;
   font-weight: 700;
-  color: ${({ theme, $bad }) => ($bad ? theme.status.warning.fg : theme.status.success.fg)};
+  color: ${({ theme, $bad }) => ($bad ? theme.status.danger.fg : theme.status.success.fg)};
 `
 
 /** 다시 찍기를 크게, 등록 취소를 그 아래에. 칩·안내를 가리지 않게 sticky로 두지 않음 */
