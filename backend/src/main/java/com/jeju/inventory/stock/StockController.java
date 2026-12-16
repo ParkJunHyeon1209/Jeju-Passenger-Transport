@@ -6,8 +6,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -38,5 +40,15 @@ public class StockController {
     @GetMapping("/api/stock")
     public List<StockQueryService.StockRow> list(@RequestParam(required = false) Long vehicleId) {
         return stockQueryService.list(vehicleId);
+    }
+
+    /** 품목 하나의 입출고 내역. 기간은 승인일(한국 시간) 기준, page는 0부터. */
+    @GetMapping("/api/stock/{partId}/history")
+    public StockQueryService.StockHistory history(
+            @PathVariable Long partId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return stockQueryService.history(partId, from, to, page, size);
     }
 }
