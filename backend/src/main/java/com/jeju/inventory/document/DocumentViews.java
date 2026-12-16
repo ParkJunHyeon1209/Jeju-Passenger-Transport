@@ -50,8 +50,12 @@ public final class DocumentViews {
                              Instant resolvedAt, IdName newDocument) {
     }
 
+    /**
+     * @param retakeReason 사진 상태 때문에 판독이 다시 찍으라고 한 문장(V4). 판독 실패(readError)와 다르다. 없으면 null
+     */
     public record MechanicDocumentView(Long id, String docNo, Direction direction, DocumentStatus status,
-                                       ReadStatus readStatus, String readError, String docType, String rawVendor,
+                                       ReadStatus readStatus, String readError, String retakeReason,
+                                       String docType, String rawVendor,
                                        String vendorName, String rawPlate, String plateNo, LocalDate docDate,
                                        LocalDate shiftDate, Instant registeredAt, Instant mechanicDeadlineAt,
                                        boolean autoForwarded, boolean directionMismatch, Long photoId,

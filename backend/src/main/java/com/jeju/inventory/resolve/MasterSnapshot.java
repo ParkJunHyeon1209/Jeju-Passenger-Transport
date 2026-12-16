@@ -7,7 +7,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 코드 결정에 필요한 기준 정보를 한 시점에 읽어 둔 것. 부품 150개·별칭 119개 규모라 문서 한 건마다 새로 읽는다.
@@ -82,19 +84,42 @@ public final class MasterSnapshot {
      * 거래처 고유 품번은 그 거래처 서류에서만 연결한다(R-05).
      */
     Optional<PartInfo> findByPartNo(String normalizedPartNo, Long vendorId) {
+        Optional<PartInfo> exact = findByPartNo(pn -> pn.normalized().equals(normalizedPartNo), vendorId, false);
+        if (exact.isPresent()) {
+            return exact;
+        }
+        // 똑같은 품번이 없을 때만 헷갈리는 글자를 무시하고 본다. OCR이 품번의 영문 I를 숫자 1로,
+        // 하이픈을 빠뜨리고 읽는 일이 잦다(2026-12-16 120장 시험: 58302-I10 → 58302-110, 79310-E310 → 79310E310).
+        // 이렇게 봐서 부품이 둘 이상 걸리면 어느 것인지 모르므로 연결하지 않는다(다른 부품으로 잘못 넣지 않게)
+        String loose = loosePartNo(normalizedPartNo);
+        return findByPartNo(pn -> loosePartNo(pn.normalized()).equals(loose), vendorId, true);
+    }
+
+    /** 거래처 고유 품번을 먼저, 없으면 모든 거래처에 쓰는 품번을 본다. onlyOne이면 걸린 부품이 하나일 때만 돌려준다 */
+    private Optional<PartInfo> findByPartNo(Predicate<PartNumberInfo> same, Long vendorId,
+                                            boolean onlyOne) {
         if (vendorId != null) {
-            Optional<PartInfo> own = partNumbers.stream()
-                    .filter(pn -> pn.normalized().equals(normalizedPartNo) && vendorId.equals(pn.vendorId()))
-                    .map(pn -> parts.get(pn.partId())).filter(Objects::nonNull).filter(PartInfo::active)
-                    .findFirst();
+            Optional<PartInfo> own = pick(partNumbers.stream()
+                    .filter(pn -> same.test(pn) && vendorId.equals(pn.vendorId())), onlyOne);
             if (own.isPresent()) {
                 return own;
             }
         }
-        return partNumbers.stream()
-                .filter(pn -> pn.normalized().equals(normalizedPartNo) && pn.vendorId() == null)
-                .map(pn -> parts.get(pn.partId())).filter(Objects::nonNull).filter(PartInfo::active)
-                .findFirst();
+        return pick(partNumbers.stream().filter(pn -> same.test(pn) && pn.vendorId() == null), onlyOne);
+    }
+
+    private Optional<PartInfo> pick(Stream<PartNumberInfo> found, boolean onlyOne) {
+        List<PartInfo> hits = found.map(pn -> parts.get(pn.partId())).filter(Objects::nonNull)
+                .filter(PartInfo::active).distinct().toList();
+        if (hits.isEmpty() || (onlyOne && hits.size() > 1)) {
+            return Optional.empty();
+        }
+        return Optional.of(hits.get(0));
+    }
+
+    /** 품번을 느슨하게 비교할 모양: 하이픈을 빼고 I→1, O→0으로 바꾼다(normalize로 이미 띄어쓰기 없음·대문자) */
+    static String loosePartNo(String normalized) {
+        return normalized.replace("-", "").replace('I', '1').replace('O', '0');
     }
 
     /**

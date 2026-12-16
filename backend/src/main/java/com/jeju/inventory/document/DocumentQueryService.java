@@ -25,7 +25,9 @@ import com.jeju.inventory.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -55,11 +57,20 @@ public class DocumentQueryService {
                 .stream().map(this::toMechanicView).toList();
     }
 
-    /** 처리하지 않은 반려 문서(M-08). */
+    /**
+     * 다시 찍어야 할 문서(M-08): 처리하지 않은 반려 문서 + 판독이 다시 찍으라고 한 문서(retakeReason).
+     * 둘 다 정비원이 다시 찍거나 등록을 취소해야 한다. 최근 것부터.
+     */
     @Transactional(readOnly = true)
     public List<MechanicDocumentView> mechanicRejected(Long userId) {
-        return documentRepository.findByRegisteredBy_IdAndStatusAndRejectResolutionIsNullOrderByRejectedAtDesc(
-                userId, DocumentStatus.REJECTED).stream().map(this::toMechanicView).toList();
+        List<Document> docs = new ArrayList<>(documentRepository
+                .findByRegisteredBy_IdAndStatusAndRejectResolutionIsNullOrderByRejectedAtDesc(userId,
+                        DocumentStatus.REJECTED));
+        docs.addAll(documentRepository.findByRegisteredBy_IdAndStatusAndRetakeReasonIsNotNullOrderByRegisteredAtDesc(
+                userId, DocumentStatus.MECHANIC_PENDING));
+        docs.sort(Comparator.comparing((Document d) -> d.getRejectedAt() != null ? d.getRejectedAt()
+                : d.getRegisteredAt()).reversed());
+        return docs.stream().map(this::toMechanicView).toList();
     }
 
     @Transactional(readOnly = true)
@@ -206,7 +217,7 @@ public class DocumentQueryService {
         MasterSnapshot snapshot = snapshotLoader.load();
         boolean directionMismatch = checks.evaluateLight(doc).documentCodes().contains(CheckCode.DIRECTION_MISMATCH);
         return new MechanicDocumentView(doc.getId(), doc.getDocNo(), doc.getDirection(), doc.getStatus(),
-                doc.getReadStatus(), doc.getReadError(), doc.getDocType(), doc.getRawVendor(),
+                doc.getReadStatus(), doc.getReadError(), doc.getRetakeReason(), doc.getDocType(), doc.getRawVendor(),
                 doc.getVendor() == null ? null : doc.getVendor().getName(), doc.getRawPlate(),
                 doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(), doc.getDocDate(),
                 doc.getShiftDate(), doc.getRegisteredAt(), doc.getMechanicDeadlineAt(), doc.isAutoForwarded(),

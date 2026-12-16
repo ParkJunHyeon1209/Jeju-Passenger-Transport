@@ -7,11 +7,15 @@ import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -21,6 +25,11 @@ import org.springframework.web.client.RestClient;
 /**
  * OpenAI 호환 AI 서버 판독기(PRD 9장 라). 엔드포인트 {ai.base_url}/chat/completions.
  * 주소·모델·토큰·프롬프트는 설정값, API 키는 환경변수 APP_AI_API_KEY 로 받는다(키는 Git·DB에 두지 않는다).
+ *
+ * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② OCR 서버(PaddleOCR)로 글자 읽기 →
+ * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리면 읽지 않고
+ * 다시 찍게 한다. OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
+ * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,6 +39,7 @@ public class OpenAiReadingEngine implements ReadingEngine {
     private final AppProperties props;
     private final ReadingResultParser parser;
     private final ObjectMapper objectMapper;
+    private final OcrClient ocr;
 
     @Override
     public ReadMode mode() {
@@ -38,12 +48,100 @@ public class OpenAiReadingEngine implements ReadingEngine {
 
     @Override
     public ReadResult read(Direction direction, byte[] image, String contentType) {
+        Map<String, Object> log = new LinkedHashMap<>();
+        PhotoQuality.Problem problem = checkPhoto(image, log);
+        if (problem != null) {
+            return ReadResult.retake(settings.get(retakeKey(problem)), toJson(log));
+        }
+
+        String prompt = settings.get(SettingKey.AI_READ_PROMPT);
+        OcrClient.OcrResult ocrResult = null;
+        if (ocr.enabled()) {
+            ocrResult = ocr.read(image);
+            int minPercent = settings.getInt(SettingKey.OCR_MIN_CONFIDENCE);
+            log.put("OCR", Map.of("초", ocrResult.seconds(), "평균자신감", ocrResult.avgScore(),
+                    "기준_자신감", minPercent / 100.0, "줄", ocrResult.lines()));
+            if (ocrResult.lines().isEmpty() || ocrResult.avgScore() * 100 < minPercent) {
+                log.put("판정", "글자 못 읽음");
+                return ReadResult.retake(settings.get(SettingKey.RETAKE_UNREADABLE), toJson(log));
+            }
+            prompt = settings.get(SettingKey.AI_OCR_READ_PROMPT) + "\n\nOCR 글자 줄:\n" + ocrText(ocrResult);
+        }
+
         String dataUrl = "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(image);
         Map<String, Object> message = Map.of("role", "user", "content", List.of(
-                Map.of("type", "text", "text", settings.get(SettingKey.AI_READ_PROMPT)),
+                Map.of("type", "text", "text", prompt),
                 Map.of("type", "image_url", "image_url", Map.of("url", dataUrl))));
         String content = call(message, settings.getInt(SettingKey.AI_READ_MAX_TOKENS));
-        return parser.parseRead(content);
+        log.put("AI응답", content);
+        ReadResult result = parser.parseRead(content);
+        if (ocrResult != null) {
+            OcrTextGuard.Guarded guarded = OcrTextGuard.apply(result, ocrResult.lines());
+            if (!guarded.changes().isEmpty()) {
+                log.put("OCR로_맞춘_칸", guarded.changes());
+            }
+            result = guarded.result();
+        }
+        return new ReadResult(result.docType(), result.vendor(), result.plate(), result.date(), result.outcome(),
+                result.failReason(), result.lines(), toJson(log), null);
+    }
+
+    /**
+     * ① 사진 상태 판정. 잰 숫자와 그때 기준을 로그에 남기고, 걸리면 그 이유를 돌려준다.
+     * 자바가 열지 못하는 형식(WEBP 등)은 판정을 건너뛰고 읽기로 넘어간다(정비원 화면은 JPEG로 올린다).
+     */
+    private PhotoQuality.Problem checkPhoto(byte[] image, Map<String, Object> log) {
+        BufferedImage photo;
+        try {
+            photo = ImageIO.read(new ByteArrayInputStream(image));
+        } catch (Exception e) {
+            photo = null;
+        }
+        if (photo == null) {
+            log.put("사진상태", "사진을 열지 못해 판정 건너뜀");
+            return null;
+        }
+        PhotoQuality.Measure m = PhotoQuality.measure(photo);
+        PhotoQuality.Thresholds t = new PhotoQuality.Thresholds(settings.getInt(SettingKey.PHOTO_BLUR_MIN),
+                settings.getInt(SettingKey.PHOTO_DARK_MIN), settings.getInt(SettingKey.PHOTO_MIN_LONG_SIDE));
+        PhotoQuality.Problem problem = PhotoQuality.judge(m, t);
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("선명도", Math.round(m.sharpness() * 10) / 10.0);
+        state.put("밝기", Math.round(m.brightness() * 10) / 10.0);
+        state.put("긴변", m.longSide());
+        state.put("기준", Map.of("흐림_선명도", t.blurMin(), "어두움_밝기", t.darkMin(), "작은사진_긴변", t.minLongSide()));
+        log.put("사진상태", state);
+        if (problem != null) {
+            log.put("판정", problem.name());
+        }
+        return problem;
+    }
+
+    private static SettingKey retakeKey(PhotoQuality.Problem problem) {
+        return switch (problem) {
+            case SMALL -> SettingKey.RETAKE_SMALL;
+            case DARK -> SettingKey.RETAKE_DARK;
+            case BLURRY -> SettingKey.RETAKE_BLURRY;
+        };
+    }
+
+    /** AI에 넘기는 OCR 글자: 한 줄에 "글자 [x1, y1, x2, y2]". 위치로 같은 줄·같은 열을 알아보게 한다 */
+    private static String ocrText(OcrClient.OcrResult r) {
+        StringBuilder sb = new StringBuilder();
+        for (OcrClient.Line l : r.lines()) {
+            if (l.text() != null && !l.text().isBlank()) {
+                sb.append(l.text()).append(' ').append(l.box()).append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            return String.valueOf(value);
+        }
     }
 
     @Override

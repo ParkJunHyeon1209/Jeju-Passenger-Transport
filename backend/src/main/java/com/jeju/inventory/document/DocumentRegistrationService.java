@@ -73,25 +73,43 @@ public class DocumentRegistrationService {
     }
 
     /**
-     * 반려 문서 다시 촬영(M-08). 새 문서를 만들어 반려 문서와 잇는다.
-     * 근무조 날짜는 반려 문서의 것을 물려받는다(부품을 쓴 날은 그대로이므로).
+     * 반려 문서 또는 판독이 다시 찍으라고 한 문서를 다시 촬영(M-08). 새 문서를 만들어 원래 문서와 잇는다.
+     * 근무조 날짜는 원래 문서의 것을 물려받는다(부품을 쓴 날은 그대로이므로).
+     * 다시 찍으라고 한 문서는 관리팀에 간 적이 없으므로 정비원 취소로 닫는다(반려 문서는 다시 촬영으로 기록).
      */
     @Transactional
     public MechanicDocumentView reshoot(LoginUser me, Long id, MultipartFile file) {
-        Document rejected = loadOwnRejected(me, id);
-        Document doc = save(me, rejected.getDirection(), file, rejected);
-        rejected.resolveReject(RejectResolution.RESHOT, Instant.now(clock));
-        audit.entry(AuditAction.DOC_RESHOOT, AuditTarget.DOCUMENT, rejected.getId())
-                .label(rejected.getDocNo()).document(rejected.getId())
+        Document original = loadOwnRetakeOrRejected(me, id);
+        Document doc = save(me, original.getDirection(), file, original);
+        if (original.isRetakeOpen()) {
+            original.cancelByMechanic(Instant.now(clock));
+            audit.entry(AuditAction.DOC_RESHOOT, AuditTarget.DOCUMENT, original.getId())
+                    .label(original.getDocNo()).document(original.getId())
+                    .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
+                    .detail(Map.of("새_문서", doc.getDocNo(), "다시_찍기_사유", original.getRetakeReason()))
+                    .by(me.id()).save();
+            return queryService.toMechanicView(doc);
+        }
+        original.resolveReject(RejectResolution.RESHOT, Instant.now(clock));
+        audit.entry(AuditAction.DOC_RESHOOT, AuditTarget.DOCUMENT, original.getId())
+                .label(original.getDocNo()).document(original.getId())
                 .field("rejectResolution", null, RejectResolution.RESHOT)
                 .detail(Map.of("새_문서", doc.getDocNo())).by(me.id()).save();
         return queryService.toMechanicView(doc);
     }
 
-    /** 반려 문서 등록 취소(M-08). 문서와 사진은 지우지 않고 없던 일로만 친다. */
+    /** 반려 문서 또는 다시 찍으라고 한 문서의 등록 취소(M-08). 문서와 사진은 지우지 않고 없던 일로만 친다. */
     @Transactional
     public MechanicDocumentView withdraw(LoginUser me, Long id) {
-        Document doc = loadOwnRejected(me, id);
+        Document doc = loadOwnRetakeOrRejected(me, id);
+        if (doc.isRetakeOpen()) {
+            doc.cancelByMechanic(Instant.now(clock));
+            audit.entry(AuditAction.DOC_WITHDRAW, AuditTarget.DOCUMENT, doc.getId())
+                    .label(doc.getDocNo()).document(doc.getId())
+                    .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
+                    .detail(Map.of("다시_찍기_사유", doc.getRetakeReason())).by(me.id()).save();
+            return queryService.toMechanicView(doc);
+        }
         doc.resolveReject(RejectResolution.WITHDRAWN, Instant.now(clock));
         audit.entry(AuditAction.DOC_WITHDRAW, AuditTarget.DOCUMENT, doc.getId())
                 .label(doc.getDocNo()).document(doc.getId())
@@ -134,6 +152,10 @@ public class DocumentRegistrationService {
         Document doc = loadOwnPending(me, id);
         if (doc.getReadStatus() == ReadStatus.WAITING || doc.getReadStatus() == ReadStatus.READING) {
             throw ApiException.conflict("READ_NOT_FINISHED", "판독이 끝난 뒤 확인할 수 있습니다.");
+        }
+        // 다시 찍으라고 한 문서는 읽은 내용이 없으므로 관리팀으로 넘기지 않는다(화면 MechanicDocumentPage와 같은 코드)
+        if (doc.isRetakeOpen()) {
+            throw ApiException.conflict("RETAKE_REQUIRED", "AI 판독이 다시 찍기를 요청한 문서입니다. 다시 찍거나 등록을 취소해 주세요.");
         }
         doc.confirmByMechanic(Instant.now(clock));
         audit.entry(AuditAction.DOC_MECHANIC_CONFIRM, AuditTarget.DOCUMENT, doc.getId())
@@ -214,13 +236,13 @@ public class DocumentRegistrationService {
         }
     }
 
-    private Document loadOwnRejected(LoginUser me, Long id) {
+    private Document loadOwnRetakeOrRejected(LoginUser me, Long id) {
         Document doc = documentRepository.findDetail(id).orElseThrow(() -> ApiException.notFound("문서"));
         if (!doc.getRegisteredBy().getId().equals(me.id())) {
             throw ApiException.forbidden("본인이 등록한 문서만 바꿀 수 있습니다.");
         }
-        if (!doc.isRejectOpen()) {
-            throw ApiException.conflict("NOT_REJECTED", "반려된 문서가 아니거나 이미 처리한 문서입니다.");
+        if (!doc.isRejectOpen() && !doc.isRetakeOpen()) {
+            throw ApiException.conflict("NOT_REJECTED", "반려·다시 찍기 요청 문서가 아니거나 이미 처리한 문서입니다.");
         }
         return doc;
     }

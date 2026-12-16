@@ -54,7 +54,11 @@ class CodeResolverTest {
             List.of(
                     new PartNumberInfo("58101-E210", 103, null),
                     new PartNumberInfo("HL-BP2201", 103, HALLA),
-                    new PartNumberInfo("AR-FP-E23", 101, ARA)));
+                    new PartNumberInfo("AR-FP-E23", 101, ARA),
+                    new PartNumberInfo("58302-I10", 105, null),
+                    // 느슨하게 보면 같은 품번이 두 부품에 걸리는 경우(I/1만 다름)
+                    new PartNumberInfo("AB-I20", 301, null),
+                    new PartNumberInfo("AB-120", 302, null)));
 
     final CodeResolver resolver = new CodeResolver(master);
 
@@ -86,6 +90,25 @@ class CodeResolverTest {
     void 품번이_먼저이고_공백_대소문자는_무시한다() {
         assertThat(resolver.resolve(in("아무 표기", " 58101-e210 ", null)))
                 .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 똑같은_품번이_없으면_I와_1_O와_0_하이픈을_무시하고_찾는다() {
+        // OCR이 영문 I를 숫자 1로, 하이픈을 빠뜨리고 읽는 경우(2026-12-16 시험에서 8곳)
+        var same = new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 105L);
+        assertThat(resolver.resolve(in("아무 표기", "58302-110", null))).isEqualTo(same);
+        assertThat(resolver.resolve(in("아무 표기", "583021I0", null))).isEqualTo(same);
+        assertThat(resolver.resolve(in("아무 표기", "58101E210", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 느슨하게_봐서_부품이_둘_이상_걸리면_품번으로_연결하지_않는다() {
+        // 똑같은 품번은 그대로 연결하고, 어느 쪽인지 모를 때만 품번을 쓰지 않는다
+        assertThat(resolver.resolve(in("x", "AB-I20", null)).partId()).isEqualTo(301L);
+        assertThat(resolver.resolve(in("x", "AB-120", null)).partId()).isEqualTo(302L);
+        assertThat(resolver.resolve(in("x", "ab-i20", null)).partId()).isEqualTo(301L);
+        assertThat(resolver.resolve(in("x", "AB120", null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
     }
 
     @Test

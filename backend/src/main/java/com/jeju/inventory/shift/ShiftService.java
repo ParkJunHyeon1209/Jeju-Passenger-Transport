@@ -59,12 +59,13 @@ public class ShiftService {
      * 정비원 근무조 상태.
      *
      * @param openRejectedCount 처리하지 않은 반려 문서 수(근무조와 상관없이 이 정비원의 것 모두)
-     * @param canRegisteredAll "출고 등록 다 했음"을 누를 수 있는지(출고 1건 이상, 처리하지 않은 반려 문서 0건)
+     * @param openRetakeCount  판독이 다시 찍으라고 했는데 처리하지 않은 문서 수(V4, 반려처럼 마감을 막는다)
+     * @param canRegisteredAll "출고 등록 다 했음"을 누를 수 있는지(출고 1건 이상, 처리하지 않은 반려·다시 찍기 문서 0건)
      * @param canNoUsage       "사용 부품 없음"을 누를 수 있는지(출고 0건)
      */
     public record ShiftStatusView(LocalDate shiftDate, ShiftType shiftType, int outCount,
-                                  int pendingMechanicCount, int openRejectedCount, Instant closingDeadlineAt,
-                                  ClosingView closing,
+                                  int pendingMechanicCount, int openRejectedCount, int openRetakeCount,
+                                  Instant closingDeadlineAt, ClosingView closing,
                                   boolean canRegisteredAll, boolean canNoUsage) {
     }
 
@@ -103,6 +104,11 @@ public class ShiftService {
             if (rejected > 0) {
                 throw ApiException.conflict("REJECTED_EXISTS",
                         "처리하지 않은 반려 문서가 " + rejected + "건 있습니다. 다시 촬영하거나 등록 취소한 뒤 마감하세요.");
+            }
+            long retake = documentRepository.countOpenRetake(user.getId());
+            if (retake > 0) {
+                throw ApiException.conflict("RETAKE_EXISTS",
+                        "다시 찍어야 할 문서가 " + retake + "건 있습니다. 다시 촬영하거나 등록 취소한 뒤 마감하세요.");
             }
         }
         if (result == ClosingResult.NO_USAGE && counts.outCount() > 0) {
@@ -250,8 +256,10 @@ public class ShiftService {
         Instant deadline = ShiftCalculator.closingDeadline(day, settings.getTime(SettingKey.CLOSING_DEADLINE_TIME),
                 TimeConfig.KST);
         int rejected = (int) documentRepository.countOpenRejected(user.getId());
+        int retake = (int) documentRepository.countOpenRetake(user.getId());
         return new ShiftStatusView(day, user.getShiftType(), c.outCount(), c.pendingMechanicCount(), rejected,
-                deadline, ClosingView.of(closing), c.outCount() > 0 && rejected == 0, c.outCount() == 0);
+                retake, deadline, ClosingView.of(closing), c.outCount() > 0 && rejected == 0 && retake == 0,
+                c.outCount() == 0);
     }
 
     private Counts counts(Long userId, LocalDate day) {

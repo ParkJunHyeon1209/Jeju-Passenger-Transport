@@ -1,0 +1,159 @@
+package com.jeju.inventory.reading;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * VLM이 칸을 나눈 결과를 OCR 글자와 맞춰 본다. 글자는 OCR이 읽은 것이 원문이다(2026-12-16 결정).
+ * 지시문으로 "OCR 글자를 그대로 쓰라"고 해도 AI가 오타를 고치거나 숫자를 지어낼 수 있어서, 그때를 대비한 안전장치다.
+ * AI가 사진을 보고 글자를 고치게 하는 방식은 시험(120장)에서 틀린 칸은 줄었지만, 빈 수량 칸에 숫자를 채우고 서류 오타를
+ * 바른 말로 고쳐 써서 쓰지 않기로 했다(2026-12-16 결정: VLM이 글자를 예측해 만들어 내면 안 됨).
+ * <ul>
+ *   <li>품명·품번·거래처·차량번호: OCR 줄에 그대로 있으면 둔다. 없으면 가장 비슷한 OCR 글자로 되돌린다.
+ *       비슷한 것도 없으면 품번·거래처·차량번호는 비우고, 품명(빈칸 불가)은 그대로 둔 채 판독상태를 '일부'로 한다</li>
+ *   <li>수량·단가: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
+ * </ul>
+ * 바꾼 것은 모두 changes로 돌려주어 판독 로그(ai_raw)에 남긴다.
+ */
+public final class OcrTextGuard {
+
+    /** 이보다 덜 비슷하면 "비슷한 OCR 글자 없음"으로 본다(0~1, 1이 같음) */
+    static final double MIN_SIMILARITY = 0.5;
+
+    public record Guarded(ReadResult result, List<Map<String, String>> changes) {
+    }
+
+    private OcrTextGuard() {
+    }
+
+    public static Guarded apply(ReadResult r, List<OcrClient.Line> ocrLines) {
+        List<String> texts = ocrLines.stream().map(OcrClient.Line::text).filter(t -> t != null && !t.isBlank())
+                .toList();
+        String allText = squash(String.join("", texts)).replace(",", "");
+        List<String> pieces = pieces(texts);
+        List<Map<String, String>> changes = new ArrayList<>();
+        boolean partial = false;
+
+        Fixed vendor = fixText("거래처", r.vendor(), texts, pieces, changes);
+        Fixed plate = fixText("차량번호", r.plate(), texts, pieces, changes);
+        partial |= vendor.lost() || plate.lost();
+
+        List<ReadResult.Line> lines = new ArrayList<>();
+        int no = 1;
+        for (ReadResult.Line line : r.lines()) {
+            String at = no++ + "줄 ";
+            Fixed name = fixText(at + "품명", line.rawName(), texts, pieces, changes);
+            String rawName = name.value() == null ? line.rawName() : name.value();
+            Fixed partNo = fixText(at + "품번", line.rawPartNo(), texts, pieces, changes);
+            BigDecimal quantity = checkNumber(at + "수량", line.quantity(), allText, changes);
+            BigDecimal unitPrice = checkNumber(at + "단가", line.unitPrice(), allText, changes);
+            partial |= name.lost() || partNo.lost() || !same(quantity, line.quantity())
+                    || !same(unitPrice, line.unitPrice());
+            lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice));
+        }
+
+        ReadResult.Outcome outcome = r.outcome();
+        if (partial && outcome == ReadResult.Outcome.SUCCESS) {
+            outcome = ReadResult.Outcome.PARTIAL;
+        }
+        String failReason = partial && r.failReason() == null ? "AI가 OCR에 없는 글자를 써서 일부 칸을 비움" : r.failReason();
+        return new Guarded(new ReadResult(r.docType(), vendor.value(), plate.value(), r.date(), outcome, failReason,
+                lines, r.raw(), r.retakeReason()), changes);
+    }
+
+    /** value: 쓸 값, lost: 비슷한 OCR 글자도 없어 믿을 수 없는 값 */
+    private record Fixed(String value, boolean lost) {
+    }
+
+    private static Fixed fixText(String field, String value, List<String> texts, List<String> pieces,
+                                 List<Map<String, String>> changes) {
+        if (value == null || value.isBlank()) {
+            return new Fixed(value, false);
+        }
+        String v = squash(value);
+        for (String t : texts) {
+            if (squash(t).contains(v)) {
+                return new Fixed(value, false);
+            }
+        }
+        String best = null;
+        double bestScore = 0;
+        for (String p : pieces) {
+            double s = similarity(v, squash(p));
+            if (s > bestScore) {
+                bestScore = s;
+                best = p;
+            }
+        }
+        if (best != null && bestScore >= MIN_SIMILARITY) {
+            changes.add(Map.of("칸", field, "AI", value, "OCR로_되돌림", best));
+            return new Fixed(best, false);
+        }
+        changes.add(Map.of("칸", field, "AI", value, "처리", "OCR에 비슷한 글자 없음"));
+        return new Fixed(null, true);
+    }
+
+    private static BigDecimal checkNumber(String field, BigDecimal value, String allText,
+                                          List<Map<String, String>> changes) {
+        if (value == null) {
+            return null;
+        }
+        String n = value.stripTrailingZeros().toPlainString();
+        if (allText.contains(n)) {
+            return value;
+        }
+        changes.add(Map.of("칸", field, "AI", n, "처리", "OCR에 없는 숫자라 비움"));
+        return null;
+    }
+
+    /** 비교할 OCR 조각: 줄 전체와 줄을 띄어쓰기로 나눈 낱말(한 줄에 품번·품명이 붙어 읽힌 경우) */
+    private static List<String> pieces(List<String> texts) {
+        List<String> out = new ArrayList<>();
+        for (String t : texts) {
+            out.add(t.trim());
+            String[] words = t.trim().split("\\s+");
+            if (words.length > 1) {
+                for (String w : words) {
+                    out.add(w);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static boolean same(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
+    }
+
+    /** 띄어쓰기를 무시하고 비교한다(OCR은 "02휠너트", AI는 "휠 너트"처럼 띄어쓰기가 다를 수 있다) */
+    static String squash(String s) {
+        return s.replaceAll("\\s+", "");
+    }
+
+    /** 1 - (편집 거리 / 긴 쪽 길이). 같으면 1, 전혀 다르면 0 */
+    static double similarity(String a, String b) {
+        int max = Math.max(a.length(), b.length());
+        return max == 0 ? 1 : 1 - (double) editDistance(a, b) / max;
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            prev[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] t = prev;
+            prev = cur;
+            cur = t;
+        }
+        return prev[b.length()];
+    }
+}

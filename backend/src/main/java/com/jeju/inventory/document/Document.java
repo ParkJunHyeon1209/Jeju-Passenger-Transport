@@ -81,6 +81,9 @@ public class Document {
 
     private String readError;
 
+    /** 다시 찍기 사유(V4). 사진 상태 때문에 판독이 다시 찍으라고 한 문장. 있으면 확인·자동 넘김을 막는다 */
+    private String retakeReason;
+
     private Instant mechanicDeadlineAt;
 
     private Instant mechanicConfirmedAt;
@@ -140,6 +143,7 @@ public class Document {
     public void markReadWaiting(Instant now) {
         this.readStatus = ReadStatus.WAITING;
         this.readError = null;
+        this.retakeReason = null;
         touch(now);
     }
 
@@ -161,13 +165,31 @@ public class Document {
     public void markReadDone(Instant now) {
         this.readStatus = ReadStatus.DONE;
         this.readError = null;
+        this.retakeReason = null;
         touch(now);
     }
 
     public void markReadFailed(String error, Instant now) {
         this.readStatus = ReadStatus.FAILED;
         this.readError = error;
+        this.retakeReason = null;
         touch(now);
+    }
+
+    /**
+     * 사진 상태 때문에 읽지 않고 다시 찍게 한다. 판독 실패(시스템 오류)와 달리 재판독해도 같은 사진이라 소용이 없으므로
+     * 정비원이 다시 찍거나 등록을 취소해야 한다. 정비원 확인 기한도 정하지 않는다(관리팀으로 자동으로 넘어가지 않게).
+     */
+    public void markRetake(String reason, Instant now) {
+        this.readStatus = ReadStatus.FAILED;
+        this.readError = null;
+        this.retakeReason = reason;
+        touch(now);
+    }
+
+    /** 판독이 다시 찍으라고 했는데 정비원이 아직 다시 찍지도 등록을 취소하지도 않은 문서. */
+    public boolean isRetakeOpen() {
+        return status == DocumentStatus.MECHANIC_PENDING && retakeReason != null;
     }
 
     public void replaceItems(List<DocumentItem> newItems) {
