@@ -136,7 +136,8 @@ public class DocumentRegistrationService {
         Instant now = Instant.now(clock);
         LocalDate registeredDate = LocalDate.ofInstant(now, TimeConfig.KST);
         LocalDate shiftDate = reshootOf != null ? reshootOf.getShiftDate()
-                : ShiftCalculator.shiftDate(now, settings.getTime(SettingKey.SHIFT_DAY_START), TimeConfig.KST);
+                : ShiftCalculator.shiftDate(now, user.getShiftType(), settings.getTime(SettingKey.SHIFT_DAY_START),
+                        settings.getTime(SettingKey.SHIFT_NIGHT_START), TimeConfig.KST);
 
         String key = photoStorage.store(bytes, contentType);
         Photo photo = photoRepository.save(new Photo(key, contentType, bytes.length, user.getId(), now));

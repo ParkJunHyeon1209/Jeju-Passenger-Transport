@@ -10,17 +10,20 @@ import java.time.ZoneId;
 /**
  * 근무조 날짜와 기한 계산(PRD 7장 다·마, M-06). 설정값을 인자로 받는 순수 계산이라 단위 시험한다.
  *
- * <p>근무조 날짜: 주간 시작 시각(기본 04:30) 전에 등록한 것은 전날 근무조로 본다.
- * 야간 근무조(14:00~24:00)가 자정을 넘겨 새벽 2시에 등록해도 전날 야간 근무조에 들어간다.</p>
+ * <p>근무조 날짜: 그 정비원의 근무조 시작 시각(기본 주간 04:30, 야간 14:00) 전에 등록한 것은 전날 근무조로 본다.
+ * 야간 정비원이 새벽 2시나 다음 날 오전 10시에 등록해도 전날 야간 근무조에 들어간다.</p>
  */
 public final class ShiftCalculator {
 
     private ShiftCalculator() {
     }
 
-    public static LocalDate shiftDate(Instant at, LocalTime dayStart, ZoneId zone) {
+    /** 근무조가 없는 사람은 근무 시작 시각도 없으므로 주간 시작 시각으로 나눈다. */
+    public static LocalDate shiftDate(Instant at, ShiftType shiftType, LocalTime dayStart, LocalTime nightStart,
+                                      ZoneId zone) {
         LocalDateTime local = LocalDateTime.ofInstant(at, zone);
-        return local.toLocalTime().isBefore(dayStart) ? local.toLocalDate().minusDays(1) : local.toLocalDate();
+        LocalTime shiftStart = shiftType == ShiftType.NIGHT ? nightStart : dayStart;
+        return local.toLocalTime().isBefore(shiftStart) ? local.toLocalDate().minusDays(1) : local.toLocalDate();
     }
 
     /** 마감 미확인 표시 시각: 근무조 날짜 다음 날 마감 기한 시각(기본 07:00). */
