@@ -60,7 +60,7 @@
 
 | 주소 | 본문 | 설명 |
 |---|---|---|
-| `GET /documents?status=&direction=&limit=200` | | 목록 |
+| `GET /documents?status=&direction=&registeredBy=&from=&to=&limit=200` | | 목록. `registeredBy`는 등록한 정비원 id, `from`·`to`는 등록일(한국 시간, `YYYY-MM-DD`, 끝일 포함). `status` 말고는 비우면 거르지 않음. `limit`은 최대 500이고 조건으로 거른 뒤에 자름 |
 | `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력 |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
@@ -79,9 +79,9 @@
 | `GET /report/warnings` | 누락 경고(마감 안 함, 자동 넘김, 판독 실패, 음수 재고) |
 | `GET /stock?vehicleId=` · `/stock/excel` | 재고 현황(차량을 주면 맞는 코드만) · 엑셀 |
 | `GET /stock/{partId}/history?from=&to=&page=0&size=50` | 품목 하나의 입출고 내역. 승인한 문서만, 최근 승인부터. 기간은 승인일(한국 시간), `size`는 200까지. 합계·시작/끝 재고는 기간 전체 값, 금액은 공급가. 기간이 거꾸로면 `400 INVALID_PERIOD` |
-| `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀 |
+| `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀. `amount`는 부가세를 뺀 금액, `amountWithVat`·`totalInAmountWithVat`는 부가세 포함 금액, `vatIncluded`는 적힌 금액에 부가세가 들어 있는 서류(영수증) |
 | `GET /audit` | 최근 수정이력 200줄 |
-| `GET /shift/unclosed` · `POST /shift/resolve` | 마감 누락 목록 · 정리 `{userId, shiftDate, result, note}` |
+| `GET /shift/unclosed` | 마감 누락 목록(보기만 함, PRD v0.17) |
 
 ### 기준 정보 (`/master`)
 

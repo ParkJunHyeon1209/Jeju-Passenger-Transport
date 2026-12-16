@@ -28,6 +28,9 @@ public enum SettingKey {
             "입고 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 입고 서류로 봄(쉼표로 구분)"),
     OUT_DOC_NAMES("reading.out_doc_names", "정비일지", Type.LIST, false,
             "출고 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 출고 서류로 봄(쉼표로 구분)"),
+    VAT_INCLUDED_DOC_NAMES("reading.vat_included_doc_names", "영수증", Type.LIST, false,
+            "부가세가 이미 들어 있는 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 적힌 금액에 부가세를 더하지 않음(쉼표로 구분). "
+                    + "바꾸면 지난 결산 금액도 새 기준으로 계산됨"),
     READING_MODE("reading.mode", "SIMULATION", Type.MODE, false,
             "판독 모드: AI 또는 SIMULATION. 시뮬레이션이면 사진 대신 아래 시뮬레이션 판독결과를 씀. 개발·시험 환경 기본값은 SIMULATION"),
     SIMULATION_RESULT_IN("reading.simulation_result_in",
