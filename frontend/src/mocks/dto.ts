@@ -137,9 +137,10 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
     version: doc.version,
     canApprove: doc.canApprove,
     blockingLineCount: doc.issueCount,
-    basis: { priceTolerancePercent: 30, dateCheckDays: 30, registeredDate: doc.registeredAt.slice(0, 10), docDateDiffDays: null },
+    basis: { priceTolerancePercent: 30, dateCheckDays: doc.dateCheckDays ?? 30, registeredDate: doc.registeredAt.slice(0, 10), docDateDiffDays: doc.docDateDiffDays },
     checks: [
       ...documentChecks(doc).map((code) => check(code)),
+      ...doc.documentWarnings.map((code) => check(code, false)),
       ...(doc.autoForwarded ? [check('MECHANIC_UNCONFIRMED', false)] : []),
     ],
     items: doc.items.map((item) => {

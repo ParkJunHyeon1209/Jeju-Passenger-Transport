@@ -18,6 +18,7 @@ import type {
   Direction,
   DocumentDetail,
   DocumentItem,
+  DocumentWarningCode,
   MappingMethod,
   ShiftType,
   StockItem,
@@ -322,6 +323,8 @@ export interface DocRecord extends Omit<DocumentDetail, 'vendorId' | 'vehicleId'
   createdAtMs: number | null
   pendingTemplate: ItemSeed[] | null
   pendingHeader: { vendorName: string | null; plateNo: string | null } | null
+  /** 서류에 연도가 없어 서버가 붙인 일자(관리팀이 일자를 고치면 false) */
+  yearFilled: boolean
 }
 
 export interface ItemSeed {
@@ -414,6 +417,8 @@ interface NewDoc {
   approvedAt?: Date
   /** AI 판독이 재촬영을 요구한 사유(readStatus FAILED와 같이 씀) */
   retakeReason?: string
+  /** 서류에 연도 없이 적혀 서버가 연도를 붙인 일자(연도 보완 경고) */
+  yearFilled?: boolean
 }
 
 let docSeq = 0
@@ -459,6 +464,10 @@ export function addDoc(input: NewDoc): DocRecord {
     photoUrl: input.photoUrl,
     items,
     documentIssues: [],
+    documentWarnings: [],
+    docDateDiffDays: null,
+    dateCheckDays: DATE_CHECK_DAYS,
+    yearFilled: input.yearFilled ?? false,
     priceTolerancePercent: 30,
     mechanicDeadlineAt: seedDeadline(input),
     approvedBy: input.status === 'CONFIRMED' ? '현은지' : null,
@@ -487,6 +496,29 @@ export const CHECK_LABEL: Record<string, string> = {
   CODE_MISSING: '표준코드 없음',
   QUANTITY_MISSING: '수량 누락',
   PRICE_MISSING: '단가 누락',
+  DATE_CHECK: '일자 확인',
+  YEAR_FILLED: '연도 보완',
+  VENDOR_UNREGISTERED: '거래처 미등록',
+}
+
+/** 일자 확인 기준(일). 설정 date_check.days와 같은 값 */
+export const DATE_CHECK_DAYS = 30
+
+/** 서류 일자 − 등록일(일). 서류 일자가 없으면 null */
+function docDateDiff(doc: Pick<DocRecord, 'docDate' | 'registeredAt'>): number | null {
+  if (!doc.docDate) return null
+  const day = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10))
+  return Math.round((day(doc.docDate) - day(doc.registeredAt.slice(0, 10))) / 86_400_000)
+}
+
+/** 승인은 막지 않는 문서 경고 코드(백엔드 DocumentChecker 흉내) */
+export function documentWarningsOf(doc: DocRecord): DocumentWarningCode[] {
+  const out: DocumentWarningCode[] = []
+  const diff = docDateDiff(doc)
+  if (diff != null && Math.abs(diff) > DATE_CHECK_DAYS) out.push('DATE_CHECK')
+  if (doc.yearFilled && doc.docDate) out.push('YEAR_FILLED')
+  if (doc.direction === 'IN' && !vendorByName(doc.vendorName)) out.push('VENDOR_UNREGISTERED')
+  return out
 }
 
 /** 줄 하나가 승인을 막는 확인 항목 코드. 막지 않으면 null */
@@ -527,6 +559,8 @@ export function refreshDerived(doc: DocRecord) {
     item.issue = code ? CHECK_LABEL[code] : null
   }
   doc.documentIssues = documentChecks(doc).map((code) => CHECK_LABEL[code])
+  doc.documentWarnings = documentWarningsOf(doc)
+  doc.docDateDiffDays = docDateDiff(doc)
   doc.issueCount = doc.items.filter((i) => i.issue).length
   doc.canApprove = doc.issueCount === 0 && doc.documentIssues.length === 0
   doc.itemCount = doc.items.length
@@ -677,6 +711,8 @@ function seedToday() {
     registeredById: 2,
     registeredAt: dayAt(0, 8, 12),
     docDate: new Date(2026, 10, 20),
+    // 명세서에 ‘11/20’처럼 연도 없이 적혀 있어 등록일의 연도를 붙인 사례
+    yearFilled: true,
     vendorName: '한라부품상사',
     photoUrl: doc01,
     status: 'REVIEW_PENDING',

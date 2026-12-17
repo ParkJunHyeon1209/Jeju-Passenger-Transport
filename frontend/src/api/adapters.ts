@@ -6,7 +6,7 @@
  * 여기서 withVat를 한 번만 적용함. 백엔드가 총액을 내려주게 되면 toTotal만 지우면 됨.
  */
 import { withVat } from '@/lib/money'
-import { isLongSetting, POWERTRAIN_LABEL } from '@/types/domain'
+import { DOCUMENT_WARNING_CODES, isLongSetting, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   Alias,
   StockHistory,
@@ -25,6 +25,7 @@ import type {
   StockItem,
   User,
   Vehicle,
+  DocumentWarningCode,
   VehicleType,
   Vendor,
 } from '@/types/domain'
@@ -191,6 +192,13 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
     items: d.items.map(toAdminItem),
     // 문서 단위 확인 항목 중 승인을 막는 것. 줄에도 같은 코드가 걸린 것은 줄에서 보여 주므로 뺌
     documentIssues: d.checks.filter((c) => c.blocking && !itemCodes.has(c.code)).map((c) => c.label),
+    // 승인을 막지 않는 문서 경고 중 머리 정보에 보여 줄 것(정비원 미확인은 머리 배지로 따로 보여 줌)
+    documentWarnings: d.checks
+      .filter((c) => !c.blocking)
+      .map((c) => c.code)
+      .filter((code): code is DocumentWarningCode => (DOCUMENT_WARNING_CODES as readonly string[]).includes(code)),
+    docDateDiffDays: d.basis?.docDateDiffDays ?? null,
+    dateCheckDays: d.basis?.dateCheckDays ?? null,
     priceTolerancePercent: d.basis?.priceTolerancePercent ?? null,
     approvedBy: d.approvedBy?.name ?? null,
     approvedAt: d.approvedAt,
@@ -263,6 +271,9 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     photoUrl: photoUrl(d.photoId),
     items,
     documentIssues: d.readError ? [d.readError] : [],
+    documentWarnings: [],
+    docDateDiffDays: null,
+    dateCheckDays: null,
     priceTolerancePercent: null,
     approvedBy: null,
     approvedAt: null,
