@@ -1,7 +1,7 @@
 import styled from '@emotion/styled'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '@/components/ui/Icon'
-import { Spinner } from '@/components/ui/States'
+import { LoginRequiredDialog } from '@/components/domain/LoginRequiredDialog'
 import { useSession } from '@/hooks/useSession'
 import type { Role } from '@/types/domain'
 
@@ -253,7 +253,9 @@ const FLOW: { icon: IconName; title: string; text: string }[] = [
 ]
 
 export function LandingPage() {
-  const { enterAs, signingIn } = useSession()
+  const { enterAs, goLogin } = useSession()
+  // 로그인하지 않고 고른 역할. 있으면 ‘로그인 후 이용해주세요’ 창을 띄움
+  const [pendingRole, setPendingRole] = useState<Role | null>(null)
 
   return (
     <>
@@ -272,7 +274,7 @@ export function LandingPage() {
 
       <Choices>
         {CHOICES.map((c) => (
-          <Choice key={c.role} $tone={c.tone} onClick={() => enterAs(c.role)} disabled={signingIn}>
+          <Choice key={c.role} $tone={c.tone} onClick={() => enterAs(c.role) || setPendingRole(c.role)}>
             <ChoiceIcon $tone={c.tone}>
               <Icon name={c.icon} size={32} />
             </ChoiceIcon>
@@ -287,7 +289,6 @@ export function LandingPage() {
               ))}
             </Chips>
             <Go>
-              {signingIn ? <Spinner $size={16} /> : null}
               {c.title} 화면으로
               <Icon name="chevronRight" size={18} />
             </Go>
@@ -316,6 +317,12 @@ export function LandingPage() {
           ))}
         </Steps>
       </Flow>
+
+      <LoginRequiredDialog
+        open={pendingRole !== null}
+        onConfirm={() => pendingRole && goLogin(pendingRole)}
+        onClose={() => setPendingRole(null)}
+      />
     </>
   )
 }
