@@ -121,12 +121,33 @@ function registerDoc(direction: Direction, photo: FormDataEntryValue | null, res
 }
 
 /**
+ * 관리팀 재판독 흉내: 약 4초 동안 판독 중으로 보였다가 끝남.
+ * 목업은 원본 사진을 실제로 읽지 못하므로 줄은 그대로 둠(백엔드는 새로 읽은 줄로 바꿈).
+ */
+const rereadStartedAt = new Map<number, number>()
+
+function advanceReread(doc: DocRecord) {
+  const started = rereadStartedAt.get(doc.id)
+  if (started == null) return
+  const elapsed = Date.now() - started
+  if (elapsed < 1000) doc.readStatus = 'WAITING'
+  else if (elapsed < 4000) doc.readStatus = 'READING'
+  else {
+    doc.readStatus = 'DONE'
+    rereadStartedAt.delete(doc.id)
+    doc.version++
+  }
+  refreshDerived(doc)
+}
+
+/**
  * 백엔드는 10초마다 확인 기한(판독 끝 + 3분)이 지난 정비원 확인 대기 문서를 관리팀 검토로 넘김(autoForwarded).
  * 목업은 API를 부를 때마다 같은 일을 함. 판독도 함께 진행시켜 아무도 문서를 열지 않아도 넘어가게 함.
  */
 function autoForwardOverdue() {
   const now = Date.now()
   for (const doc of docs) {
+    advanceReread(doc)
     if (doc.status !== 'MECHANIC_PENDING') continue
     advanceReading(doc)
     if (doc.readStatus !== 'DONE' || !doc.mechanicDeadlineAt) continue
@@ -349,6 +370,7 @@ function auditLabel(url: string): string {
     [/\/items\/\d+\/remove$/, '줄 삭제'],
     [/\/items$/, '줄 추가'],
     [/\/(header|direction|vehicle)$/, '문서 정보 수정'],
+    [/\/reread$/, '재판독'],
     [/\/approve$/, '승인'],
     [/\/reject$/, '반려'],
     [/\/unapprove$/, '승인 취소'],
@@ -792,6 +814,17 @@ export const handlers = [
     editItem(params, request, (doc, item, body) => {
       if (!String(body.reason ?? '').trim()) return fail(400, 'REASON_REQUIRED', '품목을 삭제하는 사유를 입력하세요.')
       doc.items = doc.items.filter((i) => i !== item)
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/reread`, ({ params, request }) =>
+    editDoc(params, request, (doc) => {
+      if (doc.status !== 'REVIEW_PENDING')
+        return fail(409, 'NOT_EDITABLE', '검토 대기 문서만 고칠 수 있습니다. 확정 문서는 승인 취소한 뒤 고치세요.')
+      if (doc.readStatus === 'WAITING' || doc.readStatus === 'READING')
+        return fail(409, 'READ_IN_PROGRESS', '이미 판독 중입니다.')
+      doc.readStatus = 'WAITING'
+      rereadStartedAt.set(doc.id, Date.now())
     }),
   ),
 
