@@ -1,30 +1,166 @@
 import styled from '@emotion/styled'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { StockStatusBadge } from '@/components/ui/Badge'
+import { Icon } from '@/components/ui/Icon'
 import { EmptyState } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatNumber } from '@/lib/format'
 import type { StockItem } from '@/types/domain'
+import { Move } from './Move'
+import { MovementRows } from './MovementRows'
 
 const Neg = styled.span`
   color: ${({ theme }) => theme.status.danger.fg};
   font-weight: 700;
 `
 
+/** 입고·출고 열 머리. 차트와 같은 색 점 + 글자(DESIGN 입고·출고 표시) */
+const MoveHead = styled.span<{ $in: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: ${({ theme }) => theme.colors.text};
+
+  &::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: ${({ theme, $in }) => ($in ? theme.chart.in : theme.chart.out)};
+  }
+`
+
+type SortKey = 'confirmedIn' | 'confirmedOut' | 'onHand' | 'safetyStock' | 'opening'
+type Sort = { key: SortKey; dir: 'desc' | 'asc' } | null
+
+/** 열 제목 정렬 버튼. 처음 누르면 많은 순, 다시 누르면 적은 순, 한 번 더 누르면 원래 순서 */
+const SortButton = styled.button<{ $active: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  color: ${({ theme, $active }) => ($active ? theme.colors.text : 'inherit')};
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.canvas};
+  }
+
+  svg {
+    flex-shrink: 0;
+    opacity: ${({ $active }) => ($active ? 1 : 0.35)};
+  }
+`
+
+/** 펼치기 표시(줄 맨 앞) */
+const Chevron = styled.td<{ $open: boolean }>`
+  width: 28px;
+  padding-right: 0 !important;
+  color: ${({ theme }) => theme.colors.textMuted};
+
+  svg {
+    display: block;
+    transition: transform 0.15s ease;
+    transform: rotate(${({ $open }) => ($open ? 0 : -90)}deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    svg {
+      transition: none;
+    }
+  }
+`
+
+/** 펼친 줄은 아래 상세와 한 덩어리로 보이게 밑줄만 없앰 */
+const OpenRow = styled(ClickableRow)<{ $open: boolean }>`
+  td {
+    ${({ $open }) => $open && 'border-bottom-color: transparent;'}
+  }
+
+  .chevron {
+    color: ${({ theme, $open }) => ($open ? theme.colors.primary : theme.colors.textMuted)};
+  }
+`
+
 interface StockTableProps {
   rows: StockItem[]
   caption: string
-  /** 기초·입고·출고 열까지 보여 줌(재고 현황 A-07) */
+  /** 기초·입고·출고 열까지 보여 주고, 열 제목을 눌러 정렬(재고 현황 A-07) */
   detailed?: boolean
   /** 부족 수량 열(안전재고 - 현재고) */
   showGap?: boolean
-  /** 주면 줄을 눌러 고를 수 있음(재고 현황 → 입출고 내역) */
+  /** 주면 줄을 눌러 고를 수 있음 */
   onSelect?: (row: StockItem) => void
+  /** 줄을 눌러 그 아래에 최근 입출고를 하위 줄로 펼침(detailed에서만). onSelect보다 먼저 */
+  expandable?: boolean
   /** 단위 열. 대시보드처럼 좁은 곳에서는 뺌 */
   showUnit?: boolean
 }
 
-export function StockTable({ rows, caption, detailed = false, showGap = false, onSelect, showUnit = true }: StockTableProps) {
+export function StockTable({
+  rows,
+  caption,
+  detailed = false,
+  showGap = false,
+  onSelect,
+  expandable = false,
+  showUnit = true,
+}: StockTableProps) {
+  const [sort, setSort] = useState<Sort>(null)
+  const [open, setOpen] = useState<Set<number>>(() => new Set())
+
+  const sorted = useMemo(() => {
+    if (!sort) return rows
+    const sign = sort.dir === 'desc' ? -1 : 1
+    return [...rows].sort((a, b) => sign * (a[sort.key] - b[sort.key]))
+  }, [rows, sort])
+
   if (rows.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
+
+  const toggleSort = (key: SortKey) =>
+    setSort((cur) => (cur?.key !== key ? { key, dir: 'desc' } : cur.dir === 'desc' ? { key, dir: 'asc' } : null))
+
+  const toggleOpen = (id: number) =>
+    setOpen((cur) => {
+      const next = new Set(cur)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+
+  /** 숫자 열 제목. detailed면 눌러서 정렬 */
+  const numHead = (key: SortKey, label: ReactNode) => {
+    const active = sort?.key === key
+    return (
+      <th
+        scope="col"
+        className="num"
+        aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : undefined}
+      >
+        {detailed ? (
+          <SortButton type="button" $active={active} onClick={() => toggleSort(key)}>
+            {label}
+            <Icon
+              name="chevronDown"
+              size={14}
+              style={active && sort.dir === 'asc' ? { transform: 'rotate(180deg)' } : undefined}
+            />
+          </SortButton>
+        ) : (
+          label
+        )}
+      </th>
+    )
+  }
+
+  const canExpand = expandable && detailed
+  /** 현재고 뒤에 오는 열 수: 안전재고·기초·(부족 수량)·부품종류·(단위)·표준코드 */
+  const trailing = 4 + (showGap ? 1 : 0) + (showUnit ? 1 : 0)
 
   return (
     <TableWrap>
@@ -32,70 +168,92 @@ export function StockTable({ rows, caption, detailed = false, showGap = false, o
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
+            {canExpand && (
+              <th scope="col">
+                <span className="sr-only">펼치기</span>
+              </th>
+            )}
             <th scope="col">상태</th>
-            <th scope="col">표준코드</th>
+            {!detailed && <th scope="col">표준코드</th>}
             <th scope="col">표준품명</th>
-            <th scope="col">부품종류</th>
+            {!detailed && <th scope="col">부품종류</th>}
             {detailed && (
               <>
-                <th scope="col" className="num">
-                  기초
-                </th>
-                <th scope="col" className="num">
-                  확정 입고
-                </th>
-                <th scope="col" className="num">
-                  확정 출고
-                </th>
+                {numHead('confirmedIn', <MoveHead $in>입고</MoveHead>)}
+                {numHead('confirmedOut', <MoveHead $in={false}>출고</MoveHead>)}
               </>
             )}
-            <th scope="col" className="num">
-              현재고
-            </th>
-            <th scope="col" className="num">
-              안전재고
-            </th>
+            {numHead('onHand', '현재고')}
+            {numHead('safetyStock', '안전재고')}
+            {detailed && numHead('opening', '기초')}
             {showGap && (
               <th scope="col" className="num">
                 부족 수량
               </th>
             )}
+            {detailed && <th scope="col">부품종류</th>}
             {showUnit && <th scope="col">단위</th>}
+            {detailed && <th scope="col">표준코드</th>}
           </tr>
         </thead>
         <tbody>
-          {rows.map((s) => {
-            const Row = onSelect ? ClickableRow : 'tr'
-            return (
-              <Row
-                key={s.partCode}
-                {...(onSelect && {
-                  tabIndex: 0,
-                  'aria-label': `${s.partName} 입출고 내역 보기`,
-                  onClick: () => onSelect(s),
-                  onKeyDown: (e: React.KeyboardEvent) => e.key === 'Enter' && onSelect(s),
-                })}
-              >
+          {sorted.map((s) => {
+            const isOpen = canExpand && open.has(s.partId)
+            const activate = canExpand ? () => toggleOpen(s.partId) : onSelect ? () => onSelect(s) : undefined
+            const cells = (
+              <>
+                {canExpand && (
+                  <Chevron className="chevron" $open={isOpen}>
+                    <Icon name="chevronDown" size={16} />
+                  </Chevron>
+                )}
                 <td>
                   <StockStatusBadge status={s.status} />
                 </td>
-                <td className="code">{s.partCode}</td>
+                {!detailed && <td className="code">{s.partCode}</td>}
                 <td>{s.partName}</td>
-                <td className="muted">{s.partKind}</td>
+                {!detailed && <td className="muted">{s.partKind}</td>}
                 {detailed && (
                   <>
-                    <td className="num muted">{formatNumber(s.opening)}</td>
-                    <td className="num muted">{formatNumber(s.confirmedIn)}</td>
-                    <td className="num muted">{formatNumber(s.confirmedOut)}</td>
+                    <td className="num">
+                      <Move value={s.confirmedIn} isIn />
+                    </td>
+                    <td className="num">
+                      <Move value={s.confirmedOut} isIn={false} />
+                    </td>
                   </>
                 )}
                 <td className="num">
                   {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
                 </td>
                 <td className="num muted">{formatNumber(s.safetyStock)}</td>
+                {detailed && <td className="num muted">{formatNumber(s.opening)}</td>}
                 {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
+                {detailed && <td>{s.partKind}</td>}
                 {showUnit && <td className="muted">{s.unit}</td>}
-              </Row>
+                {detailed && <td className="code">{s.partCode}</td>}
+              </>
+            )
+            if (!activate) return <tr key={s.partCode}>{cells}</tr>
+            return (
+              <Fragment key={s.partCode}>
+                <OpenRow
+                  $open={isOpen}
+                  tabIndex={0}
+                  aria-expanded={canExpand ? isOpen : undefined}
+                  aria-label={canExpand ? `${s.partName} 최근 입출고 ${isOpen ? '접기' : '펼치기'}` : `${s.partName} 입출고 내역 보기`}
+                  onClick={activate}
+                  onKeyDown={(e: React.KeyboardEvent) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      activate()
+                    }
+                  }}
+                >
+                  {cells}
+                </OpenRow>
+                {isOpen && <MovementRows partId={s.partId} trailing={trailing} />}
+              </Fragment>
             )
           })}
         </tbody>
