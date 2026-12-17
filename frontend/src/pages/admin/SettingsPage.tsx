@@ -157,7 +157,7 @@ export function SettingsPage() {
                           <b>{u.name}</b>
                         </td>
                         <td>
-                          {u.role === 'ADMIN' ? <Badge tone="info">관리팀</Badge> : <Badge>정비원</Badge>}
+                          {u.role === 'ADMIN' ? '관리팀' : '정비원'}
                           {u.isServerAdmin && (
                             <>
                               {' '}

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { downloadSettlementExcel, useDocumentDetailsQuery, useSettlementQuery, useVehiclesQuery } from '@/api/queries'
 import { SettlementReport } from '@/components/domain/SettlementReport'
-import { Badge, DirectionLabel } from '@/components/ui/Badge'
+import { DirectionLabel } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Dropdown } from '@/components/ui/Dropdown'
@@ -15,6 +15,22 @@ import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { formatNumber, formatWon, toYmd } from '@/lib/format'
 import { POWERTRAIN_LABEL, type SettlementDocument } from '@/types/domain'
+
+/** 원본 문서로 가는 글자 링크(배지처럼 보이지 않게) */
+const SourceLink = styled(Link)`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.colors.primary};
+  text-decoration: underline;
+  text-underline-offset: 3px;
+
+  &:hover {
+    color: ${({ theme }) => theme.colors.primaryDark};
+  }
+`
 
 const Tiles = styled.div`
   display: grid;
@@ -442,11 +458,10 @@ export function SettlementPage() {
                               <td>{d.direction === 'IN' ? d.vendorName : d.plateNo}</td>
                               <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
                               <td>
-                                <Link to={`/admin/review/${d.id}`}>
-                                  <Badge tone="info" icon="image">
-                                    원본
-                                  </Badge>
-                                </Link>
+                                <SourceLink to={`/admin/review/${d.id}`}>
+                                  <Icon name="image" size={14} />
+                                  원본
+                                </SourceLink>
                               </td>
                             </tr>
                           ))}

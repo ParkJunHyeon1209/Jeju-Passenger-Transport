@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMechanicClosingsQuery, useMechanicDocumentsQuery, useUsersQuery } from '@/api/queries'
 import { ClosingGrid } from '@/components/domain/ClosingGrid'
-import { Badge, DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
+import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Label, Toolbar } from '@/components/ui/Field'
@@ -47,6 +47,12 @@ const Rate = styled.div<{ $value: number }>`
     width: ${({ $value }) => $value}%;
     background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.solid : theme.status.success.solid)};
   }
+`
+
+/** 표 안 숫자: 0보다 클 때만 굵은 색 글자(배지 대신, 줄 높이·정렬 유지) */
+const Count = styled.b<{ $tone: 'danger' | 'warning' | 'info' }>`
+  font-weight: 700;
+  color: ${({ theme, $tone }) => theme.status[$tone].fg};
 `
 
 const SummaryLine = styled.p`
@@ -200,9 +206,7 @@ function ClosingTab() {
                           <td className="num muted">{s.dayOff}</td>
                           <td className="num">
                             {s.missing > 0 ? (
-                              <Badge tone="danger" icon="alertCircle">
-                                {s.missing}
-                              </Badge>
+                              <Count $tone="danger">{s.missing}</Count>
                             ) : (
                               <span className="muted">0</span>
                             )}
@@ -391,10 +395,10 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                         <td className="num">{c.in}</td>
                         <td className="num">{c.out}</td>
                         <td className="num">
-                          {c.mechanicPending > 0 ? <Badge tone="warning">{c.mechanicPending}</Badge> : <span className="muted">0</span>}
+                          {c.mechanicPending > 0 ? <Count $tone="warning">{c.mechanicPending}</Count> : <span className="muted">0</span>}
                         </td>
                         <td className="num">
-                          {c.reviewPending > 0 ? <Badge tone="info">{c.reviewPending}</Badge> : <span className="muted">0</span>}
+                          {c.reviewPending > 0 ? <Count $tone="info">{c.reviewPending}</Count> : <span className="muted">0</span>}
                         </td>
                         <td className="num muted">{c.canceled}</td>
                         <td className="muted">{c.last ? formatDateTime(c.last) : '-'}</td>

@@ -83,11 +83,28 @@ const Picker = styled.div`
   }
 `
 
-const Summary = styled.div`
+/** 미리보기 숫자 요약: 배지 대신 글자 한 줄. 오류가 있을 때만 빨강 */
+const Summary = styled.p`
   display: flex;
-  gap: 8px;
+  align-items: baseline;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 14px;
+  color: ${({ theme }) => theme.colors.textSub};
+
+  b {
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  b.bad {
+    color: ${({ theme }) => theme.status.danger.fg};
+  }
+
+  span {
+    margin: 0 2px;
+    color: ${({ theme }) => theme.colors.borderStrong};
+  }
 `
 
 const Notice = styled.p<{ $tone: StatusTone }>`
@@ -238,11 +255,14 @@ export function MasterImportDialog({ type, onClose }: Props) {
           <p>
             <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다.
           </p>
-          <Summary>
-            <Badge tone="success">추가 {preview.created}</Badge>
-            <Badge tone="info">변경 {preview.updated}</Badge>
-            <Badge tone="neutral">그대로 {preview.same}</Badge>
-            <Badge tone={preview.errors ? 'danger' : 'neutral'}>오류 {preview.errors}</Badge>
+          <Summary aria-label="미리보기 요약">
+            추가 <b>{preview.created}</b>
+            <span aria-hidden="true">·</span>
+            변경 <b>{preview.updated}</b>
+            <span aria-hidden="true">·</span>
+            그대로 <b>{preview.same}</b>
+            <span aria-hidden="true">·</span>
+            오류 <b className={preview.errors ? 'bad' : undefined}>{preview.errors}</b>
           </Summary>
           {preview.errors > 0 ? (
             <Notice $tone="danger">

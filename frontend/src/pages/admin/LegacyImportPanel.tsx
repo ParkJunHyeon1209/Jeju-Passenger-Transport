@@ -10,7 +10,6 @@ import {
   usePartKindsQuery,
   useSuggestCandidatesMutation,
 } from '@/api/queries'
-import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/Dialog'
@@ -206,6 +205,17 @@ const RowActions = styled.div`
 const Grow = styled.div`
   flex: 1;
   min-width: 220px;
+`
+
+/** 등록된 부품종류: 체크 아이콘 + 이름 */
+const Registered = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  svg {
+    color: ${({ theme }) => theme.status.success.fg};
+  }
 `
 
 const Muted = styled.span`
@@ -654,7 +664,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                   <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
                   <td>
                     {g.suggestedKind ? (
-                      <Badge tone="info">{g.suggestedKind}</Badge>
+                      <span>{g.suggestedKind}</span>
                     ) : g.suggestedKind === '' ? (
                       <Muted>제안 없음</Muted>
                     ) : (
@@ -777,9 +787,10 @@ function DoneList({ status, groups }: { status: Exclude<CandidateStatus, 'PENDIN
                 <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
                 <td>
                   {isRegistered ? (
-                    <Badge tone="success" icon="check">
+                    <Registered>
+                      <Icon name="check" size={14} />
                       {g.partKindName}
-                    </Badge>
+                    </Registered>
                   ) : (
                     (g.excludeReason ?? <Muted>-</Muted>)
                   )}
