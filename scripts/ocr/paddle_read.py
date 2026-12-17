@@ -31,6 +31,11 @@ MKLDNN = os.environ.get("OCR_MKLDNN", "1") == "1"
 DET = os.environ.get("OCR_DET", "mobile")
 if DET not in ("server", "mobile"):
     sys.exit("OCR_DET는 server 또는 mobile")
+# 이보다 평균 자신감이 낮으면 사진을 돌려 다시 읽는다. 백엔드 설정 ocr.min_confidence_percent의 기본값(86)과 같은 값이고,
+# 실제 판독에서는 백엔드가 그때 설정값을 보내 준다(ocr_server.py)
+MIN_SCORE = 0.86
+# 시계 반대 방향 각도 → OpenCV 회전. PaddleOCR의 방향 맞추기도 시계 반대 방향 각도를 쓴다
+ROTATE = {0: None, 90: cv2.ROTATE_90_COUNTERCLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_CLOCKWISE}
 
 
 def as_uploaded(path: Path):
@@ -81,10 +86,45 @@ def make_ocr():
     return ocr
 
 
-def read_lines(ocr, img):
-    """사진 한 장을 읽어 글자 줄 목록(글자·자신감·위치 [x1,y1,x2,y2])을 위에서 아래, 왼쪽에서 오른쪽 순서로 돌려준다"""
-    res = ocr.predict(img)[0]
-    data = res.json.get("res", res.json)
+def _predict(ocr, img, **options):
+    res = ocr.predict(img, **options)[0]
+    return res.json.get("res", res.json)
+
+
+def average_score(texts, scores):
+    """줄마다 자신감의 평균. 백엔드가 "글자 못 읽음"(ocr.min_confidence_percent)을 판정하는 값이다(ocr_server.py도 이걸 쓴다)
+
+    글자가 없는 줄은 뺀다(2026-12-17 결정). 얼룩·빛 반사를 글자 자리로 잘못 찾으면 글자 없이 자신감 0인 줄이 남는데,
+    이걸 넣으면 거의 다 읽은 화이트보드 사진도 0.93이 0.80으로 내려가 다시 찍기에 걸렸다. 글자가 하나도 없으면 0이다.
+    """
+    read = [s for t, s in zip(texts, scores) if t.strip()]
+    return sum(read) / len(read) if read else 0
+
+
+def _avg_score(data):
+    return average_score(data["rec_texts"], data["rec_scores"])
+
+
+def read_lines(ocr, img, min_score=MIN_SCORE):
+    """사진 한 장을 읽어 글자 줄 목록(글자·자신감·위치 [x1,y1,x2,y2])을 위에서 아래, 왼쪽에서 오른쪽 순서로 돌려준다
+
+    평균 자신감이 min_score보다 낮으면 180도, 그래도 낮으면 옆(90도)과 반대쪽 옆으로 돌려 다시 읽는다(2026-12-17 결정).
+    기준을 넘으면 바로 멈추고, 네 방향 모두 낮으면 가장 높은 쪽을 돌려준다(백엔드가 다시 찍기로 판정).
+    글자가 적은 실제 사진(화이트보드)은 OCR의 방향 맞추기가 자주 틀려, 똑바로 찍은 "2026.12.18"을 거꾸로 "81219707"로 읽었다.
+    방향을 잘못 잡으면 자신감이 낮게 나와(그 사진은 0.44, 바로 세우면 0.92) 자신감으로 알아챌 수 있다.
+    """
+    best = _predict(ocr, img)
+    # 처음 읽을 때 OCR이 스스로 돌린 각도. 여기서부터 돌려야 같은 방향을 두 번 읽지 않는다
+    first = max((best.get("doc_preprocessor_res") or {}).get("angle") or 0, 0)
+    for turn in (180, 90, 270):
+        if _avg_score(best) >= min_score:
+            break
+        rotate = ROTATE[(first + turn) % 360]
+        turned = img if rotate is None else cv2.rotate(img, rotate)
+        data = _predict(ocr, turned, use_doc_orientation_classify=False)
+        if _avg_score(data) > _avg_score(best):
+            best = data
+    data = best
     lines = []
     for text, score, box in zip(data["rec_texts"], data["rec_scores"], data["rec_boxes"]):
         x1, y1, x2, y2 = [int(v) for v in box]
@@ -110,8 +150,7 @@ def main():
         result = {"file": path.name, "seconds": seconds, "size": [img.shape[1], img.shape[0]], "lines": lines}
         (out_dir / (path.stem + ".json")).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
 
-        scores = [l["score"] for l in lines]
-        avg = sum(scores) / len(scores) if scores else 0
+        avg = average_score([l["text"] for l in lines], [l["score"] for l in lines])
         print(f"\n=== {path.name}  ({seconds}초, {len(lines)}줄, 평균 자신감 {avg:.2f})")
         for l in lines:
             print(f"  {l['score']:.2f}  {l['text']}")

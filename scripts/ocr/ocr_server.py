@@ -5,6 +5,7 @@ PaddleOCR은 Python이고 모델을 올리는 데 몇 초 걸려서, 항상 켜 
 비어 있으면 백엔드는 OCR 없이 VLM에 사진만 보낸다(예전 방식).
 
 - POST /ocr  : 본문 = 사진 바이트(JPEG·PNG). 답 = {"seconds", "size":[w,h], "avgScore", "lines":[{"text","score","box"}]}
+               요청 머리글 X-Min-Confidence-Percent(예: 86)보다 평균 자신감이 낮으면 사진을 돌려 다시 읽는다(최대 네 방향)
 - GET /health: 살아 있는지
 - 같은 컴퓨터(127.0.0.1)에서만 받는다. 회사 서류가 밖으로 나가지 않게.
 - 한 번에 한 장씩 읽는다(PaddleOCR은 여러 장을 동시에 읽게 만들어져 있지 않다). 백엔드 판독 동시 처리 수가 커도 줄을 서서 읽는다.
@@ -24,7 +25,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paddle_read import MAX_SIDE, make_ocr, read_lines  # noqa: E402
+from paddle_read import MAX_SIDE, MIN_SCORE, average_score, make_ocr, read_lines  # noqa: E402
 
 MAX_BYTES = 20 * 1024 * 1024  # 사진 한 장 최대 크기(백엔드 업로드 한도보다 넉넉히)
 OCR = None
@@ -50,6 +51,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _min_score(self):
+        """백엔드가 보낸 "글자 못 읽음" 기준(%). 관리자가 설정을 바꾸면 돌려 읽는 기준도 함께 바뀌게 한다. 없으면 기본값"""
+        try:
+            return int(self.headers.get("X-Min-Confidence-Percent")) / 100
+        except (TypeError, ValueError):
+            return MIN_SCORE
+
     def do_GET(self):
         if self.path == "/health":
             self._send(200, {"ok": True})
@@ -70,15 +78,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         t = time.time()
         try:
-            lines = read_lines(OCR, img)
+            lines = read_lines(OCR, img, self._min_score())
         except Exception as e:  # 오류를 숨기지 않고 백엔드에 돌려준다(백엔드가 판독 실패로 남김)
             self._send(500, {"error": f"OCR 오류: {e}"})
             return
-        scores = [l["score"] for l in lines]
         self._send(200, {
             "seconds": round(time.time() - t, 2),
             "size": [img.shape[1], img.shape[0]],
-            "avgScore": round(sum(scores) / len(scores), 3) if scores else 0,
+            "avgScore": round(average_score([l["text"] for l in lines], [l["score"] for l in lines]), 3),
             "lines": lines,
         })
 

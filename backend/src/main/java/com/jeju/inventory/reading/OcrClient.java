@@ -49,6 +49,8 @@ public class OcrClient {
                 .baseUrl(baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl).build()
                 .post().uri("/ocr")
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                // 이 기준보다 자신감이 낮으면 OCR 서버가 사진을 돌려 다시 읽는다. 다시 찍기 판정과 같은 설정값을 쓰게 함께 보낸다
+                .header("X-Min-Confidence-Percent", settings.get(SettingKey.OCR_MIN_CONFIDENCE))
                 .body(image)
                 .retrieve()
                 .body(String.class);

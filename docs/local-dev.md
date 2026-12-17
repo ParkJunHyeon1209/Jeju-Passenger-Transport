@@ -115,7 +115,7 @@ OCR을 시험하지 않을 때는 켜지 않아도 됩니다. 설정 `ocr.base_u
 |---|---|---|
 | `ocr.base_url` | 빈값 | OCR 서버 주소. 비면 OCR 없이 AI만으로 읽음 |
 | `ocr.timeout_seconds` | 60 | OCR 서버 응답 기다리는 시간(초) |
-| `ocr.min_confidence_percent` | 86 | OCR 평균 자신감이 이보다 낮으면 "글자를 알아보기 어렵습니다" 다시 찍기 |
+| `ocr.min_confidence_percent` | 86 | OCR 평균 자신감이 이보다 낮으면 사진을 180도, 옆으로 돌려 다시 읽고, 그래도 낮으면 "글자를 알아보기 어렵습니다" 다시 찍기 |
 | `photo.blur_min` · `photo.dark_min` · `photo.min_long_side` | 5 · 35 · 800 | 흐림(선명도) · 어두움(밝기) · 작은 사진(긴 변 px) 기준. 미만이면 다시 찍기 |
 | `retake.*` | 안내 문장 | 다시 찍기 때 정비원 화면에 보이는 문장 |
 | `ai.ocr_read_prompt` | 코드 기본 문구 | AI가 OCR 글자를 칸에 나누는 규칙. 글자는 OCR 것을 그대로 씀 |
