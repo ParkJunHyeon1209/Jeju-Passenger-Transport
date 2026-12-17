@@ -43,7 +43,7 @@ import org.springframework.mock.web.MockMultipartFile;
 class RetakeAndOcrReadingTest extends ApiTest {
 
     private static final List<SettingKey> TOUCHED = List.of(SettingKey.READING_MODE, SettingKey.AI_BASE_URL,
-            SettingKey.OCR_BASE_URL);
+            SettingKey.OCR_BASE_URL, SettingKey.OCR_MIN_CONFIDENCE);
 
     @Autowired
     private DocumentRegistrationService registration;
@@ -54,6 +54,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
     private final AtomicReference<String> ocrAnswer = new AtomicReference<>();
     private final AtomicReference<String> aiContent = new AtomicReference<>();
     private final AtomicReference<String> aiRequest = new AtomicReference<>();
+    private final AtomicReference<String> ocrMinPercent = new AtomicReference<>();
     private final AtomicInteger ocrCalls = new AtomicInteger();
     private final AtomicInteger aiCalls = new AtomicInteger();
 
@@ -62,6 +63,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
         fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         fake.createContext("/ocr", ex -> {
             ocrCalls.incrementAndGet();
+            ocrMinPercent.set(ex.getRequestHeaders().getFirst("X-Min-Confidence-Percent"));
             ex.getRequestBody().readAllBytes();
             reply(ex, ocrAnswer.get());
         });
@@ -193,6 +195,18 @@ class RetakeAndOcrReadingTest extends ApiTest {
         JsonNode log = aiRaw(id);
         assertThat(log.get("판정").asText()).isEqualTo("글자 못 읽음");
         assertThat(log.at("/OCR/평균자신감").asDouble()).isEqualTo(0.62);
+    }
+
+    /** OCR 서버는 이 기준보다 낮을 때 사진을 돌려 다시 읽는다. 다시 찍기 판정과 다른 값이면 돌려 보지도 않고 다시 찍게 된다 */
+    @Test
+    void OCR_서버에_지금_설정된_자신감_기준을_함께_보낸다() throws Exception {
+        MockHttpSession mech = mechanic();
+        registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
+        assertThat(ocrMinPercent.get()).isEqualTo("86");
+
+        setting(SettingKey.OCR_MIN_CONFIDENCE, "90");
+        registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
+        assertThat(ocrMinPercent.get()).isEqualTo("90");
     }
 
     @Test

@@ -92,7 +92,7 @@ def main():
                     l["box"][0] <= 3 or l["box"][1] <= 3 or l["box"][2] >= w - 3 or l["box"][3] >= h - 3))
             texts = [l["text"] for l in res["lines"]]
             joined = norm("".join(texts)).replace("원", "")
-            scores = [l["score"] for l in res["lines"]]
+            scores = [l["score"] for l in res["lines"] if l["text"].strip()]  # 글자 없는 줄은 뺀다(paddle_read.average_score와 같게)
             avg = sum(scores) / len(scores) if scores else 0
             hit, total, miss = 0, 0, []
             for it in items[no]:
