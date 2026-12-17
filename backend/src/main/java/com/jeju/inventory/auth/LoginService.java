@@ -78,10 +78,6 @@ public class LoginService {
                 .orElseThrow(() -> unauthorized("EMAIL_NOT_REGISTERED",
                         "등록되지 않았거나 사용 중지된 이메일입니다. 관리팀에 등록을 요청하세요."));
         if (Texts.isBlank(password)) {
-            if (properties.auth().devLoginEnabled()) {
-                // 로컬 개발용: 비밀번호 없이 이메일만으로 들어온다. 운영은 꺼져 있어 아래로 내려간다
-                return new Result(LoginUser.from(user), LoginStep.DONE);
-            }
             throw ApiException.badRequest("INVALID_INPUT", "비밀번호를 넣어 주세요.");
         }
         requireNotLocked(user);
@@ -241,10 +237,17 @@ public class LoginService {
         setTemporaryPassword(user, password);
     }
 
+    /** 개발 DB의 가상 계정용. 바로 들어올 수 있게 임시가 아닌 비밀번호로 정한다. */
+    public void initializeDevPassword(User user, String password) {
+        PasswordPolicy.check(password, user.getEmail());
+        user.changePassword(passwordEncoder.encode(password), now());
+    }
+
     // ───────────── 안에서 쓰는 것 ─────────────
 
     private Result afterPassword(User user) {
-        if (user.getRole() != Role.ADMIN) {
+        // 개발 DB의 가상 계정은 휴대폰 주인이 없어 인증 앱만 생략한다. 운영은 꺼져 있어 관리팀은 아래로 내려간다
+        if (user.getRole() != Role.ADMIN || properties.auth().devLoginEnabled()) {
             user.clearLoginFailures();
             return new Result(LoginUser.from(user), LoginStep.DONE);
         }

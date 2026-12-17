@@ -33,7 +33,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * BE-1 완료 조건을 운영과 같은 설정(개발용 이메일 로그인 꺼짐)으로 확인한다.
+ * BE-1 완료 조건을 운영과 같은 설정(개발용 로그인 꺼짐)으로 확인한다.
  * 다른 시험과 DB를 같이 쓰므로, 시험마다 자기 사용자를 새로 만들어 쓴다.
  */
 @SpringBootTest(properties = {"app.auth.dev-login-enabled=false",
@@ -235,7 +235,7 @@ class LoginTest {
 
     @Test
     void 운영_설정에서는_이메일만으로_들어올_수_없다() throws Exception {
-        // 로그인 화면에도 비밀번호 없이 들어올 수 있다고 알리지 않는다
+        // 로그인 화면에도 개발용 로그인(인증 앱 생략)이라고 알리지 않는다
         String options = mvc.perform(get("/api/auth/login-options")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(options).get("devLoginEnabled").asBoolean()).isFalse();

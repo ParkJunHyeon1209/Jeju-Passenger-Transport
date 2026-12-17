@@ -56,8 +56,10 @@ management:
 
 app:
   auth:
-    # 비밀번호 없이 이메일만으로 로그인. 로컬 개발용이며 운영에서는 끈다
+    # 관리팀도 인증 앱 없이 비밀번호만으로 로그인. 로컬 개발용이며 운영에서는 끈다
     dev-login-enabled: ${APP_DEV_LOGIN_ENABLED:false}
+    # 가상 계정이 함께 쓰는 개발용 비밀번호. npm run db:setup 이 만들어 data/postgres.env 에 적는다
+    dev-password: ${APP_DEV_PASSWORD:}
     # 인증 앱 비밀값을 암호화하는 열쇠(32자 이상). 운영에서 비어 있으면 서버가 켜지지 않는다
     secret-key: ${APP_AUTH_SECRET_KEY:}
   bootstrap-admin:

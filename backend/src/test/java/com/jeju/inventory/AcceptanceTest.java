@@ -357,7 +357,7 @@ class AcceptanceTest {
     @Test
     void 등록되지_않은_이메일은_로그인할_수_없다() throws Exception {
         JsonNode error = body(mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"nobody@example.com\"}")), 401);
+                .content("{\"email\":\"nobody@example.com\",\"password\":\"test-only-pass-1\"}")), 401);
         assertThat(error.get("code").asText()).isEqualTo("EMAIL_NOT_REGISTERED");
     }
 
@@ -385,7 +385,7 @@ class AcceptanceTest {
     MockHttpSession login(String email) throws Exception {
         MockHttpSession session = new MockHttpSession();
         mvc.perform(post("/api/auth/login").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("email", email)))).andExpect(status().isOk());
+                .content(json.writeValueAsString(Map.of("email", email, "password", "test-only-pass-1")))).andExpect(status().isOk());
         return session;
     }
 

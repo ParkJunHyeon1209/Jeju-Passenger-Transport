@@ -25,7 +25,11 @@
 
 ## 3. 로그인 계정 (가상 데이터)
 
-개발 DB에서는 **비밀번호 칸을 비우고** 이메일만으로 들어갑니다.
+개발 DB에서도 **비밀번호를 넣어야** 들어갑니다. 아래 계정은 모두 같은 개발용 비밀번호를 쓰고, 값은 `backend/data/postgres.env`의 `APP_DEV_PASSWORD` 줄에 있습니다. 운영과 다른 점은 관리팀의 인증 앱 번호를 묻지 않는 것뿐입니다.
+
+- 이 줄이 없으면(예전에 만든 개발 DB) `npm run db:setup`이나 `npm start`가 만들어 넣습니다. 데이터는 그대로입니다.
+- 비밀번호가 없는 가상 계정에만 들어갑니다. 화면에서 새로 등록한 사용자는 운영처럼 임시 비밀번호를 받아야 합니다.
+- 5번 틀리면 개발 DB에서도 잠깁니다. 다른 관리팀 계정으로 `POST /api/auth/unlock/{userId}`를 부르면 풀립니다.
 
 | 이메일 | 역할 |
 |---|---|
@@ -52,7 +56,8 @@ VITE_API_MOCKING=disabled
 | 이름 | 기본값 | 설명 |
 |---|---|---|
 | `DB_URL` · `DB_USERNAME` · `DB_PASSWORD` | 개발 DB · `jeju` · 없음 | DB 접속. 비밀번호는 저장소에 적지 않음 |
-| `APP_DEV_LOGIN_ENABLED` | `false` | 비밀번호 없이 이메일만으로 로그인(개발 전용, `postgres.env`가 켬) |
+| `APP_DEV_LOGIN_ENABLED` | `false` | 관리팀도 인증 앱 없이 비밀번호만으로 로그인(개발 전용, `postgres.env`가 켬) |
+| `APP_DEV_PASSWORD` | 없음 | 가상 계정이 함께 쓰는 개발용 비밀번호(`postgres.env`에 자동으로 만들어짐). 위 값이 `true`일 때만 씀 |
 | `APP_SEED_ENABLED` | `false` | 빈 DB에 가상 데이터 넣기(`postgres.env`가 켬) |
 | `APP_AUTH_SECRET_KEY` | 없음 | 인증 앱 비밀값 암호화 열쇠(32자 이상). 운영에 꼭 필요. 바꾸면 관리팀이 인증 앱을 다시 등록해야 함 |
 | `APP_BOOTSTRAP_ADMIN_EMAIL` · `_PASSWORD` | 없음 | 관리팀이 한 명도 없을 때 첫 계정 만들기(첫 배포 때만, 첫 로그인 뒤 지움) |
