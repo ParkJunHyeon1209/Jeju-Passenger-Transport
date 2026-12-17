@@ -68,6 +68,7 @@ app:
     password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
   seed:
     enabled: ${APP_SEED_ENABLED:false}
+    documents: ${APP_SEED_DOCUMENTS:false}   # 가상 입출고 기록을 넣고 끝내기. npm run db:sample 이 켠다
   photo:
     store: ${APP_PHOTO_STORE:local}      # local(서버 디스크) 또는 azure
     dir: ${APP_PHOTO_DIR:./data/photos}
