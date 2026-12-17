@@ -8,7 +8,7 @@ import {
   useMyDocumentQuery,
   useWithdrawMutation,
 } from '@/api/queries'
-import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
+import { DirectionLabel } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
@@ -521,7 +521,7 @@ export function MechanicDocumentPage() {
           <Notice $tone="warning">
             <Icon name="alertCircle" size={16} />
             <span>
-              <DocStatusBadge status={doc.status} /> 관리팀이 돌려보냈습니다. 사유: <b>{doc.rejectReason ?? '-'}</b>
+              관리팀이 돌려보냈습니다. 사유: <b>{doc.rejectReason ?? '-'}</b>
               {doc.rejectResolution === 'RESHOT' && ' · 다시 찍어 새 문서로 등록했습니다.'}
               {doc.rejectResolution === 'WITHDRAWN' && ' · 등록을 취소했습니다.'}
             </span>
@@ -543,7 +543,6 @@ export function MechanicDocumentPage() {
         <Notice $tone={doc.status === 'MECHANIC_CANCELLED' ? 'warning' : 'success'}>
           <Icon name={doc.status === 'MECHANIC_CANCELLED' ? 'x' : 'checkCircle'} size={16} />
           <span>
-            <DocStatusBadge status={doc.status} />{' '}
             {doc.status === 'REVIEW_PENDING' && '관리팀이 검토하고 있습니다. 승인되면 재고에 반영됩니다.'}
             {doc.status === 'CONFIRMED' && '승인되어 재고에 반영됐습니다.'}
             {doc.status === 'MECHANIC_CANCELLED' && '취소된 문서입니다. 재고에 반영되지 않습니다.'}

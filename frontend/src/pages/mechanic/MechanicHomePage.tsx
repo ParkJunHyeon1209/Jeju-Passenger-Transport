@@ -30,10 +30,19 @@ const DocTitle = styled.strong`
   }
 `
 
-/** 오른쪽 끝에 붙는 ‘다시 찍기’ */
+/** 오른쪽 끝 화살표: 눌러서 문서로 들어감 */
 const RowAction = styled.span`
+  display: inline-flex;
   margin-left: auto;
   flex-shrink: 0;
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+/** 섹션 제목 옆 건수 */
+const HeadCount = styled.span`
+  font-size: 15px;
+  font-weight: 700;
+  color: ${({ theme }) => theme.status.warning.fg};
 `
 
 const RegisterGrid = styled.div`
@@ -166,7 +175,7 @@ export function MechanicHomePage() {
       <Panel aria-labelledby="rejected-title">
         <DividedHead>
           <h2 id="rejected-title">다시 찍어야 할 문서</h2>
-          {rejectedDocs.length > 0 && <Badge tone="warning">{rejectedDocs.length}건</Badge>}
+          {rejectedDocs.length > 0 && <HeadCount>{rejectedDocs.length}건</HeadCount>}
         </DividedHead>
         {rejected.isPending ? (
           <Loading />
@@ -189,10 +198,8 @@ export function MechanicHomePage() {
                   {source.reason}
                 </Reason>
               </RowText>
-              <RowAction>
-                <Badge tone="warning" icon="alertCircle" strong>
-                  다시 찍기
-                </Badge>
+              <RowAction aria-hidden="true">
+                <Icon name="chevronRight" size={20} />
               </RowAction>
             </RowLink>
             )
