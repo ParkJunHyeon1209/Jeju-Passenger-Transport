@@ -14,5 +14,6 @@ app:
     dev-login-enabled: false
   seed:
     enabled: false
+    documents: false
   photo:
     store: ${APP_PHOTO_STORE:azure}

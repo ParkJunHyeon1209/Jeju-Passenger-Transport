@@ -20,7 +20,7 @@ Spring Boot 3.5(Spring Framework 6.2) · Java 17 · PostgreSQL 16 · Flyway · S
 | `report` | 첫 화면 숫자, 누락 경고, 정산·엑셀, 수정이력 조회 |
 | `audit` | 수정이력 기록 |
 | `photo` | 서류 사진 저장. `APP_PHOTO_STORE`가 `local`이면 서버 디스크, `azure`면 Azure Blob |
-| `seed` | 빈 DB에 가상 데이터 넣기(개발·시연용) |
+| `seed` | 빈 DB에 가상 데이터 넣기, 가상 입출고 기록 넣기(`npm run db:sample`). 개발·시연용 |
 | `common` | 오류 응답, 시간대, 코드값 목록, 서버 상태, 오래된 기록 지우기 |
 
 ## 판독은 백그라운드 작업

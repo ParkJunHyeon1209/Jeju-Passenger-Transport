@@ -22,8 +22,11 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     public record BootstrapAdmin(String email, String name, String password) {
     }
 
-    /** 가상 데이터(DB v3)를 빈 DB에 넣을지. 개발·시연 환경에서만 켠다. */
-    public record Seed(boolean enabled) {
+    /**
+     * enabled: 가상 데이터(DB v3)를 빈 DB에 넣을지. 개발·시연 환경에서만 켠다.
+     * documents: 가상 입출고 기록을 넣고 바로 끝낼지. npm run db:sample 이 그 실행에만 켠다.
+     */
+    public record Seed(boolean enabled, boolean documents) {
     }
 
     /** store: local(서버 디스크, dir 아래) 또는 azure. 연결 문자열은 비밀값이라 환경변수로만 받는다. */

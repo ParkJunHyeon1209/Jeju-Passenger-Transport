@@ -16,12 +16,24 @@
 | `npm start` | DB를 켜고 백엔드(http://localhost:8080)와 화면(http://localhost:5173)을 같이 켬. `Ctrl+C`로 같이 꺼짐 |
 | `npm run backend` · `npm run front` | 하나만 켜기 |
 | `npm run db:start` · `db:stop` · `db:status` | DB 켜기·끄기·상태 |
+| `npm run db:sample` | 지난 7일의 가상 입출고 기록 30건과 근무조 마감을 내 개발 DB에 넣음(아래 설명) |
 | `.\scripts\test-backend.ps1` (Git Bash는 `cd backend && ./mvnw test`) | 자동 시험. 내장 DB로 돌아 로컬 DB·Docker 필요 없음 |
 | `bash scripts/api-flow.sh` | 화면 없이 API 흐름 한 바퀴(등록 → 판독 → 확인 → 검토 값) |
 
 - `backend/data/`는 Git 제외라 비밀번호가 올라가지 않습니다.
 - 처음 켜면 Flyway가 표를 만들고 가상 데이터(차량 90대·부품 150개 등)를 넣습니다. 다시 넣으려면 DB를 비우고(`DROP SCHEMA public CASCADE; CREATE SCHEMA public;`) 다시 켭니다.
 - IntelliJ: `backend/pom.xml`을 Maven 프로젝트로 추가하고 `InventoryApplication` ▶ 실행(DB는 `npm run db:start`로 켜 둠).
+
+### 가상 입출고 기록 넣기 (`npm run db:sample`)
+
+재고·결산·정비원별 화면을 숫자가 있는 상태로 확인할 때 씁니다. 개발 DB는 PC마다 따로라서 **각자 한 번씩** 실행합니다.
+
+- 정비원 6명이 5건씩, 입고 15건과 출고 15건입니다. 모두 승인까지 끝난 기록이고, 날짜는 실행한 날의 7일 전부터 1일 전까지입니다.
+- 이미 쓰던 DB에도 들어가며 있던 문서와 마감은 그대로입니다. 두 번 실행해도 한 번만 들어갑니다. 백엔드를 켜 둔 채 실행해도 됩니다.
+- 사진 자리에는 "시험용 가상 데이터" 그림이 들어갑니다. 실제 서류가 아니므로 다시 판독하지 마세요(품목이 바뀝니다).
+- 사람이 확인·승인한 것이 아니라서 수정이력에는 남지 않습니다.
+- 다른 문서가 없는 DB라면 넣은 뒤 재고는 정상 137개 · 안전재고 미만 12개 · 음수 1개, 승인된 입고 금액은 4,572,590원(부가세 빼면 4,156,900원)입니다.
+- 내용은 `backend/src/main/resources/seed/sample_documents.csv`와 `sample_document_items.csv`에 있습니다.
 
 ## 3. 로그인 계정 (가상 데이터)
 

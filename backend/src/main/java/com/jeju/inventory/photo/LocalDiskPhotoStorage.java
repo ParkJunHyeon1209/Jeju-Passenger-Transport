@@ -25,6 +25,12 @@ public class LocalDiskPhotoStorage implements PhotoStorage {
     @Override
     public String store(byte[] bytes, String contentType) {
         String key = PhotoKeys.next(contentType, clock);
+        storeAs(key, bytes);
+        return key;
+    }
+
+    /** 정해진 키로 저장한다(개발용 가상 입출고 기록). 같은 키가 있으면 덮어쓴다. */
+    public void storeAs(String key, byte[] bytes) {
         Path target = resolve(key);
         try {
             Files.createDirectories(target.getParent());
@@ -32,7 +38,6 @@ public class LocalDiskPhotoStorage implements PhotoStorage {
         } catch (IOException e) {
             throw new UncheckedIOException("사진을 저장하지 못했습니다: " + key, e);
         }
-        return key;
     }
 
     @Override
