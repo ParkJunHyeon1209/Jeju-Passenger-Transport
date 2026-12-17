@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { downloadStockExcel, useStocksQuery, useVehiclesQuery } from '@/api/queries'
 import { StockTable } from '@/components/domain/StockTable'
 import { Button } from '@/components/ui/Button'
@@ -23,7 +23,6 @@ export function StockPage() {
   const [kind, setKind] = useState('')
   const [keyword, setKeyword] = useState('')
   const [exporting, setExporting] = useState(false)
-  const navigate = useNavigate()
   const { data, isPending, error, refetch } = useStocksQuery(vehicle ? Number(vehicle) : undefined)
   const { data: vehicles } = useVehiclesQuery()
 
@@ -66,7 +65,7 @@ export function StockPage() {
     <>
       <PageHeader
         title="재고 현황"
-        description="관리팀이 승인한 문서만 반영한 현재고입니다. 차량이나 부품종류를 고르면 거기에 맞는 부품만 보여 주고, 품목을 누르면 입출고 내역을 봅니다."
+        description="관리팀이 승인한 문서만 반영한 현재고입니다. 차량이나 부품종류를 고르면 거기에 맞는 부품만 보여 주고, 품목을 누르면 최근 입출고를 펼쳐 봅니다. 열 제목을 누르면 정렬됩니다."
         actions={
           <Button icon="download" loading={exporting} onClick={exportExcel}>
             내보내기
@@ -120,7 +119,12 @@ export function StockPage() {
           ) : error ? (
             <ErrorState error={error} onRetry={refetch} />
           ) : (
-            <StockTable rows={rows} caption="재고 현황" detailed onSelect={(s) => navigate(`/admin/stock/${s.partId}`)} />
+            <StockTable
+              rows={rows}
+              caption="재고 현황"
+              detailed
+              expandable
+            />
           )}
         </CardBody>
       </Card>
