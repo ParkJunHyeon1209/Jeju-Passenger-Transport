@@ -116,16 +116,3 @@ export function ReadStatusBadge({ status }: { status: ReadStatus }) {
     </Badge>
   )
 }
-
-/** 확인 필요 개수. 0이면 "확인 완료" */
-export function IssueCountBadge({ count }: { count: number }) {
-  return count > 0 ? (
-    <Badge tone="danger" icon="alert">
-      확인 {count}
-    </Badge>
-  ) : (
-    <Badge tone="success" icon="check">
-      승인 가능
-    </Badge>
-  )
-}

@@ -16,7 +16,6 @@ import {
   type MasterTarget,
 } from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
-import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
@@ -40,16 +39,9 @@ const has = (keyword: string, ...values: (string | number | null)[]) => {
   return !k || values.some((v) => v != null && String(v).toLowerCase().includes(k))
 }
 
+/** 사용 여부: 대부분 ‘사용’이라 글자만, ‘중지’는 흐린 글자로 구분 */
 function Active({ active }: { active: boolean }) {
-  return active ? (
-    <Badge tone="success" icon="check">
-      사용
-    </Badge>
-  ) : (
-    <Badge tone="neutral" icon="minusCircle">
-      중지
-    </Badge>
-  )
+  return active ? <span>사용</span> : <span className="muted">중지</span>
 }
 
 const DeleteButton = styled(Button)`
@@ -186,7 +178,7 @@ export function DbPage() {
                             <td className="code">{a.fixedCode ?? '-'}</td>
                             <td className="muted">{a.fixedVendor ?? '-'}</td>
                             <td>
-                              {a.source === 'OPERATION' ? <Badge tone="info">운영 중 추가</Badge> : <Badge>초기 등록</Badge>}
+                              {a.source === 'OPERATION' ? '운영 중 추가' : <span className="muted">초기 등록</span>}
                             </td>
                             <td>
                               <Active active={a.active} />
@@ -262,7 +254,7 @@ export function DbPage() {
                             <b>{v.plateNo}</b>
                           </td>
                           <td>{v.vehicleType}</td>
-                          <td>{v.powertrain === 'ELECTRIC' ? <Badge tone="info">전기</Badge> : <Badge>{POWERTRAIN_LABEL[v.powertrain]}</Badge>}</td>
+                          <td>{POWERTRAIN_LABEL[v.powertrain]}</td>
                           <td className="num">{v.modelYear}</td>
                           <td>
                             <Active active={v.active} />
