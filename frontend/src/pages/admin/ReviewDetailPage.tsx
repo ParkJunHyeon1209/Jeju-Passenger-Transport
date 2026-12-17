@@ -41,6 +41,7 @@ import {
 import { toast } from "@/components/ui/Toast";
 import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
+import { StatusIcon } from "@/components/ui/StatusIcon";
 import { supplyTotal, vatOf, withVat } from "@/lib/money";
 import {
   MAPPING_METHOD_LABEL,
@@ -191,9 +192,9 @@ const Method = styled.span`
 
 /* 문서 품목: 표(table) 대신 줄마다 카드 한 장. 열 폭은 --line-cols 하나로 맞춤 */
 const LINE_COLS_IN =
-  "28px minmax(120px, 1fr) minmax(260px, 2.4fr) 104px 124px 124px 28px";
+  "28px minmax(120px, 1fr) minmax(260px, 2.4fr) 104px 124px 40px 28px";
 const LINE_COLS_OUT =
-  "28px minmax(120px, 1fr) minmax(260px, 2.6fr) 104px 124px 28px";
+  "28px minmax(120px, 1fr) minmax(260px, 2.6fr) 104px 40px 28px";
 
 const LineList = styled.div<{ $in: boolean }>`
   --line-cols: ${({ $in }) => ($in ? LINE_COLS_IN : LINE_COLS_OUT)};
@@ -214,7 +215,8 @@ const LineHeads = styled.div`
   }
 
   .c-status {
-    padding-left: 16px;
+    display: flex;
+    justify-content: center;
   }
 
   ${({ theme }) => theme.breakpoints.tablet} {
@@ -272,7 +274,8 @@ const LineMain = styled.div<{ $muted: boolean }>`
   }
 
   .c-status {
-    padding-left: 16px;
+    display: flex;
+    justify-content: center;
   }
 
   /* 수량·단가 묶음: 넓은 화면에서는 각자 한 열 */
@@ -415,22 +418,25 @@ const EditInfoButton = styled(Button)`
 
 /* ---------- 판단 근거 ---------- */
 
+/* 펼친 줄(연파랑 바탕) 위에서도 또렷하게: 흰 바탕 + 진한 테두리 + 본문색 제목 */
 const Reasons = styled.ul`
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin: 0 0 18px;
+  gap: 8px;
+  margin: 0;
   padding: 12px 14px;
   list-style: none;
+  border: 1px solid ${({ theme }) => theme.colors.borderStrong};
   border-radius: ${({ theme }) => theme.radius.sm};
-  background: ${({ theme }) => theme.status.neutral.bg};
-  font-size: 13px;
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.5;
 
   h3 {
-    margin: 0 0 2px;
-    font-size: 13px;
+    margin: 0;
+    font-size: 14px;
     font-weight: 700;
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.text};
   }
 `;
 
@@ -442,7 +448,7 @@ const ReasonItem = styled.li<{ $tone: "ok" | "warn" | "bad" }>`
 
   svg {
     flex: none;
-    margin-top: 2px;
+    margin-top: 3px;
     color: ${({ theme, $tone }) =>
       $tone === "bad"
         ? theme.status.danger.fg
@@ -977,7 +983,7 @@ interface LineDetailProps {
   onUndoRemove: () => void;
 }
 
-/** 줄을 눌렀을 때 펼쳐지는 칸: 왼쪽 판단 근거, 오른쪽 기억·부품 아님·줄 삭제 */
+/** 줄을 눌렀을 때 펼쳐지는 칸: 왼쪽 코드 직접 찾기 → 그 아래 판단 근거, 오른쪽 기억·부품 아님·줄 삭제 */
 function LineDetail({
   doc,
   item,
@@ -1009,27 +1015,6 @@ function LineDetail({
     <Detail>
       <DetailGrid>
         <div>
-          <Reasons aria-label="판단 근거">
-            <h3>판단 근거</h3>
-            {reasons.length === 0 && (
-              <ReasonItem $tone="ok">따로 확인할 것이 없어요.</ReasonItem>
-            )}
-            {reasons.map((r) => (
-              <ReasonItem key={r.text} $tone={r.tone}>
-                <Icon
-                  name={
-                    r.tone === "ok"
-                      ? "check"
-                      : r.tone === "warn"
-                        ? "alert"
-                        : "alertCircle"
-                  }
-                  size={14}
-                />
-                {r.text}
-              </ReasonItem>
-            ))}
-          </Reasons>
           {editable && !notPart && !removed && (
             <Section>
               <Input
@@ -1061,6 +1046,27 @@ function LineDetail({
               )}
             </Section>
           )}
+          <Reasons aria-label="판단 근거">
+            <h3>판단 근거</h3>
+            {reasons.length === 0 && (
+              <ReasonItem $tone="ok">따로 확인할 것이 없어요.</ReasonItem>
+            )}
+            {reasons.map((r) => (
+              <ReasonItem key={r.text} $tone={r.tone}>
+                <Icon
+                  name={
+                    r.tone === "ok"
+                      ? "check"
+                      : r.tone === "warn"
+                        ? "alert"
+                        : "alertCircle"
+                  }
+                  size={14}
+                />
+                {r.text}
+              </ReasonItem>
+            ))}
+          </Reasons>
         </div>
         {editable && removed && (
           <DetailSide>
@@ -2297,17 +2303,15 @@ export function ReviewDetailPage() {
                         </div>
                         <div className="c-status">
                           {removed ? (
-                            <Badge tone="danger" icon="x">
-                              삭제 예정
-                            </Badge>
+                            <StatusIcon tone="danger" icon="x" label="삭제 예정" />
                           ) : dirty ? (
-                            <Badge tone="info" icon="edit">
-                              저장 전
-                            </Badge>
+                            <StatusIcon tone="info" icon="edit" label="저장 전" />
                           ) : (
-                            <Badge tone={status.tone} icon={status.icon}>
-                              {status.label}
-                            </Badge>
+                            <StatusIcon
+                              tone={status.tone}
+                              icon={status.icon}
+                              label={status.label}
+                            />
                           )}
                         </div>
                         <div className="c-toggle">
@@ -2381,9 +2385,7 @@ export function ReviewDetailPage() {
                           )}
                         </div>
                         <div className="c-status">
-                          <Badge tone="info" icon="plus">
-                            추가 예정
-                          </Badge>
+                          <StatusIcon tone="info" icon="plus" label="추가 예정" />
                         </div>
                         <div className="c-toggle">
                           <Toggle
