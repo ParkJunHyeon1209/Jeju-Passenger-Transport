@@ -200,8 +200,11 @@ public class DocumentRegistrationService {
     /**
      * 정비원 확인 기한이 지난 문서를 관리팀 검토 대기로 넘긴다(M-06, 정비원 미확인 표시).
      * 기록에는 그 문서의 기한(판독이 끝날 때 정한 값)을 함께 남긴다.
+     * 같은 클래스 안에서 부르면 autoForwardOverdue의 @Transactional이 걸리지 않아 상태는 저장되지 않고 이력만 쌓인다.
+     * 그래서 여기에도 붙인다.
      */
     @Scheduled(fixedDelay = 10_000, initialDelay = 10_000)
+    @Transactional
     public void scheduledAutoForward() {
         if (props.reading().schedulerEnabled()) {
             int count = autoForwardOverdue();
