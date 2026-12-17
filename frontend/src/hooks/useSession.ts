@@ -1,8 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { useLoginMutation, useLogoutMutation, type LoginResult } from '@/api/queries'
-import { toast } from '@/components/ui/Toast'
-import { errorMessage } from '@/components/ui/States'
 import { useAuthStore } from '@/stores/useAuthStore'
 import type { Role, User } from '@/types/domain'
 
@@ -43,19 +41,18 @@ export function useSession() {
     return result
   }
 
-  /** 첫 화면의 정비팀·관리팀 버튼: 이미 그 역할이면 바로 이동, 아니면 시연 계정으로 로그인 */
-  const enterAs = async (role: Role) => {
-    if (user?.role === role) {
-      navigate(HOME_BY_ROLE[role])
-      return
-    }
-    try {
-      const result = await signIn(DEMO_ACCOUNTS[role].email, '')
-      if (result.next !== 'DONE') navigate(`/login?next=${HOME_BY_ROLE[role]}`)
-    } catch (error) {
-      toast(errorMessage(error), 'danger')
-    }
+  /**
+   * 첫 화면의 정비팀·관리팀 버튼: 이미 그 역할로 로그인했으면 바로 이동하고 true를 돌려줌.
+   * 아니면 false를 돌려주고, 화면(LandingPage)이 ‘로그인 후 이용해주세요’ 창을 띄움.
+   */
+  const enterAs = (role: Role): boolean => {
+    if (user?.role !== role) return false
+    navigate(HOME_BY_ROLE[role])
+    return true
   }
+
+  /** 안내 창의 ‘확인’: 로그인 화면으로 보내고, 로그인하면 고른 화면으로 돌아옴 */
+  const goLogin = (role: Role) => navigate(`/login?next=${encodeURIComponent(HOME_BY_ROLE[role])}`)
 
   const signOut = async () => {
     await logout.mutateAsync().catch(() => undefined)
@@ -64,5 +61,5 @@ export function useSession() {
     client.clear()
   }
 
-  return { user, signIn, finish, enterAs, signOut, signingIn: login.isPending }
+  return { user, signIn, finish, enterAs, goLogin, signOut, signingIn: login.isPending }
 }
