@@ -46,6 +46,6 @@ class TotpTest {
     }
 
     private static OtpSecretCipher cipher(boolean devLogin, String key) {
-        return new OtpSecretCipher(new AppProperties(new AppProperties.Auth(devLogin, key), null, null, null, null, null));
+        return new OtpSecretCipher(new AppProperties(new AppProperties.Auth(devLogin, null, key), null, null, null, null, null));
     }
 }

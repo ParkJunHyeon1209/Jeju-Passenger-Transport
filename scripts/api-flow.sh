@@ -5,6 +5,12 @@
 # 백엔드를 local 프로필로 켠 뒤:  bash scripts/api-flow.sh [백엔드 주소]
 set -euo pipefail
 B=${1:-http://localhost:8080}
+# 개발용 로그인 비밀번호는 npm run db:setup 이 만든 파일에서 읽는다. 값은 출력하지 않는다
+PW=$(grep '^APP_DEV_PASSWORD=' "$(dirname "$0")/../backend/data/postgres.env" 2> /dev/null | head -1 | cut -d= -f2- | tr -d '\r' || true)
+if [ -z "$PW" ]; then
+  echo "개발용 로그인 비밀번호가 없습니다. npm run db:setup을 실행하고 npm start를 다시 켠 뒤 해 주세요."
+  exit 1
+fi
 WORK=$(mktemp -d)
 # Windows용 curl은 /tmp 같은 Git Bash 경로를 못 읽으므로 C:/… 형식으로 바꾼다
 command -v cygpath > /dev/null && WORK=$(cygpath -m "$WORK")
@@ -13,7 +19,7 @@ trap 'rm -rf "$WORK"' EXIT
 login() { # $1 쿠키 파일, $2 이메일
   curl -s -c "$1" -b "$1" "$B/api/auth/me" > /dev/null          # XSRF-TOKEN 쿠키 받기
   curl -s -c "$1" -b "$1" -H "X-XSRF-TOKEN: $(token "$1")" -H "Content-Type: application/json" \
-       -d "{\"email\":\"$2\"}" "$B/api/auth/login" > /dev/null
+       -d "{\"email\":\"$2\",\"password\":\"$PW\"}" "$B/api/auth/login" > /dev/null
 }
 token() { grep XSRF-TOKEN "$1" | awk '{print $7}'; }
 items() { grep -oE '"rawName":"[^"]*"|"mappingMethod":"[^"]*"' | sed 's/"rawName"://; s/"mappingMethod"://' | paste - -; }

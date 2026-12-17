@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.common.RetentionJob;
+import com.jeju.inventory.seed.DevPasswordInitializer;
 import com.jeju.inventory.support.ApiTest;
 import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.User;
@@ -19,6 +20,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -47,6 +49,10 @@ class SessionAndRoleTest extends ApiTest {
     RetentionJob retentionJob;
     @Autowired
     LoginService loginService;
+    @Autowired
+    DevPasswordInitializer devPasswordInitializer;
+    @Value("${app.auth.dev-password}")
+    String devPassword;
 
     @Test
     void 서버의_모든_주소가_정해_둔_역할에게만_열린다() throws Exception {
@@ -75,12 +81,42 @@ class SessionAndRoleTest extends ApiTest {
     }
 
     @Test
-    void 개발_설정에서는_로그인_전에_비밀번호_없이_들어올_수_있다고_알려_준다() throws Exception {
-        // 화면은 이 값이 true일 때만 비밀번호 칸이 비어 있어도 로그인 버튼을 켠다
+    void 개발_설정에서도_비밀번호가_있어야_들어오고_관리팀은_인증_앱만_생략한다() throws Exception {
         assertThat(read(new MockHttpSession(), "/api/auth/login-options").get("devLoginEnabled").asBoolean()).isTrue();
-        User mech = user(Role.MECHANIC);
-        assertThat(call(post("/api/auth/login"), new MockHttpSession(), Map.of("email", mech.getEmail(), "password", ""),
-                200).get("next").asText()).isEqualTo("DONE");
+        for (String email : List.of("mech.a@example.com", "admin.a@example.com")) {
+            assertThat(call(post("/api/auth/login"), new MockHttpSession(), Map.of("email", email), 400)
+                    .get("code").asText()).isEqualTo("INVALID_INPUT");
+            assertThat(call(post("/api/auth/login"), new MockHttpSession(),
+                    Map.of("email", email, "password", "wrong-one-1"), 401).get("code").asText())
+                    .isEqualTo("LOGIN_FAILED");
+            assertThat(call(post("/api/auth/login"), new MockHttpSession(),
+                    Map.of("email", email, "password", devPassword), 200).get("next").asText()).isEqualTo("DONE");
+        }
+    }
+
+    @Test
+    void 개발용_비밀번호는_비밀번호가_없는_가상_계정에만_들어간다() throws Exception {
+        User added = user(Role.MECHANIC); // 화면에서 새로 등록한 사람
+        User changed = users.findByEmail("mech.c@example.com").orElseThrow();
+        String before = changed.getPasswordHash();
+        loginService.initializeDevPassword(changed, "my-own-tool-9");
+        users.save(changed);
+        User empty = users.findByEmail("mech.b@example.com").orElseThrow();
+        jdbc.sql("UPDATE users SET password_hash = NULL WHERE id = :id").param("id", empty.getId()).update();
+
+        devPasswordInitializer.run(null);
+
+        assertThat(call(post("/api/auth/login"), new MockHttpSession(),
+                Map.of("email", empty.getEmail(), "password", devPassword), 200).get("next").asText()).isEqualTo("DONE");
+        assertThat(call(post("/api/auth/login"), new MockHttpSession(),
+                Map.of("email", changed.getEmail(), "password", "my-own-tool-9"), 200).get("next").asText())
+                .isEqualTo("DONE");
+        assertThat(call(post("/api/auth/login"), new MockHttpSession(),
+                Map.of("email", added.getEmail(), "password", devPassword), 401).get("code").asText())
+                .isEqualTo("PASSWORD_NOT_SET");
+        // 가상 계정은 다른 시험도 쓰므로 되돌린다
+        jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id").param("hash", before)
+                .param("id", changed.getId()).update();
     }
 
     @Test

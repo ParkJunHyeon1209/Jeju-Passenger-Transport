@@ -48,7 +48,7 @@ npm run db:setup   # 처음 한 번: 개발 DB 만들기
 npm start          # 개발 DB + 백엔드(8080) + 화면(5173)
 ```
 
-개발 DB에서는 `mech.a@example.com`(정비원), `admin.a@example.com`(관리팀)으로 비밀번호 없이 들어갑니다. 판독은 기본이 시뮬레이션이라 AI 서버 없이도 흐름 전체를 볼 수 있습니다. 자세한 내용은 [docs/local-dev.md](docs/local-dev.md).
+개발 DB에서는 `mech.a@example.com`(정비원), `admin.a@example.com`(관리팀)으로 들어갑니다. 비밀번호는 `backend/data/postgres.env`의 `APP_DEV_PASSWORD` 줄에 있습니다. 판독은 기본이 시뮬레이션이라 AI 서버 없이도 흐름 전체를 볼 수 있습니다. 자세한 내용은 [docs/local-dev.md](docs/local-dev.md).
 
 ## 문서
 

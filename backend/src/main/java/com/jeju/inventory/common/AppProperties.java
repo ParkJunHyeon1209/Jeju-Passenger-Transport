@@ -11,10 +11,11 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
                             Reading reading) {
 
     /**
-     * devLoginEnabled: 비밀번호 없이 이메일만으로 로그인(로컬 개발 전용).
+     * devLoginEnabled: 관리팀도 인증 앱 없이 비밀번호만으로 로그인(로컬 개발 전용). 비밀번호는 운영처럼 꼭 넣어야 한다.
+     * devPassword: 가상 계정이 함께 쓰는 개발용 비밀번호. PC마다 npm run db:setup 이 무작위로 만든다.
      * secretKey: 인증 앱 비밀값을 암호화하는 열쇠(운영 필수). 바뀌면 관리팀이 복구 코드로 인증 앱을 다시 등록해야 한다.
      */
-    public record Auth(boolean devLoginEnabled, String secretKey) {
+    public record Auth(boolean devLoginEnabled, String devPassword, String secretKey) {
     }
 
     /** 관리팀이 한 명도 없을 때 만들 첫 관리팀 계정(운영 첫 배포용). password는 첫 로그인 때 바꿔야 하는 임시 비밀번호. */

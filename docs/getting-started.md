@@ -48,7 +48,13 @@ Python 3.12를 설치했는데도 `py -3.12`가 찾지 못하면, 아래 명령�
 | 1 | `/c/devtools/paddleocr-venv-test/Scripts/python.exe scripts/ocr/ocr_server.py` | OCR 서버 | `OCR 서버 준비됨: http://127.0.0.1:8866` |
 | 2 | `npm start` | DB, 백엔드, 화면 (처음에는 몇 분 걸림) | `Started InventoryApplication`, `Local: http://localhost:5173/` |
 
-켜지면 http://localhost:5173/login 에서 이메일만 넣고 로그인합니다. 비밀번호는 비워 둡니다.
+켜지면 http://localhost:5173/login 에서 아래 이메일과 **개발용 비밀번호**로 로그인합니다.
+
+비밀번호는 `npm run db:setup`이 PC마다 새로 만들어 `backend/data/postgres.env`에 적어 둡니다. 아래 명령으로 볼 수 있습니다. `=` 뒤의 글자가 비밀번호입니다.
+
+```bash
+grep APP_DEV_PASSWORD backend/data/postgres.env
+```
 
 | 이메일 | 들어가는 화면 |
 |---|---|

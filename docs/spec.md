@@ -168,7 +168,7 @@
 |---|---|
 | 화면 | `/login` |
 | 입력 | 이메일, 비밀번호 / 인증 앱 6자리 / 새 비밀번호 / 복구 코드 |
-| 처리 | 1) 이메일·비밀번호 확인(bcrypt). 개발 로그인이 켜져 있으면 비밀번호 생략 가능(운영은 항상 꺼짐)<br>2) 임시 비밀번호면 `PASSWORD_CHANGE` 단계 → 새 비밀번호 저장([비밀번호 규칙](#비밀번호-규칙))<br>3) 관리팀은 인증 앱 단계: 미등록이면 `OTP_SETUP`(비밀값 발급 → 6자리 한 번 맞혀야 등록, 복구 코드 10개 발급), 등록됐으면 `OTP` 6자리 확인(TOTP, 앞뒤 30초 허용, 이미 쓴 번호 거부)<br>4) 틀리면 실패 횟수 +1, 기준(기본 5회) 도달 시 잠금. 성공하면 횟수 초기화<br>5) 접속기록에 성공·실패·로그아웃을 남김(입력값은 남기지 않음) |
+| 처리 | 1) 이메일·비밀번호 확인(bcrypt). 개발 환경에서도 비밀번호는 꼭 필요<br>2) 임시 비밀번호면 `PASSWORD_CHANGE` 단계 → 새 비밀번호 저장([비밀번호 규칙](#비밀번호-규칙))<br>3) 관리팀은 인증 앱 단계(개발용 로그인이 켜져 있으면 생략, 운영은 항상 꺼짐): 미등록이면 `OTP_SETUP`(비밀값 발급 → 6자리 한 번 맞혀야 등록, 복구 코드 10개 발급), 등록됐으면 `OTP` 6자리 확인(TOTP, 앞뒤 30초 허용, 이미 쓴 번호 거부)<br>4) 틀리면 실패 횟수 +1, 기준(기본 5회) 도달 시 잠금. 성공하면 횟수 초기화<br>5) 접속기록에 성공·실패·로그아웃을 남김(입력값은 남기지 않음) |
 | 출력 | `{next, user, recoveryCodes}`. `next` = `DONE` / `PASSWORD_CHANGE` / `OTP_SETUP` / `OTP`. 복구 코드는 등록 완료 응답에서 **한 번만** 나옴 |
 | 순서 | 정비원 `login → DONE` · 관리팀 `login → OTP → DONE` · 처음 온 사람 `login(임시) → PASSWORD_CHANGE → (관리팀: OTP_SETUP →) DONE` |
 | 예외 | 없는 이메일·사용 중지 `401 EMAIL_NOT_REGISTERED`, 비밀번호 없음 `401 PASSWORD_NOT_SET`, 틀림 `401 LOGIN_FAILED`, 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 인증 번호 틀림 `401 OTP_INVALID`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
@@ -819,7 +819,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `ai.retry_count` ★ | 1 | 재시도 횟수 |
 | `ai.read_prompt` · `ai.recommend_prompt` | 코드 기본 문구 | 판독·추천 규칙(사람 이름은 읽지 않음) |
 
-환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_AUTH_SECRET_KEY`(인증 앱 비밀값 암호화, 운영 필수), `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`, `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
+환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_AUTH_SECRET_KEY`(인증 앱 비밀값 암호화, 운영 필수), `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
 
 ## 부록 B. 수정이력 종류
 

@@ -25,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -38,6 +39,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 public abstract class ApiTest {
 
     private static final AtomicInteger SEQ = new AtomicInteger();
+    private static final String PASSWORD = "test-only-pass-1";
+    /** 시험마다 로그인하므로 계산이 가벼운 값(4)으로 만든다. 실제 서버는 12를 쓴다. */
+    private static final String PASSWORD_HASH = new BCryptPasswordEncoder(4).encode(PASSWORD);
 
     @Autowired
     protected MockMvc mvc;
@@ -63,8 +67,13 @@ public abstract class ApiTest {
     }
 
     protected MockHttpSession login(User user) throws Exception {
+        // 시험이 정한 비밀번호가 있어도 시험용으로 바꿔 들어온다. 같은 값이면 먼저 들어온 로그인이 끝나지 않게 그대로 둔다
+        jdbc.sql("""
+                UPDATE users SET password_hash = :hash, password_temporary = false
+                WHERE id = :id AND password_hash IS DISTINCT FROM :hash""")
+                .param("hash", PASSWORD_HASH).param("id", user.getId()).update();
         MockHttpSession session = new MockHttpSession();
-        call(post("/api/auth/login"), session, Map.of("email", user.getEmail()), 200);
+        call(post("/api/auth/login"), session, Map.of("email", user.getEmail(), "password", PASSWORD), 200);
         return session;
     }
 

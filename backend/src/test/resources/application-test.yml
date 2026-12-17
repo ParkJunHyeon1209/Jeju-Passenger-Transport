@@ -2,6 +2,7 @@
 app:
   auth:
     dev-login-enabled: true
+    dev-password: test-only-pass-1   # 시험용 임시 DB의 가상 계정에만 들어간다
   seed:
     enabled: true
   photo:

@@ -1,4 +1,4 @@
-# 로컬 개발·시연용(--spring.profiles.active=local). 이메일 로그인과 가상 데이터(DB v3)를 켠다.
+# 로컬 개발·시연용(--spring.profiles.active=local). 개발용 로그인(인증 앱 생략)과 가상 데이터(DB v3)를 켠다.
 app:
   auth:
     dev-login-enabled: true

@@ -10,6 +10,7 @@ B=${1:-http://localhost:8080}
 MODEL="@cf/qwen/qwen3.8-27b"
 OCR_URL="http://127.0.0.1:8866"
 ENV_FILE=backend/data/ai.env
+DB_ENV=backend/data/postgres.env   # 개발용 로그인 비밀번호(APP_DEV_PASSWORD)가 있는 곳. 값은 출력하지 않는다
 
 WORK=$(mktemp -d)
 # Windows용 curl은 /tmp 같은 Git Bash 경로를 못 읽으므로 C:/… 형식으로 바꾼다(api-flow.sh와 같음)
@@ -38,6 +39,12 @@ if ! curl -s -o /dev/null -m 5 -c "$C" "$B/api/auth/me"; then
   exit 1
 fi
 
+PW=$(grep '^APP_DEV_PASSWORD=' "$DB_ENV" 2> /dev/null | head -1 | cut -d= -f2- | tr -d '\r' || true)
+if [ -z "$PW" ]; then
+  echo "개발용 로그인 비밀번호가 없습니다. npm run db:setup을 실행하고 npm start를 다시 켠 뒤 해 주세요."
+  exit 1
+fi
+
 echo "붙여 넣기는 마우스 오른쪽 버튼 또는 Shift+Insert 입니다."
 read -rp "Cloudflare 계정 ID: " ID
 ID=$(clean "$ID")
@@ -61,9 +68,10 @@ if [[ "$CHANGE_KEY" =~ ^[yY]$ ]]; then
   fi
 fi
 
-code=$(send POST /api/auth/login '{"email":"admin.a@example.com"}')
+code=$(send POST /api/auth/login "{\"email\":\"admin.a@example.com\",\"password\":\"$PW\"}")
 if [ "$code" != 200 ]; then
   echo "관리팀 계정(admin.a)으로 로그인하지 못했습니다(응답 $code)."
+  echo "npm start를 다시 켜 보세요. admin.a의 비밀번호를 따로 바꿨다면 이 스크립트로는 들어갈 수 없습니다."
   exit 1
 fi
 put ai.base_url "https://api.cloudflare.com/client/v4/accounts/$ID/ai/v1"
