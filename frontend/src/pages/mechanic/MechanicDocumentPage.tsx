@@ -30,8 +30,8 @@ const Step = styled.li<{ $state: 'done' | 'current' | 'todo' }>`
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: ${({ $state }) => ($state === 'current' ? 700 : 500)};
+  ${({ theme }) => theme.typography.caption}
+  font-weight: ${({ $state }) => ($state === 'current' ? 700 : 400)};
   color: ${({ theme, $state }) => ($state === 'todo' ? theme.colors.textMuted : theme.colors.text)};
   text-align: center;
 
@@ -42,8 +42,7 @@ const Step = styled.li<{ $state: 'done' | 'current' | 'todo' }>`
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    font-size: 13px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.label}
     background: ${({ theme, $state }) =>
       $state === 'done' ? theme.status.success.fg : $state === 'current' ? theme.colors.primary : theme.colors.border};
     color: ${({ $state }) => ($state === 'todo' ? '#8a96a3' : '#fff')};
@@ -79,7 +78,7 @@ const Thumb = styled.button`
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
   }
 `
 
@@ -92,11 +91,11 @@ const Reading = styled.div`
   text-align: center;
 
   strong {
-    font-size: 17px;
+    ${({ theme }) => theme.typography.sectionTitle}
   }
 
   small {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -115,7 +114,7 @@ const PhotoLink = styled.button`
   border: none;
   background: none;
   font: inherit;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.primary};
   cursor: pointer;
 `
@@ -130,10 +129,10 @@ const TimerBar = styled.div<{ $late: boolean }>`
   border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme, $late }) => ($late ? theme.status.warning.bg : theme.status.info.bg)};
   color: ${({ theme, $late }) => ($late ? theme.status.warning.fg : theme.status.info.fg)};
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   b {
-    font-size: 17px;
+    ${({ theme }) => theme.typography.sectionTitle}
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -148,7 +147,7 @@ const Subject = styled.section<{ $unknown: boolean }>`
 
   p {
     margin: 0;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -159,22 +158,19 @@ const Subject = styled.section<{ $unknown: boolean }>`
   strong {
     display: block;
     margin: 6px 0 4px;
-    font-size: 26px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
+    ${({ theme }) => theme.typography.mobileTitle}
     color: ${({ theme, $unknown }) => ($unknown ? theme.status.danger.fg : theme.colors.text)};
   }
 
   span {
-    font-size: 14px;
+    ${({ theme }) => theme.typography.body}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
 
 const Guide = styled.p`
   margin: 0;
-  font-size: 13px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -212,16 +208,16 @@ const Item = styled.li`
   }
 
   strong {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   b {
-    font-size: 18px;
+    ${({ theme }) => theme.typography.sectionTitle}
     white-space: nowrap;
   }
 `

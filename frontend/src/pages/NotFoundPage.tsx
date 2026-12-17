@@ -11,7 +11,7 @@ const Wrap = styled.section`
 
   h1 {
     margin: 0;
-    font-size: 22px;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 
   p {

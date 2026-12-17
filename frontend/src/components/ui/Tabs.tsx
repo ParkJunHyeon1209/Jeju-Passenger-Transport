@@ -23,8 +23,8 @@ const Tab = styled.button<{ $active: boolean }>`
   background: ${({ $active }) => ($active ? '#fff' : 'transparent')};
   box-shadow: ${({ $active, theme }) => ($active ? theme.shadow.card : 'none')};
   color: ${({ theme, $active }) => ($active ? theme.colors.text : theme.colors.textSub)};
-  font-size: 14px;
-  font-weight: ${({ $active }) => ($active ? 700 : 500)};
+  ${({ theme }) => theme.typography.body}
+  font-weight: ${({ $active }) => ($active ? 700 : 400)};
   white-space: nowrap;
 `
 
@@ -34,7 +34,7 @@ export const TabCount = styled.span<{ $alert?: boolean }>`
   height: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 12px;
+  ${({ theme }) => theme.typography.tag}
   line-height: 20px;
   text-align: center;
   background: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.border)};

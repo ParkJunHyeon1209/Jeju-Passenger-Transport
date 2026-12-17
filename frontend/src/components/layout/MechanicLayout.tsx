@@ -48,7 +48,7 @@ const Who = styled.div`
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
 
   button {
     color: rgba(255, 255, 255, 0.85);
@@ -95,8 +95,7 @@ const Tab = styled(NavLink)`
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-size: 11px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.micro}
   color: ${({ theme }) => theme.colors.textMuted};
 
   &.active {

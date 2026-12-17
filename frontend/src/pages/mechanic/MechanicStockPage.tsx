@@ -25,19 +25,18 @@ const Name = styled.div`
   gap: 2px;
 
   strong {
-    font-size: 14px;
-    line-height: 1.35;
+    ${({ theme }) => theme.typography.body}
   }
 
   small {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
 
 const Compact = styled(Table)`
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   th,
   td {

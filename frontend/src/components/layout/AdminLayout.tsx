@@ -58,8 +58,7 @@ const Item = styled(NavLink)`
   height: 42px;
   padding: 0 12px;
   border-radius: ${({ theme }) => theme.radius.sm};
-  font-size: 14px;
-  font-weight: 500;
+  ${({ theme }) => theme.typography.body}
   color: rgba(255, 255, 255, 0.72);
 
   &:hover {
@@ -92,8 +91,7 @@ const Count = styled.span`
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.background};
   color: ${({ theme }) => theme.colors.text};
-  font-size: 12px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.tag}
   line-height: 20px;
   text-align: center;
 `
@@ -108,7 +106,7 @@ const SidebarFoot = styled.div`
 
   small {
     padding: 0 12px;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: rgba(255, 255, 255, 0.5);
   }
 
@@ -129,8 +127,7 @@ const LogoutButton = styled.button`
   border: none;
   border-radius: ${({ theme }) => theme.radius.sm};
   background: transparent;
-  font-size: 14px;
-  font-weight: 500;
+  ${({ theme }) => theme.typography.body}
   color: rgba(255, 255, 255, 0.72);
 
   &:hover {
@@ -171,7 +168,7 @@ const Top = styled.header`
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid ${({ theme }) => theme.colors.border};
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

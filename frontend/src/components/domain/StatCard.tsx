@@ -24,8 +24,7 @@ const Head = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 14px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.bodyStrong}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -46,14 +45,11 @@ const Value = styled.div`
   gap: 4px;
 
   strong {
-    font-size: 36px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
+    ${({ theme }) => theme.typography.display}
   }
 
   span {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.bodyLarge}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -63,7 +59,7 @@ const Sub = styled.div`
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
   min-height: 24px;
 `

@@ -23,14 +23,14 @@ export const Tooltip = styled.div`
   background: #fff;
   border: 1px solid ${({ theme }) => theme.colors.border};
   box-shadow: ${({ theme }) => theme.shadow.raised};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   pointer-events: none;
   white-space: nowrap;
 
   strong {
     display: block;
     margin-bottom: 4px;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -60,7 +60,7 @@ export const Legend = styled.ul`
   flex-wrap: wrap;
   gap: 16px;
   margin-bottom: 8px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.text};
 
   li {

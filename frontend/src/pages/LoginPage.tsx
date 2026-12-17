@@ -36,13 +36,12 @@ const Panel = styled.form`
 
   h1 {
     margin: 0;
-    font-size: 24px;
-    font-weight: 800;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 
   p {
     margin: 0;
-    font-size: 14px;
+    ${({ theme }) => theme.typography.body}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -81,7 +80,7 @@ const Demo = styled.div`
   strong {
     display: block;
     margin-bottom: 8px;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -93,7 +92,7 @@ const Demo = styled.div`
 `;
 
 const Note = styled.p`
-  font-size: 12px !important;
+  font-size: ${({ theme }) => theme.typeScale.caption.size}px !important;
   color: ${({ theme }) => theme.colors.textMuted} !important;
 `;
 
@@ -103,7 +102,7 @@ const Codes = styled.ol`
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   columns: 2;
 `;
 
@@ -112,7 +111,7 @@ const Secret = styled.code`
   padding: 10px 12px;
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   word-break: break-all;
 `;
 

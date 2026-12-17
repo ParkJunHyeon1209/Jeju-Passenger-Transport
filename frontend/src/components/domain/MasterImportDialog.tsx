@@ -38,7 +38,7 @@ const Section = styled.section`
   p {
     margin: 0 0 8px;
     color: ${({ theme }) => theme.colors.textSub};
-    font-size: 14px;
+    ${({ theme }) => theme.typography.body}
   }
 `
 
@@ -51,7 +51,7 @@ const Columns = styled.div`
     padding: 2px 8px;
     border-radius: 6px;
     background: ${({ theme }) => theme.colors.surface};
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
   }
 `
 
@@ -79,7 +79,7 @@ const Picker = styled.div`
 
   span {
     color: ${({ theme }) => theme.colors.textSub};
-    font-size: 14px;
+    ${({ theme }) => theme.typography.body}
   }
 `
 
@@ -90,7 +90,7 @@ const Summary = styled.p`
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -111,7 +111,7 @@ const Notice = styled.p<{ $tone: StatusTone }>`
   margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 8px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   background: ${({ theme, $tone }) => theme.status[$tone].bg};
   color: ${({ theme, $tone }) => theme.status[$tone].fg};
 `
@@ -119,7 +119,7 @@ const Notice = styled.p<{ $tone: StatusTone }>`
 const Changes = styled.ul`
   margin: 0;
   padding-left: 16px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
 `
 
 interface Props {

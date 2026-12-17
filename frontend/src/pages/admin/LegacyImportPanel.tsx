@@ -31,7 +31,7 @@ const guess = (columns: string[], words: string[]) => columns.find((c) => words.
 
 const Intro = styled.p`
   margin: 0 0 16px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -55,7 +55,7 @@ const Segments = styled.div`
     border-radius: 6px;
     background: transparent;
     font: inherit;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
     cursor: pointer;
   }
@@ -81,7 +81,7 @@ const Steps = styled.ol`
   margin: 0 0 16px;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -94,7 +94,7 @@ const Steps = styled.ol`
     border-radius: 50%;
     background: ${({ theme }) => theme.colors.primarySoft};
     color: ${({ theme }) => theme.colors.primary};
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
   }
 `
 
@@ -103,7 +103,7 @@ const Picker = styled.div`
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -130,7 +130,7 @@ const Notice = styled.p<{ $tone: StatusTone }>`
   margin: 16px 0 0;
   padding: 10px 12px;
   border-radius: 8px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   background: ${({ theme, $tone }) => theme.status[$tone].bg};
   color: ${({ theme, $tone }) => theme.status[$tone].fg};
 `
@@ -149,11 +149,11 @@ const TextChip = styled.span`
   border-radius: 6px;
   border: 1px solid ${({ theme }) => theme.colors.border};
   background: #fff;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   white-space: nowrap;
 
   small {
-    font-size: 11px;
+    ${({ theme }) => theme.typography.micro}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -188,7 +188,7 @@ const Selection = styled.div`
   padding: 10px 12px;
   border-radius: 8px;
   background: ${({ theme }) => theme.colors.primarySoft};
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   span {
     margin-right: auto;

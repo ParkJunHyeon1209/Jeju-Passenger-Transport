@@ -1,4 +1,63 @@
+/**
+ * 글씨 위계. 화면은 font-size·font-weight·line-height를 직접 쓰지 않고 이 이름을 쓴다.
+ * 위에서 아래로 중요한 순서. 바꿀 때는 docs/design-system/DesignSystem.md의 글씨 위계 표도 같이 고친다.
+ */
+interface TypeRole {
+  size: number
+  weight: 400 | 600 | 700 | 800
+  lineHeight: number
+  letterSpacing?: string
+}
+
+const TYPE_SCALE = {
+  /** 대시보드 큰 숫자, 첫 화면 큰 제목 */
+  display: { size: 36, weight: 800, lineHeight: 1.2, letterSpacing: '-0.02em' },
+  /** 관리팀 페이지 제목, 로그인 제목 */
+  pageTitle: { size: 24, weight: 800, lineHeight: 1.3, letterSpacing: '-0.02em' },
+  /** 정비원 화면 제목, 정비원 화면에서 가장 중요한 값(부품 이름) */
+  mobileTitle: { size: 22, weight: 800, lineHeight: 1.3, letterSpacing: '-0.02em' },
+  /** 대화상자 제목, 구역 제목, 정비원 홈 큰 버튼, 강조 수치 */
+  sectionTitle: { size: 18, weight: 700, lineHeight: 1.4, letterSpacing: '-0.01em' },
+  /** 카드·패널 제목, 큰 버튼 글자 */
+  cardTitle: { size: 16, weight: 700, lineHeight: 1.4 },
+  /** 정비원 목록 줄 제목, 정비원 화면 강조 값 */
+  rowTitle: { size: 15, weight: 700, lineHeight: 1.4 },
+  /** 정비원 안내 문장, 첫 화면 설명. 나이 많은 사용자를 위해 본문보다 한 단계 큼 */
+  bodyLarge: { size: 15, weight: 400, lineHeight: 1.6 },
+  /** 본문 강조: 버튼, 선택 칩, 표 안 강조 */
+  bodyStrong: { size: 14, weight: 600, lineHeight: 1.5 },
+  /** 본문: 표, 입력칸, 일반 글 */
+  body: { size: 14, weight: 400, lineHeight: 1.5 },
+  /** 라벨: 입력칸 라벨, 작은 버튼, 입고·출고 표시 */
+  label: { size: 13, weight: 600, lineHeight: 1.4 },
+  /** 보조 본문: 설명, 안내 */
+  bodySub: { size: 13, weight: 400, lineHeight: 1.5 },
+  /** 작은 표시: 뱃지, 표 머리, 개수 */
+  tag: { size: 12, weight: 600, lineHeight: 1.4 },
+  /** 캡션: 시각·작성자 같은 덧붙임 정보 */
+  caption: { size: 12, weight: 400, lineHeight: 1.4 },
+  /** 아주 작은 글자: 정비원 탭바, 차트 축, 촘촘한 표 칸에만 */
+  micro: { size: 11, weight: 600, lineHeight: 1.3 },
+} as const satisfies Record<string, TypeRole>
+
+type TypeName = keyof typeof TYPE_SCALE
+
+const toCss = ({ size, weight, lineHeight, letterSpacing }: TypeRole) =>
+  `font-size: ${size}px; font-weight: ${weight}; line-height: ${lineHeight}; letter-spacing: ${letterSpacing ?? 'normal'};`
+
+const typography = Object.fromEntries(
+  Object.entries(TYPE_SCALE).map(([name, role]) => [name, toCss(role)]),
+) as Record<TypeName, string>
+
 export const theme = {
+  /**
+   * 글씨 위계(CSS 묶음). styled 안에서 `${({ theme }) => theme.typography.body}`처럼 쓴다.
+   * 같은 위계 안에서 굵기만 바꿀 때(선택된 탭 등)는 뒤에 font-weight를 덧붙인다.
+   */
+  typography,
+  /** 글씨 위계 숫자 값. SVG 차트처럼 CSS를 못 쓰는 곳에서 씀 */
+  typeScale: TYPE_SCALE,
+
   /**
    * 색 값. 대비 기준: 작은 글자 4.5:1 이상, 큰 글자·선·막대 3:1 이상(흰 바탕 기준).
    * 바꿀 때는 docs/design-system/DesignSystem.md의 대비 표도 같이 고친다.

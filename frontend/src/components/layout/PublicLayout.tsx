@@ -42,7 +42,7 @@ const Right = styled.div`
 `
 
 const Who = styled.span`
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   ${({ theme }) => theme.breakpoints.mobile} {
@@ -59,7 +59,7 @@ const Main = styled.main`
 const Footer = styled.footer`
   padding: 20px 24px;
   text-align: center;
-  font-size: 12px;
+  ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textMuted};
 `
 
