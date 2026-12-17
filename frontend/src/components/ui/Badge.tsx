@@ -47,16 +47,16 @@ export function Badge({ tone = 'neutral', icon, strong = false, children }: Badg
 
 /* ---------- 도메인 상태 배지: 색 + 아이콘 + 글자를 함께 써서 색만으로 구분하지 않게 함 ---------- */
 
-const STOCK_TONE: Record<StockStatus, [StatusTone, IconName]> = {
-  NORMAL: ['success', 'checkCircle'],
-  SHORTAGE: ['warning', 'alert'],
-  NEGATIVE: ['danger', 'minusCircle'],
+/** 재고 상태는 글자(정상·부족·음수)만으로 충분해 아이콘 없이 색 + 글자로 표시 */
+const STOCK_TONE: Record<StockStatus, StatusTone> = {
+  NORMAL: 'success',
+  SHORTAGE: 'warning',
+  NEGATIVE: 'danger',
 }
 
 export function StockStatusBadge({ status }: { status: StockStatus }) {
-  const [tone, icon] = STOCK_TONE[status]
   return (
-    <Badge tone={tone} icon={icon}>
+    <Badge tone={STOCK_TONE[status]}>
       {STOCK_STATUS_LABEL[status]}
     </Badge>
   )
