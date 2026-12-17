@@ -62,12 +62,16 @@ public class UserAdminController {
         if (userRepository.findByEmail(email).isPresent()) {
             throw ApiException.conflict("EMAIL_EXISTS", "이미 등록된 이메일입니다.");
         }
+        boolean serverAdmin = serverAdminOf(request);
         User user = userRepository.save(new User(request.name().trim(), email, request.role(),
-                request.serverAdmin(), request.role() == Role.MECHANIC ? request.shiftType() : null));
+                serverAdmin, request.role() == Role.MECHANIC ? request.shiftType() : null));
         audit.entry(AuditAction.USER_CREATE, AuditTarget.USER, user.getId())
                 .label(user.getName())
-                .detail(Map.of("email", user.getEmail(), "role", user.getRole().name()))
+                .detail(Map.of("email", user.getEmail(), "role", user.getRole().name(), "server_admin", serverAdmin))
                 .by(me.id()).save();
+        if (serverAdmin) {
+            releaseOtherServerAdmins(user, me);
+        }
         return UserResponse.of(user);
     }
 
@@ -85,18 +89,22 @@ public class UserAdminController {
             throw ApiException.conflict("EMAIL_EXISTS", "이미 다른 사용자가 쓰는 이메일입니다.");
         });
         ShiftType shift = request.role() == Role.MECHANIC ? request.shiftType() : null;
+        boolean serverAdmin = serverAdminOf(request);
 
         record(user, me, "name", user.getName(), request.name().trim());
         record(user, me, "email", user.getEmail(), email);
         record(user, me, "role", user.getRole(), request.role());
-        record(user, me, "is_server_admin", user.isServerAdmin(), request.serverAdmin());
+        record(user, me, "is_server_admin", user.isServerAdmin(), serverAdmin);
         record(user, me, "shift_type", user.getShiftType(), shift);
 
         user.changeName(request.name().trim());
         user.changeEmail(email);
         user.changeRole(request.role());
-        user.changeServerAdmin(request.serverAdmin());
+        user.changeServerAdmin(serverAdmin);
         user.changeShiftType(shift);
+        if (serverAdmin) {
+            releaseOtherServerAdmins(user, me);
+        }
         return UserResponse.of(user);
     }
 
@@ -112,6 +120,24 @@ public class UserAdminController {
         record(user, me, "active", user.isActive(), request.active());
         user.changeActive(request.active());
         return UserResponse.of(user);
+    }
+
+    /** 서버 관리 담당은 관리팀에서만 정한다(PRD 2장 나). 정비원이면 관리팀의 근무조처럼 비워 둔다. */
+    private static boolean serverAdminOf(UserRequest request) {
+        return request.role() == Role.ADMIN && request.serverAdmin();
+    }
+
+    /**
+     * 서버 관리 담당은 1명이다(PRD 2장 나). 새로 정하면 앞사람은 저절로 풀린다.
+     * 앞사람을 먼저 풀게 하면 자기 권한은 스스로 못 내려서(SELF_ROLE) 넘겨주려면 다른 관리팀이 한 명 더 필요해진다.
+     */
+    private void releaseOtherServerAdmins(User designated, LoginUser me) {
+        for (User before : userRepository.findByServerAdminTrue()) {
+            if (!before.getId().equals(designated.getId())) {
+                record(before, me, "is_server_admin", true, false);
+                before.changeServerAdmin(false);
+            }
+        }
     }
 
     private void record(User user, LoginUser me, String field, Object before, Object after) {

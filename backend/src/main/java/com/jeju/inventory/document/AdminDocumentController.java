@@ -1,6 +1,7 @@
 package com.jeju.inventory.document;
 
 import com.jeju.inventory.auth.LoginUser;
+import com.jeju.inventory.document.DocumentQueryService.AdminListFilter;
 import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AuditLogView;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
@@ -10,6 +11,7 @@ import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,14 +36,23 @@ public class AdminDocumentController {
     private final DocumentQueryService queryService;
     private final ReviewService reviewService;
 
-    /** 목록. status 생략 시 검토 대기. 쉼표로 여러 개(REVIEW_PENDING,CONFIRMED). */
+    /**
+     * 목록. status 생략 시 검토 대기. 쉼표로 여러 개(REVIEW_PENDING,CONFIRMED).
+     * registeredBy(정비원 id)와 from·to(등록일, 한국 시간)는 정비원별 문서 내역(A-06)에서 쓴다.
+     */
     @GetMapping
     public List<DocumentSummary> list(@RequestParam(required = false) List<DocumentStatus> status,
                                       @RequestParam(required = false) Direction direction,
+                                      @RequestParam(required = false) Long registeredBy,
+                                      @RequestParam(required = false)
+                                      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                      @RequestParam(required = false)
+                                      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                       @RequestParam(defaultValue = "200") int limit) {
         var statuses = status == null || status.isEmpty()
                 ? EnumSet.of(DocumentStatus.REVIEW_PENDING) : EnumSet.copyOf(status);
-        return queryService.adminList(statuses, direction, Math.min(Math.max(limit, 1), 500));
+        return queryService.adminList(new AdminListFilter(statuses, direction, registeredBy, from, to),
+                Math.min(Math.max(limit, 1), 500));
     }
 
     @GetMapping("/{id}")
