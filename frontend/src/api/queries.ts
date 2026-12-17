@@ -252,7 +252,8 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
 
 /**
  * 정비원이 등록한 입출고 문서. mechanicId가 null이면 전체 정비원.
- * 백엔드 목록은 등록자·기간 조건이 없어 최근 500건을 받아 화면에서 거름.
+ * 서버가 등록자(registeredBy)·등록일(from) 조건으로 먼저 거른 뒤 500건으로 자름(PR #26).
+ * 아래 화면 필터는 조건을 모르는 예전 서버에서도 같은 결과가 나오게 남겨 둠.
  */
 export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
   useQuery({
@@ -260,7 +261,13 @@ export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: 
     queryFn: () =>
       api
         .get<DocumentSummaryDto[]>('/documents', {
-          query: { status: ALL_DOC_STATUSES, direction: direction === 'ALL' ? undefined : direction, limit: 500 },
+          query: {
+            status: ALL_DOC_STATUSES,
+            direction: direction === 'ALL' ? undefined : direction,
+            registeredBy: mechanicId ?? undefined,
+            from,
+            limit: 500,
+          },
         })
         .then((list) =>
           list

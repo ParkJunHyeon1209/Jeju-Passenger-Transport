@@ -357,6 +357,15 @@ const MetaLine = styled.p`
   }
 `;
 
+/** 차량에 붙는 문서 경고 문구(백엔드 PR #18: 차량번호 끝 4자리만 일치) */
+function plateWarningsOf(doc: DocumentDetail): string[] {
+  if (!doc.documentWarnings.includes("PLATE_LAST_DIGITS")) return [];
+  const written = doc.rawPlate ? `서류에는 ‘${doc.rawPlate}’로 읽혔어요. ` : "";
+  return [
+    `차량번호 끝 4자리만 일치: ${written}끝 4자리로 찾은 차량이 맞는지 사진과 확인해 주세요.`,
+  ];
+}
+
 /** 서류 일자에 붙는 문서 경고 문구(PRD 7장 마-2, 9장 라 연도 보완) */
 function dateWarningsOf(doc: DocumentDetail): string[] {
   const out: string[] = [];
@@ -1755,6 +1764,14 @@ export function ReviewDetailPage() {
   // 서버가 붙인 일자 경고는 저장된 일자 기준이라, 저장 전 일자를 바꿨으면 감춤
   const dateWarnings =
     header.docDate !== doc.docDate ? [] : dateWarningsOf(doc);
+  // 차량을 저장 전에 바꿨으면 끝 4자리 경고는 맞지 않으므로 감춤
+  const plateWarnings =
+    header.vehicleId !== doc.vehicleId ? [] : plateWarningsOf(doc);
+  // 서류에 적힌 일자 글자(연도 없는 12/3 등). 저장된 일자와 글자가 다를 때만 보여 줌(PR #23)
+  const writtenDate =
+    doc.rawDocDate && doc.rawDocDate.trim() !== (doc.docDate ?? "")
+      ? doc.rawDocDate.trim()
+      : null;
   const lineProblems = doc.items.filter((i) => i.issue).length;
   const dirtyItems = doc.items.filter((i) => isDirty(i, drafts[i.id]));
   const pendingCount =
@@ -2361,6 +2378,12 @@ export function ReviewDetailPage() {
                           서류 표기 ‘{doc.rawPlate}’ · 기준 정보에 없음
                         </small>
                       )}
+                  {plateWarnings.map((text) => (
+                    <span key={text} className="warn">
+                      <Icon name="alert" size={13} />
+                      {text}
+                    </span>
+                  ))}
                 </dd>
               </div>
             )}
@@ -2368,6 +2391,7 @@ export function ReviewDetailPage() {
               <dt>서류 일자</dt>
               <dd className={header.docDate ? undefined : "bad"}>
                 {header.docDate ?? "읽지 못함"}
+                {writtenDate && <small>서류 표기 ‘{writtenDate}’</small>}
                 {dateWarnings.map((text) => (
                   <span key={text} className="warn">
                     <Icon name="alert" size={13} />
@@ -2670,7 +2694,15 @@ export function ReviewDetailPage() {
                 )}
               </div>
               <FootRight>
-                {isIn && (
+                {isIn && doc.vatIncluded && (
+                  // 영수증: 적힌 금액에 부가세가 이미 들어 있어 합계만 보여 줌(PRD A-02, PR #26)
+                  <Sum>
+                    <span className="total">
+                      합계(부가세 포함) <b>{formatWon(supply)}</b>
+                    </span>
+                  </Sum>
+                )}
+                {isIn && !doc.vatIncluded && (
                   <Sum>
                     <span>
                       공급가액 <b>{formatWon(supply)}</b>

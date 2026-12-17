@@ -156,6 +156,8 @@ export interface DocumentSummaryDto {
   canApprove: boolean
   /** 공급가액 합계(부가세 제외) */
   totalAmount: number | null
+  /** 부가세 포함 합계. 영수증은 적힌 금액 그대로(PR #26) */
+  totalAmountWithVat?: number | null
   approvedAt: string | null
   rejectReason: string | null
   rejectResolution: RejectResolution | null
@@ -203,6 +205,8 @@ export interface AdminDocumentDetail {
   rawVendor: string | null
   vehicle: VehicleRef | null
   rawPlate: string | null
+  /** 서류에 적힌 일자 글자 그대로(PR #23) */
+  rawDocDate?: string | null
   docDate: string | null
   shiftDate: string | null
   registeredAt: string
@@ -223,6 +227,8 @@ export interface AdminDocumentDetail {
   items: AdminItemView[]
   /** 공급가액 합계(부가세 제외) */
   totalAmount: number | null
+  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증, PR #26) */
+  vatIncluded?: boolean
   reject: RejectView | null
   reshootOf: IdName | null
 }
@@ -306,8 +312,12 @@ export interface StockHistoryEntryDto {
   vendorName: string | null
   plateNo: string | null
   quantity: number
-  /** 입고만, 공급가(부가세 제외) */
+  /** 입고만, 서류에 적힌 단가 그대로 */
   unitPrice: number | null
+  /** unitPrice에 부가세가 이미 들어 있는지(영수증, PR #26) */
+  vatIncluded?: boolean
+  /** 입고만, 이 줄의 부가세 포함 금액 */
+  amountWithVat?: number | null
   balanceAfter: number
 }
 
@@ -327,6 +337,8 @@ export interface StockHistoryDto {
   outQuantity: number
   /** 기간 안 입고 금액 합계, 공급가 */
   inAmount: number
+  /** 기간 안 입고 금액 합계, 부가세 포함(PR #26) */
+  inAmountWithVat?: number
   totalCount: number
   page: number
   size: number
@@ -366,6 +378,8 @@ export interface Dashboard {
     approved: number
     rejected: number
     inAmount: number
+    /** 부가세 포함(PR #26) */
+    inAmountWithVat?: number
     registeredIn: number
     registeredOut: number
   }
@@ -403,7 +417,14 @@ export interface Settlement {
     /** 공급가액(부가세 제외) */
     inAmount: number
   }[]
-  byVendor: { vendorId: number | null; vendorName: string | null; documentCount: number; amount: number }[]
+  byVendor: {
+    vendorId: number | null
+    vendorName: string | null
+    documentCount: number
+    amount: number
+    /** 부가세 포함(PR #26) */
+    amountWithVat?: number
+  }[]
   byVehicle: {
     vehicleId: number | null
     plateNo: string | null
@@ -414,6 +435,8 @@ export interface Settlement {
   }[]
   documents: SettlementDocRow[]
   totalInAmount: number
+  /** 부가세 포함(PR #26) */
+  totalInAmountWithVat?: number
   unconfirmedCount: number
   unconfirmed: SettlementDocRow[]
 }
@@ -427,6 +450,10 @@ export interface SettlementDocRow {
   vendorName: string | null
   plateNo: string | null
   amount: number | null
+  /** 부가세 포함(PR #26). 영수증은 적힌 금액 그대로 */
+  amountWithVat?: number | null
+  /** 적힌 금액에 부가세가 들어 있는 서류(영수증) */
+  vatIncluded?: boolean
   approvedAt: string | null
 }
 

@@ -2,7 +2,6 @@ import { css, Global } from '@emotion/react'
 import styled from '@emotion/styled'
 import { createPortal } from 'react-dom'
 import { formatNumber, formatWon } from '@/lib/format'
-import { vatOf } from '@/lib/money'
 import type { SettlementData, SettlementDocument } from '@/types/domain'
 
 /**
@@ -162,9 +161,12 @@ const Foot = styled.footer`
 
 const now = () => new Date().toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
-/** 금액 세 칸: 공급가액(부가세 별도) · 부가세 · 합계 */
-function Money({ supply }: { supply: number | null }) {
-  if (supply == null)
+/**
+ * 금액 세 칸: 공급가액(부가세 별도) · 부가세 · 합계.
+ * 합계는 서버가 보낸 부가세 포함 금액(영수증은 적힌 금액 그대로)이고, 부가세는 합계 − 공급가액(PR #26).
+ */
+function Money({ supply, total }: { supply: number | null; total: number | null }) {
+  if (supply == null || total == null)
     return (
       <>
         <td className="num">-</td>
@@ -172,12 +174,11 @@ function Money({ supply }: { supply: number | null }) {
         <td className="num">-</td>
       </>
     )
-  const vat = vatOf(supply)
   return (
     <>
       <td className="num">{formatWon(supply)}</td>
-      <td className="num">{formatWon(vat)}</td>
-      <td className="num">{formatWon(supply + vat)}</td>
+      <td className="num">{formatWon(total - supply)}</td>
+      <td className="num">{formatWon(total)}</td>
     </>
   )
 }
@@ -292,7 +293,7 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                   <th>입고 공급가액(부가세 별도)</th>
                   <td className="num">{formatWon(data.totalInSupply)}</td>
                   <th>부가세(10%)</th>
-                  <td className="num">{formatWon(vatOf(data.totalInSupply))}</td>
+                  <td className="num">{formatWon(data.totalInAmount - data.totalInSupply)}</td>
                   <th>입고 금액 합계</th>
                   <td className="num">
                     <b>{formatWon(data.totalInAmount)}</b>
@@ -359,7 +360,7 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                     <tr key={v.vendor}>
                       <td>{v.vendor}</td>
                       <td className="num">{v.count}건</td>
-                      <Money supply={v.supply} />
+                      <Money supply={v.supply} total={v.amount} />
                     </tr>
                   ))}
                 </tbody>
@@ -430,7 +431,7 @@ function DocumentTable({ documents }: { documents: SettlementDocument[] }) {
             <td>{d.day}</td>
             <td>{d.direction === 'IN' ? '입고' : '출고'}</td>
             <td>{d.direction === 'IN' ? d.vendorName : d.plateNo}</td>
-            {hasIn && <Money supply={d.supply} />}
+            {hasIn && <Money supply={d.supply} total={d.amount} />}
           </tr>
         ))}
       </tbody>

@@ -2,10 +2,11 @@
  * 백엔드 응답(dto.ts) → 화면 도메인 타입(types/domain.ts).
  * 이름·모양 차이는 모두 여기서만 맞춤. 화면 코드는 백엔드 필드 이름을 몰라도 됨.
  *
- * 금액: 백엔드는 공급가액(부가세 제외)을 보냄. 팀 규칙상 입고 금액은 부가세 10% 포함 총액이므로
- * 여기서 withVat를 한 번만 적용함. 백엔드가 총액을 내려주게 되면 toTotal만 지우면 됨.
+ * 금액: 입고 금액은 부가세 포함 총액으로 보여 줌. 백엔드가 보낸 부가세 포함 값(…WithVat)을 그대로 쓰고
+ * (영수증은 적힌 금액에 이미 부가세가 들어 있어 화면에서 10%를 더하면 안 됨, PR #26),
+ * 그 값이 없는 예전 응답일 때만 공급가액에 10%를 더함.
  */
-import { withVat } from '@/lib/money'
+import { supplyTotal, withVat } from '@/lib/money'
 import { DOCUMENT_WARNING_CODES, isLongSetting, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   Alias,
@@ -54,6 +55,9 @@ import type {
 const BASE_URL = import.meta.env.VITE_API_BASE_URL
 
 const toTotal = (supply: number | null | undefined) => (supply == null ? null : withVat(supply))
+/** 서버가 보낸 부가세 포함 금액. 없으면(예전 응답) 공급가액에 10%를 더함 */
+const totalOf = (withVatValue: number | null | undefined, supply: number | null | undefined) =>
+  withVatValue != null ? withVatValue : toTotal(supply)
 
 export const photoUrl = (photoId: number | null) => (photoId == null ? null : `${BASE_URL}/photos/${photoId}`)
 
@@ -97,7 +101,7 @@ export const toStockHistory = (h: StockHistoryDto): StockHistory => ({
   endBalance: h.endBalance,
   inQuantity: h.inQuantity,
   outQuantity: h.outQuantity,
-  inAmount: withVat(h.inAmount),
+  inAmount: totalOf(h.inAmountWithVat, h.inAmount) ?? 0,
   totalCount: h.totalCount,
   page: h.page,
   size: h.size,
@@ -110,7 +114,16 @@ export const toStockHistory = (h: StockHistoryDto): StockHistory => ({
     vendorName: e.vendorName,
     plateNo: e.plateNo,
     quantity: e.quantity,
-    amount: e.direction === 'IN' && e.unitPrice != null ? toTotal(e.quantity * e.unitPrice) : null,
+    amount:
+      e.direction !== 'IN'
+        ? null
+        : e.amountWithVat != null
+          ? e.amountWithVat
+          : e.unitPrice == null
+            ? null
+            : e.vatIncluded
+              ? e.quantity * e.unitPrice
+              : toTotal(e.quantity * e.unitPrice),
     balance: e.balanceAfter,
   })),
 })
@@ -135,7 +148,7 @@ export const toDocumentSummary = (d: DocumentSummaryDto): DocumentSummary => ({
   canApprove: d.canApprove,
   autoForwarded: d.autoForwarded,
   itemCount: d.itemCount,
-  amount: d.direction === 'IN' ? toTotal(d.totalAmount) : null,
+  amount: d.direction === 'IN' ? totalOf(d.totalAmountWithVat, d.totalAmount) : null,
   rejectReason: d.rejectReason,
   rejectResolution: d.rejectResolution,
 })
@@ -185,7 +198,13 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
     canApprove: d.canApprove,
     autoForwarded: d.autoForwarded,
     itemCount: d.items.length,
-    amount: d.direction === 'IN' ? toTotal(d.totalAmount) : null,
+    amount:
+      d.direction !== 'IN'
+        ? null
+        : d.vatIncluded
+          ? supplyTotal(d.items.map((i) => ({ notPart: i.notPart, quantity: i.quantity, unitPrice: i.unitPrice })))
+          : toTotal(d.totalAmount),
+    vatIncluded: d.vatIncluded ?? false,
     rejectReason: d.reject?.reason ?? d.cancelReason,
     rejectResolution: d.reject?.resolution ?? null,
     photoUrl: photoUrl(d.photoId),
@@ -208,6 +227,7 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
     vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
+    rawDocDate: d.rawDocDate ?? null,
   }
 }
 
@@ -271,6 +291,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     photoUrl: photoUrl(d.photoId),
     items,
     documentIssues: d.readError ? [d.readError] : [],
+    vatIncluded: false,
     documentWarnings: [],
     docDateDiffDays: null,
     dateCheckDays: null,
@@ -283,6 +304,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
+    rawDocDate: null,
   }
 }
 
@@ -344,7 +366,7 @@ export function toDashboard(d: Dashboard): DashboardData {
       out: d.today.registeredOut,
     },
     todayReviewed: d.today.approved + d.today.rejected,
-    todayInAmount: withVat(d.today.inAmount),
+    todayInAmount: totalOf(d.today.inAmountWithVat, d.today.inAmount) ?? 0,
     reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked, approvable: d.reviewApprovable },
     readFailed: d.readFailed,
     unclosedShifts: d.unclosedShifts,
@@ -373,7 +395,7 @@ export const toSettlement = (s: Settlement): SettlementData => ({
   vendors: s.byVendor.map((v) => ({
     vendor: v.vendorName ?? '미확인',
     count: v.documentCount,
-    amount: withVat(v.amount),
+    amount: totalOf(v.amountWithVat, v.amount) ?? 0,
     supply: v.amount,
   })),
   vehicles: s.byVehicle.map((v) => ({
@@ -390,10 +412,10 @@ export const toSettlement = (s: Settlement): SettlementData => ({
     day: d.day,
     vendorName: d.vendorName,
     plateNo: d.plateNo,
-    amount: d.direction === 'IN' ? toTotal(d.amount) : null,
+    amount: d.direction === 'IN' ? totalOf(d.amountWithVat, d.amount) : null,
     supply: d.direction === 'IN' ? d.amount : null,
   })),
-  totalInAmount: withVat(s.totalInAmount),
+  totalInAmount: totalOf(s.totalInAmountWithVat, s.totalInAmount) ?? 0,
   totalInSupply: s.totalInAmount,
   unapprovedCount: s.unconfirmedCount,
 })

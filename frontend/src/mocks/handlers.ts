@@ -29,6 +29,7 @@ import {
   settings,
   users,
   stockStatus,
+  vatAmounts,
   vehicleTypes,
   vehicles,
   vendors,
@@ -212,9 +213,17 @@ function settle(from: string, to: string): Settlement {
   for (const doc of confirmed.filter((d) => d.direction === 'IN')) {
     const vendor = vendors.find((v) => v.name === doc.vendorName)
     const key = doc.vendorName ?? '-'
-    const row = byVendor.get(key) ?? { vendorId: vendor?.id ?? null, vendorName: doc.vendorName, documentCount: 0, amount: 0 }
+    const row = byVendor.get(key) ?? {
+      vendorId: vendor?.id ?? null,
+      vendorName: doc.vendorName,
+      documentCount: 0,
+      amount: 0,
+      amountWithVat: 0,
+    }
+    const money = vatAmounts(doc.amount ?? 0, doc.vatIncluded)
     row.documentCount++
-    row.amount += doc.amount ?? 0
+    row.amount += money.supply
+    row.amountWithVat = (row.amountWithVat ?? 0) + money.withVat
     byVendor.set(key, row)
   }
 
@@ -246,9 +255,12 @@ function settle(from: string, to: string): Settlement {
     day: dayOf(d),
     vendorName: d.vendorName,
     plateNo: d.plateNo,
-    amount: d.amount,
+    amount: d.amount == null ? null : vatAmounts(d.amount, d.vatIncluded).supply,
+    amountWithVat: d.amount == null ? null : vatAmounts(d.amount, d.vatIncluded).withVat,
+    vatIncluded: d.vatIncluded,
     approvedAt: d.approvedAt ? new Date(d.approvedAt).toISOString() : null,
   })
+  const inDocs = confirmed.filter((d) => d.direction === 'IN')
 
   const data: Settlement = {
     from,
@@ -258,7 +270,8 @@ function settle(from: string, to: string): Settlement {
     byVendor: [...byVendor.values()].sort((a, b) => b.amount - a.amount),
     byVehicle: [...byVehicle.values()].sort((a, b) => b.quantity - a.quantity),
     documents: confirmed.sort((a, b) => dayOf(b).localeCompare(dayOf(a))).map(docRow),
-    totalInAmount: confirmed.filter((d) => d.direction === 'IN').reduce((sum, d) => sum + (d.amount ?? 0), 0),
+    totalInAmount: inDocs.reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).supply, 0),
+    totalInAmountWithVat: inDocs.reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).withVat, 0),
     unconfirmedCount: unconfirmed.length,
     unconfirmed: unconfirmed.map(docRow),
   }
@@ -658,9 +671,15 @@ export const handlers = [
     const statuses = (params.getAll('status').flatMap((s) => s.split(',')) as DocStatus[]).filter(Boolean)
     const wanted = statuses.length ? statuses : ['REVIEW_PENDING']
     const direction = params.get('direction') as Direction | null
+    // 등록한 정비원 id, 등록일 기간(끝일 포함). 비우면 거르지 않음(백엔드 PR #26)
+    const registeredBy = params.get('registeredBy') ? Number(params.get('registeredBy')) : null
+    const from = params.get('from')
+    const to = params.get('to')
     const limit = Math.min(Math.max(Number(params.get('limit') ?? 200), 1), 500)
     const result = docs
       .filter((d) => wanted.includes(d.status) && (!direction || d.direction === direction))
+      .filter((d) => registeredBy == null || d.registeredById === registeredBy)
+      .filter((d) => (!from || d.registeredAt.slice(0, 10) >= from) && (!to || d.registeredAt.slice(0, 10) <= to))
       .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
       .slice(0, limit)
     result.forEach(advanceReading)
@@ -714,6 +733,8 @@ export const handlers = [
       if (!vehicle) return fail(404, 'NOT_FOUND', '차량을 찾을 수 없습니다.')
       if (doc.plateNo === vehicle.plateNo) return
       doc.plateNo = vehicle.plateNo
+      // 관리팀이 차량을 직접 골랐으므로 끝 4자리 경고는 끔
+      doc.plateLastDigits = false
       doc.vehicleLabel = `${vehicle.vehicleType} · ${vehicle.modelYear}년식`
       if (doc.direction === 'OUT') reresolveLines(doc, (i) => needsCheck(i) || i.mappingMethod === 'REGISTERED_WITH_VEHICLE')
     }),
@@ -931,6 +952,11 @@ export const handlers = [
             plateNo: d.plateNo,
             quantity: i.quantity!,
             unitPrice: d.direction === 'IN' ? i.unitPrice : null,
+            vatIncluded: d.direction === 'IN' && d.vatIncluded,
+            amountWithVat:
+              d.direction === 'IN' && i.unitPrice != null
+                ? vatAmounts(i.quantity! * i.unitPrice, d.vatIncluded).withVat
+                : null,
           })),
       )
       .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))
@@ -957,7 +983,8 @@ export const handlers = [
       endBalance,
       inQuantity,
       outQuantity,
-      inAmount: inRange.reduce((s, e) => s + (e.unitPrice ?? 0) * e.quantity, 0),
+      inAmount: inRange.reduce((s, e) => s + vatAmounts((e.unitPrice ?? 0) * e.quantity, e.vatIncluded).supply, 0),
+      inAmountWithVat: inRange.reduce((s, e) => s + (e.amountWithVat ?? 0), 0),
       totalCount: inRange.length,
       page,
       size,
@@ -973,6 +1000,7 @@ export const handlers = [
   /* ---------- 리포트 ---------- */
 
   http.get(`${API}/report/dashboard`, async () => {
+    const approvedInToday = () => docs.filter((d) => d.direction === 'IN' && d.approvedAt && isToday(d.approvedAt))
     await delay(300)
     const todays = docs.filter((d) => isToday(d.registeredAt) && d.status !== 'MECHANIC_CANCELLED')
     const review = docs.filter((d) => d.status === 'REVIEW_PENDING')
@@ -983,9 +1011,8 @@ export const handlers = [
         date: today(),
         approved: docs.filter((d) => d.approvedAt && isToday(d.approvedAt)).length,
         rejected: 0,
-        inAmount: docs
-          .filter((d) => d.direction === 'IN' && d.approvedAt && isToday(d.approvedAt))
-          .reduce((sum, d) => sum + (d.amount ?? 0), 0),
+        inAmount: approvedInToday().reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).supply, 0),
+        inAmountWithVat: approvedInToday().reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).withVat, 0),
         registeredIn: todays.filter((d) => d.direction === 'IN').length,
         registeredOut: todays.filter((d) => d.direction === 'OUT').length,
       },
