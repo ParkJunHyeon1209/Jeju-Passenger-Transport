@@ -20,13 +20,22 @@ export function StockPage() {
   const [params, setParams] = useSearchParams()
   const filter = (FILTERS.includes(params.get('status') as Filter) ? params.get('status') : 'ALL') as Filter
   const [vehicle, setVehicle] = useState('')
+  const [kind, setKind] = useState('')
   const [keyword, setKeyword] = useState('')
   const [exporting, setExporting] = useState(false)
   const navigate = useNavigate()
   const { data, isPending, error, refetch } = useStocksQuery(vehicle ? Number(vehicle) : undefined)
   const { data: vehicles } = useVehiclesQuery()
 
-  const all = useMemo(() => data ?? [], [data])
+  const loaded = useMemo(() => data ?? [], [data])
+  /** 부품종류 목록은 지금 내려온 품목(차량 필터 반영)에서 뽑음. 고른 종류가 목록에서 빠져도 그대로 남겨 둠 */
+  const kinds = useMemo(() => {
+    const set = new Set(loaded.map((p) => p.partKind).filter(Boolean))
+    if (kind) set.add(kind)
+    return [...set].sort((a, b) => a.localeCompare(b, 'ko'))
+  }, [loaded, kind])
+  /** 상태 탭 숫자도 부품종류에 맞춰 셈 */
+  const all = useMemo(() => (kind ? loaded.filter((p) => p.partKind === kind) : loaded), [loaded, kind])
   const count = (s: StockStatus) => all.filter((p) => p.status === s).length
 
   const rows = useMemo(() => {
@@ -39,7 +48,7 @@ export function StockPage() {
       .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.partCode.localeCompare(b.partCode))
   }, [all, filter, keyword])
 
-  /** 서버는 차량만 받음. 상태 탭·검색어와 상관없이 (그 차량의) 전체 품목이 내려옴 */
+  /** 서버는 차량만 받음. 상태 탭·부품종류·검색어와 상관없이 (그 차량의) 전체 품목이 내려옴 */
   const exportExcel = async () => {
     setExporting(true)
     try {
@@ -57,7 +66,7 @@ export function StockPage() {
     <>
       <PageHeader
         title="재고 현황"
-        description="관리팀이 승인한 문서만 반영한 현재고입니다. 차량을 고르면 그 차량에 맞는 부품만 보여 주고, 품목을 누르면 입출고 내역을 봅니다."
+        description="관리팀이 승인한 문서만 반영한 현재고입니다. 차량이나 부품종류를 고르면 거기에 맞는 부품만 보여 주고, 품목을 누르면 입출고 내역을 봅니다."
         actions={
           <Button icon="download" loading={exporting} onClick={exportExcel}>
             내보내기
@@ -87,6 +96,12 @@ export function StockPage() {
                 aria-label="부품 검색"
               />
             </div>
+            <Dropdown
+              value={kind}
+              onChange={setKind}
+              aria-label="부품종류"
+              options={[{ value: '', label: '모든 부품종류' }, ...kinds.map((k) => ({ value: k, label: k }))]}
+            />
             <Dropdown
               value={vehicle}
               onChange={setVehicle}
