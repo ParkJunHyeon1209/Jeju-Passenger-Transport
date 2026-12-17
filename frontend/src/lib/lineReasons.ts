@@ -129,19 +129,35 @@ export function reasonsOf(item: DocumentItem, doc: DocumentDetail): Reason[] {
 }
 
 /** 확인 칸 표시: 이 줄에서 무엇을 해야 하는지 */
+/**
+ * 확인 열에 쓰는 상태. 색(tone)은 승인을 막는지(빨강)·경고만인지(주황)·문제없는지(초록)를,
+ * 아이콘은 무엇을 해야 하는지를 나타냄. 글자(label)는 툴팁으로 보임.
+ */
 export function lineStatusOf(item: DocumentItem): { tone: StatusTone; icon: IconName; label: string } {
   if (item.notPart) return { tone: 'neutral', icon: 'minusCircle', label: '부품 아님' }
+  const codes = new Set(item.checkCodes)
   if (item.issue) {
-    const label =
-      item.mappingMethod === 'CANDIDATE_REQUIRED'
-        ? '후보 선택'
-        : item.mappingMethod === 'AI_RECOMMENDED'
-          ? 'AI 추천'
-          : item.mappingMethod === 'NO_RECOMMENDATION' || item.mappingMethod === 'UNREGISTERED'
-            ? '추천 없음'
-            : item.issue
-    return { tone: 'danger', icon: 'alertCircle', label }
+    switch (item.mappingMethod) {
+      case 'CANDIDATE_REQUIRED':
+        return { tone: 'danger', icon: 'list', label: '후보 중에서 코드 고르기' }
+      case 'AI_RECOMMENDED':
+        return { tone: 'danger', icon: 'sparkle', label: 'AI 추천 확인' }
+      case 'NO_RECOMMENDATION':
+      case 'UNREGISTERED':
+        return { tone: 'danger', icon: 'search', label: '추천 없음 · 코드 직접 찾기' }
+      case 'VEHICLE_UNKNOWN':
+      case 'NO_TYPE_CODE':
+        return { tone: 'danger', icon: 'bus', label: item.issue }
+      case 'READ_FAILED':
+        return { tone: 'danger', icon: 'image', label: '읽기 실패 · 서류 보고 직접 입력' }
+    }
+    if (codes.has('QUANTITY_MISSING') || codes.has('PRICE_MISSING'))
+      return { tone: 'danger', icon: 'edit', label: item.issue }
+    return { tone: 'danger', icon: 'alertCircle', label: item.issue }
   }
-  if (item.warnings.length > 0) return { tone: 'warning', icon: 'alert', label: item.warnings[0] }
-  return { tone: 'success', icon: 'check', label: 'OK' }
+  if (item.warnings.length > 0) {
+    const priceGap = codes.has('PRICE_DEVIATION') || item.warnings.includes('단가 오차')
+    return { tone: 'warning', icon: priceGap ? 'chart' : 'alert', label: item.warnings.join(' · ') }
+  }
+  return { tone: 'success', icon: 'check', label: '확인할 것 없음' }
 }

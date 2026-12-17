@@ -62,7 +62,7 @@ class RealOcrReadCheckTest {
                 "다시찍기", String.valueOf(r.retakeReason()), "판독상태", String.valueOf(r.outcome()),
                 "사유", String.valueOf(r.failReason()), "문서종류", String.valueOf(r.docType()),
                 "거래처", String.valueOf(r.vendor()), "차량번호", String.valueOf(r.plate()),
-                "일자", String.valueOf(r.date()), "품목", r.lines()))));
+                "일자", String.valueOf(r.rawDate()), "품목", r.lines()))));
         out.set("판독로그", json.readTree(r.raw()));
         Path dir = Files.createDirectories(Path.of("target", "real-check"));
         String name = photo.getFileName().toString().replaceAll("\\.[^.]+$", "") + ".json";

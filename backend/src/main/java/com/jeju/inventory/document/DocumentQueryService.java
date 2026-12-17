@@ -3,6 +3,7 @@ package com.jeju.inventory.document;
 import com.jeju.inventory.audit.AuditLog;
 import com.jeju.inventory.audit.AuditLogRepository;
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AdminItemView;
 import com.jeju.inventory.document.DocumentViews.AuditLogView;
@@ -24,10 +25,12 @@ import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -43,6 +46,10 @@ public class DocumentQueryService {
 
     /** 정비원 홈의 최근 등록 목록 건수(M-02). */
     static final int MECHANIC_RECENT = 15;
+
+    /** 기간을 안 정했을 때의 처음과 끝. 모든 등록일이 들어간다. */
+    private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
+    private static final LocalDate LATEST = LocalDate.of(9999, 1, 1);
 
     private final DocumentRepository documentRepository;
     private final DocumentChecks checks;
@@ -82,12 +89,29 @@ public class DocumentQueryService {
         return toMechanicView(doc);
     }
 
+    /**
+     * 관리팀 목록 조건. statuses 말고는 null이면 거르지 않는다.
+     *
+     * @param registeredBy 등록한 정비원
+     * @param from         등록일(한국 시간) 시작. 근무조 날짜가 아니다
+     * @param to           등록일(한국 시간) 끝. 그날까지 들어간다
+     */
+    public record AdminListFilter(Collection<DocumentStatus> statuses, Direction direction, Long registeredBy,
+                                  LocalDate from, LocalDate to) {
+    }
+
     @Transactional(readOnly = true)
-    public List<DocumentSummary> adminList(Collection<DocumentStatus> statuses, Direction direction, int limit) {
-        return documentRepository.findByStatusInOrderByRegisteredAtDesc(statuses, PageRequest.of(0, limit))
-                .stream()
-                .filter(d -> direction == null || d.getDirection() == direction)
-                .map(this::toSummary).toList();
+    public List<DocumentSummary> adminList(AdminListFilter filter, int limit) {
+        LocalDate from = filter.from() == null ? EARLIEST : filter.from();
+        LocalDate to = filter.to() == null ? LATEST : filter.to();
+        if (to.isBefore(from)) {
+            throw ApiException.badRequest("INVALID_PERIOD", "기간을 확인하세요(시작일 ≤ 끝일).");
+        }
+        return documentRepository.findForAdmin(filter.statuses(),
+                        filter.direction() == null ? EnumSet.allOf(Direction.class) : EnumSet.of(filter.direction()),
+                        filter.registeredBy(), from.atStartOfDay(TimeConfig.KST).toInstant(),
+                        to.plusDays(1).atStartOfDay(TimeConfig.KST).toInstant(), PageRequest.of(0, limit))
+                .stream().map(this::toSummary).toList();
     }
 
     @Transactional(readOnly = true)
@@ -100,15 +124,16 @@ public class DocumentQueryService {
 
         List<AdminItemView> items = doc.getItems().stream()
                 .map(item -> toItemView(doc, item, eval, snapshot, vehicleInfo)).toList();
-        BigDecimal total = items.stream().filter(i -> !i.notPart()).map(AdminItemView::amount)
-                .filter(a -> a != null).reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean vatIncluded = checks.vatIncluded(doc);
+        BigDecimal total = Vat.supplyOf(writtenAmount(doc), vatIncluded);
         var ctx = eval.context();
         Long dateDiff = doc.getDocDate() == null ? null
                 : Math.abs(ChronoUnit.DAYS.between(doc.getDocDate(), ctx.registeredDate()));
         return new AdminDocumentDetail(doc.getId(), doc.getDocNo(), doc.getDirection(), doc.getStatus(),
                 doc.getReadStatus(), doc.getReadError(), doc.getDocType(),
                 doc.getVendor() == null ? null : new IdName(doc.getVendor().getId(), doc.getVendor().getName()),
-                doc.getRawVendor(), toVehicleView(doc.getVehicle()), doc.getRawPlate(), doc.getDocDate(),
+                doc.getRawVendor(), toVehicleView(doc.getVehicle()), doc.getRawPlate(),
+                doc.getRawDocDate(), doc.getDocDate(),
                 doc.getShiftDate(), doc.getRegisteredAt(),
                 new IdName(doc.getRegisteredBy().getId(), doc.getRegisteredBy().getName()),
                 doc.getMechanicDeadlineAt(), doc.getMechanicConfirmedAt(), doc.isAutoForwarded(),
@@ -117,7 +142,7 @@ public class DocumentQueryService {
                 eval.result().canApprove(), eval.result().blockingLineCount(),
                 eval.result().documentCodes().stream().map(CheckView::of).toList(),
                 new Basis(ctx.priceTolerancePercent(), ctx.dateCheckDays(), ctx.registeredDate(), dateDiff),
-                items, total, rejectView(doc), reshootOf(doc));
+                items, total, vatIncluded, rejectView(doc), reshootOf(doc));
     }
 
     @Transactional(readOnly = true)
@@ -177,6 +202,9 @@ public class DocumentQueryService {
 
     private DocumentSummary toSummary(Document doc) {
         DocumentChecker.Result r = checks.evaluateLight(doc);
+        BigDecimal written = writtenAmount(doc);
+        boolean vatIncluded = checks.vatIncluded(doc);
+        BigDecimal supply = Vat.supplyOf(written, vatIncluded);
         return new DocumentSummary(doc.getId(), doc.getDocNo(), doc.getDirection(), doc.getStatus(),
                 doc.getReadStatus(), doc.getDocType(), doc.getVendor() == null ? null : doc.getVendor().getName(),
                 doc.getRawVendor(), doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(),
@@ -184,11 +212,12 @@ public class DocumentQueryService {
                 doc.getDocDate(), doc.getShiftDate(), doc.getRegisteredAt(),
                 new IdName(doc.getRegisteredBy().getId(), doc.getRegisteredBy().getName()),
                 doc.getMechanicDeadlineAt(), doc.isAutoForwarded(), doc.getItems().size(),
-                r.blockingLineCount(), r.canApprove(), totalAmount(doc), doc.getApprovedAt(), doc.getRejectReason(),
-                doc.getRejectResolution());
+                r.blockingLineCount(), r.canApprove(), supply, vatIncluded ? written : Vat.add(supply),
+                doc.getApprovedAt(), doc.getRejectReason(), doc.getRejectResolution());
     }
 
-    private static BigDecimal totalAmount(Document doc) {
+    /** 서류에 적힌 금액 합계. 영수증이면 부가세가 들어 있다. */
+    private static BigDecimal writtenAmount(Document doc) {
         return doc.getItems().stream()
                 .filter(i -> !i.isNotPart() && i.getQuantity() != null && i.getUnitPrice() != null)
                 .map(i -> i.getQuantity().multiply(i.getUnitPrice())).reduce(BigDecimal.ZERO, BigDecimal::add);

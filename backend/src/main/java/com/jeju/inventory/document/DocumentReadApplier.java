@@ -4,9 +4,11 @@ import com.jeju.inventory.audit.AuditAction;
 import com.jeju.inventory.audit.AuditService;
 import com.jeju.inventory.audit.AuditTarget;
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.master.Vehicle;
 import com.jeju.inventory.master.Vendor;
 import com.jeju.inventory.reading.ReadResult;
+import com.jeju.inventory.reading.WrittenDate;
 import com.jeju.inventory.resolve.CodeResolver;
 import com.jeju.inventory.resolve.MappingMethod;
 import com.jeju.inventory.resolve.MasterSnapshot;
@@ -16,6 +18,7 @@ import com.jeju.inventory.setting.SettingService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -76,10 +79,12 @@ public class DocumentReadApplier {
 
         Vendor vendor = headerMatcher.matchVendor(result.vendor());
         Vehicle vehicle = headerMatcher.matchVehicle(result.plate());
+        LocalDate docDate = docDateOf(doc, result.rawDate());
         if (reread) {
-            recordReread(doc, result, vendor, vehicle, requestedBy);
+            recordReread(doc, result, vendor, vehicle, docDate, requestedBy);
         }
-        doc.applyReadHeader(result.docType(), result.vendor(), vendor, result.plate(), vehicle, result.date());
+        doc.applyReadHeader(result.docType(), result.vendor(), vendor, result.plate(), vehicle,
+                result.rawDate(), docDate);
 
         // 같은 (문서, 줄번호)가 겹치지 않도록 이전 줄을 먼저 지운다
         doc.replaceItems(List.of());
@@ -108,6 +113,13 @@ public class DocumentReadApplier {
         doc.markReadDone(now);
         startDeadline(doc, now);
         return doc.getItems().stream().anyMatch(i -> i.getMappingMethod() == MappingMethod.UNREGISTERED);
+    }
+
+    /** 적힌 일자를 날짜로. 재판독이어도 처음 등록한 날을 기준으로 연도를 붙여 결과가 달라지지 않게 한다. */
+    private LocalDate docDateOf(Document doc, String rawDate) {
+        WrittenDate written = WrittenDate.parse(rawDate);
+        return written == null ? null
+                : written.resolve(LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST));
     }
 
     /**
@@ -173,7 +185,8 @@ public class DocumentReadApplier {
         }
     }
 
-    private void recordReread(Document doc, ReadResult result, Vendor vendor, Vehicle vehicle, Long userId) {
+    private void recordReread(Document doc, ReadResult result, Vendor vendor, Vehicle vehicle,
+                              LocalDate docDate, Long userId) {
         for (DocumentItem old : doc.getItems()) {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("원문품명", old.getRawName());
@@ -198,6 +211,6 @@ public class DocumentReadApplier {
                         vehicle == null ? result.plate() : vehicle.getPlateNo())
                 .detail(work).by(userId).saveIfChanged();
         audit.entry(AuditAction.DOC_UPDATE, AuditTarget.DOCUMENT, doc.getId()).label(label).document(doc.getId())
-                .field("docDate", doc.getDocDate(), result.date()).detail(work).by(userId).saveIfChanged();
+                .field("docDate", doc.getDocDate(), docDate).detail(work).by(userId).saveIfChanged();
     }
 }

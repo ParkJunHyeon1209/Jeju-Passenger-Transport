@@ -96,7 +96,7 @@ public class OpenAiReadingEngine implements ReadingEngine {
             }
             result = guarded.result();
         }
-        return new ReadResult(result.docType(), result.vendor(), result.plate(), result.date(), result.outcome(),
+        return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
     }
 

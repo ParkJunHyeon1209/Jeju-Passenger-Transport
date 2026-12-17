@@ -82,7 +82,7 @@ public class ShiftService {
     @Transactional(readOnly = true)
     public List<ShiftStatusView> mechanicStatus(LoginUser me) {
         User user = mechanicWithShift(me);
-        LocalDate current = currentShiftDate();
+        LocalDate current = currentShiftDate(user.getShiftType());
         List<ShiftStatusView> result = new ArrayList<>();
         for (LocalDate day : List.of(current, current.minusDays(1))) {
             result.add(statusOf(user, day));
@@ -96,7 +96,7 @@ public class ShiftService {
         if (result == null || result.byAdmin()) {
             throw ApiException.badRequest("INVALID_RESULT", "정비원 마감은 출고 등록 다 했음 또는 사용 부품 없음입니다.");
         }
-        LocalDate current = currentShiftDate();
+        LocalDate current = currentShiftDate(user.getShiftType());
         if (shiftDate == null || shiftDate.isAfter(current) || shiftDate.isBefore(current.minusDays(1))) {
             throw ApiException.badRequest("INVALID_SHIFT_DATE", "지금 근무조나 바로 전 근무조만 마감할 수 있습니다.");
         }
@@ -153,7 +153,7 @@ public class ShiftService {
         LocalDate from = settings.getDate(SettingKey.CLOSING_CHECK_START_DATE);
         LocalTime deadlineTime = settings.getTime(SettingKey.CLOSING_DEADLINE_TIME);
         Instant now = Instant.now(clock);
-        LocalDate last = currentShiftDate();
+        LocalDate last = currentShiftDate(ShiftType.DAY); // 기한이 지난 날만 고르므로 야간도 이 날짜까지 보면 된다
         Map<String, Counts> counts = countsSince(from);
         Map<String, ShiftClosing> closings = new HashMap<>();
         closingRepository.findByShiftDateGreaterThanEqual(from)
@@ -189,7 +189,8 @@ public class ShiftService {
     /** 관리팀: 정비원별 최근 7일 마감 현황(A-06, A-10). 오래된 날부터. */
     @Transactional(readOnly = true)
     public List<WeekRow> week() {
-        LocalDate today = currentShiftDate();
+        // 표의 날짜 칸은 모두 같아야 하므로 먼저 시작하는 주간에 맞춘다. 아직 시작 전인 야간 칸은 '마감 전'으로 보인다
+        LocalDate today = currentShiftDate(ShiftType.DAY);
         LocalDate from = today.minusDays(6);
         LocalDate checkFrom = settings.getDate(SettingKey.CLOSING_CHECK_START_DATE);
         LocalTime deadlineTime = settings.getTime(SettingKey.CLOSING_DEADLINE_TIME);
@@ -220,39 +221,6 @@ public class ShiftService {
         return rows;
     }
 
-    /** 관리팀 정리: 휴무(출고 0건일 때만) 또는 관리팀 확인. */
-    @Transactional
-    public UnclosedView resolve(LoginUser admin, Long userId, LocalDate shiftDate, ClosingResult result, String note) {
-        if (result == null || !result.byAdmin()) {
-            throw ApiException.badRequest("INVALID_RESULT", "관리팀 정리는 휴무 또는 관리팀 확인입니다.");
-        }
-        User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("사용자"));
-        if (!user.isMechanic() || user.getShiftType() == null) {
-            throw ApiException.badRequest("NOT_MECHANIC", "근무조가 있는 정비원만 정리할 수 있습니다.");
-        }
-        if (closingRepository.findByUserIdAndShiftDate(userId, shiftDate).isPresent()) {
-            throw ApiException.conflict("ALREADY_CLOSED", "이미 마감한 근무조입니다.");
-        }
-        Counts counts = counts(userId, shiftDate);
-        if (result == ClosingResult.DAY_OFF && counts.outCount() > 0) {
-            throw ApiException.conflict("OUT_DOCUMENT_EXISTS",
-                    "출고가 " + counts.outCount() + "건 있는 근무조는 휴무로 정리할 수 없습니다.");
-        }
-        Instant now = Instant.now(clock);
-        ShiftClosing closing = closingRepository.save(new ShiftClosing(userId, shiftDate, user.getShiftType(),
-                result, counts.outCount(), now, admin.id(), Texts.trimToNull(note)));
-        Instant deadline = ShiftCalculator.closingDeadline(shiftDate,
-                settings.getTime(SettingKey.CLOSING_DEADLINE_TIME), TimeConfig.KST);
-        Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("출고건수", counts.outCount());
-        detail.put("마감기한", deadline.toString());
-        audit.entry(AuditAction.SHIFT_RESOLVE, AuditTarget.SHIFT_CLOSING, closing.getId())
-                .label(user.getName() + " " + shiftDate).field("result", null, result)
-                .reason(Texts.trimToNull(note)).detail(detail).by(admin.id()).save();
-        return new UnclosedView(userId, user.getName(), user.getShiftType(), shiftDate, counts.outCount(),
-                counts.pendingMechanicCount(), deadline);
-    }
-
     /** 마감은 퇴근 1시간 전부터 마감 기한 전까지(M-03). 기한이 된 순간부터는 마감 미확인이다. */
     private void requireClosingTime(User user, LocalDate shiftDate, Instant now, Instant deadline) {
         Instant opensAt = ShiftCalculator.closingOpensAt(shiftDate, user.getShiftType(),
@@ -266,9 +234,9 @@ public class ShiftService {
         }
     }
 
-    LocalDate currentShiftDate() {
-        return ShiftCalculator.shiftDate(Instant.now(clock), settings.getTime(SettingKey.SHIFT_DAY_START),
-                TimeConfig.KST);
+    private LocalDate currentShiftDate(ShiftType shiftType) {
+        return ShiftCalculator.shiftDate(Instant.now(clock), shiftType, settings.getTime(SettingKey.SHIFT_DAY_START),
+                settings.getTime(SettingKey.SHIFT_NIGHT_START), TimeConfig.KST);
     }
 
     private ShiftStatusView statusOf(User user, LocalDate day) {

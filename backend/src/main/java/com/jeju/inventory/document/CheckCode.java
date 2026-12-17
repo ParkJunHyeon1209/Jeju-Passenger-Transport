@@ -23,6 +23,8 @@ public enum CheckCode implements LabeledCode {
     // 경고만
     PRICE_DEVIATION("단가 오차", false),
     DATE_CHECK("일자 확인", false),
+    /** 서류에 연도가 없어 서버가 등록일을 보고 붙임(12/3 → 2026-12-03). 사진의 날짜와 대조할 것. */
+    YEAR_FILLED("연도 보완", false),
     VENDOR_UNREGISTERED("거래처 미등록", false),
     /** 끝 4자리는 같지만 앞부분이 다르게 읽힘(80바3114 → 79아3114). 맞는 차량인지 사진과 대조할 것. */
     PLATE_LAST_DIGITS("차량번호 끝 4자리만 일치", false),

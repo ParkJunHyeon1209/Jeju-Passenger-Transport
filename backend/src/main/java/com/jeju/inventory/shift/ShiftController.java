@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 근무조 마감 API: 정비원 마감(M-07), 관리팀 마감 미확인 정리(A-12). */
+/** 근무조 마감 API: 정비원 마감(M-03), 관리팀 마감 미확인 조회(A-06). */
 @RestController
 @RequiredArgsConstructor
 public class ShiftController {
@@ -33,13 +33,5 @@ public class ShiftController {
     @GetMapping("/api/shift/unclosed")
     public List<ShiftService.UnclosedView> unclosed() {
         return shiftService.unclosed();
-    }
-
-    public record ResolveRequest(Long userId, LocalDate shiftDate, ClosingResult result, String note) {
-    }
-
-    @PostMapping("/api/shift/resolve")
-    public ShiftService.UnclosedView resolve(@AuthenticationPrincipal LoginUser me, @RequestBody ResolveRequest body) {
-        return shiftService.resolve(me, body.userId(), body.shiftDate(), body.result(), body.note());
     }
 }

@@ -63,13 +63,18 @@ public final class DocumentViews {
                                        long version, VehicleView vehicle) {
     }
 
+    /**
+     * @param totalAmount        부가세를 뺀 금액 합계(부품 아님 줄 제외)
+     * @param totalAmountWithVat 부가세 포함 금액 합계. 영수증은 적힌 금액 그대로
+     */
     public record DocumentSummary(Long id, String docNo, Direction direction, DocumentStatus status,
                                   ReadStatus readStatus, String docType, String vendorName, String rawVendor,
                                   String plateNo, String rawPlate, String vehicleTypeName, LocalDate docDate,
                                   LocalDate shiftDate,
                                   Instant registeredAt, IdName registeredBy, Instant mechanicDeadlineAt,
                                   boolean autoForwarded, int itemCount, int blockingLineCount, boolean canApprove,
-                                  BigDecimal totalAmount, Instant approvedAt, String rejectReason,
+                                  BigDecimal totalAmount, BigDecimal totalAmountWithVat,
+                                  Instant approvedAt, String rejectReason,
                                   RejectResolution rejectResolution) {
     }
 
@@ -96,16 +101,22 @@ public final class DocumentViews {
                         Long docDateDiffDays) {
     }
 
+    /**
+     * @param rawDocDate  서류에 적힌 일자 글자 그대로(V5). docDate가 비어 있을 때 무엇을 읽었는지 보여 줄 수 있다
+     * @param totalAmount 부가세를 뺀 금액 합계(목록과 같은 값). 줄의 단가·금액은 서류에 적힌 그대로다
+     * @param vatIncluded 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증)
+     */
     public record AdminDocumentDetail(Long id, String docNo, Direction direction, DocumentStatus status,
                                       ReadStatus readStatus, String readError, String docType, IdName vendor,
-                                      String rawVendor, VehicleView vehicle, String rawPlate, LocalDate docDate,
+                                      String rawVendor, VehicleView vehicle, String rawPlate,
+                                      String rawDocDate, LocalDate docDate,
                                       LocalDate shiftDate, Instant registeredAt, IdName registeredBy,
                                       Instant mechanicDeadlineAt, Instant mechanicConfirmedAt,
                                       boolean autoForwarded, IdName approvedBy, Instant approvedAt,
                                       String cancelReason, Long photoId, long version, boolean canApprove,
                                       int blockingLineCount, List<CheckView> checks, Basis basis,
-                                      List<AdminItemView> items, BigDecimal totalAmount, RejectView reject,
-                                      IdName reshootOf) {
+                                      List<AdminItemView> items, BigDecimal totalAmount, boolean vatIncluded,
+                                      RejectView reject, IdName reshootOf) {
     }
 
     public record AuditLogView(Long id, Instant at, String action, String actionLabel, String targetType,
