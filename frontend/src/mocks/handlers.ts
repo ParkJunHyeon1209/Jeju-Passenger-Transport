@@ -721,7 +721,10 @@ export const handlers = [
 
   http.put(`${API}/documents/:id/header`, ({ params, request }) =>
     editHeader(params, request, (doc, body) => {
-      doc.docDate = (body.docDate as string | null) ?? null
+      const docDate = (body.docDate as string | null) ?? null
+      // 관리팀이 일자를 고치면 서버가 붙인 연도가 아니므로 연도 보완 경고를 끔
+      if (docDate !== doc.docDate) doc.yearFilled = false
+      doc.docDate = docDate
       const vendorId = body.vendorId == null ? null : Number(body.vendorId)
       const vendor = vendorId == null ? null : vendors.find((v) => v.id === vendorId)
       if (vendorId != null && !vendor) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')

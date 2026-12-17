@@ -357,6 +357,27 @@ const MetaLine = styled.p`
   }
 `;
 
+/** 서류 일자에 붙는 문서 경고 문구(PRD 7장 마-2, 9장 라 연도 보완) */
+function dateWarningsOf(doc: DocumentDetail): string[] {
+  const out: string[] = [];
+  if (doc.documentWarnings.includes("YEAR_FILLED")) {
+    const year = doc.docDate?.slice(0, 4);
+    out.push(
+      `연도 보완: 서류에 연도가 없어 ${year ? `${year}년을` : "연도를"} 붙였어요. 사진과 맞는지 확인해 주세요.`,
+    );
+  }
+  if (doc.documentWarnings.includes("DATE_CHECK")) {
+    const diff = doc.docDateDiffDays;
+    const basis = doc.dateCheckDays != null ? ` (기준 ${doc.dateCheckDays}일)` : "";
+    out.push(
+      diff != null
+        ? `일자 확인: 등록일과 ${Math.abs(diff)}일 차이 나요${basis}.`
+        : `일자 확인: 등록일과 차이가 커요${basis}.`,
+    );
+  }
+  return out;
+}
+
 /** 문서 내용 맨 위: 거래처(차량)·서류 일자와 ‘기본 정보 수정’ */
 const InfoBar = styled.section`
   display: flex;
@@ -403,6 +424,17 @@ const InfoBar = styled.section`
 
   dd.bad {
     color: ${({ theme }) => theme.status.danger.fg};
+  }
+
+  /* 연도 보완·일자 확인처럼 승인은 막지 않는 경고 */
+  dd .warn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: ${({ theme }) => theme.status.warning.fg};
   }
 `;
 
@@ -1720,6 +1752,9 @@ export function ReviewDetailPage() {
       header.docDate !== doc.docDate ||
       (isIn && header.vendorId !== doc.vendorId) ||
       (!isIn && header.vehicleId !== doc.vehicleId));
+  // 서버가 붙인 일자 경고는 저장된 일자 기준이라, 저장 전 일자를 바꿨으면 감춤
+  const dateWarnings =
+    header.docDate !== doc.docDate ? [] : dateWarningsOf(doc);
   const lineProblems = doc.items.filter((i) => i.issue).length;
   const dirtyItems = doc.items.filter((i) => isDirty(i, drafts[i.id]));
   const pendingCount =
@@ -2333,6 +2368,12 @@ export function ReviewDetailPage() {
               <dt>서류 일자</dt>
               <dd className={header.docDate ? undefined : "bad"}>
                 {header.docDate ?? "읽지 못함"}
+                {dateWarnings.map((text) => (
+                  <span key={text} className="warn">
+                    <Icon name="alert" size={13} />
+                    {text}
+                  </span>
+                ))}
               </dd>
             </div>
           </dl>

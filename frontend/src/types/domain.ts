@@ -216,11 +216,21 @@ export interface DocumentSummary {
   reshootOfId?: number | null
 }
 
+/** 머리 정보에 붙는 문서 단위 경고(PRD 7장 마-2) */
+export const DOCUMENT_WARNING_CODES = ['YEAR_FILLED', 'DATE_CHECK', 'VENDOR_UNREGISTERED'] as const
+export type DocumentWarningCode = (typeof DOCUMENT_WARNING_CODES)[number]
+
 export interface DocumentDetail extends DocumentSummary {
   photoUrl: string | null
   items: DocumentItem[]
   /** 줄이 아니라 문서 전체가 승인을 막는 까닭(판독 실패, 차량 미확인 등) */
   documentIssues: string[]
+  /** 문서 단위 경고(승인은 막지 않음): 연도 보완·일자 확인·거래처 미등록. 서버 코드 그대로 */
+  documentWarnings: DocumentWarningCode[]
+  /** 서류 일자와 등록일의 차이(일). 서류 일자가 없으면 null */
+  docDateDiffDays: number | null
+  /** 일자 확인 경고 기준(일) */
+  dateCheckDays: number | null
   /** 단가 오차 경고 기준(%) */
   priceTolerancePercent: number | null
   approvedBy: string | null
