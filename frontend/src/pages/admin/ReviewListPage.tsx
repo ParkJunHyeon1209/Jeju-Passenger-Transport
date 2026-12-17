@@ -2,7 +2,7 @@ import styled from '@emotion/styled'
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDocumentsQuery } from '@/api/queries'
-import { Badge, DirectionLabel, DocStatusBadge, IssueCountBadge, ReadStatusBadge } from '@/components/ui/Badge'
+import { Badge, DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
@@ -11,20 +11,22 @@ import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { formatDateTime, formatTime, formatWon } from '@/lib/format'
+import { formatDateTime, formatTime } from '@/lib/format'
 import type { DocStatus, DocumentSummary } from '@/types/domain'
 
-type Filter = DocStatus | 'ALL'
+/** 탭: 관리팀이 보는 상태만. 정비원 확인 대기·정비원 취소 문서는 ‘전체’에서 볼 수 있음 */
+type Filter = Extract<DocStatus, 'REVIEW_PENDING' | 'CONFIRMED' | 'REJECTED'> | 'ALL'
 
-const FILTERS: Filter[] = ['REVIEW_PENDING', 'MECHANIC_PENDING', 'CONFIRMED', 'REJECTED', 'MECHANIC_CANCELLED', 'ALL']
+const FILTERS: Filter[] = ['REVIEW_PENDING', 'CONFIRMED', 'REJECTED', 'ALL']
 const FILTER_LABEL: Record<Filter, string> = {
   REVIEW_PENDING: '검토 대기',
-  MECHANIC_PENDING: '정비원 확인 대기',
   CONFIRMED: '확정',
   REJECTED: '반려',
-  MECHANIC_CANCELLED: '정비원 취소',
   ALL: '전체',
 }
+
+/** ‘확인 N’ 글자색: 기본 빨강(#d11a1a)보다 밝게. 흰 바탕 대비 4.72:1로 본문 기준(4.5:1)은 지킴 */
+const ISSUE_RED = '#e02424'
 
 const NewBanner = styled.button`
   display: flex;
@@ -67,8 +69,15 @@ const Summary = styled.p`
   }
 
   b.alert {
-    color: ${({ theme }) => theme.status.danger.fg};
+    color: ${ISSUE_RED};
   }
+`
+
+/** 검토 열: 확인할 것이 있을 때만 빨간 글자. 문제없으면 ‘-’ */
+const IssueText = styled.span`
+  font-weight: 700;
+  color: ${ISSUE_RED};
+  white-space: nowrap;
 `
 
 const Sep = styled.span`
@@ -216,9 +225,6 @@ export function ReviewListPage() {
                     <th scope="col" className="num">
                       줄
                     </th>
-                    <th scope="col" className="num">
-                      금액
-                    </th>
                     <th scope="col">상태</th>
                     <th scope="col">검토</th>
                   </tr>
@@ -245,9 +251,13 @@ export function ReviewListPage() {
                       <td>{d.registeredBy}</td>
                       <td className="muted">{formatDateTime(d.registeredAt)}</td>
                       <td className="num">{d.itemCount}</td>
-                      <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
                       <td>
-                        {d.readStatus !== 'DONE' ? <ReadStatusBadge status={d.readStatus} /> : <DocStatusBadge status={d.status} />}
+                        {/* 상태 탭 하나를 보고 있으면 문서 상태는 탭과 같으므로 숨기고, 판독 중·실패 같은 예외만 표시 */}
+                        {d.readStatus !== 'DONE' ? (
+                          <ReadStatusBadge status={d.readStatus} />
+                        ) : (
+                          filter === 'ALL' && <DocStatusBadge status={d.status} />
+                        )}
                         {d.autoForwarded && (
                           <>
                             {' '}
@@ -257,7 +267,17 @@ export function ReviewListPage() {
                           </>
                         )}
                       </td>
-                      <td>{d.status === 'REVIEW_PENDING' ? <IssueCountBadge count={d.canApprove ? 0 : Math.max(d.issueCount, 1)} /> : null}</td>
+                      <td>
+                        {d.status === 'REVIEW_PENDING' &&
+                          (d.canApprove ? (
+                            <span className="muted">
+                              <span aria-hidden="true">-</span>
+                              <span className="sr-only">확인할 것 없음</span>
+                            </span>
+                          ) : (
+                            <IssueText>확인 {Math.max(d.issueCount, 1)}</IssueText>
+                          ))}
+                      </td>
                     </ClickableRow>
                   ))}
                 </tbody>
