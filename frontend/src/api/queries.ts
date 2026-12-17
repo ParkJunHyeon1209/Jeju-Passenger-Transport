@@ -362,6 +362,10 @@ export const useUpdateItemMutation = (id: number) => useDocumentAction(id, (patc
 export const useApproveMutation = (id: number) =>
   useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/approve`, { version }))
 
+/** AI 재판독: 사진을 다시 읽음. 판독이 끝나면 지금 줄은 새로 읽은 줄로 바뀜(지운 줄은 수정이력에 남음) */
+export const useRereadMutation = (id: number) =>
+  useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/reread`, { version }))
+
 /** 반려: 정비원에게 사유와 함께 돌려보냄(정비원이 다시 촬영하거나 등록을 취소함) */
 export const useRejectMutation = (id: number) =>
   useDocumentAction(id, ({ version, reason }: { version: number; reason: string }) =>

@@ -11,6 +11,7 @@ import {
   usePartKindsQuery,
   usePartsQuery,
   useRejectMutation,
+  useRereadMutation,
   useRemoveItemMutation,
   useUnapproveMutation,
   useUpdateHeaderMutation,
@@ -32,6 +33,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
+import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
 import {
   ErrorState,
   errorMessage,
@@ -561,6 +563,14 @@ const Choices = styled.div`
   gap: 8px;
 `;
 
+/** 창 안 소제목 줄: 왼쪽 제목, 오른쪽 '새로 추가' 버튼 */
+const SectionHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+`;
+
 const Choice = styled.button<{ $selected: boolean; $bad?: boolean }>`
   display: inline-flex;
   align-items: center;
@@ -948,7 +958,9 @@ function PartCell({
         {currentFit !== null && (
           <span
             className={`fit ${currentFit ? "ok" : "no"}`}
-            title={currentFit ? "이 차량에 맞는 부품" : "이 차량에 맞지 않는 부품"}
+            title={
+              currentFit ? "이 차량에 맞는 부품" : "이 차량에 맞지 않는 부품"
+            }
           >
             {currentFit ? "✓" : "✗"}
           </span>
@@ -1020,6 +1032,8 @@ interface LineDetailProps {
   onNotPart: (notPart: boolean) => void;
   onRemove: () => void;
   onUndoRemove: () => void;
+  /** DB에 없는 부품을 새로 추가(찾던 글자나 서류 표기를 품명으로 미리 채움) */
+  onCreatePart: (name: string) => void;
 }
 
 /** 줄을 눌렀을 때 펼쳐지는 칸(시안 B): 위에 판단 근거, 아래 작업 막대(코드 찾기·자동 연결·부품 아님·줄 삭제) */
@@ -1033,6 +1047,7 @@ function LineDetail({
   onNotPart,
   onRemove,
   onUndoRemove,
+  onCreatePart,
 }: LineDetailProps) {
   const [search, setSearch] = useState("");
   const reasons = reasonsOf(item, doc);
@@ -1111,13 +1126,33 @@ function LineDetail({
               </>
             )}
             <BarButtons>
-              <Button size="sm" icon="minusCircle" onClick={() => onNotPart(!notPart)}>
+              {!notPart && (
+                <Button
+                  size="sm"
+                  icon="plus"
+                  title="찾는 부품이 DB에 없으면 여기서 바로 추가하고 이 줄에 연결합니다"
+                  onClick={() => onCreatePart(search.trim() || item.rawName)}
+                >
+                  새 부품 추가
+                </Button>
+              )}
+              <Button
+                size="sm"
+                icon="minusCircle"
+                onClick={() => onNotPart(!notPart)}
+              >
                 {notPart ? "부품 아님 해제" : "부품 아님"}
               </Button>
               <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
                 줄 삭제
               </Button>
             </BarButtons>
+            {!notPart && search.trim() && results.length === 0 && (
+              <BarNote className="results">
+                ‘{search.trim()}’에 맞는 표준코드가 없습니다. ‘새 부품 추가’로
+                바로 등록할 수 있습니다.
+              </BarNote>
+            )}
             {!notPart && results.length > 0 && (
               <Choices className="results">
                 {results.map((p) => (
@@ -1125,8 +1160,9 @@ function LineDetail({
                     key={p.id}
                     type="button"
                     $selected={
-                      (draft?.kind ? draft.partId : (draft?.partId ?? item.partId)) ===
-                      p.id
+                      (draft?.kind
+                        ? draft.partId
+                        : (draft?.partId ?? item.partId)) === p.id
                     }
                     onClick={() => {
                       onDraft({ partId: p.id });
@@ -1187,6 +1223,7 @@ function HeaderDialog({
   const [vendorId, setVendorId] = useState(initial.vendorId ?? 0);
   const [vehicleId, setVehicleId] = useState<number | null>(initial.vehicleId);
   const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState<"vendors" | "vehicles" | null>(null);
   const isIn = direction === "IN";
 
   /** 차량번호 뒷자리·차종·동력원(전기/디젤)·연식으로 찾기(최대 12대) */
@@ -1222,128 +1259,167 @@ function HeaderDialog({
   };
 
   return (
-    <Dialog
-      open
-      wide
-      title="기본 정보 수정"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            닫기
-          </Button>
-          <Button
-            variant="primary"
-            icon="check"
-            disabled={!changed}
-            onClick={submit}
-          >
-            적용
-          </Button>
-        </>
-      }
-    >
-      <p style={{ marginTop: 0, fontSize: 13 }}>
-        적용한 내용은 화면에만 표시되고, 아래 ‘저장’을 눌러야 반영됩니다.
-      </p>
-      {directionChanged && (
-        <Warn role="alert">
-          <Icon name="alert" size={15} />
-          <span>
-            구분을 {isIn ? "입고" : "출고"}로 바꾸면 저장할 때 모든 줄의
-            표준코드를 처음부터 다시 찾습니다. 직접 고른 코드도 다시 골라야 할
-            수 있습니다.
-          </span>
-        </Warn>
-      )}
-      <Row2 style={{ marginBottom: 18 }}>
-        <Label>
-          구분
-          <Dropdown
-            value={direction}
-            onChange={setDirection}
-            aria-label="구분"
-            block
-            options={[
-              { value: "IN", label: "입고" },
-              { value: "OUT", label: "출고" },
-            ]}
-          />
-        </Label>
-        <Label>
-          서류 일자
-          <Input
-            type="date"
-            value={docDate}
-            onChange={(e) => setDocDate(e.target.value)}
-          />
-        </Label>
-      </Row2>
+    <>
+      <Dialog
+        open
+        wide
+        title="기본 정보 수정"
+        // 추가 창이 떠 있으면 Esc·바깥 클릭은 추가 창만 닫음
+        onClose={creating ? () => {} : onClose}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              닫기
+            </Button>
+            <Button
+              variant="primary"
+              icon="check"
+              disabled={!changed}
+              onClick={submit}
+            >
+              적용
+            </Button>
+          </>
+        }
+      >
+        <p style={{ marginTop: 0, fontSize: 13 }}>
+          적용한 내용은 화면에만 표시되고, 아래 ‘저장’을 눌러야 반영됩니다.
+        </p>
+        {directionChanged && (
+          <Warn role="alert">
+            <Icon name="alert" size={15} />
+            <span>
+              구분을 {isIn ? "입고" : "출고"}로 바꾸면 저장할 때 모든 줄의
+              표준코드를 처음부터 다시 찾습니다. 직접 고른 코드도 다시 골라야 할
+              수 있습니다.
+            </span>
+          </Warn>
+        )}
+        <Row2 style={{ marginBottom: 18 }}>
+          <Label>
+            구분
+            <Dropdown
+              value={direction}
+              onChange={setDirection}
+              aria-label="구분"
+              block
+              options={[
+                { value: "IN", label: "입고" },
+                { value: "OUT", label: "출고" },
+              ]}
+            />
+          </Label>
+          <Label>
+            서류 일자
+            <Input
+              type="date"
+              value={docDate}
+              onChange={(e) => setDocDate(e.target.value)}
+            />
+          </Label>
+        </Row2>
 
-      {isIn ? (
-        <Section>
-          <h3>거래처</h3>
-          <p>
-            서류에서 읽은 표기: <b>{doc.rawVendor ?? "없음"}</b>. 거래처를
-            바꾸면 확인이 필요한 줄의 코드를 다시 찾습니다.
-          </p>
-          <Dropdown
-            value={vendorId}
-            onChange={setVendorId}
-            aria-label="거래처"
-            block
-            options={[
-              { value: 0, label: "연결 안 함(미확인)" },
-              ...(vendors ?? [])
-                .filter((v) => v.active || v.id === doc.vendorId)
-                .map((v) => ({ value: v.id, label: v.name })),
-            ]}
-          />
-        </Section>
-      ) : (
-        <Section>
-          <h3>차량</h3>
-          <p>
-            서류에서 읽은 차량번호: <b>{doc.rawPlate ?? "없음"}</b>. 차량을
-            바꾸면 차종·연식에 맞춰 줄 코드를 다시 찾습니다.
-          </p>
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="차량번호 뒷자리, 차종, 전기/디젤, 연식으로 검색 (예: 3172)"
-            aria-label="차량 검색"
-          />
-          <Choices>
-            {vehicleChoices.map((v) => (
-              <Choice
-                key={v.id}
-                type="button"
-                $selected={v.id === vehicleId}
-                aria-pressed={v.id === vehicleId}
-                onClick={() => setVehicleId(v.id)}
+        {isIn ? (
+          <Section>
+            <SectionHead>
+              <h3>거래처</h3>
+              <Button
+                size="sm"
+                icon="plus"
+                onClick={() => setCreating("vendors")}
               >
-                {v.plateNo}
-                <code>
-                  {v.vehicleType} · {POWERTRAIN_LABEL[v.powertrain]} ·{" "}
-                  {v.modelYear}
-                </code>
-              </Choice>
-            ))}
-            {vehicles && vehicleChoices.length === 0 && (
-              <p>찾는 차량이 없습니다.</p>
-            )}
-          </Choices>
-          <p>
-            선택한 차량:{" "}
-            <b>
-              {selectedVehicle
-                ? `${selectedVehicle.plateNo} · ${selectedVehicle.vehicleType} (${POWERTRAIN_LABEL[selectedVehicle.powertrain]}, ${selectedVehicle.modelYear}년식)`
-                : "없음(차량 미확인)"}
-            </b>
-          </p>
-        </Section>
+                새 거래처 추가
+              </Button>
+            </SectionHead>
+            <p>
+              서류에서 읽은 표기: <b>{doc.rawVendor ?? "없음"}</b>. 거래처를
+              바꾸면 확인이 필요한 줄의 코드를 다시 찾습니다.
+            </p>
+            <Dropdown
+              value={vendorId}
+              onChange={setVendorId}
+              aria-label="거래처"
+              block
+              options={[
+                { value: 0, label: "연결 안 함(미확인)" },
+                ...(vendors ?? [])
+                  .filter((v) => v.active || v.id === doc.vendorId)
+                  .map((v) => ({ value: v.id, label: v.name })),
+              ]}
+            />
+          </Section>
+        ) : (
+          <Section>
+            <SectionHead>
+              <h3>차량</h3>
+              <Button
+                size="sm"
+                icon="plus"
+                onClick={() => setCreating("vehicles")}
+              >
+                새 차량 추가
+              </Button>
+            </SectionHead>
+            <p>
+              서류에서 읽은 차량번호: <b>{doc.rawPlate ?? "없음"}</b>. 차량을
+              바꾸면 차종·연식에 맞춰 줄 코드를 다시 찾습니다.
+            </p>
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="차량번호 뒷자리, 차종, 전기/디젤, 연식으로 검색 (예: 3172)"
+              aria-label="차량 검색"
+            />
+            <Choices>
+              {vehicleChoices.map((v) => (
+                <Choice
+                  key={v.id}
+                  type="button"
+                  $selected={v.id === vehicleId}
+                  aria-pressed={v.id === vehicleId}
+                  onClick={() => setVehicleId(v.id)}
+                >
+                  {v.plateNo}
+                  <code>
+                    {v.vehicleType} · {POWERTRAIN_LABEL[v.powertrain]} ·{" "}
+                    {v.modelYear}
+                  </code>
+                </Choice>
+              ))}
+              {vehicles && vehicleChoices.length === 0 && (
+                <p>찾는 차량이 없습니다.</p>
+              )}
+            </Choices>
+            <p>
+              선택한 차량:{" "}
+              <b>
+                {selectedVehicle
+                  ? `${selectedVehicle.plateNo} · ${selectedVehicle.vehicleType} (${POWERTRAIN_LABEL[selectedVehicle.powertrain]}, ${selectedVehicle.modelYear}년식)`
+                  : "없음(차량 미확인)"}
+              </b>
+            </p>
+          </Section>
+        )}
+      </Dialog>
+      {creating && (
+        <MasterCreateDialog
+          type={creating}
+          initial={
+            creating === "vendors"
+              ? { name: doc.rawVendor ?? "" }
+              : { plateNo: (doc.rawPlate ?? "").replace(/\s+/g, "") }
+          }
+          onCreated={(newId) => {
+            if (creating === "vendors") setVendorId(newId);
+            else {
+              setVehicleId(newId);
+              setSearch("");
+            }
+          }}
+          onClose={() => setCreating(null)}
+        />
       )}
-    </Dialog>
+    </>
   );
 }
 
@@ -1369,6 +1445,7 @@ function AddLineDialog({
   const [search, setSearch] = useState("");
   const [partId, setPartId] = useState<number | null>(null);
   const [remember, setRemember] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   /** 부품종류를 고르면 그 종류 전체, 검색어가 있으면 거기서 다시 거름 */
   const choices = useMemo(() => {
@@ -1400,145 +1477,169 @@ function AddLineDialog({
   };
 
   return (
-    <Dialog
-      open
-      wide
-      title="줄 추가"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            닫기
-          </Button>
-          <Button
-            variant="primary"
-            icon="plus"
-            disabled={!rawName.trim()}
-            onClick={submit}
-          >
-            추가
-          </Button>
-        </>
-      }
-    >
-      <Section>
-        <p>
-          서류에 적힌 그대로 입력하세요. 추가한 줄은 아래 ‘저장’을 눌러야
-          반영됩니다.
-          {doc.readStatus === "FAILED" &&
-            " 판독에 실패한 문서는 직접 입력한 줄로 판독 완료 처리됩니다."}
-        </p>
+    <>
+      <Dialog
+        open
+        wide
+        title="줄 추가"
+        // 추가 창이 떠 있으면 Esc·바깥 클릭은 추가 창만 닫음
+        onClose={creating ? () => {} : onClose}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              닫기
+            </Button>
+            <Button
+              variant="primary"
+              icon="plus"
+              disabled={!rawName.trim()}
+              onClick={submit}
+            >
+              추가
+            </Button>
+          </>
+        }
+      >
+        <Section>
+          <p>
+            서류에 적힌 그대로 입력하세요. 추가한 줄은 아래 ‘저장’을 눌러야
+            반영됩니다.
+            {doc.readStatus === "FAILED" &&
+              " 판독에 실패한 문서는 직접 입력한 줄로 판독 완료 처리됩니다."}
+          </p>
+          <Row2>
+            <Label>
+              품명(서류 표기, 필수)
+              <Input
+                value={rawName}
+                onChange={(e) => setRawName(e.target.value)}
+                placeholder="예: 오일필타"
+                autoFocus
+              />
+            </Label>
+            <Label>
+              품번(있으면)
+              <Input
+                value={rawPartNo}
+                onChange={(e) => setRawPartNo(e.target.value)}
+                placeholder="예: 26300-35505"
+              />
+            </Label>
+          </Row2>
+        </Section>
+
+        <Section>
+          <SectionHead>
+            <h3>표준코드</h3>
+            <Button size="sm" icon="plus" onClick={() => setCreating(true)}>
+              새 부품 추가
+            </Button>
+          </SectionHead>
+          <p>
+            부품종류를 고르거나 품명·코드로 검색해 고르세요. 고르지 않으면
+            별칭·품번으로 자동으로 찾고, 못 찾으면 빨간 줄로 남습니다.
+            {!isIn &&
+              ` 출고 차량: ${doc.plateNo ?? "미확인"}${doc.vehicleLabel ? ` · ${doc.vehicleLabel}` : ""}`}
+          </p>
+          <Row2>
+            <Dropdown
+              value={kindName}
+              onChange={(name) => {
+                setKindName(name);
+                setPartId(null);
+              }}
+              aria-label="부품종류"
+              block
+              options={[
+                { value: "", label: "부품종류 전체" },
+                ...(kinds ?? []).map((k) => ({ value: k.name, label: k.name })),
+              ]}
+            />
+            <Input
+              type="search"
+              placeholder="품명이나 코드로 검색"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="표준코드 검색"
+            />
+          </Row2>
+          {choices.length > 0 ? (
+            <Choices>
+              {choices.map((p) => (
+                <Choice
+                  key={p.id}
+                  type="button"
+                  $selected={partId === p.id}
+                  onClick={() => setPartId(partId === p.id ? null : p.id)}
+                >
+                  {p.name} <code>{p.code}</code>
+                </Choice>
+              ))}
+            </Choices>
+          ) : (
+            (kindName || search.trim()) && <p>맞는 표준코드가 없습니다.</p>
+          )}
+          <p>
+            선택한 코드:{" "}
+            <b>
+              {selected
+                ? `${selected.name} (${selected.code})`
+                : "자동으로 찾기"}
+            </b>
+          </p>
+          {selected && rawName.trim() && (
+            <Checkbox>
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              ‘{rawName.trim()}’을(를) 별칭으로 기억 — 다음부터 자동으로
+              연결합니다
+            </Checkbox>
+          )}
+        </Section>
+
         <Row2>
           <Label>
-            품명(서류 표기, 필수)
-            <Input
-              value={rawName}
-              onChange={(e) => setRawName(e.target.value)}
-              placeholder="예: 오일필타"
-              autoFocus
-            />
-          </Label>
-          <Label>
-            품번(있으면)
-            <Input
-              value={rawPartNo}
-              onChange={(e) => setRawPartNo(e.target.value)}
-              placeholder="예: 26300-35505"
-            />
-          </Label>
-        </Row2>
-      </Section>
-
-      <Section>
-        <h3>표준코드</h3>
-        <p>
-          부품종류를 고르거나 품명·코드로 검색해 고르세요. 고르지 않으면
-          별칭·품번으로 자동으로 찾고, 못 찾으면 빨간 줄로 남습니다.
-          {!isIn &&
-            ` 출고 차량: ${doc.plateNo ?? "미확인"}${doc.vehicleLabel ? ` · ${doc.vehicleLabel}` : ""}`}
-        </p>
-        <Row2>
-          <Dropdown
-            value={kindName}
-            onChange={(name) => {
-              setKindName(name);
-              setPartId(null);
-            }}
-            aria-label="부품종류"
-            block
-            options={[
-              { value: "", label: "부품종류 전체" },
-              ...(kinds ?? []).map((k) => ({ value: k.name, label: k.name })),
-            ]}
-          />
-          <Input
-            type="search"
-            placeholder="품명이나 코드로 검색"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            aria-label="표준코드 검색"
-          />
-        </Row2>
-        {choices.length > 0 ? (
-          <Choices>
-            {choices.map((p) => (
-              <Choice
-                key={p.id}
-                type="button"
-                $selected={partId === p.id}
-                onClick={() => setPartId(partId === p.id ? null : p.id)}
-              >
-                {p.name} <code>{p.code}</code>
-              </Choice>
-            ))}
-          </Choices>
-        ) : (
-          (kindName || search.trim()) && <p>맞는 표준코드가 없습니다.</p>
-        )}
-        <p>
-          선택한 코드:{" "}
-          <b>
-            {selected ? `${selected.name} (${selected.code})` : "자동으로 찾기"}
-          </b>
-        </p>
-        {selected && rawName.trim() && (
-          <Checkbox>
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-            />
-            ‘{rawName.trim()}’을(를) 별칭으로 기억 — 다음부터 자동으로
-            연결합니다
-          </Checkbox>
-        )}
-      </Section>
-
-      <Row2>
-        <Label>
-          수량
-          <Input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={quantity}
-            onChange={(e) => setQuantity(e.target.value)}
-          />
-        </Label>
-        {isIn && (
-          <Label>
-            단가(원, 공급가)
+            수량
             <Input
               type="number"
               min={0}
               inputMode="numeric"
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(e.target.value)}
+              value={quantity}
+              onChange={(e) => setQuantity(e.target.value)}
             />
           </Label>
-        )}
-      </Row2>
-    </Dialog>
+          {isIn && (
+            <Label>
+              단가(원, 공급가)
+              <Input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value)}
+              />
+            </Label>
+          )}
+        </Row2>
+      </Dialog>
+      {creating && (
+        <MasterCreateDialog
+          type="parts"
+          initial={{
+            name: search.trim() || rawName.trim(),
+            partKindId: kinds?.find((k) => k.name === kindName)?.id,
+          }}
+          onCreated={(newId) => {
+            setPartId(newId);
+            setSearch("");
+          }}
+          onClose={() => setCreating(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -1560,6 +1661,7 @@ export function ReviewDetailPage() {
   const { data: kinds } = usePartKindsQuery();
   const approve = useApproveMutation(id);
   const reject = useRejectMutation(id);
+  const reread = useRereadMutation(id);
   const unapprove = useUnapproveMutation(id);
   const update = useUpdateItemMutation(id);
   const removeItem = useRemoveItemMutation(id);
@@ -1585,9 +1687,14 @@ export function ReviewDetailPage() {
   const [adding, setAdding] = useState(false);
   const [editingHeader, setEditingHeader] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
+  // 줄 펼친 칸에서 '새 부품 추가'를 누른 줄과 미리 채울 품명
+  const [creatingPart, setCreatingPart] = useState<{
+    item: DocumentItem;
+    name: string;
+  } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const [dialog, setDialog] = useState<
-    "approve" | "cancel" | "photo" | "audit" | null
+    "approve" | "cancel" | "reread" | "photo" | "audit" | null
   >(null);
   const [reason, setReason] = useState("");
   // 부품 아님·별칭 등록·AI 추천 승인은 [저장] 때 확인 창을 거침(시안 결정 12/14)
@@ -1688,7 +1795,11 @@ export function ReviewDetailPage() {
   const changeKind = (item: DocumentItem, kind: KindDraft) => {
     if (kind.name === item.partKind) {
       // 원래 종류로 되돌림
-      setDraft(item.id, { kind: undefined, partId: undefined, remember: false });
+      setDraft(item.id, {
+        kind: undefined,
+        partId: undefined,
+        remember: false,
+      });
       return;
     }
     setDraft(item.id, { kind, partId: undefined, remember: false });
@@ -1718,7 +1829,9 @@ export function ReviewDetailPage() {
           direction:
             header.direction !== doc.direction ? header.direction : undefined,
           vehicleId:
-            !isIn && header.vehicleId != null && header.vehicleId !== doc.vehicleId
+            !isIn &&
+            header.vehicleId != null &&
+            header.vehicleId !== doc.vehicleId
               ? header.vehicleId
               : undefined,
           header:
@@ -1808,7 +1921,9 @@ export function ReviewDetailPage() {
       }
 
       toast(
-        warned ? `${saved}건을 저장했습니다. ${warned}` : `${saved}건을 저장했습니다.`,
+        warned
+          ? `${saved}건을 저장했습니다. ${warned}`
+          : `${saved}건을 저장했습니다.`,
         warned ? "warning" : "success",
       );
     } catch (e) {
@@ -1829,7 +1944,9 @@ export function ReviewDetailPage() {
     if (headerChanged) {
       notes.push(
         header.direction !== doc.direction ||
-          (isIn ? header.vendorId !== doc.vendorId : header.vehicleId !== doc.vehicleId)
+          (isIn
+            ? header.vendorId !== doc.vendorId
+            : header.vehicleId !== doc.vehicleId)
           ? "기본 정보를 고치고, 바뀐 정보로 줄 코드를 다시 찾습니다."
           : "기본 정보를 고칩니다.",
       );
@@ -1860,7 +1977,8 @@ export function ReviewDetailPage() {
         }
       }
     }
-    if (newLines.length > 0) notes.push(`줄 ${newLines.length}개를 추가합니다.`);
+    if (newLines.length > 0)
+      notes.push(`줄 ${newLines.length}개를 추가합니다.`);
 
     const warnings = collectWarnings();
     if (notes.length === 0 && warnings.length === 0) return saveAll();
@@ -1915,10 +2033,14 @@ export function ReviewDetailPage() {
       const found = aliases?.find(
         (a) =>
           norm(a.alias) === norm(rawName) &&
-          (a.fixedVendor ?? null) === (vendorName && fixedCode ? vendorName : null),
+          (a.fixedVendor ?? null) ===
+            (vendorName && fixedCode ? vendorName : null),
       );
       if (!found) return;
-      if (found.partKind === kindName && (found.fixedCode ?? null) === fixedCode)
+      if (
+        found.partKind === kindName &&
+        (found.fixedCode ?? null) === fixedCode
+      )
         return;
       const before = found.fixedCode
         ? `${found.partKind} / ${found.fixedCode}`
@@ -1966,7 +2088,8 @@ export function ReviewDetailPage() {
         warnings.push(
           `추가할 줄 ‘${l.rawName}’에 고른 ${p.name}(${p.code})은(는) 이 차량에 맞지 않는 부품입니다.`,
         );
-      if (l.remember) aliasWarning(l.rawName, p.kindName, vendorName ? p.code : null);
+      if (l.remember)
+        aliasWarning(l.rawName, p.kindName, vendorName ? p.code : null);
     }
     return warnings;
   };
@@ -1991,6 +2114,24 @@ export function ReviewDetailPage() {
       await approve.mutateAsync(doc.version);
       setDialog(null);
       toast(`${doc.docNo}를 승인했습니다. 재고에 반영됐습니다.`, "success");
+    } catch (e) {
+      setDialog(null);
+      failed(e);
+    }
+  };
+
+  const onReread = async () => {
+    try {
+      await reread.mutateAsync(doc.version);
+      setDialog(null);
+      setDrafts({});
+      setHeaderDraft(null);
+      setNewLines([]);
+      setExpanded(null);
+      toast(
+        "AI가 서류를 다시 읽고 있습니다. 끝나면 품목이 새로 바뀝니다.",
+        "info",
+      );
     } catch (e) {
       setDialog(null);
       failed(e);
@@ -2066,6 +2207,15 @@ export function ReviewDetailPage() {
                 {blockedText}
               </BlockedHint>
             )
+          )}
+          {reviewing && doc.photoUrl && (
+            <Button
+              icon="refresh"
+              disabled={reading}
+              onClick={() => setDialog("reread")}
+            >
+              {reading ? "판독 중" : "AI 재판독"}
+            </Button>
           )}
           {(reviewing || confirmed) && (
             <Button variant="danger" onClick={() => setDialog("cancel")}>
@@ -2342,9 +2492,17 @@ export function ReviewDetailPage() {
                         </div>
                         <div className="c-status">
                           {removed ? (
-                            <StatusIcon tone="danger" icon="x" label="삭제 예정" />
+                            <StatusIcon
+                              tone="danger"
+                              icon="x"
+                              label="삭제 예정"
+                            />
                           ) : dirty ? (
-                            <StatusIcon tone="info" icon="edit" label="저장 전" />
+                            <StatusIcon
+                              tone="info"
+                              icon="edit"
+                              label="저장 전"
+                            />
                           ) : (
                             <StatusIcon
                               tone={status.tone}
@@ -2378,6 +2536,9 @@ export function ReviewDetailPage() {
                           onUndoRemove={() =>
                             setDraft(item.id, { removeReason: undefined })
                           }
+                          onCreatePart={(name) =>
+                            setCreatingPart({ item, name })
+                          }
                         />
                       )}
                     </Line>
@@ -2388,9 +2549,7 @@ export function ReviewDetailPage() {
                   return (
                     <Line key={`new-${line.key}`} $issue={false} $open={false}>
                       <LineMain $muted={false} style={{ cursor: "default" }}>
-                        <div className="c-no num muted">
-                          +{idx + 1}
-                        </div>
+                        <div className="c-no num muted">+{idx + 1}</div>
                         <div className="c-raw">
                           <Raw>
                             {line.rawName}
@@ -2424,7 +2583,11 @@ export function ReviewDetailPage() {
                           )}
                         </div>
                         <div className="c-status">
-                          <StatusIcon tone="info" icon="plus" label="추가 예정" />
+                          <StatusIcon
+                            tone="info"
+                            icon="plus"
+                            label="추가 예정"
+                          />
                         </div>
                         <div className="c-toggle">
                           <Toggle
@@ -2513,6 +2676,25 @@ export function ReviewDetailPage() {
           onClose={() => setAdding(false)}
         />
       )}
+      {creatingPart && (
+        <MasterCreateDialog
+          type="parts"
+          initial={{
+            name: creatingPart.name,
+            // 바꾼 부품종류 → 지금 부품종류 → AI 1순위 추천 순으로 이름으로 찾음
+            partKindId: kinds?.find(
+              (k) =>
+                k.name ===
+                (drafts[creatingPart.item.id]?.kind?.name ??
+                  creatingPart.item.partKind ??
+                  creatingPart.item.recommendations[0]),
+            )?.id,
+          }}
+          onCreated={(newId) => editDraft(creatingPart.item, { partId: newId })}
+          onClose={() => setCreatingPart(null)}
+        />
+      )}
+
       {editingHeader && (
         <HeaderDialog
           doc={doc}
@@ -2561,9 +2743,8 @@ export function ReviewDetailPage() {
         onClose={closeRemove}
       >
         <p style={{ marginTop: 0 }}>
-          ‘{removingItem?.rawName}’ 줄을 삭제 예정으로 표시합니다. 아래
-          ‘저장’을 누르면 문서에서 빠지고, 지운 내용과 사유는 수정이력에
-          남습니다.
+          ‘{removingItem?.rawName}’ 줄을 삭제 예정으로 표시합니다. 아래 ‘저장’을
+          누르면 문서에서 빠지고, 지운 내용과 사유는 수정이력에 남습니다.
           {removingItem &&
             !notPartOf(removingItem, drafts[removingItem.id]) &&
             " 운반비·공임처럼 부품이 아닌 줄이면 삭제 대신 ‘부품 아님으로 표시’를 쓰세요."}
@@ -2583,7 +2764,9 @@ export function ReviewDetailPage() {
         open={dialog === "approve"}
         title={`${doc.docNo}를 승인할까요?`}
         confirmLabel={
-          dialog === "approve" && unfitLines().length > 0 ? "그래도 승인" : "승인"
+          dialog === "approve" && unfitLines().length > 0
+            ? "그래도 승인"
+            : "승인"
         }
         loading={approve.isPending}
         onConfirm={onApprove}
@@ -2604,6 +2787,24 @@ export function ReviewDetailPage() {
         {doc.items.filter((i) => !i.notPart).length}개 줄이{" "}
         {isIn ? "입고" : "출고"}로 재고에 반영됩니다. 승인한 문서는 고칠 수
         없고, 잘못 승인했다면 ‘승인 취소’(사유 필수) 후 다시 처리합니다.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={dialog === "reread"}
+        title="AI로 서류를 다시 읽을까요?"
+        confirmLabel="재판독"
+        loading={reread.isPending}
+        onConfirm={onReread}
+        onClose={() => setDialog(null)}
+      >
+        원본 사진을 AI가 처음부터 다시 읽습니다. 판독이 끝나면 지금 품목과 고친
+        내용은 새로 읽은 줄로 바뀌고, 지워진 줄은 수정이력에 남습니다.
+        {pendingCount > 0 && (
+          <Warn role="alert" style={{ marginTop: 12 }}>
+            <Icon name="alert" size={15} />
+            <span>저장하지 않은 변경 {pendingCount}건은 버려집니다.</span>
+          </Warn>
+        )}
       </ConfirmDialog>
 
       <ConfirmDialog
@@ -2666,7 +2867,9 @@ export function ReviewDetailPage() {
                     {log.before} → {log.after}
                   </small>
                 )}
-                {log.reason && <small className="detail">사유: {log.reason}</small>}
+                {log.reason && (
+                  <small className="detail">사유: {log.reason}</small>
+                )}
               </li>
             ))}
           </AuditList>
