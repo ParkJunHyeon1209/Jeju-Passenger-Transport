@@ -23,7 +23,7 @@ const Cell = styled.div`
 
   button {
     height: 56px;
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   /* 마감 버튼은 출고 남색. 브랜드 파랑(헤더)과 구분 */
@@ -45,8 +45,7 @@ const Reason = styled.small`
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  font-size: 12px;
-  line-height: 1.4;
+  ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.status.danger.fg};
 
   svg {

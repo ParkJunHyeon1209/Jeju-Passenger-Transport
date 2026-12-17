@@ -25,14 +25,13 @@ const Facts = styled.dl`
   }
 
   dt {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   dd {
     margin: 8px 0 0;
-    font-size: 17px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.sectionTitle}
   }
 
   .alert {
@@ -105,12 +104,12 @@ const Option = styled.button<{ $selected: boolean }>`
   }
 
   strong {
-    font-size: 17px;
+    ${({ theme }) => theme.typography.sectionTitle}
     color: ${({ theme, $selected }) => ($selected ? theme.status.success.fg : theme.chart.outStrong)};
   }
 
   small {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -151,8 +150,8 @@ const Blocked = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px !important;
-  font-weight: 600;
+  font-size: ${({ theme }) => theme.typeScale.tag.size}px !important;
+  font-weight: ${({ theme }) => theme.typeScale.tag.weight};
   color: ${({ theme }) => theme.status.danger.fg} !important;
 `
 

@@ -23,8 +23,7 @@ const StyledBadge = styled.span<{ $tone: StatusTone; $strong: boolean }>`
   border: 1px solid ${({ theme, $tone }) => theme.status[$tone].border};
   background: ${({ theme, $tone, $strong }) => ($strong ? theme.status[$tone].fg : theme.status[$tone].bg)};
   color: ${({ theme, $tone, $strong }) => ($strong ? '#fff' : theme.status[$tone].fg)};
-  font-size: 12px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.tag}
   white-space: nowrap;
   vertical-align: middle;
 `
@@ -83,8 +82,7 @@ const DirectionMark = styled.span<{ $direction: Direction }>`
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.label}
   color: ${({ theme }) => theme.colors.text};
 
   &::before {

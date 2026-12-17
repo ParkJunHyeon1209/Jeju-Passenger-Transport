@@ -62,7 +62,7 @@ const Grid2 = styled.div`
 `
 
 const ReadOnly = styled.div`
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -73,7 +73,7 @@ const ReadOnly = styled.div`
 
 const Hint = styled.p`
   margin: 0;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

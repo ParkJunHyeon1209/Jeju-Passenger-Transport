@@ -5,16 +5,13 @@ import { Dialog } from '@/components/ui/Dialog'
 // 기본 창(제목 18px·본문 14px)보다 제목을 키우고 본문과 간격을 넓혀 위계를 분명히 함
 const Heading = styled.span`
   display: block;
-  font-size: 20px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  ${({ theme }) => theme.typography.sectionTitle}
   color: ${({ theme }) => theme.colors.text};
 `
 
 const Message = styled.p`
   margin: 10px 0 0;
-  font-size: 16px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodyLarge}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

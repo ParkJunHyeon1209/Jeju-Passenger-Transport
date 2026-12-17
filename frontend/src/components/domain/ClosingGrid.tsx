@@ -19,8 +19,7 @@ const Cell = styled.td<{ $tone: ClosingTone; $compact: boolean }>`
     padding: ${({ $compact }) => ($compact ? '3px 4px' : '3px 6px')};
     white-space: nowrap;
     border-radius: 6px;
-    font-size: 12px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.tag}
     background: ${({ theme, $tone }) =>
       $tone === 'missing'
         ? theme.status.danger.bg
@@ -42,7 +41,7 @@ const Cell = styled.td<{ $tone: ClosingTone; $compact: boolean }>`
   small {
     display: block;
     margin-top: 3px;
-    font-size: 11px;
+    ${({ theme }) => theme.typography.micro}
     color: ${({ theme }) => theme.colors.textMuted};
     white-space: nowrap;
   }

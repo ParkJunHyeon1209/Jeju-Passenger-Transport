@@ -24,31 +24,26 @@ const Eyebrow = styled.p`
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
-  font-size: 13px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.label}
 `
 
 const Title = styled.h1`
   margin: 0;
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.25;
+  ${({ theme }) => theme.typography.display}
 
   ${({ theme }) => theme.breakpoints.mobile} {
-    font-size: 28px;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 `
 
 const Lead = styled.p`
   max-width: 620px;
   margin: 16px auto 0;
-  font-size: 17px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodyLarge}
   color: rgba(255, 255, 255, 0.82);
 
   ${({ theme }) => theme.breakpoints.mobile} {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.bodyLarge}
   }
 `
 
@@ -116,20 +111,17 @@ const ChoiceTitle = styled.span`
   display: flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 28px;
-  font-weight: 800;
+  ${({ theme }) => theme.typography.pageTitle}
   color: ${({ theme }) => theme.colors.text};
 
   small {
-    font-size: 13px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.label}
     color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
 const ChoiceText = styled.span`
-  font-size: 15px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodyLarge}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -144,7 +136,7 @@ const Chip = styled.span`
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.surface};
   border: 1px solid ${({ theme }) => theme.colors.border};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.text};
 `
 
@@ -153,8 +145,7 @@ const Go = styled.span`
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 15px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.rowTitle}
   color: ${({ theme }) => theme.colors.primary};
 `
 
@@ -165,8 +156,7 @@ const Flow = styled.section`
 
   h2 {
     margin: 0 0 16px;
-    font-size: 15px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.rowTitle}
     color: ${({ theme }) => theme.colors.textSub};
     text-align: center;
   }
@@ -196,11 +186,11 @@ const Step = styled.li`
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   span {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `

@@ -17,8 +17,7 @@ const Chip = styled.button`
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.background};
   color: ${({ theme }) => theme.colors.text};
-  font-size: 14px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.bodyStrong}
   white-space: nowrap;
 
   &:hover {

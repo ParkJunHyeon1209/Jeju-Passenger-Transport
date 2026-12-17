@@ -60,7 +60,7 @@ const SummaryLine = styled.p`
   flex-wrap: wrap;
   gap: 4px 16px;
   margin: 0 0 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -259,7 +259,7 @@ const Back = styled.button`
   padding: 0;
   border: none;
   background: none;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
   cursor: pointer;
 
@@ -276,7 +276,7 @@ const MechanicHead = styled.div`
 
   h2 {
     margin: 0;
-    font-size: 20px;
+    ${({ theme }) => theme.typography.sectionTitle}
   }
 `
 

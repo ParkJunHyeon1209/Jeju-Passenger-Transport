@@ -57,7 +57,7 @@ const Back = styled(Link)`
   align-items: center;
   gap: 2px;
   margin-bottom: 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `;
 
@@ -74,8 +74,7 @@ const Head = styled.div`
     align-items: center;
     gap: 10px;
     margin: 0;
-    font-size: 24px;
-    font-weight: 800;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 
   p {
@@ -84,7 +83,7 @@ const Head = styled.div`
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    font-size: 14px;
+    ${({ theme }) => theme.typography.body}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -100,7 +99,7 @@ const BlockedHint = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.status.danger.fg};
 `;
 
@@ -149,8 +148,7 @@ const PhotoTools = styled.div<{ $open: boolean }>`
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
     font: inherit;
-    font-size: 13px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.label}
     cursor: pointer;
   }
 
@@ -166,7 +164,7 @@ const PhotoTools = styled.div<{ $open: boolean }>`
 const PhotoFolded = styled.span`
   margin-right: auto;
   align-self: center;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: #fff;
 `;
 
@@ -176,19 +174,19 @@ const Raw = styled.div`
   gap: 2px;
 
   code {
-    font-size: 11px;
+    ${({ theme }) => theme.typography.micro}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   small {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 11px;
+    ${({ theme }) => theme.typography.micro}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
 
 const Method = styled.span`
-  font-size: 12px;
+  ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textSub};
 `;
 
@@ -208,8 +206,7 @@ const LineHeads = styled.div`
   grid-template-columns: var(--line-cols);
   gap: 12px;
   padding: 0 14px 8px;
-  font-size: 12px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.tag}
   color: ${({ theme }) => theme.colors.textSub};
 
   .num {
@@ -261,7 +258,7 @@ const LineMain = styled.div<{ $muted: boolean }>`
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   cursor: pointer;
   opacity: ${({ $muted }) => ($muted ? 0.55 : 1)};
 
@@ -326,7 +323,7 @@ const LineMain = styled.div<{ $muted: boolean }>`
     }
     .c-label {
       display: inline;
-      font-size: 12px;
+      ${({ theme }) => theme.typography.caption}
       color: ${({ theme }) => theme.colors.textSub};
       white-space: nowrap;
     }
@@ -339,7 +336,7 @@ const NoLines = styled.p`
   border: 1px dashed ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.md};
   text-align: center;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `;
 
@@ -414,20 +411,18 @@ const InfoBar = styled.section`
   }
 
   dt {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   dd {
     margin: 0;
-    font-size: 14px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.bodyStrong}
   }
 
   dd small {
     margin-left: 8px;
-    font-size: 12px;
-    font-weight: 400;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -441,8 +436,7 @@ const InfoBar = styled.section`
     align-items: center;
     gap: 4px;
     margin-top: 4px;
-    font-size: 12px;
-    font-weight: 500;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.status.warning.fg};
   }
 `;
@@ -472,13 +466,11 @@ const Reasons = styled.ul`
   border: 1px solid ${({ theme }) => theme.colors.borderStrong};
   border-radius: ${({ theme }) => theme.radius.sm};
   background: #fff;
-  font-size: 14px;
-  line-height: 1.5;
+  ${({ theme }) => theme.typography.body}
 
   h3 {
     margin: 0;
-    font-size: 14px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.bodyStrong}
     color: ${({ theme }) => theme.colors.text};
   }
 `;
@@ -537,7 +529,7 @@ const AuditList = styled.ol`
 
   time,
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -550,7 +542,7 @@ const Sum = styled.div`
   gap: 8px 24px;
   white-space: nowrap;
   padding: 12px 4px 0;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   color: ${({ theme }) => theme.colors.textSub};
 
@@ -565,7 +557,7 @@ const Sum = styled.div`
   }
 
   .total b {
-    font-size: 16px;
+    ${({ theme }) => theme.typography.cardTitle}
   }
 `;
 
@@ -587,13 +579,12 @@ const Section = styled.div`
 
   h3 {
     margin: 0;
-    font-size: 14px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.bodyStrong}
   }
 
   p {
     margin: 0;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -623,13 +614,13 @@ const Choice = styled.button<{ $selected: boolean; $bad?: boolean }>`
       $selected ? theme.colors.primary : theme.colors.border};
   background: ${({ theme, $selected }) =>
     $selected ? theme.colors.primarySoft : "#fff"};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   text-align: left;
   color: ${({ theme, $bad }) =>
     $bad ? theme.colors.textMuted : theme.colors.text};
 
   code {
-    font-size: 11px;
+    ${({ theme }) => theme.typography.micro}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -652,13 +643,12 @@ const TableTop = styled.div`
 
   h2 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.cardTitle}
   }
 
   p {
     margin: 0;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -694,7 +684,7 @@ const PartLabel = styled.span`
   }
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -796,7 +786,7 @@ const BarDivider = styled.span`
 
 /** 삭제 예정 사유 */
 const BarNote = styled.span`
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 `;
 
@@ -1236,12 +1226,17 @@ const Warn = styled.p`
   border: 1px solid ${({ theme }) => theme.status.warning.border};
   background: ${({ theme }) => theme.status.warning.bg};
   color: ${({ theme }) => theme.status.warning.fg};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
 
   svg {
     flex: none;
     margin-top: 2px;
   }
+`;
+
+const DialogNote = styled.p`
+  margin-top: 0;
+  ${({ theme }) => theme.typography.bodySub}
 `;
 
 /** 문서 기본 정보(구분·서류 일자·거래처·차량) 고치기. [적용]은 저장 전 값으로만 바꿈 */
@@ -1323,9 +1318,9 @@ function HeaderDialog({
           </>
         }
       >
-        <p style={{ marginTop: 0, fontSize: 13 }}>
+        <DialogNote>
           적용한 내용은 화면에만 표시되고, 아래 ‘저장’을 눌러야 반영됩니다.
-        </p>
+        </DialogNote>
         {directionChanged && (
           <Warn role="alert">
             <Icon name="alert" size={15} />

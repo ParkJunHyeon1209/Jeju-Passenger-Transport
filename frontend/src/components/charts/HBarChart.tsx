@@ -40,7 +40,7 @@ export function HBarChart({ data, color, seriesName, unit, ariaLabel, rowHeight:
           {ticks.map((t) => (
             <g key={t}>
               <line x1={x(t)} x2={x(t)} y1={0} y2={data.length * ROW_H} stroke={theme.chart.grid} strokeWidth={1} />
-              <text x={x(t)} y={height - 6} fontSize={11} fill={theme.colors.textSub} textAnchor="middle">
+              <text x={x(t)} y={height - 6} fontSize={theme.typeScale.micro.size} fill={theme.colors.textSub} textAnchor="middle">
                 {t}
               </text>
             </g>
@@ -57,7 +57,7 @@ export function HBarChart({ data, color, seriesName, unit, ariaLabel, rowHeight:
                   x={LABEL_W - 10}
                   y={y + ROW_H / 2}
                   dy="0.35em"
-                  fontSize={13}
+                  fontSize={theme.typeScale.bodySub.size}
                   fill={theme.colors.text}
                   textAnchor="end"
                 >
@@ -68,7 +68,7 @@ export function HBarChart({ data, color, seriesName, unit, ariaLabel, rowHeight:
                   x={end + 6}
                   y={y + ROW_H / 2}
                   dy="0.35em"
-                  fontSize={13}
+                  fontSize={theme.typeScale.bodySub.size}
                   fontWeight={600}
                   fill={theme.colors.text}
                   style={{ fontVariantNumeric: 'tabular-nums' }}

@@ -27,14 +27,12 @@ const Head = styled.div`
 
   h1 {
     margin: 0;
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 
   p {
     margin: 4px 0 0;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -45,7 +43,7 @@ const Summary = styled.div`
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.background};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -71,7 +69,7 @@ const Stack = styled.div`
 `;
 
 const Muted = styled.span`
-  font-size: 12px;
+  ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
@@ -120,8 +118,7 @@ const TodoCount = styled.span<{ $tone: StatusTone }>`
   height: 40px;
   border-radius: 8px;
   background: ${({ theme }) => theme.colors.background};
-  font-size: 18px;
-  font-weight: 800;
+  ${({ theme }) => theme.typography.sectionTitle}
   color: ${({ theme, $tone }) => theme.status[$tone].fg};
 `;
 
@@ -130,13 +127,13 @@ const TodoText = styled.span`
 
   strong {
     display: block;
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   small {
     display: block;
     margin-top: 2px;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `;
@@ -145,8 +142,7 @@ const TodoGo = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 13px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.label}
   white-space: nowrap;
   color: ${({ theme }) => theme.colors.primary};
 `;
@@ -174,7 +170,7 @@ const BarRow = styled.li`
   grid-template-columns: 64px minmax(0, 1fr) 40px;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
 
   b {
     text-align: right;
@@ -198,7 +194,7 @@ const BarFill = styled.span<{ $ratio: number }>`
 
 const Caveat = styled.p`
   margin: 12px 0 0;
-  font-size: 12px;
+  ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 

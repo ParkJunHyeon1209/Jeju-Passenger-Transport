@@ -42,8 +42,7 @@ const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boole
   border-radius: 6px;
   background: #fff;
   font: inherit;
-  font-size: 14px;
-  font-weight: 400;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.text};
   text-align: left;
   cursor: pointer;
@@ -100,7 +99,7 @@ const Item = styled.li<{ $active: boolean; $selected: boolean }>`
   gap: 12px;
   padding: 8px 10px;
   border-radius: 4px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   white-space: nowrap;
   cursor: pointer;
   color: ${({ theme, $selected }) => ($selected ? theme.colors.primary : theme.colors.text)};

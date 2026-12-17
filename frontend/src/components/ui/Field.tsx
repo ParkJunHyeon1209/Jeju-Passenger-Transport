@@ -1,11 +1,11 @@
 import styled from '@emotion/styled'
+import { theme } from '../../styles/theme'
 
 export const Label = styled.label`
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.label}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -14,7 +14,7 @@ const control = `
   padding: 0 12px;
   border-radius: 6px;
   font: inherit;
-  font-size: 14px;
+  ${theme.typography.body}
   background: #fff;
 `
 
@@ -41,7 +41,7 @@ export const Textarea = styled.textarea`
   border-radius: 6px;
   border: 1px solid ${({ theme }) => theme.colors.borderStrong};
   font: inherit;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   resize: none;
 
   &:focus {
@@ -55,7 +55,7 @@ export const Checkbox = styled.label`
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.text};
   cursor: pointer;
 

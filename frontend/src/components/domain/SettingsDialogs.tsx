@@ -24,14 +24,14 @@ const Grid2 = styled.div`
 
 const Hint = styled.p`
   margin: 0;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
   overflow-wrap: anywhere;
 `
 
 const Mono = styled(Textarea)`
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  ${({ theme }) => theme.typography.caption}
   line-height: 1.55;
 `
 

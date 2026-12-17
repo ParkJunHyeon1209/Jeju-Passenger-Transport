@@ -9,7 +9,7 @@ export const TableWrap = styled.div`
 export const Table = styled.table`
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   th,
   td {
@@ -21,8 +21,7 @@ export const Table = styled.table`
   }
 
   th {
-    font-size: 12px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.tag}
     color: ${({ theme }) => theme.colors.textSub};
     background: ${({ theme }) => theme.colors.surface};
     white-space: nowrap;
@@ -49,7 +48,7 @@ export const Table = styled.table`
 
   .code {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     white-space: nowrap;
   }
 `

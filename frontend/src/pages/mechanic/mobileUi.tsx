@@ -11,14 +11,12 @@ export const Stack = styled.div`
 
 export const MobileTitle = styled.h1`
   margin: 4px 0 0;
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  ${({ theme }) => theme.typography.mobileTitle}
 `
 
 export const MobileLead = styled.p`
   margin: 4px 0 0;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -38,13 +36,12 @@ export const PanelHead = styled.div`
 
   h2 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.cardTitle}
   }
 
   a,
   span {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -75,11 +72,11 @@ export const RowText = styled.div`
   min-width: 0;
 
   strong {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -88,7 +85,7 @@ export const BackLink = styled(Link)`
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -100,8 +97,7 @@ export const Notice = styled.p<{ $tone?: 'info' | 'warning' | 'danger' | 'succes
   border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme, $tone = 'info' }) => theme.status[$tone].bg};
   color: ${({ theme, $tone = 'info' }) => theme.status[$tone].fg};
-  font-size: 13px;
-  line-height: 1.5;
+  ${({ theme }) => theme.typography.bodySub}
 
   svg {
     flex-shrink: 0;

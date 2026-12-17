@@ -39,8 +39,7 @@ const NewBanner = styled.button`
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.status.info.bg};
   color: ${({ theme }) => theme.status.info.fg};
-  font-size: 14px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.bodyStrong}
   margin-bottom: 12px;
 `
 
@@ -50,7 +49,7 @@ const Who = styled.div`
   gap: 2px;
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -61,7 +60,7 @@ const Summary = styled.p`
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
