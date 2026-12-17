@@ -6,7 +6,7 @@ import { Badge, DirectionLabel, DocStatusBadge, IssueCountBadge, ReadStatusBadge
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { Dropdown } from '@/components/ui/Dropdown'
+import { FilterChips } from '@/components/ui/FilterChips'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -65,10 +65,33 @@ const Summary = styled.p`
   b {
     color: ${({ theme }) => theme.colors.text};
   }
+
+  b.alert {
+    color: ${({ theme }) => theme.status.danger.fg};
+  }
+`
+
+const Sep = styled.span`
+  margin: 0 4px;
+  color: ${({ theme }) => theme.colors.borderStrong};
 `
 
 const Grow = styled.div`
   flex: 1;
+`
+
+/** 검색칸은 고정 폭. 남는 자리는 새로고침 버튼을 오른쪽으로 미는 데 씀 */
+const SearchBox = styled.div`
+  flex: 0 1 480px;
+  min-width: 240px;
+`
+
+/** 입고·출고 칩 앞 색 점. 차트·목록의 입고·출고 표시와 같은 색 */
+const Dot = styled.span<{ $direction: 'IN' | 'OUT' }>`
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
 `
 
 function matches(doc: DocumentSummary, keyword: string) {
@@ -131,7 +154,7 @@ export function ReviewListPage() {
       <Card style={{ marginTop: 16 }}>
         <div style={{ padding: 16 }}>
           <Toolbar>
-            <Grow>
+            <SearchBox>
               <Input
                 type="search"
                 placeholder="문서번호·거래처·차량번호·등록자 검색"
@@ -139,17 +162,18 @@ export function ReviewListPage() {
                 onChange={(e) => setKeyword(e.target.value)}
                 aria-label="문서 검색"
               />
-            </Grow>
-            <Dropdown
+            </SearchBox>
+            <FilterChips
               value={direction}
               onChange={setDirection}
               aria-label="구분"
               options={[
-                { value: 'ALL', label: '입고·출고 전체' },
-                { value: 'IN', label: '입고' },
-                { value: 'OUT', label: '출고' },
+                { value: 'ALL', label: '전체' },
+                { value: 'IN', label: '입고', mark: <Dot $direction="IN" /> },
+                { value: 'OUT', label: '출고', mark: <Dot $direction="OUT" /> },
               ]}
             />
+            <Grow />
             <Button icon="refresh" onClick={() => refetch()}>
               새로고침
             </Button>
@@ -157,14 +181,11 @@ export function ReviewListPage() {
 
           {filter === 'REVIEW_PENDING' && pendingDocs && pendingDocs.length > 0 && (
             <Summary aria-label="검토 대기 내역">
-              검토 대기 <b>{pendingDocs.length}건</b> =
-              <Badge tone="danger" icon="alert">
-                확인 필요 {blockedCount}건
-              </Badge>
-              +
-              <Badge tone="success" icon="check">
-                승인 가능 {pendingDocs.length - blockedCount}건
-              </Badge>
+              검토 대기 <b>{pendingDocs.length}건</b>
+              <Sep aria-hidden="true">·</Sep>
+              확인 필요 <b className="alert">{blockedCount}건</b>
+              <Sep aria-hidden="true">·</Sep>
+              승인 가능 <b>{pendingDocs.length - blockedCount}건</b>
             </Summary>
           )}
 
