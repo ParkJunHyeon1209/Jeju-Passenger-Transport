@@ -32,8 +32,8 @@ Python 3.12를 설치했는데도 `py -3.12`가 찾지 못하면, 아래 명령�
 
 | 순서 | 할 일 | 왜 하나 | 성공하면 보이는 것 |
 |---|---|---|---|
-| 1 | `npm run db:setup` | 연습용 DB를 만들고 켬 | `PostgreSQL 준비됨` |
-| 2 | `echo "VITE_API_MOCKING=disabled" > frontend/.env.development.local` | 화면을 실제 백엔드에 연결 | 아무것도 안 나오면 성공 |
+| 1 | `npm run db:setup` | 개발 DB를 만들고 켬 | `PostgreSQL 준비됨` |
+| 2 | `echo "VITE_API_MOCKING=disabled" > frontend/.env.development.local` | 목데이터를 끄고 실제 백엔드를 쓰게 함 | 아무것도 안 나오면 성공 |
 | 3 | `py -3.12 -m venv /c/devtools/paddleocr-venv-test` | OCR 전용 Python 환경을 만듦 | 아무것도 안 나오면 성공 |
 | 4 | `/c/devtools/paddleocr-venv-test/Scripts/python.exe -m pip install -r scripts/ocr/requirements.txt` | OCR 프로그램 설치 (약 1GB) | `Successfully installed` |
 
@@ -75,6 +75,7 @@ bash scripts/ai-setup.sh
 
 | 문서 | 내용 |
 |---|---|
+| [flows.md](flows.md) | 누가 어떤 순서로 무엇을 하는지, 잘못됐을 때 어떻게 되는지 |
 | [database.md](database.md) | DB에 접속하는 방법과 테이블·칼럼 설명 |
 | [local-dev.md](local-dev.md) | 설정값을 바꾸거나 AI·OCR을 켜는 방법 |
 | [spec.md](spec.md) | 서비스가 동작하는 방식 |
