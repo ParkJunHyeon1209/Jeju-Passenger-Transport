@@ -679,35 +679,74 @@ const Detail = styled.div`
   }
 `;
 
-const DetailGrid = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(240px, 1fr);
-  gap: 16px 28px;
+/** 펼친 칸(시안 B): 위에 판단 근거, 아래에 할 일을 모은 작업 막대 */
+const DetailStack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+`;
 
+/** 작업 막대: 코드 직접 찾기 · 다음부터 자동 연결 | 부품 아님 · 줄 삭제 를 한 줄에 */
+const ActionBar = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid ${({ theme }) => theme.colors.borderStrong};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: #fff;
+
+  > input {
+    flex: 1 1 280px;
+    width: auto;
+    height: 36px;
+  }
+
+  button {
+    height: 36px;
+  }
+
+  /* 검색 결과는 막대 안 맨 아래 한 줄 전체 */
+  > .results {
+    flex-basis: 100%;
+  }
+
+  /* 좁은 화면: 1줄 검색칸 전체, 2줄 왼쪽 자동 연결 · 오른쪽 버튼 */
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    > input {
+      flex-basis: 100%;
+    }
+
+    > .divider {
+      display: none;
+    }
   }
 `;
 
-/** 펼친 줄 오른쪽: 기억·부품 아님·줄 삭제를 오른쪽 끝에 맞춤 */
-const DetailSide = styled.div`
+/** 막대 오른쪽 버튼 묶음: 줄이 넘어가도 둘이 함께 오른쪽에 */
+const BarButtons = styled.span`
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  font-size: 13px;
+  gap: 8px;
+  margin-left: auto;
 `;
 
-/** 줄 삭제: 오른쪽 아래, 왼쪽 ‘표준코드 직접 찾기’ 칸과 같은 높이 */
-const DeleteRow = styled.div<{ $besideSearch: boolean }>`
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  align-self: stretch;
-  min-height: 40px;
-  margin-top: auto;
-  /* 검색 칸(Section) 아래 여백만큼 올려 같은 줄에 맞춤 */
-  margin-bottom: ${({ $besideSearch }) => ($besideSearch ? "18px" : "0")};
+/** 막대 안 빈 공간(오른쪽으로 밀기) */
+const BarGrow = styled.span`
+  flex: 1;
+`;
+
+/** 막대 안 세로 구분선 */
+const BarDivider = styled.span`
+  width: 1px;
+  height: 24px;
+  background: ${({ theme }) => theme.colors.border};
+`;
+
+/** 삭제 예정 사유 */
+const BarNote = styled.span`
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSub};
 `;
 
 const Foot = styled.div`
@@ -983,7 +1022,7 @@ interface LineDetailProps {
   onUndoRemove: () => void;
 }
 
-/** 줄을 눌렀을 때 펼쳐지는 칸: 왼쪽 코드 직접 찾기 → 그 아래 판단 근거, 오른쪽 기억·부품 아님·줄 삭제 */
+/** 줄을 눌렀을 때 펼쳐지는 칸(시안 B): 위에 판단 근거, 아래 작업 막대(코드 찾기·자동 연결·부품 아님·줄 삭제) */
 function LineDetail({
   doc,
   item,
@@ -1011,97 +1050,97 @@ function LineDetail({
       .slice(0, 6);
   }, [parts, search]);
 
+  const reasonList = (
+    <Reasons aria-label="판단 근거">
+      <h3>판단 근거</h3>
+      {reasons.length === 0 && (
+        <ReasonItem $tone="ok">따로 확인할 것이 없어요.</ReasonItem>
+      )}
+      {reasons.map((r) => (
+        <ReasonItem key={r.text} $tone={r.tone}>
+          <Icon
+            name={
+              r.tone === "ok"
+                ? "check"
+                : r.tone === "warn"
+                  ? "alert"
+                  : "alertCircle"
+            }
+            size={14}
+          />
+          {r.text}
+        </ReasonItem>
+      ))}
+    </Reasons>
+  );
+
   return (
     <Detail>
-      <DetailGrid>
-        <div>
-          {editable && !notPart && !removed && (
-            <Section>
-              <Input
-                type="search"
-                placeholder="다른 표준코드 직접 찾기 (품명·코드)"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label={`${item.lineNo}번 줄 표준코드 직접 찾기`}
-              />
-              {results.length > 0 && (
-                <Choices>
-                  {results.map((p) => (
-                    <Choice
-                      key={p.id}
-                      type="button"
-                      $selected={
-                        (draft?.kind ? draft.partId : (draft?.partId ?? item.partId)) ===
-                        p.id
-                      }
-                      onClick={() => {
-                        onDraft({ partId: p.id });
-                        setSearch("");
-                      }}
-                    >
-                      {p.name} <code>{p.code}</code>
-                    </Choice>
-                  ))}
-                </Choices>
-              )}
-            </Section>
-          )}
-          <Reasons aria-label="판단 근거">
-            <h3>판단 근거</h3>
-            {reasons.length === 0 && (
-              <ReasonItem $tone="ok">따로 확인할 것이 없어요.</ReasonItem>
-            )}
-            {reasons.map((r) => (
-              <ReasonItem key={r.text} $tone={r.tone}>
-                <Icon
-                  name={
-                    r.tone === "ok"
-                      ? "check"
-                      : r.tone === "warn"
-                        ? "alert"
-                        : "alertCircle"
-                  }
-                  size={14}
-                />
-                {r.text}
-              </ReasonItem>
-            ))}
-          </Reasons>
-        </div>
+      <DetailStack>
+        {reasonList}
         {editable && removed && (
-          <DetailSide>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-              삭제 예정 · 사유: {draft?.removeReason}
-            </p>
+          <ActionBar>
+            <BarNote>삭제 예정 · 사유: {draft?.removeReason}</BarNote>
+            <BarGrow />
             <Button size="sm" icon="refresh" onClick={onUndoRemove}>
               삭제 취소
             </Button>
-          </DetailSide>
+          </ActionBar>
         )}
         {editable && !removed && (
-          <DetailSide>
-            {!notPart && (
-              <Checkbox>
-                <input
-                  type="checkbox"
-                  checked={Boolean(draft?.remember)}
-                  disabled={!picked}
-                  onChange={(e) => onDraft({ remember: e.target.checked })}
+          <ActionBar aria-label={`${item.lineNo}번 줄 작업`} role="group">
+            {notPart ? null : (
+              <>
+                <Input
+                  type="search"
+                  placeholder="다른 표준코드 직접 찾기 (품명·코드)"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label={`${item.lineNo}번 줄 표준코드 직접 찾기`}
                 />
-                기억: 고른 코드를 다음부터 자동 연결
-              </Checkbox>
+                <Checkbox title="고른 코드를 이 서류 표기에 기억해 다음부터 자동으로 연결합니다">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft?.remember)}
+                    disabled={!picked}
+                    onChange={(e) => onDraft({ remember: e.target.checked })}
+                  />
+                  다음부터 자동 연결
+                </Checkbox>
+                <BarDivider className="divider" aria-hidden="true" />
+              </>
             )}
-            <Button size="sm" onClick={() => onNotPart(!notPart)}>
-              {notPart ? "부품 아님 해제" : "부품 아님으로 표시"}
-            </Button>
-            <DeleteRow $besideSearch={!notPart}>
+            <BarButtons>
+              <Button size="sm" icon="minusCircle" onClick={() => onNotPart(!notPart)}>
+                {notPart ? "부품 아님 해제" : "부품 아님"}
+              </Button>
               <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
                 줄 삭제
               </Button>
-            </DeleteRow>
-          </DetailSide>
+            </BarButtons>
+            {!notPart && results.length > 0 && (
+              <Choices className="results">
+                {results.map((p) => (
+                  <Choice
+                    key={p.id}
+                    type="button"
+                    $selected={
+                      (draft?.kind ? draft.partId : (draft?.partId ?? item.partId)) ===
+                      p.id
+                    }
+                    onClick={() => {
+                      onDraft({ partId: p.id });
+                      setSearch("");
+                    }}
+                  >
+                    {p.name} <code>{p.code}</code>
+                  </Choice>
+                ))}
+              </Choices>
+            )}
+          </ActionBar>
         )}
-      </DetailGrid>
+      </DetailStack>
     </Detail>
   );
 }
