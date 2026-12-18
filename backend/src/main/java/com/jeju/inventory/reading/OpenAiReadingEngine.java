@@ -31,7 +31,8 @@ import org.springframework.web.client.RestClient;
  * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② OCR 서버(PaddleOCR)로 글자 읽기
  * (출고는 구글 Vision, 2026-12-18. 구글이 실패하면 OCR 서버) →
  * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리거나 출고 서류에
- * 차량이 두 대 이상 적혀 있으면 읽지 않고 다시 찍게 한다. OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
+ * 차량이 두 대 이상 적혀 있으면 읽지 않고 다시 찍게 한다. ④ 단가 칸 없이 금액만 적힌 줄은 금액÷수량(반올림)으로 단가를 채운다
+ * (UnitPriceFromAmount, 2026-12-18). OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
  */
 @Component
@@ -119,6 +120,12 @@ public class OpenAiReadingEngine implements ReadingEngine {
             }
             result = guarded.result();
         }
+        // OCR 검사를 거친 금액으로 계산해야 AI가 쓴 숫자를 그대로 나누지 않는다(2026-12-18)
+        UnitPriceFromAmount.Filled filled = UnitPriceFromAmount.apply(result);
+        if (!filled.changes().isEmpty()) {
+            log.put("금액으로_계산한_단가", filled.changes());
+        }
+        result = filled.result();
         return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
     }
