@@ -54,6 +54,9 @@ class RetakeAndOcrReadingTest extends ApiTest {
     /** 작업 내용·고장 증상 줄을 품목에서 빼는 문장(2026-12-18). V7이 개발 DB에 넣는 문장과 같아야 한다 */
     private static final String SKIP_WORK_LINES = "정비일지·메모에서 작업 내용이나 고장 증상(예: 감속기 오일 교환, 사이드 미러 파손, "
             + "출입문 작동 불량)처럼 쓴 부품과 수량이 아닌 줄은 품목에 넣지 않습니다. ";
+    /** 영수증 금액을 단가 칸이 아닌 금액 칸에 쓰게 하는 문장(2026-12-18). V8이 개발 DB에 넣는 문장과 같아야 한다 */
+    private static final String LINE_AMOUNT = "줄마다 금액(수량×단가) 칸이 있으면 그 숫자를 금액에 씁니다. "
+            + "단가 칸 없이 금액만 적힌 서류(영수증 등)는 금액에만 쓰고 단가는 null로 둡니다. 직접 나누어 계산하지 않습니다. ";
 
     @Autowired
     private DocumentRegistrationService registration;
@@ -116,6 +119,34 @@ class RetakeAndOcrReadingTest extends ApiTest {
         fake.stop(0);
         TOUCHED.forEach(k -> setting(k, k.defaultValue()));
         googleOcr.useKeySource(null);
+    }
+
+    // ───── 단가 칸 없이 금액만 적힌 영수증(2026-12-18) ─────
+
+    @Test
+    void 금액만_적힌_영수증은_금액을_수량으로_나눈_값이_단가로_저장되고_근거가_판독_로그에_남는다() throws Exception {
+        ocrAnswer.set(ocr(0.97, "영수증", "신제주부품", "2026-12-18 09:42", "품명", "수량", "금액",
+                "캐빈필터", "2", "19,800", "브레이크 오일 1L", "3", "27,000", "합계(부가세 포함)", "46,800"));
+        aiContent.set("""
+                {"문서종류":"영수증","거래처":"신제주부품","일자":"2026-12-18","판독상태":"성공",
+                 "품목":[{"원문품명":"캐빈필터","수량":2,"단가":null,"금액":19800},
+                         {"원문품명":"브레이크 오일 1L","수량":3,"단가":null,"금액":27000}]}""");
+        long id = registerPhoto(mechanic(), "IN", jpeg(page(1600, 1100)));
+
+        assertThat(count("""
+                SELECT COUNT(*) FROM document_items WHERE document_id = %d
+                  AND ((line_no = 1 AND quantity = 2 AND unit_price = 9900)
+                    OR (line_no = 2 AND quantity = 3 AND unit_price = 9000))""".formatted(id))).isEqualTo(2);
+        assertThat(aiRaw(id).at("/금액으로_계산한_단가/0/계산").asText()).isEqualTo("19800 ÷ 2 = 9900");
+        assertThat(aiRaw(id).at("/금액으로_계산한_단가/1/계산").asText()).isEqualTo("27000 ÷ 3 = 9000");
+    }
+
+    @Test
+    void 단가가_적힌_거래명세서는_그대로_단가가_저장되고_계산_기록이_없다() throws Exception {
+        long id = registerPhoto(mechanic(), "IN", jpeg(page(1600, 1100))); // 기본: 후미등 1개 단가 61,200
+        assertThat(count("SELECT COUNT(*) FROM document_items WHERE document_id = %d AND unit_price = 61200"
+                .formatted(id))).isEqualTo(1);
+        assertThat(aiRaw(id).has("금액으로_계산한_단가")).isFalse();
     }
 
     // ───── 출고 서류는 구글 Vision으로 읽기(2026-12-18) ─────
@@ -281,6 +312,37 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(count("SELECT COUNT(*) FROM document_items WHERE document_id = %d".formatted(id))).isEqualTo(1);
         // 빠진 줄도 OCR 글자는 판독 로그에 남아 관리팀이 사진과 함께 볼 수 있다
         assertThat(aiRaw(id).at("/OCR/줄").toString()).contains("감속기 오일 교환");
+    }
+
+    @Test
+    void 개발_DB에_저장된_예전_판독_지시문에도_V8이_코드와_같은_금액_문장을_넣는다() throws Exception {
+        String v8 = migration("V8__read_prompt_line_amount.sql");
+        // OCR을 쓸 때(칸 나누기)와 OCR 없이 AI가 사진만 읽을 때 지시문 둘 다
+        for (SettingKey key : List.of(SettingKey.AI_OCR_READ_PROMPT, SettingKey.AI_READ_PROMPT)) {
+            String now = key.defaultValue();
+            assertThat(now).as(key.key()).contains(LINE_AMOUNT).contains(",\"금액\":0}]}");
+            String before = now.replace(LINE_AMOUNT, "").replace("수량·단가·금액은", "수량과 단가는")
+                    .replace(",\"금액\":0}]}", "}]}");
+            try {
+                setting(key, before);
+                jdbc.sql(v8).update();
+                assertThat(stored(key)).as(key.key()).isEqualTo(now);
+                jdbc.sql(v8).update();
+                assertThat(stored(key)).as(key.key()).isEqualTo(now); // 두 번 들어가지 않는다
+
+                // 관리자가 고쳐 기준 문장이 없는 지시문은 그대로 둔다
+                setting(key, "관리자가 직접 쓴 지시문");
+                jdbc.sql(v8).update();
+                assertThat(stored(key)).isEqualTo("관리자가 직접 쓴 지시문");
+            } finally {
+                setting(key, now);
+            }
+        }
+    }
+
+    private String stored(SettingKey key) {
+        return jdbc.sql("SELECT value FROM settings WHERE key = :key").param("key", key.key())
+                .query(String.class).single();
     }
 
     private String migration(String file) throws java.io.IOException {

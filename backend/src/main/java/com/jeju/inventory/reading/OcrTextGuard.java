@@ -15,7 +15,7 @@ import java.util.Map;
  *       비슷한 것도 없으면 품번·거래처·차량번호는 비우고, 품명(빈칸 불가)은 그대로 둔 채 판독상태를 '일부'로 한다</li>
  *   <li>일자: OCR에 있는 일자와 월·일(적혀 있으면 연도까지)이 같으면 OCR 글자로 둔다. AI가 없는 연도를 붙였으면 OCR 글자로
  *       되돌아간다. 같은 일자가 OCR에 없으면 비우고 '일부'로 한다(비슷한 다른 날짜로 바꾸지 않음)</li>
- *   <li>수량·단가: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
+ *   <li>수량·단가·금액: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
  * </ul>
  * 바꾼 것은 모두 changes로 돌려주어 판독 로그(ai_raw)에 남긴다.
  */
@@ -52,9 +52,11 @@ public final class OcrTextGuard {
             Fixed partNo = fixText(at + "품번", line.rawPartNo(), texts, pieces, changes);
             BigDecimal quantity = checkNumber(at + "수량", line.quantity(), allText, changes);
             BigDecimal unitPrice = checkNumber(at + "단가", line.unitPrice(), allText, changes);
+            // 금액은 단가를 계산하는 데 쓰이므로 수량·단가처럼 OCR에 있는 숫자만 믿는다(2026-12-18)
+            BigDecimal amount = checkNumber(at + "금액", line.amount(), allText, changes);
             partial |= name.lost() || partNo.lost() || !same(quantity, line.quantity())
-                    || !same(unitPrice, line.unitPrice());
-            lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice));
+                    || !same(unitPrice, line.unitPrice()) || !same(amount, line.amount());
+            lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount));
         }
 
         ReadResult.Outcome outcome = r.outcome();
