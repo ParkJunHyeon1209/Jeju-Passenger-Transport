@@ -76,6 +76,8 @@ app:
     azure-container: ${APP_PHOTO_AZURE_CONTAINER:photos}
   ai:
     api-key: ${APP_AI_API_KEY:}
+  google-vision:
+    api-key: ${GOOGLE_VISION_API_KEY:}   # 출고 서류 OCR(구글 Vision). ai.env에 함께 적는다
   reading:
     # 판독 작업·정비원 미확인 자동 넘김 같은 백그라운드 작업
     scheduler-enabled: ${APP_READING_SCHEDULER_ENABLED:true}

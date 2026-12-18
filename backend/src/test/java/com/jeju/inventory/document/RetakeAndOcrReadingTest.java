@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jeju.inventory.reading.GoogleVisionOcrClient;
 import com.jeju.inventory.reading.PhotoQuality;
 import com.jeju.inventory.reading.ReadResult;
 import com.jeju.inventory.setting.SettingKey;
+import com.jeju.inventory.setting.SettingService;
 import com.jeju.inventory.support.ApiTest;
 import com.sun.net.httpserver.HttpServer;
 import java.awt.Color;
@@ -43,12 +45,28 @@ import org.springframework.mock.web.MockMultipartFile;
 class RetakeAndOcrReadingTest extends ApiTest {
 
     private static final List<SettingKey> TOUCHED = List.of(SettingKey.READING_MODE, SettingKey.AI_BASE_URL,
-            SettingKey.OCR_BASE_URL, SettingKey.OCR_MIN_CONFIDENCE);
+            SettingKey.OCR_BASE_URL, SettingKey.OCR_MIN_CONFIDENCE, SettingKey.OCR_GOOGLE_URL,
+            SettingKey.OCR_OUTBOUND_ENGINE, SettingKey.OCR_OUTBOUND_MIN_CONFIDENCE);
+    private static final String GOOGLE_KEY = "test-google-key";
+    /** 칸 나누기 지시문에 더한 문장(2026-12-18). V6이 개발 DB에 넣는 문장과 글자 하나까지 같아야 한다 */
+    private static final String QUANTITY_SPLIT = "한 줄에 품명과 수량이 붙어 있으면(예: 사이드 미러 1, 브레이크 패드앞 2개, "
+            + "기어오일 6L) 줄 끝의 숫자는 수량 칸에, 그 앞의 글자만 원문품명에 씁니다. 수량 뒤의 단위(개·EA·L)는 원문품명에 넣지 않습니다. ";
+    /** 작업 내용·고장 증상 줄을 품목에서 빼는 문장(2026-12-18). V7이 개발 DB에 넣는 문장과 같아야 한다 */
+    private static final String SKIP_WORK_LINES = "정비일지·메모에서 작업 내용이나 고장 증상(예: 감속기 오일 교환, 사이드 미러 파손, "
+            + "출입문 작동 불량)처럼 쓴 부품과 수량이 아닌 줄은 품목에 넣지 않습니다. ";
 
     @Autowired
     private DocumentRegistrationService registration;
     @Autowired
     private DocumentReadApplier applier;
+    @Autowired
+    private GoogleVisionOcrClient googleOcr;
+    @Autowired
+    private SettingService settingService;
+    private final AtomicReference<String> googleAnswer = new AtomicReference<>();
+    private final AtomicReference<String> googleKeySent = new AtomicReference<>();
+    private final AtomicInteger googleStatus = new AtomicInteger(200);
+    private final AtomicInteger googleCalls = new AtomicInteger();
 
     private HttpServer fake;
     private final AtomicReference<String> ocrAnswer = new AtomicReference<>();
@@ -73,11 +91,18 @@ class RetakeAndOcrReadingTest extends ApiTest {
             reply(ex, json.writeValueAsString(Map.of("choices",
                     List.of(Map.of("message", Map.of("content", aiContent.get()))))));
         });
+        fake.createContext("/v1/images:annotate", ex -> {
+            googleCalls.incrementAndGet();
+            googleKeySent.set(ex.getRequestHeaders().getFirst("X-goog-api-key"));
+            ex.getRequestBody().readAllBytes();
+            reply(ex, googleStatus.get(), googleAnswer.get());
+        });
         fake.start();
         String base = "http://127.0.0.1:" + fake.getAddress().getPort();
         setting(SettingKey.READING_MODE, "AI");
         setting(SettingKey.AI_BASE_URL, base + "/v1");
         setting(SettingKey.OCR_BASE_URL, base);
+        setting(SettingKey.OCR_GOOGLE_URL, base + "/v1");
         ocrAnswer.set(ocr(0.97, "한라부품상사", "후미등", "92401-E130", "1", "61,200"));
         aiContent.set("""
                 ```json
@@ -90,6 +115,192 @@ class RetakeAndOcrReadingTest extends ApiTest {
     void stopFakeServers() {
         fake.stop(0);
         TOUCHED.forEach(k -> setting(k, k.defaultValue()));
+        googleOcr.useKeySource(null);
+    }
+
+    // ───── 출고 서류는 구글 Vision으로 읽기(2026-12-18) ─────
+
+    @Test
+    void 출고_서류는_구글로_읽고_입고는_그대로_OCR_서버로_읽는다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleAnswer.set(google(0.98, "2026.12.18", "79아3105", "브레이크 패드앞 2개"));
+        MockHttpSession mech = mechanic();
+
+        long out = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(googleCalls.get()).isEqualTo(1);
+        assertThat(ocrCalls.get()).isZero();
+        assertThat(googleKeySent.get()).isEqualTo(GOOGLE_KEY); // 열쇠는 주소가 아니라 머리글로
+        assertThat(aiRequest.get()).contains("OCR 글자 줄").contains("브레이크 패드앞 2개");
+        JsonNode log = aiRaw(out);
+        assertThat(log.at("/OCR/엔진").asText()).isEqualTo("구글 Vision");
+        assertThat(log.at("/OCR/기준_자신감").asDouble()).isEqualTo(0.75);
+        assertThat(log.at("/OCR/줄")).hasSize(3);
+        assertThat(log.toString()).doesNotContain(GOOGLE_KEY); // 열쇠는 판독 로그에 남지 않는다
+        assertThat(read(mech, "/api/documents/mine/" + out).get("readStatus").asText()).isEqualTo("DONE");
+
+        // 그대로여야 하는 것: 입고는 OCR 서버(PaddleOCR)와 기준 86
+        long in = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
+        assertThat(googleCalls.get()).isEqualTo(1);
+        assertThat(ocrCalls.get()).isEqualTo(1);
+        assertThat(aiRaw(in).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
+        assertThat(aiRaw(in).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.86);
+    }
+
+    @Test
+    void 구글로_읽은_출고_서류는_기준_75로_다시_찍기를_정한다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        MockHttpSession mech = mechanic();
+
+        // 86보다 낮아도 75 이상이면 읽는다(실제 사진 9장 중 가장 낮은 81이 막히지 않게)
+        googleAnswer.set(google(0.81, "2026.12.18", "브레이크 패드앞 2개"));
+        long ok = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(read(mech, "/api/documents/mine/" + ok).get("readStatus").asText()).isEqualTo("DONE");
+
+        googleAnswer.set(google(0.70, "2026.12.18", "브레이크 패드앞 2개"));
+        int aiBefore = aiCalls.get();
+        long low = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(read(mech, "/api/documents/mine/" + low).get("retakeReason").asText())
+                .isEqualTo(SettingKey.RETAKE_UNREADABLE.defaultValue());
+        assertThat(aiCalls.get()).isEqualTo(aiBefore);
+        assertThat(aiRaw(low).get("판정").asText()).isEqualTo("글자 못 읽음");
+
+        // 관리자가 기준을 바꾸면 그 값으로 판정하고, 그때 기준이 로그에 남는다
+        setting(SettingKey.OCR_OUTBOUND_MIN_CONFIDENCE, "65");
+        long relaxed = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(read(mech, "/api/documents/mine/" + relaxed).get("readStatus").asText()).isEqualTo("DONE");
+        assertThat(aiRaw(relaxed).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.65);
+    }
+
+    @Test
+    void 구글이_실패하면_OCR_서버로_읽고_이유를_판독_로그에_남긴다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleStatus.set(403);
+        googleAnswer.set("{\"error\":{\"code\":403,\"message\":\"Cloud Vision API has not been used in project\"}}");
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+
+        assertThat(googleCalls.get()).isEqualTo(1);
+        assertThat(ocrCalls.get()).isEqualTo(1);
+        assertThat(read(mech, "/api/documents/mine/" + id).get("readStatus").asText()).isEqualTo("DONE");
+        JsonNode log = aiRaw(id);
+        assertThat(log.get("구글_실패").asText()).contains("403").contains("Cloud Vision API has not been used");
+        assertThat(log.at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
+        assertThat(log.at("/OCR/기준_자신감").asDouble()).isEqualTo(0.86);
+    }
+
+    @Test
+    void 구글이_실패하고_OCR_서버도_없으면_판독_실패로_남는다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleStatus.set(429);
+        googleAnswer.set("{\"error\":{\"code\":429,\"message\":\"Quota exceeded\"}}");
+        setting(SettingKey.OCR_BASE_URL, "");
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        JsonNode doc = read(mech, "/api/documents/mine/" + id);
+        assertThat(doc.get("readStatus").asText()).isEqualTo("FAILED");
+        assertThat(doc.get("retakeReason").isNull()).isTrue(); // 사진 탓이 아니라 다시 찍기가 아니다
+        assertThat(aiCalls.get()).isZero();
+    }
+
+    @Test
+    void 구글_열쇠가_없거나_설정이_PADDLE이면_구글을_부르지_않는다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long noKey = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(googleCalls.get()).isZero();
+        assertThat(aiRaw(noKey).get("구글_건너뜀").asText()).contains("GOOGLE_VISION_API_KEY");
+        assertThat(aiRaw(noKey).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
+
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        setting(SettingKey.OCR_OUTBOUND_ENGINE, "PADDLE");
+        long paddle = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        assertThat(googleCalls.get()).isZero();
+        assertThat(aiRaw(paddle).has("구글_건너뜀")).isFalse(); // 일부러 고른 것이라 건너뛴 게 아니다
+        assertThat(aiRaw(paddle).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
+    }
+
+    @Test
+    void 구글이_품명과_수량을_한_줄로_줘도_수량_칸으로_나뉜다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleAnswer.set(google(0.95, "2026-12-08", "3106", "리덕션 기어오일 6L", "사이드 미러 1"));
+        // 지시문대로 AI가 줄 끝 숫자를 수량 칸으로 나눴다고 하자
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", "3106", "일자", "2026-12-08",
+                "판독상태", "성공", "품목", List.of(Map.of("원문품명", "리덕션 기어오일", "수량", 6),
+                        Map.of("원문품명", "사이드 미러", "수량", 1)))));
+        long id = registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
+
+        assertThat(aiRequest.get()).contains(QUANTITY_SPLIT).contains("사이드 미러 1");
+        // 줄 안의 글자를 나눈 것이라 OCR 글자 맞추기가 품명·수량을 지우지 않는다
+        assertThat(count("""
+                SELECT COUNT(*) FROM document_items WHERE document_id = %d
+                  AND ((line_no = 1 AND raw_name = '리덕션 기어오일' AND quantity = 6)
+                    OR (line_no = 2 AND raw_name = '사이드 미러' AND quantity = 1))""".formatted(id))).isEqualTo(2);
+        assertThat(aiRaw(id).has("OCR로_맞춘_칸")).isFalse();
+    }
+
+    @Test
+    void 개발_DB에_저장된_예전_칸_나누기_지시문에도_V6_V7이_코드와_같은_문장을_넣는다() throws Exception {
+        String now = SettingKey.AI_OCR_READ_PROMPT.defaultValue();
+        assertThat(now).contains(QUANTITY_SPLIT).contains(SKIP_WORK_LINES);
+        String v6 = migration("V6__ocr_prompt_quantity_split.sql");
+        String v7 = migration("V7__ocr_prompt_skip_work_lines.sql");
+        try {
+            // 두 문장이 생기기 전 저장된 지시문 → V6, V7 차례로 실행하면 코드 기본값과 글자 하나까지 같다
+            setting(SettingKey.AI_OCR_READ_PROMPT, now.replace(QUANTITY_SPLIT, "").replace(SKIP_WORK_LINES, ""));
+            jdbc.sql(v6).update();
+            jdbc.sql(v7).update();
+            assertThat(storedPrompt()).isEqualTo(now);
+            jdbc.sql(v6).update();
+            jdbc.sql(v7).update();
+            assertThat(storedPrompt()).isEqualTo(now); // 두 번 들어가지 않는다
+
+            // V6만 실행된 개발 DB(2026-12-18 사용자 PC)에도 V7 문장만 더해진다
+            setting(SettingKey.AI_OCR_READ_PROMPT, now.replace(SKIP_WORK_LINES, ""));
+            jdbc.sql(v7).update();
+            assertThat(storedPrompt()).isEqualTo(now);
+
+            // 관리자가 고쳐 기준 문장이 없는 지시문은 그대로 둔다
+            setting(SettingKey.AI_OCR_READ_PROMPT, "관리자가 직접 쓴 지시문");
+            jdbc.sql(v6).update();
+            jdbc.sql(v7).update();
+            assertThat(storedPrompt()).isEqualTo("관리자가 직접 쓴 지시문");
+        } finally {
+            setting(SettingKey.AI_OCR_READ_PROMPT, now);
+        }
+    }
+
+    @Test
+    void 작업_내용_줄은_품목에_넣지_말라고_AI에_알리고_입고의_공임_줄은_그대로_남기라고_한다() throws Exception {
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleAnswer.set(google(0.95, "2026-12-08", "3106", "감속기 오일 교환", "사이드 미러 1"));
+        // 지시문대로 AI가 작업 내용 줄을 빼고 부품 줄만 돌려줬다고 하자
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", "3106", "일자", "2026-12-08",
+                "판독상태", "성공", "품목", List.of(Map.of("원문품명", "사이드 미러", "수량", 1)))));
+        long id = registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
+
+        assertThat(aiRequest.get()).contains(SKIP_WORK_LINES).contains("운반비·공임 같은 줄도 빼지 않습니다");
+        assertThat(count("SELECT COUNT(*) FROM document_items WHERE document_id = %d".formatted(id))).isEqualTo(1);
+        // 빠진 줄도 OCR 글자는 판독 로그에 남아 관리팀이 사진과 함께 볼 수 있다
+        assertThat(aiRaw(id).at("/OCR/줄").toString()).contains("감속기 오일 교환");
+    }
+
+    private String migration(String file) throws java.io.IOException {
+        return new String(getClass().getResourceAsStream("/db/migration/" + file).readAllBytes(), StandardCharsets.UTF_8);
+    }
+
+    private String storedPrompt() {
+        return jdbc.sql("SELECT value FROM settings WHERE key = 'ai.ocr_read_prompt'").query(String.class).single();
+    }
+
+    @Test
+    void 출고_OCR_설정은_GOOGLE이나_PADDLE만_저장된다() {
+        var u = user(com.jeju.inventory.user.Role.ADMIN);
+        var serverAdmin = new com.jeju.inventory.auth.LoginUser(u.getId(), u.getName(), u.getEmail(), u.getRole(),
+                true, null, 0);
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(
+                () -> settingService.update("ocr.outbound_engine", "GOGLE", serverAdmin)))
+                .isInstanceOf(com.jeju.inventory.common.ApiException.class);
+        assertThat(settingService.update("ocr.outbound_engine", "paddle", serverAdmin).value()).isEqualTo("paddle");
+        assertThat(googleOcr.selected()).isFalse();
     }
 
     @Test
@@ -439,10 +650,46 @@ class RetakeAndOcrReadingTest extends ApiTest {
                 "lines", lines));
     }
 
+    /** 구글 Vision 답 흉내: 글자 줄마다 문단 하나, 낱말은 띄어쓰기로 나누고 줄 끝은 줄바꿈. 모든 낱말 자신감은 conf */
+    private String google(double conf, String... texts) throws Exception {
+        List<Map<String, Object>> paragraphs = new java.util.ArrayList<>();
+        int y = 100;
+        for (String t : texts) {
+            List<Map<String, Object>> words = new java.util.ArrayList<>();
+            String[] parts = t.split(" ");
+            for (int i = 0; i < parts.length; i++) {
+                List<Map<String, Object>> symbols = new java.util.ArrayList<>();
+                for (int c = 0; c < parts[i].length(); c++) {
+                    Map<String, Object> s = new HashMap<>(Map.of("text", String.valueOf(parts[i].charAt(c))));
+                    if (c == parts[i].length() - 1) {
+                        s.put("property", Map.of("detectedBreak",
+                                Map.of("type", i == parts.length - 1 ? "LINE_BREAK" : "SPACE")));
+                    }
+                    symbols.add(s);
+                }
+                int x = 100 + i * 200;
+                words.add(Map.of("confidence", conf, "symbols", symbols, "boundingBox", Map.of("vertices", List.of(
+                        Map.of("x", x, "y", y), Map.of("x", x + 180, "y", y), Map.of("x", x + 180, "y", y + 30),
+                        Map.of("x", x, "y", y + 30)))));
+            }
+            paragraphs.add(Map.of("words", words));
+            y += 50;
+        }
+        Map<String, Object> page = Map.of("width", 1600, "height", 1100,
+                "blocks", List.of(Map.of("paragraphs", paragraphs)));
+        return json.writeValueAsString(Map.of("responses",
+                List.of(Map.of("fullTextAnnotation", Map.of("pages", List.of(page))))));
+    }
+
     private static void reply(com.sun.net.httpserver.HttpExchange ex, String body) throws java.io.IOException {
+        reply(ex, 200, body);
+    }
+
+    private static void reply(com.sun.net.httpserver.HttpExchange ex, int status, String body)
+            throws java.io.IOException {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
-        ex.sendResponseHeaders(200, bytes.length);
+        ex.sendResponseHeaders(status, bytes.length);
         ex.getResponseBody().write(bytes);
         ex.close();
     }

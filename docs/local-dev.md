@@ -121,12 +121,30 @@ OCR을 시험하지 않을 때는 켜지 않아도 됩니다. 설정 `ocr.base_u
 2. `admin.a`로 로그인해 설정에서 `ocr.base_url`에 `http://127.0.0.1:8866`을 넣습니다(서버 관리 담당만 바꿀 수 있음).
 3. 이후 등록하는 사진부터 OCR을 거칩니다. 사진이 흐리거나 어두우면 정비원 화면에 "다시 찍어 주세요"가 나옵니다.
 
+**출고 서류는 구글 Vision으로 읽기** (2026-12-18)
+
+출고 정비일지는 손글씨가 많아 PaddleOCR이 약해서 구글 Vision으로 읽습니다(손글씨 실제 사진 9장: 구글 36/56칸, PaddleOCR 25/56칸). 입고는 그대로 OCR 서버가 읽습니다.
+
+1. 구글 클라우드 콘솔에서 Cloud Vision API를 켜고 API 키를 만듭니다. 키는 "API 제한사항"에서 Cloud Vision API 하나만 쓰게 좁혀 둡니다.
+2. `backend/data/ai.env`에 한 줄을 더합니다(Git에 올라가지 않는 파일).
+   ```
+   GOOGLE_VISION_API_KEY=만든 키
+   ```
+3. 백엔드를 다시 켭니다. 이후 등록하는 출고 사진부터 구글이 읽습니다.
+
+- 키가 없거나 구글이 실패하면(한도 초과·인터넷 끊김 등) OCR 서버로 대신 읽습니다. 그래서 출고만 시험할 때도 OCR 서버는 켜 두는 것이 좋습니다.
+- 어느 OCR로 읽었는지, 구글이 왜 실패했는지는 판독 로그(`reading_jobs.ai_raw`)의 `OCR.엔진` · `구글_실패` · `구글_건너뜀`에 남습니다.
+- 요금: 매달 1,000장까지 무료, 넘으면 1,000장에 1.5달러(2026-12-18 기준). 무료 체험 크레딧은 기간이 끝나면 결제 계정을 정식으로 바꿔야 계속 쓸 수 있습니다.
+
 **관련 설정** (관리자 설정 화면에서 바꿈. 숫자의 근거는 설정 설명에 있음)
 
 | 설정 | 기본값 | 뜻 |
 |---|---|---|
 | `ocr.base_url` | 빈값 | OCR 서버 주소. 비면 OCR 없이 AI만으로 읽음 |
-| `ocr.timeout_seconds` | 60 | OCR 서버 응답 기다리는 시간(초) |
+| `ocr.timeout_seconds` | 60 | OCR 서버·구글 Vision 응답 기다리는 시간(초) |
+| `ocr.outbound_engine` | GOOGLE | 출고 서류를 읽는 OCR. `GOOGLE`(구글 Vision) 또는 `PADDLE`(OCR 서버) |
+| `ocr.outbound_min_confidence_percent` | 75 | 구글로 읽은 출고 서류의 "글자를 알아보기 어렵습니다" 다시 찍기 기준(%). 임시값 |
+| `ocr.google_url` | 구글 주소 | 구글 Vision 주소. 보통 바꾸지 않음 |
 | `ocr.min_confidence_percent` | 86 | OCR 평균 자신감이 이보다 낮으면 사진을 180도, 옆으로 돌려 다시 읽고, 그래도 낮으면 "글자를 알아보기 어렵습니다" 다시 찍기 |
 | `photo.blur_min` · `photo.dark_min` · `photo.min_long_side` | 5 · 35 · 800 | 흐림(선명도) · 어두움(밝기) · 작은 사진(긴 변 px) 기준. 미만이면 다시 찍기 |
 | `retake.*` | 안내 문장 | 다시 찍기 때 정비원 화면에 보이는 문장 |
@@ -140,3 +158,5 @@ OCR을 시험하지 않을 때는 켜지 않아도 됩니다. 설정 `ocr.base_u
 | `score_ocr.py` | OCR 결과를 정답지(엑셀)와 비교해 채점 |
 | `make_condition_samples.py` | 정상 사진을 일부러 어둡게·작게·돌리게·자르게 만듦(기준값 정할 때) |
 | `vlm_split.py` | 사진 + OCR 글자를 AI에 보내 칸 나누기 시험(Cloudflare 계정 ID는 환경변수 `CF_ACCOUNT_ID`로만 받음) |
+| `google_vision_read.py` | 사진을 구글 Vision으로 읽어 `paddle_read.py`와 같은 모양의 JSON으로 남김. `GOOGLE_COMPARE`로 PaddleOCR 결과와 나란히 봄 |
+| `score_real_photos.py` | 손글씨 실제 사진 9장의 OCR 결과 폴더 여러 개를 같은 정답으로 채점해 나란히 보여 줌 |
