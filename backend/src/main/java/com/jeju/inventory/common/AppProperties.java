@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("app")
 public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed, Photo photo, Ai ai,
-                            Reading reading) {
+                            GoogleVision googleVision, Reading reading) {
 
     /**
      * devLoginEnabled: 관리팀도 인증 앱 없이 비밀번호만으로 로그인(로컬 개발 전용). 비밀번호는 운영처럼 꼭 넣어야 한다.
@@ -34,6 +34,10 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     }
 
     public record Ai(String apiKey) {
+    }
+
+    /** 출고 서류를 읽는 구글 Vision 열쇠(2026-12-18). 비어 있으면 출고도 OCR 서버(PaddleOCR)로 읽는다 */
+    public record GoogleVision(String apiKey) {
     }
 
     public record Reading(boolean schedulerEnabled, long pollIntervalMs, int concurrency) {

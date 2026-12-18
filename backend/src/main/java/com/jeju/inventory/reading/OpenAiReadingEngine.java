@@ -28,7 +28,8 @@ import org.springframework.web.client.RestClient;
  * OpenAI 호환 AI 서버 판독기(PRD 9장 라). 엔드포인트 {ai.base_url}/chat/completions.
  * 주소·모델·토큰·프롬프트는 설정값, API 키는 환경변수 APP_AI_API_KEY 로 받는다(키는 Git·DB에 두지 않는다).
  *
- * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② OCR 서버(PaddleOCR)로 글자 읽기 →
+ * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② OCR 서버(PaddleOCR)로 글자 읽기
+ * (출고는 구글 Vision, 2026-12-18. 구글이 실패하면 OCR 서버) →
  * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리거나 출고 서류에
  * 차량이 두 대 이상 적혀 있으면 읽지 않고 다시 찍게 한다. OCR 서버 주소(ocr.base_url)가 비어 있으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
@@ -42,7 +43,12 @@ public class OpenAiReadingEngine implements ReadingEngine {
     private final ReadingResultParser parser;
     private final ObjectMapper objectMapper;
     private final OcrClient ocr;
+    private final GoogleVisionOcrClient googleOcr;
     private final HeaderMatcher headerMatcher;
+
+    /** 판독 로그(ai_raw)의 "엔진"에 그대로 남는 이름이라 관리자가 알아보는 말로 둔다 */
+    static final String GOOGLE = "구글 Vision";
+    static final String PADDLE = "PaddleOCR";
 
     @Override
     public ReadMode mode() {
@@ -59,10 +65,27 @@ public class OpenAiReadingEngine implements ReadingEngine {
 
         String prompt = settings.get(SettingKey.AI_READ_PROMPT);
         OcrClient.OcrResult ocrResult = null;
-        if (ocr.enabled()) {
+        String engine = pickOcr(direction, log);
+        if (GOOGLE.equals(engine)) {
+            try {
+                ocrResult = googleOcr.read(image);
+            } catch (RuntimeException e) {
+                if (!ocr.enabled()) {
+                    throw e;
+                }
+                // 구글이 멈춰도(한도·인터넷·열쇠 문제) 판독이 멈추지 않게 OCR 서버로 읽는다(2026-12-18 결정). 이유는 로그에
+                log.put("구글_실패", e.getMessage());
+                engine = PADDLE;
+            }
+        }
+        if (PADDLE.equals(engine)) {
             ocrResult = ocr.read(image);
-            int minPercent = settings.getInt(SettingKey.OCR_MIN_CONFIDENCE);
-            log.put("OCR", Map.of("초", ocrResult.seconds(), "평균자신감", ocrResult.avgScore(),
+        }
+        if (ocrResult != null) {
+            // 자신감은 OCR마다 크기가 달라 기준도 따로 둔다(구글 75, PaddleOCR 86). 그때 쓴 OCR과 기준을 함께 남긴다
+            int minPercent = settings.getInt(GOOGLE.equals(engine)
+                    ? SettingKey.OCR_OUTBOUND_MIN_CONFIDENCE : SettingKey.OCR_MIN_CONFIDENCE);
+            log.put("OCR", Map.of("엔진", engine, "초", ocrResult.seconds(), "평균자신감", ocrResult.avgScore(),
                     "기준_자신감", minPercent / 100.0, "줄", ocrResult.lines()));
             if (ocrResult.lines().isEmpty() || ocrResult.avgScore() * 100 < minPercent) {
                 log.put("판정", "글자 못 읽음");
@@ -98,6 +121,20 @@ public class OpenAiReadingEngine implements ReadingEngine {
         }
         return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
+    }
+
+    /**
+     * ② 글자를 읽을 OCR. 출고는 설정(ocr.outbound_engine)이 GOOGLE이고 열쇠가 있으면 구글, 그 밖에는 OCR 서버.
+     * OCR 서버 주소도 비어 있으면 null(예전처럼 AI가 사진만 보고 읽음). 구글을 골랐는데 열쇠가 없으면 그 사실을 로그에 남긴다.
+     */
+    private String pickOcr(Direction direction, Map<String, Object> log) {
+        if (direction == Direction.OUT && googleOcr.selected()) {
+            if (googleOcr.hasKey()) {
+                return GOOGLE;
+            }
+            log.put("구글_건너뜀", "열쇠(GOOGLE_VISION_API_KEY)가 없음");
+        }
+        return ocr.enabled() ? PADDLE : null;
     }
 
     /**
