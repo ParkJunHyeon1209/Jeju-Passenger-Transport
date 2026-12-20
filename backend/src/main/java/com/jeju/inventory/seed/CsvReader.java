@@ -12,8 +12,9 @@ import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
 
 /**
- * 초기 데이터 CSV 읽기. 값에 쉼표가 없는 단순 CSV만 다룬다(따옴표 처리 없음).
- * 첫 줄은 열 이름이며 빈 칸은 null로 돌려준다.
+ * 초기 데이터 CSV 읽기. 첫 줄은 열 이름이며 빈 칸은 null로 돌려준다.
+ * 쉼표가 들어간 값은 큰따옴표로 감싸고, 값 안의 큰따옴표는 두 번 적는다("540 벨트-후왕 8K000,소").
+ * 실제 입출고 대장 품명에 쉼표가 있어 글자를 바꾸지 않고 그대로 넣으려는 것이다(DB v4). 한 값이 여러 줄에 걸치는 것은 다루지 않는다.
  */
 final class CsvReader {
 
@@ -34,7 +35,7 @@ final class CsvReader {
                 if (line.isBlank()) {
                     continue;
                 }
-                String[] cells = line.split(",", -1);
+                String[] cells = split(line);
                 Map<String, String> row = new HashMap<>();
                 for (int i = 0; i < headers.length; i++) {
                     String value = i < cells.length ? cells[i].trim() : "";
@@ -46,5 +47,34 @@ final class CsvReader {
         } catch (IOException e) {
             throw new UncheckedIOException("초기 데이터 파일을 읽지 못했습니다: " + classpathFile, e);
         }
+    }
+
+    /** 한 줄을 칸으로 나눈다. 큰따옴표 안의 쉼표는 나누지 않는다. */
+    static String[] split(String line) {
+        List<String> cells = new ArrayList<>();
+        StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (quoted) {
+                if (c == '"' && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    cell.append('"');
+                    i++;
+                } else if (c == '"') {
+                    quoted = false;
+                } else {
+                    cell.append(c);
+                }
+            } else if (c == '"') {
+                quoted = true;
+            } else if (c == ',') {
+                cells.add(cell.toString());
+                cell.setLength(0);
+            } else {
+                cell.append(c);
+            }
+        }
+        cells.add(cell.toString());
+        return cells.toArray(String[]::new);
     }
 }

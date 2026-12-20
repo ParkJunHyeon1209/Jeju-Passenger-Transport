@@ -109,7 +109,7 @@ public final class CodeResolver {
             // 예: 전기버스에 엔진오일. 오판독·차량번호 오류 가능성이 높아 관리팀 확인 항목
             return ResolveResult.of(MappingMethod.NO_TYPE_CODE, kindId, null);
         }
-        // DB v3 점검상 생기지 않지만(차량 90대 × 부품종류 56개 모두 1개 이하), 데이터가 바뀌면 생길 수 있다
+        // DB v4 점검상 생기지 않지만(차량 90대 × 부품종류 88개 모두 1개 이하), 데이터가 바뀌면 생길 수 있다
         return ResolveResult.of(MappingMethod.CANDIDATE_REQUIRED, kindId, null);
     }
 }

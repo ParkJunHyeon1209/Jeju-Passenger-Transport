@@ -81,14 +81,15 @@ class SampleDocumentLoaderTest extends ApiTest {
             states.merge(row.get("status").asText(), 1, Integer::sum);
             onHand.put(row.get("code").asText(), row.get("onHand").decimalValue().stripTrailingZeros().toPlainString());
         }
-        assertThat(states).isEqualTo(new TreeMap<>(Map.of("NORMAL", 137, "SHORTAGE", 12, "NEGATIVE", 1)));
-        assertThat(onHand).containsEntry("SUS-D3-001", "-1").containsEntry("BRK-D2-001", "2")
-                .containsEntry("BRK-E1-005", "3").containsEntry("ELC-IC-003", "6").containsEntry("TIR-ALL-001", "25")
-                .containsEntry("ELC-ALL-002", "19");
+        assertThat(states).isEqualTo(new TreeMap<>(Map.of("NORMAL", 158, "SHORTAGE", 29, "NEGATIVE", 1)));
+        // DB v4 기초재고 + 가상 입출고. BRK-E1-001은 기초재고 0에서 1개 출고라 음수 재고 예시
+        assertThat(onHand).containsEntry("BRK-E1-001", "-1").containsEntry("OIL-IC-001", "371")
+                .containsEntry("FLT-D1-001", "28").containsEntry("BRK-D2-002", "5").containsEntry("OIL-ALL-003", "5")
+                .containsEntry("FLT-D3-002", "9");
 
         JsonNode settlement = read(admin, "/api/report/settlement?from=" + today.minusDays(7) + "&to=" + today);
-        assertThat(settlement.get("totalInAmount").asInt()).isEqualTo(4_156_900);
-        assertThat(settlement.get("totalInAmountWithVat").asInt()).isEqualTo(4_572_590);
+        assertThat(settlement.get("totalInAmount").asInt()).isEqualTo(3_605_337);
+        assertThat(settlement.get("totalInAmountWithVat").asInt()).isEqualTo(3_965_870);
         assertThat(settlement.get("unconfirmedCount").asInt()).isZero();
     }
 
