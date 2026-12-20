@@ -514,7 +514,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
                 WHERE d.id = %d AND v.plate_no = '79아3114' AND d.raw_plate = '3114번 차'""".formatted(id))).isEqualTo(1);
         JsonNode doc = read(admin(), "/api/documents/" + id);
         assertThat(doc.get("checks").toString()).doesNotContain("PLATE_LAST_DIGITS");
-        assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("ELC-IC-001"); // 79아3114는 디젤이라 디젤용
+        assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("ELC-D1-006"); // 79아3114(D1)용 와이퍼(DB v4)
     }
 
     @Test

@@ -23,7 +23,7 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     }
 
     /**
-     * enabled: 가상 데이터(DB v3)를 빈 DB에 넣을지. 개발·시연 환경에서만 켠다.
+     * enabled: 초기 데이터(DB v4)를 빈 DB에 넣을지. 개발·시연 환경에서만 켠다.
      * documents: 가상 입출고 기록을 넣고 바로 끝낼지. npm run db:sample 이 그 실행에만 켠다.
      */
     public record Seed(boolean enabled, boolean documents) {

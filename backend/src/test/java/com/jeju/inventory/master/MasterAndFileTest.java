@@ -45,6 +45,11 @@ class MasterAndFileTest extends ApiTest {
 
         JsonNode synonym = call(post("/api/master/synonyms"), admin, Map.of("fromText", "테스트말", "toText", "시험말"), 200);
         call(delete("/api/master/synonyms/" + synonym.get("id").asLong()), admin, Map.of(), 200);
+        // 바꿀 말을 비우면 지우는 규칙(L/R). 줄임말은 여전히 있어야 한다
+        JsonNode remove = call(post("/api/master/synonyms"), admin, Map.of("fromText", "좌우표기", "toText", ""), 200);
+        call(delete("/api/master/synonyms/" + remove.get("id").asLong()), admin, Map.of(), 200);
+        assertThat(call(post("/api/master/synonyms"), admin, Map.of("fromText", " ", "toText", "시험말"), 400)
+                .get("code").asText()).isEqualTo("SYNONYM_REQUIRED");
 
         JsonNode vendor = call(post("/api/master/vendors"), admin, Map.of("name", "옛이름상사"), 200);
         vendor = call(put("/api/master/vendors/" + vendor.get("id").asLong()), admin, Map.of("name", "새이름상사"), 200);

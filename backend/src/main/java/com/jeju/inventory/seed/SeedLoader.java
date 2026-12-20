@@ -43,10 +43,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 개발·시험용 초기 데이터(DB v3 가상 데이터)를 넣는다. app.seed.enabled=true(local 프로필)이고
+ * 개발·시험용 초기 데이터(DB v4, 거래처·품번·단가는 실제 자료)를 넣는다. app.seed.enabled=true(local 프로필)이고
  * 차종 표가 비어 있을 때만 한 번 넣는다. 운영 DB에는 켜지 않는다.
  *
- * <p>CSV는 DB v3 문서의 탭을 그대로 옮긴 것이며, 다른 표를 가리키는 칸은 id 대신 이름·코드로 적혀 있다(DB v3 작성 규칙).</p>
+ * <p>CSV는 DB v4 문서의 탭을 그대로 옮긴 것이며, 다른 표를 가리키는 칸은 id 대신 이름·코드로 적혀 있다(DB v4 작성 규칙).</p>
  */
 @Slf4j
 @Component
@@ -141,7 +141,8 @@ public class SeedLoader implements ApplicationRunner {
                     AliasSource.valueOf(r.get("source")), null, now));
         }
         for (var r : CsvReader.read(DIR + "synonyms.csv")) {
-            synonymRepository.save(new Synonym(r.get("from_text"), r.get("to_text"),
+            // 바꿀 말이 빈 줄은 그 글자를 지우는 규칙이다(34번 L/R). CSV의 빈 칸은 null로 읽히므로 빈 글자로 넣는다
+            synonymRepository.save(new Synonym(r.get("from_text"), r.get("to_text") == null ? "" : r.get("to_text"),
                     Integer.parseInt(r.get("sort_order")), r.get("note")));
         }
 

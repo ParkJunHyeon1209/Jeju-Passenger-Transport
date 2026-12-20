@@ -77,7 +77,7 @@ class AcceptanceTest {
         // 정비원 화면: 판독 결과 4줄, 표준코드 결정 방식이 PRD 예시와 같다
         JsonNode mine = body(mvc.perform(get("/api/documents/mine/" + id).session(mech)));
         assertThat(mine.get("readStatus").asText()).isEqualTo("DONE");
-        assertThat(mine.get("vendorName").asText()).isEqualTo("한라부품상사");
+        assertThat(mine.get("vendorName").asText()).isEqualTo("새한상사");
         assertThat(methods(mine)).containsExactly("REGISTERED_MATCH", "REGISTERED_MATCH", "CANDIDATE_REQUIRED",
                 "NO_RECOMMENDATION");
 
@@ -88,10 +88,10 @@ class AcceptanceTest {
         assertThat(detail.get("status").asText()).isEqualTo("REVIEW_PENDING");
         assertThat(detail.get("canApprove").asBoolean()).isFalse();
         assertThat(detail.get("blockingLineCount").asInt()).isEqualTo(2);
-        assertThat(item(detail, 1).at("/part/code").asText()).isEqualTo("BRK-E2-001"); // 한라부품상사 고정 별칭
+        assertThat(item(detail, 1).at("/part/code").asText()).isEqualTo("BRK-D2-002"); // 새한상사 고정 별칭(챔버 FR 에어로시티)
         assertThat(item(detail, 1).get("referenceSource").asText()).isEqualTo("INITIAL");
         assertThat(codes(item(detail, 3).get("candidates")))
-                .containsExactly("FLT-D1-002", "FLT-D2-002", "FLT-D3-002");
+                .containsExactly("FLT-D1-002", "FLT-D2-002", "FLT-D3-002", "FLT-E1-001", "FLT-E2-002", "FLT-E3-001"); // v4 에어필터는 디젤 3·전기 3
 
         JsonNode blocked = body(mvc.perform(post("/api/documents/" + id + "/approve").session(admin).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(versionBody(detail))), 409);
@@ -113,10 +113,10 @@ class AcceptanceTest {
         assertThat(count("""
                 SELECT COUNT(*) FROM audit_logs WHERE action = 'ALIAS_CREATE' AND target_label = '에어 필타'
                   AND reason IS NULL AND detail->>'작업' = '표준코드 지정' AND detail->>'출처문서' = '%s'
-                  AND detail->>'고정거래처' = '한라부품상사'""".formatted(docNo))).isEqualTo(1);
+                  AND detail->>'고정거래처' = '새한상사'""".formatted(docNo))).isEqualTo(1);
         assertThat(count("""
                 SELECT COUNT(*) FROM aliases a JOIN vendors v ON v.id = a.fixed_vendor_id
-                WHERE a.alias_text = '에어 필타' AND a.fixed_part_id = %d AND v.name = '한라부품상사'
+                WHERE a.alias_text = '에어 필타' AND a.fixed_part_id = %d AND v.name = '새한상사'
                   AND a.source = 'OPERATION'""".formatted(airFilter))).isEqualTo(1);
 
         // 오래된 version으로 고치면 거절(다른 사람이 먼저 고침)
@@ -131,7 +131,7 @@ class AcceptanceTest {
         assertThat(detail.get("canApprove").asBoolean()).isTrue();
 
         // 승인 → 재고 반영(stock_view)
-        long padE2 = partId("BRK-E2-001");
+        long padE2 = partId("BRK-D2-002"); // 1줄(챔버)
         BigDecimal padBefore = confirmedIn(padE2);
         BigDecimal airBefore = confirmedIn(airFilter);
         BigDecimal otherBefore = confirmedIn(partId("FLT-D2-002"));
@@ -185,18 +185,18 @@ class AcceptanceTest {
         assertThat(methods(detail)).containsExactly("REGISTERED_MATCH", "REGISTERED_WITH_VEHICLE", "AI_RECOMMENDED",
                 "REGISTERED_WITH_VEHICLE");
         assertThat(item(detail, 2).at("/part/code").asText()).isEqualTo("FLT-D1-001");
-        assertThat(item(detail, 4).at("/part/code").asText()).isEqualTo("ELC-IC-001");
+        assertThat(item(detail, 4).at("/part/code").asText()).isEqualTo("ELC-D1-006");
         List<String> recs = new ArrayList<>();
         item(detail, 3).get("recommendations").forEach(r -> recs.add(r.get("name").asText()));
-        assertThat(recs).containsExactly("브레이크 패드(전륜)", "브레이크 패드(후륜)");
+        assertThat(recs).containsExactly("브레이크 라이닝", "브레이크 챔버", "브레이크 패드"); // 디젤(D1)은 패드 대신 라이닝(DB v4)
 
         // 추천 승인 → 차량 조건으로 코드가 정해지고 별칭을 배운다
         detail = send(post("/api/documents/" + id + "/items/" + item(detail, 3).get("id").asLong()
                         + "/recommendation"), admin,
-                Map.of("version", detail.get("version").asLong(), "kindName", "브레이크 패드(전륜)"));
+                Map.of("version", detail.get("version").asLong(), "kindName", "브레이크 라이닝"));
         assertThat(item(detail, 3).get("mappingMethod").asText()).isEqualTo("AI_APPROVED");
         assertThat(item(detail, 3).at("/part/code").asText()).isEqualTo("BRK-D1-001");
-        assertThat(count("SELECT COUNT(*) FROM aliases WHERE alias_text = 'B패드 앞' AND active")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE alias_text = '브레끼 라이닝' AND active")).isEqualTo(1);
         assertThat(count("""
                 SELECT COUNT(*) FROM audit_logs WHERE document_id = %d AND action = 'ITEM_UPDATE'
                   AND after_value = 'BRK-D1-001' AND reason IS NULL AND detail->>'작업' = 'AI 추천 승인'"""
@@ -370,14 +370,16 @@ class AcceptanceTest {
     }
 
     @Test
-    void 가상_데이터_DB_v3_개수() {
+    void 초기_데이터_DB_v4_개수() {
         assertThat(count("SELECT COUNT(*) FROM vehicles")).isGreaterThanOrEqualTo(90);
-        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(150);
-        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(56);
-        // DB v3 별칭 119개 = 초기 114 + 운영 중 생긴 별칭 5(A0004, A0044, A0093, A0116, A0117). 시험 중 배운 별칭은 더해질 수 있다
-        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(114);
-        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(119);
-        assertThat(count("SELECT COUNT(*) FROM vendors")).isEqualTo(30);
+        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(188);
+        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(88);
+        // DB v4 별칭 289개는 모두 초기 등록. 시험 중 배운 별칭은 더해질 수 있다
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(289);
+        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(289);
+        assertThat(count("SELECT COUNT(*) FROM vendors")).isGreaterThanOrEqualTo(49);
+        // 바꿀 말이 빈 34번(L/R 지우기)까지 들어가야 34개
+        assertThat(count("SELECT COUNT(*) FROM synonyms")).isEqualTo(34);
     }
 
     // ───────────── 도우미 ─────────────

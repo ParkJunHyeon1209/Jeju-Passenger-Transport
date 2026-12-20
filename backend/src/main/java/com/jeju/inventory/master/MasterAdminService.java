@@ -464,7 +464,7 @@ public class MasterAdminService {
         checkSynonym(in);
         int order = in.sortOrder() != null ? in.sortOrder() : synonymRepository.findAll().stream()
                 .mapToInt(Synonym::getSortOrder).max().orElse(0) + 1;
-        Synonym s = synonymRepository.save(new Synonym(in.fromText().trim(), in.toText().trim(), order,
+        Synonym s = synonymRepository.save(new Synonym(in.fromText().trim(), toText(in), order,
                 Texts.trimToNull(in.note())));
         audit.entry(AuditAction.MASTER_CREATE, AuditTarget.SYNONYM, s.getId()).label(s.getFromText())
                 .detail(Map.of("바꿀_말", s.getToText(), "순서", order)).by(me.id()).save();
@@ -478,9 +478,9 @@ public class MasterAdminService {
         int order = in.sortOrder() == null ? s.getSortOrder() : in.sortOrder();
         String label = s.getFromText();
         changed(me, AuditTarget.SYNONYM, id, label, "fromText", s.getFromText(), in.fromText().trim());
-        changed(me, AuditTarget.SYNONYM, id, label, "toText", s.getToText(), in.toText().trim());
+        changed(me, AuditTarget.SYNONYM, id, label, "toText", s.getToText(), toText(in));
         changed(me, AuditTarget.SYNONYM, id, label, "sortOrder", s.getSortOrder(), order);
-        s.change(in.fromText().trim(), in.toText().trim(), order, Texts.trimToNull(in.note()));
+        s.change(in.fromText().trim(), toText(in), order, Texts.trimToNull(in.note()));
         return synonymView(s);
     }
 
@@ -493,10 +493,18 @@ public class MasterAdminService {
         synonymRepository.delete(s);
     }
 
+    /**
+     * 바꿀 말은 비워도 된다: 비우면 그 글자를 지운다(DB v4 34번 "L/R" → 좌우 표기를 빼고 묶음).
+     * 재고는 왼쪽·오른쪽 부품을 따로 세지 않아 L/R을 빼도 다른 부품끼리 합쳐지지 않는다.
+     */
     private static void checkSynonym(SynonymInput in) {
-        if (Texts.isBlank(in.fromText()) || Texts.isBlank(in.toText())) {
-            throw ApiException.badRequest("SYNONYM_REQUIRED", "줄임말과 바꿀 말을 입력하세요.");
+        if (Texts.isBlank(in.fromText())) {
+            throw ApiException.badRequest("SYNONYM_REQUIRED", "줄임말을 입력하세요.");
         }
+    }
+
+    private static String toText(SynonymInput in) {
+        return in.toText() == null ? "" : in.toText().trim();
     }
 
     private static MasterViews.SynonymView synonymView(Synonym s) {

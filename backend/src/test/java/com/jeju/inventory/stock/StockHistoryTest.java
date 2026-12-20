@@ -53,7 +53,7 @@ class StockHistoryTest extends ApiTest {
         assertThat(latest.get("approvedAt").asText()).startsWith("2026-11-03T01:00:00");
 
         JsonNode first = h.at("/entries/1");
-        assertThat(first.get("vendorName").asText()).isEqualTo("한라부품상사");
+        assertThat(first.get("vendorName").asText()).isEqualTo("새한상사");
         assertThat(first.get("docNo").asText()).startsWith("D");
         assertThat(first.get("docDate").asText()).isEqualTo("2026-11-20");
         assertThat(first.get("unitPrice").asInt()).isEqualTo(1000);
