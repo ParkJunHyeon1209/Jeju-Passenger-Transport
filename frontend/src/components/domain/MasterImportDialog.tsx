@@ -37,7 +37,7 @@ const Section = styled.section`
 
   p {
     margin: 0 0 8px;
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
     ${({ theme }) => theme.typography.body}
   }
 `
@@ -78,7 +78,7 @@ const Picker = styled.div`
   border-radius: 12px;
 
   span {
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
     ${({ theme }) => theme.typography.body}
   }
 `
@@ -91,7 +91,7 @@ const Summary = styled.p`
   gap: 6px;
   margin: 0 0 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     color: ${({ theme }) => theme.colors.text};

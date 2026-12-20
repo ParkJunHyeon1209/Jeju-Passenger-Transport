@@ -24,6 +24,7 @@ const DocTitle = styled.strong`
   align-items: center;
   gap: 6px;
   ${({ theme }) => theme.typography.rowTitle}
+  color: ${({ theme }) => theme.colors.text};
 
   > span {
     font-size: inherit;
@@ -101,7 +102,7 @@ const Figure = styled.div<{ $alert?: boolean }>`
   span {
     display: block;
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   strong {

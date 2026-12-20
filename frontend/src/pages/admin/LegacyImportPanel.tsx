@@ -32,7 +32,7 @@ const guess = (columns: string[], words: string[]) => columns.find((c) => words.
 const Intro = styled.p`
   margin: 0 0 16px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 /** 후보 상태 고르기. DB 관리 탭 안에 또 탭이 있어 보이지 않게 작은 단추 모양으로 */
@@ -56,7 +56,7 @@ const Segments = styled.div`
     background: transparent;
     font: inherit;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
     cursor: pointer;
   }
 
@@ -82,7 +82,7 @@ const Steps = styled.ol`
   padding: 0;
   list-style: none;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     display: inline-flex;
@@ -104,7 +104,7 @@ const Picker = styled.div`
   align-items: center;
   gap: 8px 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const Columns = styled.div`
@@ -154,7 +154,7 @@ const TextChip = styled.span`
 
   small {
     ${({ theme }) => theme.typography.micro}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 

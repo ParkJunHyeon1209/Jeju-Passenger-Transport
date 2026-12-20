@@ -20,7 +20,7 @@ const Capture = styled.label`
   border: 2px dashed ${({ theme }) => theme.colors.borderStrong};
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #fff;
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   ${({ theme }) => theme.typography.bodyLarge}
   text-align: center;
   cursor: pointer;
@@ -84,7 +84,7 @@ const Tips = styled.ul`
   flex-direction: column;
   gap: 6px;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   li {
     display: flex;

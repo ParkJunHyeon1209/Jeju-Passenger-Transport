@@ -30,6 +30,7 @@ const Eyebrow = styled.p`
 const Title = styled.h1`
   margin: 0;
   ${({ theme }) => theme.typography.display}
+  color: #fff;
 
   ${({ theme }) => theme.breakpoints.mobile} {
     ${({ theme }) => theme.typography.pageTitle}
@@ -122,7 +123,7 @@ const ChoiceTitle = styled.span`
 
 const ChoiceText = styled.span`
   ${({ theme }) => theme.typography.bodyLarge}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const Chips = styled.span`
@@ -157,7 +158,7 @@ const Flow = styled.section`
   h2 {
     margin: 0 0 16px;
     ${({ theme }) => theme.typography.rowTitle}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
     text-align: center;
   }
 `
@@ -187,11 +188,12 @@ const Step = styled.li`
     align-items: center;
     gap: 6px;
     ${({ theme }) => theme.typography.rowTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   span {
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 

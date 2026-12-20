@@ -36,7 +36,7 @@ const Text = styled.span<{ $inverse: boolean }>`
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme, $inverse }) => ($inverse ? 'rgba(255,255,255,0.75)' : theme.colors.textSub)};
+    color: ${({ theme, $inverse }) => ($inverse ? 'rgba(255,255,255,0.75)' : theme.colors.textMuted)};
     white-space: nowrap;
   }
 `

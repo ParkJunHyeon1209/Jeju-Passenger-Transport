@@ -45,9 +45,38 @@ type TypeName = keyof typeof TYPE_SCALE
 const toCss = ({ size, weight, lineHeight, letterSpacing }: TypeRole) =>
   `font-size: ${size}px; font-weight: ${weight}; line-height: ${lineHeight}; letter-spacing: ${letterSpacing ?? 'normal'};`
 
-const typography = Object.fromEntries(
-  Object.entries(TYPE_SCALE).map(([name, role]) => [name, toCss(role)]),
-) as Record<TypeName, string>
+type TypeScale = Record<TypeName, TypeRole>
+
+const toTypography = (scale: TypeScale) =>
+  Object.fromEntries(Object.entries(scale).map(([name, role]) => [name, toCss(role)])) as Record<TypeName, string>
+
+const typography = toTypography(TYPE_SCALE)
+
+/**
+ * 관리팀(PC) 글씨 크기. 관리팀 화면이 전체적으로 작다는 의견을 받아 기본보다 한 단계씩 키움.
+ * 본문급은 1px, 제목급은 2px(큰 숫자는 4px). 굵기·줄 높이는 기본과 같음.
+ * AdminLayout이 이 값으로 테마를 덮어써서 관리팀 화면(대화상자 포함)에만 적용된다.
+ */
+const ADMIN_SIZE: Record<TypeName, number> = {
+  display: 40,
+  pageTitle: 26,
+  mobileTitle: 22,
+  sectionTitle: 20,
+  cardTitle: 18,
+  rowTitle: 16,
+  bodyLarge: 16,
+  bodyStrong: 15,
+  body: 15,
+  label: 14,
+  bodySub: 14,
+  tag: 13,
+  caption: 13,
+  micro: 12,
+}
+
+const ADMIN_TYPE_SCALE = Object.fromEntries(
+  Object.entries(TYPE_SCALE).map(([name, role]) => [name, { ...role, size: ADMIN_SIZE[name as TypeName] }]),
+) as TypeScale
 
 export const theme = {
   /**
@@ -56,7 +85,7 @@ export const theme = {
    */
   typography,
   /** 글씨 위계 숫자 값. SVG 차트처럼 CSS를 못 쓰는 곳에서 씀 */
-  typeScale: TYPE_SCALE,
+  typeScale: TYPE_SCALE as TypeScale,
 
   /**
    * 색 값. 대비 기준: 작은 글자 4.5:1 이상, 큰 글자·선·막대 3:1 이상(흰 바탕 기준).
@@ -68,11 +97,15 @@ export const theme = {
     primaryDark: '#00578f',
     primarySoft: '#e6f0fa',
     accent: '#f39800',
-    /** 본문·제목 16.4:1 */
-    text: '#17202b',
-    /** 보조 글·판단 근거 설명 7.4:1 */
-    textSub: '#4b5767',
-    /** 캡션·덜 중요한 글. 회색 바탕에서도 4.7:1 */
+    /**
+     * 글자 색은 3단계만 쓴다. 중요한 글일수록 진하게, 덜 중요할수록 색을 뺀다.
+     * 같은 크기 안에서는 굵기(700 vs 400)와 이 3단계로 위계를 나눈다.
+     */
+    /** 1단계 제목·핵심 값(페이지·카드·목록 줄 제목, 큰 숫자) 17.9:1 */
+    text: '#111821',
+    /** 2단계 본문·설명(표 칸, 입력칸, 안내 문장). body 기본 색 11.3:1 */
+    textBody: '#333b46',
+    /** 3단계 날짜·시각·작성자·개수 같은 덧붙임 정보, 표 머리. 회색 바탕에서도 4.7:1 */
     textMuted: '#636f80',
     /** 카드 테두리·구분선(장식선) */
     border: '#e3e7ed',
@@ -132,3 +165,10 @@ export const theme = {
 
 export type AppTheme = typeof theme
 export type StatusTone = keyof AppTheme['status']
+
+/** 관리팀 화면용 테마. 글씨 크기만 한 단계 큼 */
+export const adminTheme: AppTheme = {
+  ...theme,
+  typography: toTypography(ADMIN_TYPE_SCALE),
+  typeScale: ADMIN_TYPE_SCALE,
+}

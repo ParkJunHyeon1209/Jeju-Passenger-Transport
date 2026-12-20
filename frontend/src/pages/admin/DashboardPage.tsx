@@ -32,8 +32,8 @@ const Head = styled.div`
 
   p {
     margin: 4px 0 0;
-    ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    ${({ theme }) => theme.typography.body}
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -44,7 +44,7 @@ const Summary = styled.div`
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.background};
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     color: ${({ theme }) => theme.colors.text};
@@ -128,13 +128,14 @@ const TodoText = styled.span`
   strong {
     display: block;
     ${({ theme }) => theme.typography.rowTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   small {
     display: block;
     margin-top: 2px;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -151,7 +152,7 @@ const Done = styled.p`
   margin: 0;
   padding: 24px 0;
   text-align: center;
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `;
 
 /* ---------- 정비원별 출고 등록 ---------- */

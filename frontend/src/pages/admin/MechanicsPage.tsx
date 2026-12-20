@@ -61,7 +61,7 @@ const SummaryLine = styled.p`
   gap: 4px 16px;
   margin: 0 0 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     color: ${({ theme }) => theme.colors.text};
@@ -260,7 +260,7 @@ const Back = styled.button`
   border: none;
   background: none;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   cursor: pointer;
 
   &:hover {
@@ -401,7 +401,7 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                           {c.reviewPending > 0 ? <Count $tone="info">{c.reviewPending}</Count> : <span className="muted">0</span>}
                         </td>
                         <td className="num muted">{c.canceled}</td>
-                        <td className="muted">{c.last ? formatDateTime(c.last) : '-'}</td>
+                        <td className="muted nowrap">{c.last ? formatDateTime(c.last) : '-'}</td>
                         <td className="num">
                           <Icon name="chevronRight" size={16} />
                         </td>
@@ -535,7 +535,7 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
                             if (e.key === 'Enter') navigate(`/admin/review/${d.id}`)
                           }}
                         >
-                          <td>{formatDateTime(d.registeredAt)}</td>
+                          <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
                           <td className="code">{d.docNo}</td>
                           <td>
                             <DirectionLabel direction={d.direction} />

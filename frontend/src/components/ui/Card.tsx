@@ -29,7 +29,7 @@ const Title = styled.h2`
 const Description = styled.p`
   margin: 2px 0 0;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const Actions = styled.div`
@@ -82,7 +82,7 @@ const PageTitle = styled.h1`
 const PageDescription = styled.p`
   margin: 4px 0 0;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {

@@ -38,7 +38,7 @@ const Toggle = styled.button`
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   > svg {
@@ -72,7 +72,7 @@ const Detail = styled.div`
   }
 
   span {
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   a {

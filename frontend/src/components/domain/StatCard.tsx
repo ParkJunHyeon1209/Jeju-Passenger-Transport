@@ -24,8 +24,8 @@ const Head = styled.div`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  ${({ theme }) => theme.typography.bodyStrong}
-  color: ${({ theme }) => theme.colors.textSub};
+  ${({ theme }) => theme.typography.bodySub}
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const IconBox = styled.span<{ $tone: StatusTone }>`
@@ -46,11 +46,12 @@ const Value = styled.div`
 
   strong {
     ${({ theme }) => theme.typography.display}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   span {
     ${({ theme }) => theme.typography.bodyLarge}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 
@@ -60,7 +61,7 @@ const Sub = styled.div`
   gap: 10px;
   flex-wrap: wrap;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   min-height: 24px;
 `
 

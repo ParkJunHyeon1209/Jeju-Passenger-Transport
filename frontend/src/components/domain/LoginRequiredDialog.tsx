@@ -12,7 +12,7 @@ const Heading = styled.span`
 const Message = styled.p`
   margin: 10px 0 0;
   ${({ theme }) => theme.typography.bodyLarge}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 interface LoginRequiredDialogProps {

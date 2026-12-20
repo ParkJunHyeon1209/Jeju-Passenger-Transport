@@ -27,7 +27,7 @@ const Box = styled.div`
   gap: 10px;
   padding: 40px 16px;
   text-align: center;
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   ${({ theme }) => theme.typography.body}
 
   svg {

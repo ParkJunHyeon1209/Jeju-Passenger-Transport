@@ -51,11 +51,14 @@ const Tile = styled.div`
   span {
     display: block;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   strong {
+    display: block;
+    margin-top: 4px;
     ${({ theme }) => theme.typography.pageTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   /* 숫자가 아닌 글자 값(차종)은 한 단계 작게 */

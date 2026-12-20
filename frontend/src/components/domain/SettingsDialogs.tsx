@@ -25,7 +25,7 @@ const Grid2 = styled.div`
 const Hint = styled.p`
   margin: 0;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   overflow-wrap: anywhere;
 `
 

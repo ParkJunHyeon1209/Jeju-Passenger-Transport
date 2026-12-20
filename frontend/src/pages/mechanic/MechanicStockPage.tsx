@@ -31,7 +31,7 @@ const Name = styled.div`
   small {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
