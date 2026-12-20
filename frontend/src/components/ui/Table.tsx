@@ -61,11 +61,19 @@ export const Table = styled.table`
 export const ClickableRow = styled.tr`
   cursor: pointer;
 
+  /* 표 머리(surface 회색)와 구분되도록 옅은 브랜드 파랑 */
   &:hover td {
-    background: ${({ theme }) => theme.colors.surface};
+    background: ${({ theme }) => theme.colors.primarySoft};
+  }
+
+  &:focus-visible {
+    outline: none;
   }
 
   &:focus-visible td {
     background: ${({ theme }) => theme.colors.primarySoft};
+    box-shadow:
+      inset 0 2px 0 ${({ theme }) => theme.colors.primary},
+      inset 0 -2px 0 ${({ theme }) => theme.colors.primary};
   }
 `
