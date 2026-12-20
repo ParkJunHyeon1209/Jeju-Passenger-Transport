@@ -22,7 +22,7 @@ const Tab = styled.button<{ $active: boolean }>`
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ $active }) => ($active ? '#fff' : 'transparent')};
   box-shadow: ${({ $active, theme }) => ($active ? theme.shadow.card : 'none')};
-  color: ${({ theme, $active }) => ($active ? theme.colors.text : theme.colors.textSub)};
+  color: ${({ theme, $active }) => ($active ? theme.colors.text : theme.colors.textBody)};
   ${({ theme }) => theme.typography.body}
   font-weight: ${({ $active }) => ($active ? 700 : 400)};
   white-space: nowrap;
@@ -38,7 +38,7 @@ export const TabCount = styled.span<{ $alert?: boolean }>`
   line-height: 20px;
   text-align: center;
   background: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.border)};
-  color: ${({ theme, $alert }) => ($alert ? '#fff' : theme.colors.textSub)};
+  color: ${({ theme, $alert }) => ($alert ? '#fff' : theme.colors.textMuted)};
 `
 
 export interface TabItem<T extends string> {

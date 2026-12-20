@@ -40,7 +40,7 @@ export function HBarChart({ data, color, seriesName, unit, ariaLabel, rowHeight:
           {ticks.map((t) => (
             <g key={t}>
               <line x1={x(t)} x2={x(t)} y1={0} y2={data.length * ROW_H} stroke={theme.chart.grid} strokeWidth={1} />
-              <text x={x(t)} y={height - 6} fontSize={theme.typeScale.micro.size} fill={theme.colors.textSub} textAnchor="middle">
+              <text x={x(t)} y={height - 6} fontSize={theme.typeScale.micro.size} fill={theme.colors.textMuted} textAnchor="middle">
                 {t}
               </text>
             </g>

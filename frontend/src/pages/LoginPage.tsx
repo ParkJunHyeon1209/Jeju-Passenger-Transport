@@ -42,7 +42,7 @@ const Panel = styled.form`
   p {
     margin: 0;
     ${({ theme }) => theme.typography.body}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -81,7 +81,7 @@ const Demo = styled.div`
     display: block;
     margin-bottom: 8px;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   div {

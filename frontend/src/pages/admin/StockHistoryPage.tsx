@@ -34,7 +34,7 @@ const Back = styled(Link)`
   gap: 2px;
   margin-bottom: 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const Head = styled.div`
@@ -51,7 +51,7 @@ const Head = styled.div`
 
   p {
     margin: 0;
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 
@@ -72,12 +72,13 @@ const Stats = styled.dl<{ $card?: boolean }>`
 
   dt {
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textMuted};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   dd {
     margin: 4px 0 0;
-    ${({ theme }) => theme.typography.sectionTitle}
+    ${({ theme, $card }) => ($card ? theme.typography.pageTitle : theme.typography.sectionTitle)}
+    color: ${({ theme }) => theme.colors.text};
     font-variant-numeric: tabular-nums;
   }
 
@@ -112,7 +113,7 @@ const Pager = styled.nav`
   gap: 8px;
   margin-top: 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const num = (n: number) => (n < 0 ? <Neg>{formatNumber(n)}</Neg> : formatNumber(n))
@@ -310,7 +311,7 @@ export function StockHistoryPage() {
                               onClick={open}
                               onKeyDown={(e) => e.key === 'Enter' && open()}
                             >
-                              <td>{formatDateTime(m.approvedAt)}</td>
+                              <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
                               <td>
                                 <DirectionLabel direction={m.direction} />
                               </td>

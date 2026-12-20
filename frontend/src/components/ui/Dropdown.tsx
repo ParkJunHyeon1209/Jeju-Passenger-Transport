@@ -68,14 +68,14 @@ const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boole
 
   > svg {
     flex: none;
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
     transform: rotate(${({ $open }) => ($open ? '180deg' : '0')});
     transition: transform 0.15s;
   }
 `
 
 const Placeholder = styled.span`
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const List = styled.ul`

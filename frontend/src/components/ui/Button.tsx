@@ -36,7 +36,7 @@ const variantStyle = (theme: Theme, variant: ButtonVariant) => {
     case 'ghost':
       return css`
         background: transparent;
-        color: ${theme.colors.textSub};
+        color: ${theme.colors.textBody};
         border-color: transparent;
         &:hover:not(:disabled) {
           background: ${theme.colors.surface};

@@ -92,11 +92,12 @@ const Reading = styled.div`
 
   strong {
     ${({ theme }) => theme.typography.sectionTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   small {
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 
@@ -148,7 +149,7 @@ const Subject = styled.section<{ $unknown: boolean }>`
   p {
     margin: 0;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   p b {
@@ -164,14 +165,14 @@ const Subject = styled.section<{ $unknown: boolean }>`
 
   span {
     ${({ theme }) => theme.typography.body}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 
 const Guide = styled.p`
   margin: 0;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     color: ${({ theme }) => theme.colors.text};
@@ -209,15 +210,17 @@ const Item = styled.li`
 
   strong {
     ${({ theme }) => theme.typography.rowTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   b {
     ${({ theme }) => theme.typography.sectionTitle}
+    color: ${({ theme }) => theme.colors.text};
     white-space: nowrap;
   }
 `

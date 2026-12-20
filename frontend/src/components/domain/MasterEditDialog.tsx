@@ -63,7 +63,7 @@ const Grid2 = styled.div`
 
 const ReadOnly = styled.div`
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     margin-left: 6px;
@@ -74,7 +74,7 @@ const ReadOnly = styled.div`
 const Hint = styled.p`
   margin: 0;
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

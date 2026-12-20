@@ -31,7 +31,7 @@ export const Tooltip = styled.div`
     display: block;
     margin-bottom: 4px;
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   div {

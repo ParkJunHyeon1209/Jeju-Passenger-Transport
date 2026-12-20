@@ -32,7 +32,7 @@ const Title = styled.h2`
 const Body = styled.div`
   padding: 12px 24px 4px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const Footer = styled.div`

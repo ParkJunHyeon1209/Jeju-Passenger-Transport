@@ -43,7 +43,7 @@ const Right = styled.div`
 
 const Who = styled.span`
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   ${({ theme }) => theme.breakpoints.mobile} {
     display: none;

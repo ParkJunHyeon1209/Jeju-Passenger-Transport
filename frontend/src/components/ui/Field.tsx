@@ -6,7 +6,7 @@ export const Label = styled.label`
   flex-direction: column;
   gap: 6px;
   ${({ theme }) => theme.typography.label}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const control = `

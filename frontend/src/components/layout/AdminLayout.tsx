@@ -1,3 +1,4 @@
+import { ThemeProvider } from '@emotion/react'
 import styled from '@emotion/styled'
 import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { useSession } from '@/hooks/useSession'
 import { formatDateLong } from '@/lib/format'
+import { adminTheme } from '@/styles/theme'
 import { Brand } from './Brand'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 결산·증빙, DB 관리, 설정) */
@@ -16,6 +18,8 @@ const Shell = styled.div`
   grid-template-columns: ${({ theme }) => theme.layout.sidebarWidth} 1fr;
   min-height: 100vh;
   background: ${({ theme }) => theme.colors.surface};
+  /* 관리팀 화면의 기본 글씨(따로 위계를 안 준 글자)도 관리팀 본문 크기로 */
+  ${({ theme }) => theme.typography.body}
 
   ${({ theme }) => theme.breakpoints.tablet} {
     grid-template-columns: 72px 1fr;
@@ -169,7 +173,7 @@ const Top = styled.header`
   backdrop-filter: blur(8px);
   border-bottom: 1px solid ${({ theme }) => theme.colors.border};
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 const UserBox = styled.div`
@@ -205,52 +209,54 @@ export function AdminLayout() {
   const { data } = useDashboardQuery()
 
   return (
-    <Shell>
-      <Sidebar>
-        <BrandWrap>
-          <Brand to="/admin" inverse />
-        </BrandWrap>
-        <Nav aria-label="관리팀 메뉴">
-          {MENU.map((m) => (
-            <Item key={m.to} to={m.to} end={m.end} title={m.label}>
-              <Icon name={m.icon} size={19} />
-              <span className="label">{m.label}</span>
-              {m.countKey === 'review' && data && data.reviewPending.total > 0 && (
-                <Count
-                  className="count"
-                  title={`검토 대기 ${data.reviewPending.total}건 (확인 필요 ${data.reviewPending.blocked}건 · 승인 가능 ${data.reviewPending.total - data.reviewPending.blocked}건)`}
-                  aria-label={`검토 대기 ${data.reviewPending.total}건, 이 중 확인 필요 ${data.reviewPending.blocked}건`}
-                >
-                  {data.reviewPending.total}
-                </Count>
-              )}
-            </Item>
-          ))}
-        </Nav>
-        <SidebarFoot>
-          <LogoutButton type="button" onClick={signOut} title="로그아웃">
-            <Icon name="logout" size={19} />
-            <span className="label">로그아웃</span>
-          </LogoutButton>
-          <small>시안 · 가상 데이터</small>
-        </SidebarFoot>
-      </Sidebar>
-      <Content>
-        <Top>
-          <span>{formatDateLong(new Date())}</span>
-          <UserBox>
-            <Icon name="user" size={18} />
-            <strong>{user?.name}</strong> 관리팀{user?.isServerAdmin ? ' · 서버 관리 담당' : ''}
-            <Button size="sm" variant="ghost" icon="logout" onClick={signOut}>
-              로그아웃
-            </Button>
-          </UserBox>
-        </Top>
-        <Main>
-          <Outlet />
-          <ScrollRestoration />
-        </Main>
-      </Content>
-    </Shell>
+    <ThemeProvider theme={adminTheme}>
+      <Shell>
+        <Sidebar>
+          <BrandWrap>
+            <Brand to="/admin" inverse />
+          </BrandWrap>
+          <Nav aria-label="관리팀 메뉴">
+            {MENU.map((m) => (
+              <Item key={m.to} to={m.to} end={m.end} title={m.label}>
+                <Icon name={m.icon} size={19} />
+                <span className="label">{m.label}</span>
+                {m.countKey === 'review' && data && data.reviewPending.total > 0 && (
+                  <Count
+                    className="count"
+                    title={`검토 대기 ${data.reviewPending.total}건 (확인 필요 ${data.reviewPending.blocked}건 · 승인 가능 ${data.reviewPending.total - data.reviewPending.blocked}건)`}
+                    aria-label={`검토 대기 ${data.reviewPending.total}건, 이 중 확인 필요 ${data.reviewPending.blocked}건`}
+                  >
+                    {data.reviewPending.total}
+                  </Count>
+                )}
+              </Item>
+            ))}
+          </Nav>
+          <SidebarFoot>
+            <LogoutButton type="button" onClick={signOut} title="로그아웃">
+              <Icon name="logout" size={19} />
+              <span className="label">로그아웃</span>
+            </LogoutButton>
+            <small>시안 · 가상 데이터</small>
+          </SidebarFoot>
+        </Sidebar>
+        <Content>
+          <Top>
+            <span>{formatDateLong(new Date())}</span>
+            <UserBox>
+              <Icon name="user" size={18} />
+              <strong>{user?.name}</strong> 관리팀{user?.isServerAdmin ? ' · 서버 관리 담당' : ''}
+              <Button size="sm" variant="ghost" icon="logout" onClick={signOut}>
+                로그아웃
+              </Button>
+            </UserBox>
+          </Top>
+          <Main>
+            <Outlet />
+            <ScrollRestoration />
+          </Main>
+        </Content>
+      </Shell>
+    </ThemeProvider>
   )
 }

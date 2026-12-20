@@ -50,7 +50,7 @@ const Who = styled.div`
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
@@ -61,7 +61,7 @@ const Summary = styled.p`
   gap: 6px;
   margin: 0 0 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     color: ${({ theme }) => theme.colors.text};
@@ -248,7 +248,7 @@ export function ReviewListPage() {
                         </Who>
                       </td>
                       <td>{d.registeredBy}</td>
-                      <td className="muted">{formatDateTime(d.registeredAt)}</td>
+                      <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
                       <td className="num">{d.itemCount}</td>
                       <td>
                         {/* 상태 탭 하나를 보고 있으면 문서 상태는 탭과 같으므로 숨기고, 판독 중·실패 같은 예외만 표시 */}

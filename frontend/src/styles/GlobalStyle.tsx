@@ -23,7 +23,7 @@ export function GlobalStyle() {
             'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
             'Malgun Gothic', sans-serif;
           ${theme.typography.body}
-          color: ${theme.colors.text};
+          color: ${theme.colors.textBody};
           background: ${theme.colors.background};
           -webkit-font-smoothing: antialiased;
           /* 한글도 단어(띄어쓰기) 단위로 줄바꿈. 칸보다 긴 단어(이메일·부품번호 등)만 중간에서 끊음 */
@@ -34,6 +34,14 @@ export function GlobalStyle() {
         a {
           color: inherit;
           text-decoration: none;
+        }
+
+        /* 제목은 1단계(가장 진한) 색. 색이 있는 바탕 위 제목은 각 화면에서 따로 덮어씀 */
+        h1,
+        h2,
+        h3,
+        h4 {
+          color: ${theme.colors.text};
         }
 
         button {

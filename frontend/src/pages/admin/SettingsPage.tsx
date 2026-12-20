@@ -53,7 +53,7 @@ const SettingList = styled.dl`
   small {
     grid-column: 1 / -1;
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   /* 긴 값(판독 결과 JSON, AI 프롬프트): 이름·키 아래에 전체 폭으로 펼침 */

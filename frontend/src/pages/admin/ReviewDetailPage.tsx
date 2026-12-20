@@ -58,7 +58,7 @@ const Back = styled(Link)`
   gap: 2px;
   margin-bottom: 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `;
 
 const Head = styled.div`
@@ -78,13 +78,13 @@ const Head = styled.div`
   }
 
   p {
-    margin: 6px 0 0;
+    margin: 4px 0 0;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
     ${({ theme }) => theme.typography.body}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -175,19 +175,19 @@ const Raw = styled.div`
 
   code {
     ${({ theme }) => theme.typography.micro}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   small {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     ${({ theme }) => theme.typography.micro}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `;
 
 const Method = styled.span`
   ${({ theme }) => theme.typography.caption}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textMuted};
 `;
 
 /* 문서 품목: 표(table) 대신 줄마다 카드 한 장. 열 폭은 --line-cols 하나로 맞춤 */
@@ -207,7 +207,7 @@ const LineHeads = styled.div`
   gap: 12px;
   padding: 0 14px 8px;
   ${({ theme }) => theme.typography.tag}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textMuted};
 
   .num {
     text-align: right;
@@ -269,7 +269,7 @@ const LineMain = styled.div<{ $muted: boolean }>`
   }
 
   .muted {
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   .c-status {
@@ -324,7 +324,7 @@ const LineMain = styled.div<{ $muted: boolean }>`
     .c-label {
       display: inline;
       ${({ theme }) => theme.typography.caption}
-      color: ${({ theme }) => theme.colors.textSub};
+      color: ${({ theme }) => theme.colors.textMuted};
       white-space: nowrap;
     }
   }
@@ -337,7 +337,7 @@ const NoLines = styled.p`
   border-radius: ${({ theme }) => theme.radius.md};
   text-align: center;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `;
 
 const MetaLine = styled.p`
@@ -412,7 +412,7 @@ const InfoBar = styled.section`
 
   dt {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   dd {
@@ -423,7 +423,7 @@ const InfoBar = styled.section`
   dd small {
     margin-left: 8px;
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   dd.bad {
@@ -530,7 +530,7 @@ const AuditList = styled.ol`
   time,
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `;
 
@@ -544,7 +544,7 @@ const Sum = styled.div`
   padding: 12px 4px 0;
   ${({ theme }) => theme.typography.body}
 
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 
   b {
     margin-left: 6px;
@@ -566,7 +566,7 @@ const ReadingBox = styled.div`
   align-items: center;
   gap: 12px;
   padding: 24px;
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `;
 
 /* ---------- 줄 수정(A-03) ---------- */
@@ -585,7 +585,7 @@ const Section = styled.div`
   p {
     margin: 0;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -621,7 +621,7 @@ const Choice = styled.button<{ $selected: boolean; $bad?: boolean }>`
 
   code {
     ${({ theme }) => theme.typography.micro}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `;
 
@@ -649,7 +649,7 @@ const TableTop = styled.div`
   p {
     margin: 0;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -685,7 +685,7 @@ const PartLabel = styled.span`
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `;
 
@@ -697,7 +697,7 @@ const Toggle = styled.button<{ $open: boolean }>`
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
   cursor: pointer;
 
   svg {
@@ -787,7 +787,7 @@ const BarDivider = styled.span`
 /** 삭제 예정 사유 */
 const BarNote = styled.span`
   ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `;
 
 const Foot = styled.div`

@@ -42,7 +42,7 @@ const Sub = styled.tr<{ $last?: boolean }>`
 `
 
 const When = styled.td`
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textMuted};
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 `

@@ -25,13 +25,14 @@ const Facts = styled.dl`
   }
 
   dt {
-    ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    ${({ theme }) => theme.typography.bodySub}
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   dd {
     margin: 8px 0 0;
     ${({ theme }) => theme.typography.sectionTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   .alert {
@@ -110,7 +111,7 @@ const Option = styled.button<{ $selected: boolean }>`
 
   small {
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 
   &:not(:disabled):hover {

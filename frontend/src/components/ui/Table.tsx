@@ -22,7 +22,7 @@ export const Table = styled.table`
 
   th {
     ${({ theme }) => theme.typography.tag}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
     background: ${({ theme }) => theme.colors.surface};
     white-space: nowrap;
   }
@@ -42,8 +42,13 @@ export const Table = styled.table`
     text-align: center;
   }
 
+  /* 날짜·시각처럼 끊기면 읽기 어려운 칸 */
+  .nowrap {
+    white-space: nowrap;
+  }
+
   .muted {
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   .code {

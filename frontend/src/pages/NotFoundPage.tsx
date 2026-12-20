@@ -16,7 +16,7 @@ const Wrap = styled.section`
 
   p {
     margin: 0;
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 

@@ -17,7 +17,7 @@ export const MobileTitle = styled.h1`
 export const MobileLead = styled.p`
   margin: 4px 0 0;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 export const Panel = styled.section`
@@ -42,7 +42,7 @@ export const PanelHead = styled.div`
   a,
   span {
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textBody};
   }
 `
 
@@ -73,11 +73,12 @@ export const RowText = styled.div`
 
   strong {
     ${({ theme }) => theme.typography.rowTitle}
+    color: ${({ theme }) => theme.colors.text};
   }
 
   small {
     ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textSub};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
@@ -86,7 +87,7 @@ export const BackLink = styled(Link)`
   align-items: center;
   gap: 2px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textSub};
+  color: ${({ theme }) => theme.colors.textBody};
 `
 
 export const Notice = styled.p<{ $tone?: 'info' | 'warning' | 'danger' | 'success' }>`
