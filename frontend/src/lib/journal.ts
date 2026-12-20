@@ -1,0 +1,155 @@
+import { csvCell, type LedgerResult, type OutSource, outItemKey } from '@/lib/ledger'
+import type { ClosingResult, DocumentDetail, MechanicClosingRow, SettlementData } from '@/types/domain'
+
+/**
+ * 정비일지(현장 "자동차 정비일지" 하루 1장 양식).
+ * 하루 = 그날(서류 일자, 없으면 등록일) 승인된 출고 문서. 차량별로 묶고, 한 줄 = 출고 품목 한 줄.
+ * - 담당자: 출고 문서를 등록한 정비원
+ * - 구입처: 대장 선입선출로 그 출고가 나간 입고의 거래처(기간 시작 재고면 "이전 재고")
+ * - 근무자·휴무자: 근무조 마감 결과(대시보드의 최근 7일만 있음). 그 밖의 날은 등록한 정비원만 근무자로 봄
+ */
+
+export interface JournalLine {
+  key: string
+  name: string
+  partNo: string
+  partCode: string | null
+  quantity: number | null
+  notPart: boolean
+  source: string
+  /** 이 줄이 적힌 출고 서류 번호 */
+  docNo: string
+}
+
+export interface JournalVehicle {
+  plateNo: string
+  vehicleLabel: string | null
+  mechanics: string[]
+  /** 그 차량의 그날 출고 서류(여러 장일 수 있음) */
+  documents: { id: number; docNo: string }[]
+  lines: JournalLine[]
+}
+
+export interface JournalDay {
+  day: string
+  vehicles: JournalVehicle[]
+  workers: string[]
+  /** null이면 마감 기록이 없어 알 수 없음 */
+  offs: string[] | null
+}
+
+const WORKED: ClosingResult[] = ['REGISTERED_ALL', 'NO_USAGE', 'ADMIN_CONFIRMED']
+
+/** 구입처 글자: 거래처 하나면 그 이름, 여럿이면 "가(2), 나(1)" */
+export function formatSource(sources: OutSource[] | undefined) {
+  if (!sources || sources.length === 0) return ''
+  const label = (s: OutSource) => (s.kind === 'OPENING' ? '이전 재고' : s.kind === 'NONE' ? '재고 없음' : (s.vendor ?? '거래처 미상'))
+  if (sources.length === 1) return label(sources[0])
+  return sources.map((s) => `${label(s)}(${s.quantity})`).join(', ')
+}
+
+export function buildJournal(
+  data: SettlementData,
+  details: DocumentDetail[],
+  ledger: LedgerResult | undefined,
+  closings: MechanicClosingRow[] | undefined,
+): JournalDay[] {
+  const byId = new Map(details.map((d) => [d.id, d]))
+  const days = new Map<string, Map<string, JournalVehicle>>()
+
+  const outs = data.documents
+    .filter((d) => d.direction === 'OUT')
+    .sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
+
+  for (const doc of outs) {
+    const detail = byId.get(doc.id)
+    if (!detail) continue
+    const plateNo = doc.plateNo ?? detail.rawPlate ?? '차량 미확인'
+    const vehicles = days.get(doc.day) ?? new Map<string, JournalVehicle>()
+    days.set(doc.day, vehicles)
+    const vehicle = vehicles.get(plateNo) ?? {
+      plateNo,
+      vehicleLabel: detail.vehicleLabel,
+      mechanics: [],
+      documents: [],
+      lines: [],
+    }
+    vehicles.set(plateNo, vehicle)
+    vehicle.documents.push({ id: doc.id, docNo: doc.docNo })
+    if (detail.registeredBy && !vehicle.mechanics.includes(detail.registeredBy)) vehicle.mechanics.push(detail.registeredBy)
+    for (const item of [...detail.items].sort((a, b) => a.lineNo - b.lineNo)) {
+      vehicle.lines.push({
+        key: outItemKey(doc.id, item.lineNo),
+        name: item.rawName || item.partName || '',
+        partNo: item.rawPartNo ?? '',
+        partCode: item.partCode,
+        quantity: item.quantity,
+        notPart: item.notPart,
+        source: item.notPart ? '' : formatSource(ledger?.outSources.get(outItemKey(doc.id, item.lineNo))),
+        docNo: doc.docNo,
+      })
+    }
+  }
+
+  // 날짜별 마감 결과(최근 7일)
+  const closingByDay = new Map<string, { worked: string[]; off: string[] }>()
+  for (const row of closings ?? []) {
+    for (const d of row.days) {
+      if (d.none || !d.result) continue
+      const entry = closingByDay.get(d.date) ?? { worked: [], off: [] }
+      closingByDay.set(d.date, entry)
+      if (d.result === 'DAY_OFF') entry.off.push(row.mechanic)
+      else if (WORKED.includes(d.result)) entry.worked.push(row.mechanic)
+    }
+  }
+
+  return [...days.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, vehicles]) => {
+      const list = [...vehicles.values()].sort((a, b) => a.plateNo.localeCompare(b.plateNo, 'ko', { numeric: true }))
+      const closing = closingByDay.get(day)
+      const workers = new Set<string>(closing?.worked ?? [])
+      for (const v of list) for (const m of v.mechanics) workers.add(m)
+      return {
+        day,
+        vehicles: list,
+        workers: [...workers].sort((a, b) => a.localeCompare(b, 'ko')),
+        offs: closing ? [...closing.off].sort((a, b) => a.localeCompare(b, 'ko')) : null,
+      }
+    })
+}
+
+/** 차량 하나의 기록일만(차량별 정비일지). 다른 차량은 빼고 날짜 순서 그대로 */
+export function journalForVehicle(days: JournalDay[], plateNo: string): JournalDay[] {
+  return days
+    .map((d) => ({ ...d, vehicles: d.vehicles.filter((v) => v.plateNo === plateNo) }))
+    .filter((d) => d.vehicles.length > 0)
+}
+
+/** 12월 6일 (일) */
+export function formatShortDate(day: string) {
+  const [y, m, d] = day.split('-').map(Number)
+  const week = ['일', '월', '화', '수', '목', '금', '토'][new Date(y, m - 1, d).getDay()]
+  return `${m}월 ${d}일 (${week})`
+}
+
+/** 2026년 11월 2일 월요일 */
+export function formatJournalDate(day: string) {
+  const [y, m, d] = day.split('-').map(Number)
+  const week = ['일', '월', '화', '수', '목', '금', '토'][new Date(y, m - 1, d).getDay()]
+  return `${y}년 ${m}월 ${d}일 ${week}요일`
+}
+
+/** 엑셀에서 한글이 깨지지 않게 BOM을 붙인 CSV. 한 줄 = 출고 품목 한 줄 */
+export function journalCsv(days: JournalDay[]) {
+  const lines = [['일자', '차량번호', '담당자', '정비내역 및 사용부품', '수량', '구입처', '품번', '표준코드', '문서번호'].join(',')]
+  for (const day of days)
+    for (const v of day.vehicles)
+      for (const l of v.lines)
+        lines.push(
+          [day.day, v.plateNo, v.mechanics.join(' '), l.name, l.quantity ?? '', l.source, l.partNo, l.partCode ?? '', l.docNo]
+            .map(csvCell)
+            .join(','),
+        )
+  return `\uFEFF${lines.join('\r\n')}\r\n`
+}
