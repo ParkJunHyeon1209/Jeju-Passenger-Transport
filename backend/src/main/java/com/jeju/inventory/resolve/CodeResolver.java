@@ -6,6 +6,7 @@ import com.jeju.inventory.master.PartScope;
 import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * 표준코드 결정 규칙(PRD 7장 라). AI 없이 동작하며 DB도 쓰지 않는 순수 규칙이라 단위 시험으로 검증한다.
@@ -14,6 +15,13 @@ import java.util.Optional;
  * 결과의 매핑방법이 관리팀 확인 항목이면 승인이 막힌다.</p>
  */
 public final class CodeResolver {
+
+    /**
+     * 품번 앞에 붙어 나오는, 품번이 아닌 글자. 조양상사 영수증은 "H 39210 2F600", 입출고 대장은 "번호:0501215084"처럼 적어
+     * 등록된 품번(39210-2F600)과 이어지지 않았다(DB v4 실제 자료, 2026-12-21). "H" 뒤에 빈칸과 숫자가 올 때만 지운다:
+     * 붙여 쓴 영문(HL-BP2201)은 진짜 품번의 앞부분일 수 있어서다. 비교할 때만 지우고 원문 품번은 그대로 남긴다.
+     */
+    private static final Pattern PART_NO_PREFIX = Pattern.compile("^\\s*(?:번호\\s*[:：]|[Hh]\\s+(?=\\d))\\s*");
 
     private final MasterSnapshot master;
 
@@ -26,7 +34,7 @@ public final class CodeResolver {
         Long vendorForLookup = in.direction() == Direction.IN ? in.vendorId() : null;
 
         // 1. 품번이 부품 품번과 같으면 그 코드(품번 일치). 거래처 고유 품번은 그 거래처 명세서에서만
-        String partNo = Texts.normalize(in.rawPartNo());
+        String partNo = Texts.normalize(withoutPrefix(in.rawPartNo()));
         if (!partNo.isEmpty()) {
             Optional<PartInfo> byNo = master.findByPartNo(partNo, vendorForLookup);
             if (byNo.isPresent()) {
@@ -111,5 +119,10 @@ public final class CodeResolver {
         }
         // DB v4 점검상 생기지 않지만(차량 90대 × 부품종류 88개 모두 1개 이하), 데이터가 바뀌면 생길 수 있다
         return ResolveResult.of(MappingMethod.CANDIDATE_REQUIRED, kindId, null);
+    }
+
+    /** 품번 앞의 "H "·"번호:"를 뗀 글자. 비어 있으면 그대로 */
+    static String withoutPrefix(String rawPartNo) {
+        return rawPartNo == null ? null : PART_NO_PREFIX.matcher(rawPartNo).replaceFirst("");
     }
 }
