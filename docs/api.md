@@ -17,8 +17,8 @@
 
 | 주소 | 설명 |
 |---|---|
-| `POST /auth/login` | `{email, password}`. 개발용 로그인이 켜져 있으면 비밀번호를 비워도 됨 |
-| `GET /auth/login-options` | `{devLoginEnabled}`. 로그인 화면이 비밀번호 없이 버튼을 켤지 정함(운영은 항상 `false`) |
+| `POST /auth/login` | `{email, password}`. 비밀번호는 개발 DB에서도 꼭 필요함 |
+| `GET /auth/login-options` | `{devLoginEnabled}`. 개발용 로그인(관리팀도 인증 앱 없이 비밀번호만)이 켜져 있는지(운영은 항상 `false`) |
 | `POST /auth/password/first` | `{newPassword}`. 임시 비밀번호로 들어온 뒤 새 비밀번호 정하기 |
 | `POST /auth/otp/setup` · `/auth/otp/confirm` | 인증 앱 등록 시작(`{secret, uri}`) · 6자리 확인. 복구 코드 10개는 confirm 응답에 **한 번만** 나옴 |
 | `POST /auth/otp/verify` | `{code}` 등록된 인증 앱 6자리 |
@@ -31,7 +31,7 @@
 | 누구 | 순서 |
 |---|---|
 | 정비원 | `login` → `DONE` |
-| 관리팀 | `login` → `OTP` → `otp/verify` → `DONE` |
+| 관리팀 | `login` → `OTP` → `otp/verify` → `DONE`. 개발용 로그인이 켜져 있으면 `login` → `DONE` |
 | 처음 온 사람 | `login`(임시 비밀번호) → `PASSWORD_CHANGE` → `password/first` → 정비원 `DONE` / 관리팀 `OTP_SETUP` → `otp/setup` → `otp/confirm` → `DONE` |
 
 ## 로그인한 사람 모두

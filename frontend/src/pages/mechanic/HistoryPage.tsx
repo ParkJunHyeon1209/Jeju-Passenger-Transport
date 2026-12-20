@@ -37,7 +37,7 @@ const Toggle = styled.button`
   }
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -57,7 +57,7 @@ const Detail = styled.div`
   padding: 12px;
   border-radius: ${({ theme }) => theme.radius.md};
   background: ${({ theme }) => theme.colors.surface};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
 
   ul {
     display: flex;

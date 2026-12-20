@@ -33,7 +33,7 @@ const Back = styled(Link)`
   align-items: center;
   gap: 2px;
   margin-bottom: 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -46,7 +46,7 @@ const Head = styled.div`
     gap: 8px;
     flex-wrap: wrap;
     margin: 0 0 4px;
-    font-size: 24px;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 
   p {
@@ -71,21 +71,19 @@ const Stats = styled.dl<{ $card?: boolean }>`
   }
 
   dt {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textMuted};
   }
 
   dd {
     margin: 4px 0 0;
-    font-size: 20px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.sectionTitle}
     font-variant-numeric: tabular-nums;
   }
 
   small {
     margin-left: 2px;
-    font-size: 13px;
-    font-weight: 500;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textMuted};
   }
 `
@@ -113,7 +111,7 @@ const Pager = styled.nav`
   justify-content: flex-end;
   gap: 8px;
   margin-top: 12px;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

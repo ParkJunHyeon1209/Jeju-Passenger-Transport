@@ -62,7 +62,7 @@ const Grid2 = styled.div`
 `
 
 const ReadOnly = styled.div`
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 
   b {
@@ -73,7 +73,7 @@ const ReadOnly = styled.div`
 
 const Hint = styled.p`
   margin: 0;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -380,8 +380,17 @@ const CodeRow = styled.div`
   }
 `
 
+/** 추가 창에 미리 채울 값(문서 검토에서 서류 표기를 그대로 넘김) */
+export interface MasterCreateInitial {
+  /** 거래처명·부품 품명 */
+  name?: string
+  plateNo?: string
+  partKindId?: number
+}
+
 interface CreateFormProps {
   id: string
+  initial?: MasterCreateInitial
   /** 새 값, 또는 입력이 잘못됐을 때 안내 글 */
   onSubmit: (body: MasterCreate | string) => void
 }
@@ -390,7 +399,18 @@ interface CreateFormProps {
 const toOptional = (v: string) => (v.trim() === '' ? null : Number(v))
 
 /** A-08·A-13 기준 정보 한 줄 추가. 백엔드 POST /master/{type} */
-export function MasterCreateDialog({ type, onClose }: { type: MasterCsvType; onClose: () => void }) {
+export function MasterCreateDialog({
+  type,
+  initial,
+  onCreated,
+  onClose,
+}: {
+  type: MasterCsvType
+  initial?: MasterCreateInitial
+  /** 추가한 항목의 id(문서 검토에서 바로 고르게 함) */
+  onCreated?: (id: number) => void
+  onClose: () => void
+}) {
   const create = useCreateMasterMutation()
   const formId = `master-create-${type}`
 
@@ -400,8 +420,10 @@ export function MasterCreateDialog({ type, onClose }: { type: MasterCsvType; onC
       return
     }
     create.mutate(body, {
-      onSuccess: () => {
+      onSuccess: (created) => {
         toast(`${TYPE_LABEL[type]}을(를) 추가했습니다.`, 'success')
+        const id = (created as { id?: number } | null)?.id
+        if (id != null) onCreated?.(id)
         onClose()
       },
       onError: (e) => toast(errorMessage(e), 'danger'),
@@ -425,9 +447,9 @@ export function MasterCreateDialog({ type, onClose }: { type: MasterCsvType; onC
       }
     >
       {type === 'aliases' && <AliasCreateForm id={formId} onSubmit={submit} />}
-      {type === 'parts' && <PartCreateForm id={formId} onSubmit={submit} />}
-      {type === 'vehicles' && <VehicleCreateForm id={formId} onSubmit={submit} />}
-      {type === 'vendors' && <VendorCreateForm id={formId} onSubmit={submit} />}
+      {type === 'parts' && <PartCreateForm id={formId} initial={initial} onSubmit={submit} />}
+      {type === 'vehicles' && <VehicleCreateForm id={formId} initial={initial} onSubmit={submit} />}
+      {type === 'vendors' && <VendorCreateForm id={formId} initial={initial} onSubmit={submit} />}
     </Dialog>
   )
 }
@@ -502,13 +524,13 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
 const SCOPES: PartScope[] = ['ALL', 'POWERTRAIN', 'TYPE', 'TYPE_YEAR']
 const POWERTRAINS: Powertrain[] = ['ELECTRIC', 'DIESEL']
 
-function PartCreateForm({ id, onSubmit }: CreateFormProps) {
+function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const kinds = usePartKindsQuery()
   const types = useVehicleTypesQuery()
-  const [kind, setKind] = useState(0)
+  const [kind, setKind] = useState(initial?.partKindId ?? 0)
   const [code, setCode] = useState('')
   const [suggesting, setSuggesting] = useState(false)
-  const [name, setName] = useState('')
+  const [name, setName] = useState(initial?.name ?? '')
   const [unit, setUnit] = useState('개')
   const [scope, setScope] = useState<PartScope>('ALL')
   const [powertrain, setPowertrain] = useState<Powertrain | ''>('')
@@ -667,9 +689,9 @@ function PartCreateForm({ id, onSubmit }: CreateFormProps) {
   )
 }
 
-function VehicleCreateForm({ id, onSubmit }: CreateFormProps) {
+function VehicleCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const types = useVehicleTypesQuery()
-  const [plate, setPlate] = useState('')
+  const [plate, setPlate] = useState(initial?.plateNo ?? '')
   const [typeId, setTypeId] = useState(0)
   const [year, setYear] = useState(() => String(new Date().getFullYear()))
 
@@ -709,8 +731,8 @@ function VehicleCreateForm({ id, onSubmit }: CreateFormProps) {
   )
 }
 
-function VendorCreateForm({ id, onSubmit }: CreateFormProps) {
-  const [name, setName] = useState('')
+function VendorCreateForm({ id, initial, onSubmit }: CreateFormProps) {
+  const [name, setName] = useState(initial?.name ?? '')
   return (
     <Form
       id={id}

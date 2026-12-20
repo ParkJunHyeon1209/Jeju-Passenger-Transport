@@ -216,11 +216,23 @@ export interface DocumentSummary {
   reshootOfId?: number | null
 }
 
+/** 머리 정보에 붙는 문서 단위 경고(PRD 7장 마-2) */
+export const DOCUMENT_WARNING_CODES = ['YEAR_FILLED', 'DATE_CHECK', 'VENDOR_UNREGISTERED', 'PLATE_LAST_DIGITS'] as const
+export type DocumentWarningCode = (typeof DOCUMENT_WARNING_CODES)[number]
+
 export interface DocumentDetail extends DocumentSummary {
   photoUrl: string | null
   items: DocumentItem[]
   /** 줄이 아니라 문서 전체가 승인을 막는 까닭(판독 실패, 차량 미확인 등) */
   documentIssues: string[]
+  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증). 그러면 10%를 더하지 않고 합계만 보여 줌 */
+  vatIncluded: boolean
+  /** 문서 단위 경고(승인은 막지 않음): 연도 보완·일자 확인·거래처 미등록·차량번호 끝 4자리만 일치. 서버 코드 그대로 */
+  documentWarnings: DocumentWarningCode[]
+  /** 서류 일자와 등록일의 차이(일). 서류 일자가 없으면 null */
+  docDateDiffDays: number | null
+  /** 일자 확인 경고 기준(일) */
+  dateCheckDays: number | null
   /** 단가 오차 경고 기준(%) */
   priceTolerancePercent: number | null
   approvedBy: string | null
@@ -234,6 +246,8 @@ export interface DocumentDetail extends DocumentSummary {
   /** 서류에서 읽은 그대로의 거래처·차량번호 */
   rawVendor: string | null
   rawPlate: string | null
+  /** 서류에 적힌 일자 글자 그대로(예: 12/3). 서버가 연도를 붙이거나 읽지 못했을 때 무엇을 읽었는지 보여 줌 */
+  rawDocDate: string | null
 }
 
 /* ---------- 근무조 마감 ---------- */

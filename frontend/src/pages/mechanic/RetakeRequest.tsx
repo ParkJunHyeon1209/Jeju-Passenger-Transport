@@ -43,7 +43,7 @@ const Photo = styled.button`
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
   }
 `
 
@@ -58,15 +58,13 @@ const Warning = styled.section`
     align-items: center;
     gap: 6px;
     margin: 0 0 6px;
-    font-size: 18px;
-    font-weight: 800;
+    ${({ theme }) => theme.typography.sectionTitle}
     color: ${({ theme }) => theme.status.warning.fg};
   }
 
   p {
     margin: 0;
-    font-size: 15px;
-    line-height: 1.55;
+    ${({ theme }) => theme.typography.bodyLarge}
     color: ${({ theme }) => theme.colors.text};
   }
 
@@ -75,8 +73,7 @@ const Warning = styled.section`
     margin-top: 10px;
     padding-top: 10px;
     border-top: 1px dashed ${({ theme }) => theme.status.warning.border};
-    font-size: 13px;
-    line-height: 1.5;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.status.warning.fg};
   }
 `
@@ -100,8 +97,7 @@ const Check = styled.li<{ $bad: boolean }>`
   border-radius: ${({ theme }) => theme.radius.md};
   border: 1px solid ${({ theme, $bad }) => ($bad ? theme.status.warning.border : theme.status.success.border)};
   background: #fff;
-  font-size: 15px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.rowTitle}
   color: ${({ theme, $bad }) => ($bad ? theme.status.warning.fg : theme.status.success.fg)};
 `
 

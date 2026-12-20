@@ -38,7 +38,7 @@ class BootstrapAdminInitializerTest {
 
     private void run(String password) {
         AppProperties properties = new AppProperties(null,
-                new AppProperties.BootstrapAdmin("Boss@example.com", "관리자", password), null, null, null, null);
+                new AppProperties.BootstrapAdmin("Boss@example.com", "관리자", password), null, null, null, null, null);
         new BootstrapAdminInitializer(properties, users, loginService).run(null);
     }
 }

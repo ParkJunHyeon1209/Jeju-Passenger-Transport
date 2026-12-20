@@ -21,12 +21,12 @@ const Capture = styled.label`
   border-radius: ${({ theme }) => theme.radius.lg};
   background: #fff;
   color: ${({ theme }) => theme.colors.textSub};
-  font-size: 15px;
+  ${({ theme }) => theme.typography.bodyLarge}
   text-align: center;
   cursor: pointer;
 
   strong {
-    font-size: 18px;
+    ${({ theme }) => theme.typography.sectionTitle}
     color: ${({ theme }) => theme.colors.text};
   }
 
@@ -75,7 +75,7 @@ const Preview = styled.figure`
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.6);
     color: #fff;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
   }
 `
 
@@ -83,7 +83,7 @@ const Tips = styled.ul`
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 
   li {
@@ -112,8 +112,7 @@ const Retake = styled.label`
   border: 1px solid ${({ theme }) => theme.colors.borderStrong};
   border-radius: ${({ theme }) => theme.radius.sm};
   background: #fff;
-  font-size: 16px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.cardTitle}
   cursor: pointer;
 
   input {

@@ -22,6 +22,7 @@ export function GlobalStyle() {
           font-family:
             'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
             'Malgun Gothic', sans-serif;
+          ${theme.typography.body}
           color: ${theme.colors.text};
           background: ${theme.colors.background};
           -webkit-font-smoothing: antialiased;

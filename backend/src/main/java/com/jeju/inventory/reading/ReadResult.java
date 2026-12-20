@@ -25,7 +25,16 @@ public record ReadResult(String docType, String vendor, String plate, String raw
     /** 판독상태: 성공 | 일부 | 실패. */
     public enum Outcome { SUCCESS, PARTIAL, FAILED }
 
-    public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
+    /**
+     * @param amount 줄 금액(수량×단가) 칸에 적힌 숫자. 단가 칸 없이 금액만 적힌 영수증에서 단가를 계산하는 데만 쓰고
+     *               문서에는 저장하지 않는다(UnitPriceFromAmount, 2026-12-18)
+     */
+    public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {
+
+        /** 금액 칸이 없는 결과(시뮬레이션 예시·시드 문서) */
+        public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
+            this(rawName, rawPartNo, quantity, unitPrice, null);
+        }
     }
 
     public boolean failed() {

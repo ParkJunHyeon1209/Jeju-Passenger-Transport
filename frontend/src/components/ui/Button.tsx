@@ -56,10 +56,10 @@ const variantStyle = (theme: Theme, variant: ButtonVariant) => {
 }
 
 const SIZE = {
-  sm: { height: '32px', padding: '0 12px', font: '13px' },
-  md: { height: '40px', padding: '0 16px', font: '14px' },
-  lg: { height: '52px', padding: '0 20px', font: '16px' },
-}
+  sm: { height: '32px', padding: '0 12px', type: 'label' },
+  md: { height: '40px', padding: '0 16px', type: 'bodyStrong' },
+  lg: { height: '52px', padding: '0 20px', type: 'cardTitle' },
+} as const
 
 const baseStyle = ({ theme, $variant, $size, $block }: StyleProps & { theme: Theme }) => css`
   display: inline-flex;
@@ -71,8 +71,7 @@ const baseStyle = ({ theme, $variant, $size, $block }: StyleProps & { theme: The
   width: ${$block ? '100%' : 'auto'};
   border: 1px solid;
   border-radius: ${theme.radius.sm};
-  font-size: ${SIZE[$size].font};
-  font-weight: 600;
+  ${theme.typography[SIZE[$size].type]}
   white-space: nowrap;
   transition:
     background 0.15s,

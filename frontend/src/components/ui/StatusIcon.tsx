@@ -32,9 +32,7 @@ const Wrap = styled.span<{ $tone: StatusTone }>`
     border-radius: ${({ theme }) => theme.radius.sm};
     background: ${({ theme }) => theme.colors.text};
     color: #fff;
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.4;
+    ${({ theme }) => theme.typography.caption}
     text-align: left;
     white-space: normal;
     pointer-events: none;

@@ -23,7 +23,7 @@ const DocTitle = styled.strong`
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  ${({ theme }) => theme.typography.rowTitle}
 
   > span {
     font-size: inherit;
@@ -40,8 +40,7 @@ const RowAction = styled.span`
 
 /** 섹션 제목 옆 건수 */
 const HeadCount = styled.span`
-  font-size: 15px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.rowTitle}
   color: ${({ theme }) => theme.status.warning.fg};
 `
 
@@ -68,13 +67,11 @@ const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWit
   }
 
   strong {
-    font-size: 20px;
-    font-weight: 800;
+    ${({ theme }) => theme.typography.sectionTitle}
   }
 
   small {
-    font-size: 13px;
-    font-weight: 500;
+    ${({ theme }) => theme.typography.bodySub}
     color: inherit;
   }
 `
@@ -103,12 +100,12 @@ const Figure = styled.div<{ $alert?: boolean }>`
 
   span {
     display: block;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   strong {
-    font-size: 20px;
+    ${({ theme }) => theme.typography.sectionTitle}
     color: ${({ theme, $alert }) => ($alert ? theme.status.warning.fg : theme.colors.text)};
   }
 `

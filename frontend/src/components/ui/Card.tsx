@@ -23,13 +23,12 @@ const TitleWrap = styled.div`
 
 const Title = styled.h2`
   margin: 0;
-  font-size: 16px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.cardTitle}
 `
 
 const Description = styled.p`
   margin: 2px 0 0;
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -77,14 +76,12 @@ const PageHead = styled.div`
 
 const PageTitle = styled.h1`
   margin: 0;
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  ${({ theme }) => theme.typography.pageTitle}
 `
 
 const PageDescription = styled.p`
   margin: 4px 0 0;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

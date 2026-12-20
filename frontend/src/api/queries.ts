@@ -252,7 +252,8 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
 
 /**
  * 정비원이 등록한 입출고 문서. mechanicId가 null이면 전체 정비원.
- * 백엔드 목록은 등록자·기간 조건이 없어 최근 500건을 받아 화면에서 거름.
+ * 서버가 등록자(registeredBy)·등록일(from) 조건으로 먼저 거른 뒤 500건으로 자름(PR #26).
+ * 아래 화면 필터는 조건을 모르는 예전 서버에서도 같은 결과가 나오게 남겨 둠.
  */
 export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
   useQuery({
@@ -260,7 +261,13 @@ export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: 
     queryFn: () =>
       api
         .get<DocumentSummaryDto[]>('/documents', {
-          query: { status: ALL_DOC_STATUSES, direction: direction === 'ALL' ? undefined : direction, limit: 500 },
+          query: {
+            status: ALL_DOC_STATUSES,
+            direction: direction === 'ALL' ? undefined : direction,
+            registeredBy: mechanicId ?? undefined,
+            from,
+            limit: 500,
+          },
         })
         .then((list) =>
           list
@@ -361,6 +368,10 @@ export const useUpdateItemMutation = (id: number) => useDocumentAction(id, (patc
 
 export const useApproveMutation = (id: number) =>
   useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/approve`, { version }))
+
+/** AI 재판독: 사진을 다시 읽음. 판독이 끝나면 지금 줄은 새로 읽은 줄로 바뀜(지운 줄은 수정이력에 남음) */
+export const useRereadMutation = (id: number) =>
+  useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/reread`, { version }))
 
 /** 반려: 정비원에게 사유와 함께 돌려보냄(정비원이 다시 촬영하거나 등록을 취소함) */
 export const useRejectMutation = (id: number) =>

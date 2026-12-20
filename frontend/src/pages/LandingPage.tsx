@@ -1,7 +1,7 @@
 import styled from '@emotion/styled'
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import { Icon, type IconName } from '@/components/ui/Icon'
-import { Spinner } from '@/components/ui/States'
+import { LoginRequiredDialog } from '@/components/domain/LoginRequiredDialog'
 import { useSession } from '@/hooks/useSession'
 import type { Role } from '@/types/domain'
 
@@ -24,31 +24,26 @@ const Eyebrow = styled.p`
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.12);
-  font-size: 13px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.label}
 `
 
 const Title = styled.h1`
   margin: 0;
-  font-size: 40px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.25;
+  ${({ theme }) => theme.typography.display}
 
   ${({ theme }) => theme.breakpoints.mobile} {
-    font-size: 28px;
+    ${({ theme }) => theme.typography.pageTitle}
   }
 `
 
 const Lead = styled.p`
   max-width: 620px;
   margin: 16px auto 0;
-  font-size: 17px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodyLarge}
   color: rgba(255, 255, 255, 0.82);
 
   ${({ theme }) => theme.breakpoints.mobile} {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.bodyLarge}
   }
 `
 
@@ -116,20 +111,17 @@ const ChoiceTitle = styled.span`
   display: flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 28px;
-  font-weight: 800;
+  ${({ theme }) => theme.typography.pageTitle}
   color: ${({ theme }) => theme.colors.text};
 
   small {
-    font-size: 13px;
-    font-weight: 600;
+    ${({ theme }) => theme.typography.label}
     color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
 const ChoiceText = styled.span`
-  font-size: 15px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.bodyLarge}
   color: ${({ theme }) => theme.colors.textSub};
 `
 
@@ -144,7 +136,7 @@ const Chip = styled.span`
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.surface};
   border: 1px solid ${({ theme }) => theme.colors.border};
-  font-size: 13px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.text};
 `
 
@@ -153,8 +145,7 @@ const Go = styled.span`
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 15px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.rowTitle}
   color: ${({ theme }) => theme.colors.primary};
 `
 
@@ -165,8 +156,7 @@ const Flow = styled.section`
 
   h2 {
     margin: 0 0 16px;
-    font-size: 15px;
-    font-weight: 700;
+    ${({ theme }) => theme.typography.rowTitle}
     color: ${({ theme }) => theme.colors.textSub};
     text-align: center;
   }
@@ -196,11 +186,11 @@ const Step = styled.li`
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
   }
 
   span {
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 `
@@ -253,7 +243,9 @@ const FLOW: { icon: IconName; title: string; text: string }[] = [
 ]
 
 export function LandingPage() {
-  const { enterAs, signingIn } = useSession()
+  const { enterAs, goLogin } = useSession()
+  // 로그인하지 않고 고른 역할. 있으면 ‘로그인 후 이용해주세요’ 창을 띄움
+  const [pendingRole, setPendingRole] = useState<Role | null>(null)
 
   return (
     <>
@@ -272,7 +264,7 @@ export function LandingPage() {
 
       <Choices>
         {CHOICES.map((c) => (
-          <Choice key={c.role} $tone={c.tone} onClick={() => enterAs(c.role)} disabled={signingIn}>
+          <Choice key={c.role} $tone={c.tone} onClick={() => enterAs(c.role) || setPendingRole(c.role)}>
             <ChoiceIcon $tone={c.tone}>
               <Icon name={c.icon} size={32} />
             </ChoiceIcon>
@@ -287,7 +279,6 @@ export function LandingPage() {
               ))}
             </Chips>
             <Go>
-              {signingIn ? <Spinner $size={16} /> : null}
               {c.title} 화면으로
               <Icon name="chevronRight" size={18} />
             </Go>
@@ -316,6 +307,12 @@ export function LandingPage() {
           ))}
         </Steps>
       </Flow>
+
+      <LoginRequiredDialog
+        open={pendingRole !== null}
+        onConfirm={() => pendingRole && goLogin(pendingRole)}
+        onClose={() => setPendingRole(null)}
+      />
     </>
   )
 }

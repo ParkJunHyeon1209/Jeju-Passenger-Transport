@@ -29,6 +29,7 @@ import {
   settings,
   users,
   stockStatus,
+  vatAmounts,
   vehicleTypes,
   vehicles,
   vendors,
@@ -121,12 +122,33 @@ function registerDoc(direction: Direction, photo: FormDataEntryValue | null, res
 }
 
 /**
+ * 관리팀 재판독 흉내: 약 4초 동안 판독 중으로 보였다가 끝남.
+ * 목업은 원본 사진을 실제로 읽지 못하므로 줄은 그대로 둠(백엔드는 새로 읽은 줄로 바꿈).
+ */
+const rereadStartedAt = new Map<number, number>()
+
+function advanceReread(doc: DocRecord) {
+  const started = rereadStartedAt.get(doc.id)
+  if (started == null) return
+  const elapsed = Date.now() - started
+  if (elapsed < 1000) doc.readStatus = 'WAITING'
+  else if (elapsed < 4000) doc.readStatus = 'READING'
+  else {
+    doc.readStatus = 'DONE'
+    rereadStartedAt.delete(doc.id)
+    doc.version++
+  }
+  refreshDerived(doc)
+}
+
+/**
  * 백엔드는 10초마다 확인 기한(판독 끝 + 3분)이 지난 정비원 확인 대기 문서를 관리팀 검토로 넘김(autoForwarded).
  * 목업은 API를 부를 때마다 같은 일을 함. 판독도 함께 진행시켜 아무도 문서를 열지 않아도 넘어가게 함.
  */
 function autoForwardOverdue() {
   const now = Date.now()
   for (const doc of docs) {
+    advanceReread(doc)
     if (doc.status !== 'MECHANIC_PENDING') continue
     advanceReading(doc)
     if (doc.readStatus !== 'DONE' || !doc.mechanicDeadlineAt) continue
@@ -191,9 +213,17 @@ function settle(from: string, to: string): Settlement {
   for (const doc of confirmed.filter((d) => d.direction === 'IN')) {
     const vendor = vendors.find((v) => v.name === doc.vendorName)
     const key = doc.vendorName ?? '-'
-    const row = byVendor.get(key) ?? { vendorId: vendor?.id ?? null, vendorName: doc.vendorName, documentCount: 0, amount: 0 }
+    const row = byVendor.get(key) ?? {
+      vendorId: vendor?.id ?? null,
+      vendorName: doc.vendorName,
+      documentCount: 0,
+      amount: 0,
+      amountWithVat: 0,
+    }
+    const money = vatAmounts(doc.amount ?? 0, doc.vatIncluded)
     row.documentCount++
-    row.amount += doc.amount ?? 0
+    row.amount += money.supply
+    row.amountWithVat = (row.amountWithVat ?? 0) + money.withVat
     byVendor.set(key, row)
   }
 
@@ -225,9 +255,12 @@ function settle(from: string, to: string): Settlement {
     day: dayOf(d),
     vendorName: d.vendorName,
     plateNo: d.plateNo,
-    amount: d.amount,
+    amount: d.amount == null ? null : vatAmounts(d.amount, d.vatIncluded).supply,
+    amountWithVat: d.amount == null ? null : vatAmounts(d.amount, d.vatIncluded).withVat,
+    vatIncluded: d.vatIncluded,
     approvedAt: d.approvedAt ? new Date(d.approvedAt).toISOString() : null,
   })
+  const inDocs = confirmed.filter((d) => d.direction === 'IN')
 
   const data: Settlement = {
     from,
@@ -237,7 +270,8 @@ function settle(from: string, to: string): Settlement {
     byVendor: [...byVendor.values()].sort((a, b) => b.amount - a.amount),
     byVehicle: [...byVehicle.values()].sort((a, b) => b.quantity - a.quantity),
     documents: confirmed.sort((a, b) => dayOf(b).localeCompare(dayOf(a))).map(docRow),
-    totalInAmount: confirmed.filter((d) => d.direction === 'IN').reduce((sum, d) => sum + (d.amount ?? 0), 0),
+    totalInAmount: inDocs.reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).supply, 0),
+    totalInAmountWithVat: inDocs.reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).withVat, 0),
     unconfirmedCount: unconfirmed.length,
     unconfirmed: unconfirmed.map(docRow),
   }
@@ -349,6 +383,7 @@ function auditLabel(url: string): string {
     [/\/items\/\d+\/remove$/, '줄 삭제'],
     [/\/items$/, '줄 추가'],
     [/\/(header|direction|vehicle)$/, '문서 정보 수정'],
+    [/\/reread$/, '재판독'],
     [/\/approve$/, '승인'],
     [/\/reject$/, '반려'],
     [/\/unapprove$/, '승인 취소'],
@@ -636,9 +671,15 @@ export const handlers = [
     const statuses = (params.getAll('status').flatMap((s) => s.split(',')) as DocStatus[]).filter(Boolean)
     const wanted = statuses.length ? statuses : ['REVIEW_PENDING']
     const direction = params.get('direction') as Direction | null
+    // 등록한 정비원 id, 등록일 기간(끝일 포함). 비우면 거르지 않음(백엔드 PR #26)
+    const registeredBy = params.get('registeredBy') ? Number(params.get('registeredBy')) : null
+    const from = params.get('from')
+    const to = params.get('to')
     const limit = Math.min(Math.max(Number(params.get('limit') ?? 200), 1), 500)
     const result = docs
       .filter((d) => wanted.includes(d.status) && (!direction || d.direction === direction))
+      .filter((d) => registeredBy == null || d.registeredById === registeredBy)
+      .filter((d) => (!from || d.registeredAt.slice(0, 10) >= from) && (!to || d.registeredAt.slice(0, 10) <= to))
       .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt))
       .slice(0, limit)
     result.forEach(advanceReading)
@@ -692,6 +733,8 @@ export const handlers = [
       if (!vehicle) return fail(404, 'NOT_FOUND', '차량을 찾을 수 없습니다.')
       if (doc.plateNo === vehicle.plateNo) return
       doc.plateNo = vehicle.plateNo
+      // 관리팀이 차량을 직접 골랐으므로 끝 4자리 경고는 끔
+      doc.plateLastDigits = false
       doc.vehicleLabel = `${vehicle.vehicleType} · ${vehicle.modelYear}년식`
       if (doc.direction === 'OUT') reresolveLines(doc, (i) => needsCheck(i) || i.mappingMethod === 'REGISTERED_WITH_VEHICLE')
     }),
@@ -699,7 +742,10 @@ export const handlers = [
 
   http.put(`${API}/documents/:id/header`, ({ params, request }) =>
     editHeader(params, request, (doc, body) => {
-      doc.docDate = (body.docDate as string | null) ?? null
+      const docDate = (body.docDate as string | null) ?? null
+      // 관리팀이 일자를 고치면 서버가 붙인 연도가 아니므로 연도 보완 경고를 끔
+      if (docDate !== doc.docDate) doc.yearFilled = false
+      doc.docDate = docDate
       const vendorId = body.vendorId == null ? null : Number(body.vendorId)
       const vendor = vendorId == null ? null : vendors.find((v) => v.id === vendorId)
       if (vendorId != null && !vendor) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
@@ -792,6 +838,17 @@ export const handlers = [
     editItem(params, request, (doc, item, body) => {
       if (!String(body.reason ?? '').trim()) return fail(400, 'REASON_REQUIRED', '품목을 삭제하는 사유를 입력하세요.')
       doc.items = doc.items.filter((i) => i !== item)
+    }),
+  ),
+
+  http.post(`${API}/documents/:id/reread`, ({ params, request }) =>
+    editDoc(params, request, (doc) => {
+      if (doc.status !== 'REVIEW_PENDING')
+        return fail(409, 'NOT_EDITABLE', '검토 대기 문서만 고칠 수 있습니다. 확정 문서는 승인 취소한 뒤 고치세요.')
+      if (doc.readStatus === 'WAITING' || doc.readStatus === 'READING')
+        return fail(409, 'READ_IN_PROGRESS', '이미 판독 중입니다.')
+      doc.readStatus = 'WAITING'
+      rereadStartedAt.set(doc.id, Date.now())
     }),
   ),
 
@@ -895,6 +952,11 @@ export const handlers = [
             plateNo: d.plateNo,
             quantity: i.quantity!,
             unitPrice: d.direction === 'IN' ? i.unitPrice : null,
+            vatIncluded: d.direction === 'IN' && d.vatIncluded,
+            amountWithVat:
+              d.direction === 'IN' && i.unitPrice != null
+                ? vatAmounts(i.quantity! * i.unitPrice, d.vatIncluded).withVat
+                : null,
           })),
       )
       .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))
@@ -921,7 +983,8 @@ export const handlers = [
       endBalance,
       inQuantity,
       outQuantity,
-      inAmount: inRange.reduce((s, e) => s + (e.unitPrice ?? 0) * e.quantity, 0),
+      inAmount: inRange.reduce((s, e) => s + vatAmounts((e.unitPrice ?? 0) * e.quantity, e.vatIncluded).supply, 0),
+      inAmountWithVat: inRange.reduce((s, e) => s + (e.amountWithVat ?? 0), 0),
       totalCount: inRange.length,
       page,
       size,
@@ -937,6 +1000,7 @@ export const handlers = [
   /* ---------- 리포트 ---------- */
 
   http.get(`${API}/report/dashboard`, async () => {
+    const approvedInToday = () => docs.filter((d) => d.direction === 'IN' && d.approvedAt && isToday(d.approvedAt))
     await delay(300)
     const todays = docs.filter((d) => isToday(d.registeredAt) && d.status !== 'MECHANIC_CANCELLED')
     const review = docs.filter((d) => d.status === 'REVIEW_PENDING')
@@ -947,9 +1011,8 @@ export const handlers = [
         date: today(),
         approved: docs.filter((d) => d.approvedAt && isToday(d.approvedAt)).length,
         rejected: 0,
-        inAmount: docs
-          .filter((d) => d.direction === 'IN' && d.approvedAt && isToday(d.approvedAt))
-          .reduce((sum, d) => sum + (d.amount ?? 0), 0),
+        inAmount: approvedInToday().reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).supply, 0),
+        inAmountWithVat: approvedInToday().reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).withVat, 0),
         registeredIn: todays.filter((d) => d.direction === 'IN').length,
         registeredOut: todays.filter((d) => d.direction === 'OUT').length,
       },

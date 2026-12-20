@@ -21,8 +21,7 @@ const SourceLink = styled(Link)`
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
+  ${({ theme }) => theme.typography.label}
   color: ${({ theme }) => theme.colors.primary};
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -51,13 +50,17 @@ const Tile = styled.div`
 
   span {
     display: block;
-    font-size: 13px;
+    ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
   strong {
-    font-size: 24px;
-    font-weight: 800;
+    ${({ theme }) => theme.typography.pageTitle}
+  }
+
+  /* 숫자가 아닌 글자 값(차종)은 한 단계 작게 */
+  strong.text {
+    ${({ theme }) => theme.typography.sectionTitle}
   }
 `
 
@@ -71,7 +74,7 @@ const Warn = styled.div`
   background: ${({ theme }) => theme.status.warning.bg};
   border: 1px solid ${({ theme }) => theme.status.warning.border};
   color: ${({ theme }) => theme.status.warning.fg};
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
 
   a {
     margin-left: auto;
@@ -250,7 +253,7 @@ export function SettlementPage() {
               </Tile>
               <Tile>
                 <span>차종</span>
-                <strong style={{ fontSize: 18 }}>
+                <strong className="text">
                   {vehicles?.find((v) => v.plateNo === plate)?.vehicleType ?? vehicleRow?.vehicleLabel ?? '-'}
                 </strong>
               </Tile>

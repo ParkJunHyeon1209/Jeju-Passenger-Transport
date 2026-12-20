@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // (포트 5434, 계정 jeju, DB jeju). 컴퓨터에 원래 있던 PostgreSQL 서버(보통 5432)와 그 비밀번호는 쓰지 않습니다.
 // 5433은 aica-site 개발 DB가 쓰므로 피했습니다. 다른 포트가 필요하면 JEJU_PG_PORT 환경변수로 정합니다.
 // 접속 정보는 backend/data/postgres.env(Git 제외)에 적고, 백엔드는 켤 때 이 파일을 읽습니다(application.yml spring.config.import).
-//   npm run db:setup   처음 한 번: 만들고 켜기(이미 있으면 켜기만)
+//   npm run db:setup   처음 한 번: 만들고 켜기(이미 있으면 켜기만, 빠진 개발용 로그인 비밀번호는 채움)
 //   npm run db:start · db:stop · db:status
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +32,21 @@ export function postgresEnv() {
     if (at > 0 && !line.startsWith('#')) env[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
   return env.DB_URL ? env : null;
+}
+
+/**
+ * 가상 계정의 개발용 로그인 비밀번호가 없으면 만들어 postgres.env 끝에 붙인다. 이미 쓰던 개발 DB도 지우지 않고 바뀌게
+ * 켤 때마다 본다. 값은 화면(터미널)에 찍지 않고 파일에서만 본다. 앞의 글자는 "숫자만" 비밀번호가 되지 않게 붙인다.
+ */
+function ensureDevPassword(env) {
+  if (env.APP_DEV_PASSWORD) return;
+  const before = readFileSync(envFile, 'utf8');
+  appendFileSync(envFile, [
+    (before.endsWith('\n') ? '' : '\n') + '# 가상 계정(mech.a ~ admin.b)이 함께 쓰는 개발용 로그인 비밀번호입니다.',
+    `APP_DEV_PASSWORD=jeju-${randomBytes(5).toString('hex')}`,
+    ''
+  ].join('\n'));
+  console.log(`개발용 로그인 비밀번호를 만들었어요. 값은 ${envFile} 의 APP_DEV_PASSWORD 줄에서 보세요.`);
 }
 
 function port(env) {
@@ -106,7 +121,7 @@ function setup() {
       `DB_URL=jdbc:postgresql://${HOST}:${p}/${DATABASE}`,
       `DB_USERNAME=${USER}`,
       `DB_PASSWORD=${password}`,
-      '# 개발 DB라서 이메일만으로 로그인 + 빈 DB에 가상 데이터(DB v3) 넣기를 켭니다. 운영 서버에는 이 파일이 없습니다.',
+      '# 개발 DB라서 관리팀 인증 앱 생략 + 빈 DB에 가상 데이터(DB v3) 넣기를 켭니다. 운영 서버에는 이 파일이 없습니다.',
       'APP_DEV_LOGIN_ENABLED=true',
       'APP_SEED_ENABLED=true',
       ''
@@ -121,6 +136,7 @@ function setup() {
 export function start() {
   const env = postgresEnv();
   if (!env) throw new Error('개발 PostgreSQL이 아직 없어요. 먼저 npm run db:setup 을 실행해 주세요.');
+  ensureDevPassword(env);
   const bin = findBin();
   const p = port(env);
   if (!ours(bin)) {

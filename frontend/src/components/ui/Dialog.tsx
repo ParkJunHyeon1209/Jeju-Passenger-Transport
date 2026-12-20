@@ -26,14 +26,12 @@ const Panel = styled.div<{ $wide: boolean }>`
 const Title = styled.h2`
   margin: 0;
   padding: 20px 24px 0;
-  font-size: 18px;
-  font-weight: 700;
+  ${({ theme }) => theme.typography.sectionTitle}
 `
 
 const Body = styled.div`
   padding: 12px 24px 4px;
-  font-size: 14px;
-  line-height: 1.6;
+  ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textSub};
 `
 

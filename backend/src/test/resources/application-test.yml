@@ -2,12 +2,15 @@
 app:
   auth:
     dev-login-enabled: true
+    dev-password: test-only-pass-1   # 시험용 임시 DB의 가상 계정에만 들어간다
   seed:
     enabled: true
   photo:
     dir: ${java.io.tmpdir}/jeju-test-photos
   ai:
     api-key: ""   # 내 PC의 data/ai.env에 키가 있어도 시험은 읽지 않는다(PC마다 결과가 달라지지 않게)
+  google-vision:
+    api-key: ""   # 같은 이유. 구글을 쓰는 시험은 가짜 열쇠를 바꿔 끼운다(GoogleVisionOcrClient.useKeySource)
   reading:
     scheduler-enabled: false
 logging:

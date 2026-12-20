@@ -28,14 +28,14 @@ const Text = styled.span<{ $inverse: boolean }>`
   min-width: 0;
 
   strong {
-    font-size: 15px;
+    ${({ theme }) => theme.typography.rowTitle}
     font-weight: 800;
     letter-spacing: -0.01em;
     color: ${({ theme, $inverse }) => ($inverse ? '#fff' : theme.colors.text)};
   }
 
   small {
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme, $inverse }) => ($inverse ? 'rgba(255,255,255,0.75)' : theme.colors.textSub)};
     white-space: nowrap;
   }

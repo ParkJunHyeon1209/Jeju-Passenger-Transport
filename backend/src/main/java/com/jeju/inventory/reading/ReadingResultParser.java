@@ -30,7 +30,7 @@ public class ReadingResultParser {
                     continue;
                 }
                 lines.add(new ReadResult.Line(name, textOf(item, "품번"), numberOf(item, "수량"),
-                        numberOf(item, "단가")));
+                        numberOf(item, "단가"), numberOf(item, "금액")));
             }
         }
         return new ReadResult(textOf(root, "문서종류"), textOf(root, "거래처"), textOf(root, "차량번호"),

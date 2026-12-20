@@ -70,7 +70,7 @@ export function GroupedColumnChart({
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={AXIS_W} x2={width} y1={y(t)} y2={y(t)} stroke={t === 0 ? theme.chart.axis : theme.chart.grid} strokeWidth={1} />
-                <text x={AXIS_W - 8} y={y(t)} dy="0.35em" fontSize={11} fill={theme.colors.textSub} textAnchor="end">
+                <text x={AXIS_W - 8} y={y(t)} dy="0.35em" fontSize={theme.typeScale.micro.size} fill={theme.colors.textSub} textAnchor="end">
                   {t}
                 </text>
               </g>
@@ -94,7 +94,7 @@ export function GroupedColumnChart({
                           <text
                             x={bx + barW / 2}
                             y={y(v) - 5}
-                            fontSize={11}
+                            fontSize={theme.typeScale.micro.size}
                             fontWeight={600}
                             fill={theme.colors.text}
                             textAnchor="middle"
@@ -108,7 +108,7 @@ export function GroupedColumnChart({
                   <text
                     x={bandX + band / 2}
                     y={height - 8}
-                    fontSize={12}
+                    fontSize={theme.typeScale.caption.size}
                     fill={i === last ? theme.colors.text : theme.colors.textSub}
                     fontWeight={i === last ? 700 : 400}
                     textAnchor="middle"

@@ -50,7 +50,7 @@ const Item = styled.div<{ $tone: StatusTone }>`
   border-radius: ${({ theme }) => theme.radius.md};
   background: #1f2933;
   color: #fff;
-  font-size: 14px;
+  ${({ theme }) => theme.typography.body}
   box-shadow: ${({ theme }) => theme.shadow.raised};
 
   svg {

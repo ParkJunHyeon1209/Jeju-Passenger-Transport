@@ -11,7 +11,7 @@ import type {
   UserResponse,
 } from '@/api/dto'
 import type { User } from '@/types/domain'
-import { CHECK_LABEL, documentChecks, itemCheck, kindId, partByCode, userById, vehicleByPlate, vendorByName } from './data/db'
+import { CHECK_LABEL, documentChecks, itemCheck, kindId, partByCode, userById, vatAmounts, vehicleByPlate, vendorByName } from './data/db'
 import type { DocRecord, PartRecord } from './data/db'
 
 /** 목업 시각(타임존 없는 로컬 문자열)을 백엔드처럼 ISO UTC로 */
@@ -76,7 +76,8 @@ export const toSummaryDto = (doc: DocRecord): DocumentSummaryDto => ({
   itemCount: doc.items.length,
   blockingLineCount: doc.issueCount,
   canApprove: doc.canApprove,
-  totalAmount: doc.amount,
+  totalAmount: doc.amount == null ? null : vatAmounts(doc.amount, doc.vatIncluded).supply,
+  totalAmountWithVat: doc.amount == null ? null : vatAmounts(doc.amount, doc.vatIncluded).withVat,
   approvedAt: toInstant(doc.approvedAt),
   rejectReason: doc.rejectReason,
   rejectResolution: doc.rejectResolution,
@@ -122,7 +123,8 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
     vendor: vendor ? idName(vendor.id, vendor.name) : null,
     rawVendor: doc.vendorName,
     vehicle: vehicleRef(doc.plateNo),
-    rawPlate: doc.plateNo,
+    rawPlate: doc.writtenPlate ?? doc.plateNo,
+    rawDocDate: doc.rawDocDate,
     docDate: doc.docDate,
     shiftDate: doc.registeredAt.slice(0, 10),
     registeredAt: toInstant(doc.registeredAt)!,
@@ -137,9 +139,10 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
     version: doc.version,
     canApprove: doc.canApprove,
     blockingLineCount: doc.issueCount,
-    basis: { priceTolerancePercent: 30, dateCheckDays: 30, registeredDate: doc.registeredAt.slice(0, 10), docDateDiffDays: null },
+    basis: { priceTolerancePercent: 30, dateCheckDays: doc.dateCheckDays ?? 30, registeredDate: doc.registeredAt.slice(0, 10), docDateDiffDays: doc.docDateDiffDays },
     checks: [
       ...documentChecks(doc).map((code) => check(code)),
+      ...doc.documentWarnings.map((code) => check(code, false)),
       ...(doc.autoForwarded ? [check('MECHANIC_UNCONFIRMED', false)] : []),
     ],
     items: doc.items.map((item) => {
@@ -170,7 +173,8 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
         candidates: item.candidates.map((c) => ({ ...c, scope: 'TYPE' })),
       }
     }),
-    totalAmount: doc.amount,
+    totalAmount: doc.amount == null ? null : vatAmounts(doc.amount, doc.vatIncluded).supply,
+    vatIncluded: doc.vatIncluded,
     reject: reject(doc),
     reshootOf: doc.reshootOf ? idName(doc.reshootOf, '') : null,
   }

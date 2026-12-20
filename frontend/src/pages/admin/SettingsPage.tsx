@@ -52,7 +52,7 @@ const SettingList = styled.dl`
 
   small {
     grid-column: 1 / -1;
-    font-size: 12px;
+    ${({ theme }) => theme.typography.caption}
     color: ${({ theme }) => theme.colors.textSub};
   }
 
@@ -78,8 +78,7 @@ const LongValue = styled.pre`
   border-radius: ${({ theme }) => theme.radius.sm};
   background: ${({ theme }) => theme.colors.surface};
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  font-weight: 400;
+  ${({ theme }) => theme.typography.caption}
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

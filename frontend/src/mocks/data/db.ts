@@ -10,7 +10,7 @@ import doc04 from '../assets/doc04.jpg'
 import doc05 from '../assets/doc05.jpg'
 import doc06 from '../assets/doc06.jpg'
 import { toYmd } from '@/lib/format'
-import { supplyTotal } from '@/lib/money'
+import { supplyTotal, VAT_RATE, withVat } from '@/lib/money'
 import type {
   Alias,
   ClosingResult,
@@ -18,6 +18,7 @@ import type {
   Direction,
   DocumentDetail,
   DocumentItem,
+  DocumentWarningCode,
   MappingMethod,
   ShiftType,
   StockItem,
@@ -322,6 +323,12 @@ export interface DocRecord extends Omit<DocumentDetail, 'vendorId' | 'vehicleId'
   createdAtMs: number | null
   pendingTemplate: ItemSeed[] | null
   pendingHeader: { vendorName: string | null; plateNo: string | null } | null
+  /** 서류에 연도가 없어 서버가 붙인 일자(관리팀이 일자를 고치면 false) */
+  yearFilled: boolean
+  /** 차량번호 끝 4자리만 맞아 연결됨(관리팀이 차량을 고르면 false) */
+  plateLastDigits: boolean
+  /** 서류에서 읽은 차량번호 글자(연결된 번호와 다를 때만) */
+  writtenPlate: string | null
 }
 
 export interface ItemSeed {
@@ -398,6 +405,15 @@ export function docAmount(doc: Pick<DocumentDetail, 'direction' | 'items'>) {
   return supplyTotal(doc.items)
 }
 
+/**
+ * 백엔드 DocumentAmounts 흉내(PR #26). 적힌 금액(amount)을 부가세 제외·포함으로 나눔.
+ * 영수증은 적힌 금액에 부가세가 들어 있어 그대로가 포함 금액이고, 거래명세서는 10%를 더함.
+ */
+export function vatAmounts(written: number, vatIncluded: boolean) {
+  if (!vatIncluded) return { supply: written, withVat: withVat(written) }
+  return { supply: Math.round(written / (1 + VAT_RATE)), withVat: written }
+}
+
 interface NewDoc {
   direction: Direction
   docType: string
@@ -414,6 +430,14 @@ interface NewDoc {
   approvedAt?: Date
   /** AI 판독이 재촬영을 요구한 사유(readStatus FAILED와 같이 씀) */
   retakeReason?: string
+  /** 서류에 연도 없이 적혀 서버가 연도를 붙인 일자(연도 보완 경고) */
+  yearFilled?: boolean
+  /** 서류에 적힌 일자 글자 그대로(예: 11/20) */
+  rawDocDate?: string
+  /** 차량번호 끝 4자리만 맞아 연결된 출고 서류(앞부분을 다르게 읽음, 백엔드 PR #18) */
+  plateLastDigits?: boolean
+  /** 서류에서 읽은 차량번호 글자(plateLastDigits와 같이 씀) */
+  writtenPlate?: string
 }
 
 let docSeq = 0
@@ -459,6 +483,15 @@ export function addDoc(input: NewDoc): DocRecord {
     photoUrl: input.photoUrl,
     items,
     documentIssues: [],
+    // 영수증은 적힌 금액에 부가세가 들어 있음(백엔드 설정 reading.vat_included_doc_names 기본값)
+    vatIncluded: input.docType === '영수증',
+    documentWarnings: [],
+    docDateDiffDays: null,
+    dateCheckDays: DATE_CHECK_DAYS,
+    yearFilled: input.yearFilled ?? false,
+    rawDocDate: input.rawDocDate ?? null,
+    plateLastDigits: input.plateLastDigits ?? false,
+    writtenPlate: input.writtenPlate ?? null,
     priceTolerancePercent: 30,
     mechanicDeadlineAt: seedDeadline(input),
     approvedBy: input.status === 'CONFIRMED' ? '현은지' : null,
@@ -487,6 +520,31 @@ export const CHECK_LABEL: Record<string, string> = {
   CODE_MISSING: '표준코드 없음',
   QUANTITY_MISSING: '수량 누락',
   PRICE_MISSING: '단가 누락',
+  DATE_CHECK: '일자 확인',
+  PLATE_LAST_DIGITS: '차량번호 끝 4자리만 일치',
+  YEAR_FILLED: '연도 보완',
+  VENDOR_UNREGISTERED: '거래처 미등록',
+}
+
+/** 일자 확인 기준(일). 설정 date_check.days와 같은 값 */
+export const DATE_CHECK_DAYS = 30
+
+/** 서류 일자 − 등록일(일). 서류 일자가 없으면 null */
+function docDateDiff(doc: Pick<DocRecord, 'docDate' | 'registeredAt'>): number | null {
+  if (!doc.docDate) return null
+  const day = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10))
+  return Math.round((day(doc.docDate) - day(doc.registeredAt.slice(0, 10))) / 86_400_000)
+}
+
+/** 승인은 막지 않는 문서 경고 코드(백엔드 DocumentChecker 흉내) */
+export function documentWarningsOf(doc: DocRecord): DocumentWarningCode[] {
+  const out: DocumentWarningCode[] = []
+  const diff = docDateDiff(doc)
+  if (diff != null && Math.abs(diff) > DATE_CHECK_DAYS) out.push('DATE_CHECK')
+  if (doc.yearFilled && doc.docDate) out.push('YEAR_FILLED')
+  if (doc.direction === 'IN' && !vendorByName(doc.vendorName)) out.push('VENDOR_UNREGISTERED')
+  if (doc.direction === 'OUT' && doc.plateLastDigits && vehicleByPlate(doc.plateNo)) out.push('PLATE_LAST_DIGITS')
+  return out
 }
 
 /** 줄 하나가 승인을 막는 확인 항목 코드. 막지 않으면 null */
@@ -527,6 +585,8 @@ export function refreshDerived(doc: DocRecord) {
     item.issue = code ? CHECK_LABEL[code] : null
   }
   doc.documentIssues = documentChecks(doc).map((code) => CHECK_LABEL[code])
+  doc.documentWarnings = documentWarningsOf(doc)
+  doc.docDateDiffDays = docDateDiff(doc)
   doc.issueCount = doc.items.filter((i) => i.issue).length
   doc.canApprove = doc.issueCount === 0 && doc.documentIssues.length === 0
   doc.itemCount = doc.items.length
@@ -677,6 +737,9 @@ function seedToday() {
     registeredById: 2,
     registeredAt: dayAt(0, 8, 12),
     docDate: new Date(2026, 10, 20),
+    // 명세서에 ‘11/20’처럼 연도 없이 적혀 있어 등록일의 연도를 붙인 사례
+    yearFilled: true,
+    rawDocDate: '11/20',
     vendorName: '한라부품상사',
     photoUrl: doc01,
     status: 'REVIEW_PENDING',
@@ -723,6 +786,9 @@ function seedToday() {
     registeredAt: dayAt(0, 10, 20),
     docDate: new Date(2026, 10, 20),
     plateNo: '제주70자1234',
+    // 정비일지에 앞부분이 다르게 읽혀 끝 4자리(1234)로만 연결된 사례(백엔드 PR #18)
+    plateLastDigits: true,
+    writtenPlate: '80바1234',
     photoUrl: doc05,
     status: 'REVIEW_PENDING',
     items: [
