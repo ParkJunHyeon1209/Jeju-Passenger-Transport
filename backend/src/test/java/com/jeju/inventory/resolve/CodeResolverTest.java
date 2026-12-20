@@ -103,6 +103,26 @@ class CodeResolverTest {
     }
 
     @Test
+    void 품번_앞의_H_빈칸과_번호_콜론은_떼고_찾는다() {
+        // 조양상사 영수증 "H 39210 2F600", 입출고 대장 "번호:0501215084" 형식(DB v4 실제 자료)
+        var same = new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L);
+        assertThat(resolver.resolve(in("아무 표기", "H 58101 E210", null))).isEqualTo(same);
+        assertThat(resolver.resolve(in("아무 표기", "h 58101-E210", null))).isEqualTo(same);
+        assertThat(resolver.resolve(in("아무 표기", "번호:58101-E210", null))).isEqualTo(same);
+        assertThat(resolver.resolve(in("아무 표기", "번호 : 58101-E210", null))).isEqualTo(same);
+    }
+
+    @Test
+    void 붙여_쓴_H나_H_뒤에_숫자가_아니면_진짜_품번으로_보고_떼지_않는다() {
+        // HL-BP2201은 한라부품상사의 진짜 품번. 앞의 H를 떼면 연결되지 않아야 맞다
+        assertThat(resolver.resolve(in("x", "HL-BP2201", HALLA)).partId()).isEqualTo(103L);
+        assertThat(CodeResolver.withoutPrefix("HL-BP2201")).isEqualTo("HL-BP2201");
+        assertThat(CodeResolver.withoutPrefix("H58101E210")).isEqualTo("H58101E210");
+        assertThat(CodeResolver.withoutPrefix("H L-BP2201")).isEqualTo("H L-BP2201");
+        assertThat(CodeResolver.withoutPrefix(null)).isNull();
+    }
+
+    @Test
     void 느슨하게_봐서_부품이_둘_이상_걸리면_품번으로_연결하지_않는다() {
         // 똑같은 품번은 그대로 연결하고, 어느 쪽인지 모를 때만 품번을 쓰지 않는다
         assertThat(resolver.resolve(in("x", "AB-I20", null)).partId()).isEqualTo(301L);
