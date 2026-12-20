@@ -1,0 +1,832 @@
+import styled from '@emotion/styled'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
+import {
+  downloadSettlementExcel,
+  useDocumentDetailsQuery,
+  useMechanicClosingsQuery,
+  useSettlementQuery,
+  useVehiclesQuery,
+} from '@/api/queries'
+import { SettlementReport } from '@/components/domain/SettlementReport'
+import { Button } from '@/components/ui/Button'
+import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
+import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
+import { Table, TableWrap } from '@/components/ui/Table'
+import { Tabs } from '@/components/ui/Tabs'
+import { toast } from '@/components/ui/Toast'
+import { formatNumber, formatWon, toYmd } from '@/lib/format'
+import { buildJournal, journalCsv, journalForVehicle } from '@/lib/journal'
+import { buildLedger, ledgerCsv } from '@/lib/ledger'
+import { documentsCsv } from '@/lib/documents'
+import { DocumentsReport, DocumentsTab } from '@/pages/admin/DocumentsTab'
+import { JournalReport, JournalTab, VehicleJournalReport, VehicleJournalSheet } from '@/pages/admin/JournalTab'
+import { LedgerReport, LedgerTab } from '@/pages/admin/LedgerTab'
+import { POWERTRAIN_LABEL, type SettlementData, type Vehicle } from '@/types/domain'
+
+/**
+ * 기간 바 + 탭. 카드 없이 한 덩어리로 화면 위에 붙어 있어서, 긴 표를 내려도 기간·탭이 보임.
+ * 바탕은 페이지와 같은 흰색(아래 내용이 비치지 않게)
+ */
+const StickyBar = styled.div`
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 0 -28px 24px;
+  padding: 12px 28px 16px;
+  background: ${({ theme }) => theme.colors.background};
+  /* 본문과 나누는 경계선. 카드 테두리보다 한 단계 진하게 */
+  border-bottom: 1px solid ${({ theme }) => theme.status.neutral.border};
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  @media print {
+    display: none;
+  }
+`
+
+const PeriodRow = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+`
+
+const MonthNav = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  strong {
+    min-width: 120px;
+    text-align: center;
+    ${({ theme }) => theme.typography.sectionTitle}
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+const RangeInputs = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: ${({ theme }) => theme.colors.textMuted};
+
+  input {
+    width: 160px;
+  }
+`
+
+/** 미승인 문서 안내: 기간 줄 오른쪽에 짧게(고정 바 높이를 늘리지 않게) */
+const Warn = styled.div`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme }) => theme.status.warning.bg};
+  border: 1px solid ${({ theme }) => theme.status.warning.border};
+  color: ${({ theme }) => theme.status.warning.fg};
+  ${({ theme }) => theme.typography.bodySub}
+
+  a {
+    margin-left: 4px;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+`
+
+const Tiles = styled.div`
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: repeat(2, 1fr);
+  }
+`
+
+const Tile = styled.div`
+  padding: 16px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: #fff;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+
+  span {
+    display: block;
+    ${({ theme }) => theme.typography.bodySub}
+    color: ${({ theme }) => theme.colors.textBody};
+  }
+
+  strong {
+    display: block;
+    margin-top: 4px;
+    ${({ theme }) => theme.typography.pageTitle}
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  /* 숫자가 아닌 글자 값(차종)은 한 단계 작게 */
+  strong.text {
+    ${({ theme }) => theme.typography.sectionTitle}
+  }
+`
+
+const Two = styled.div`
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 16px;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 1fr;
+  }
+`
+
+/** 차량별 탭: 왼쪽 차량 목록, 오른쪽 그 차량 기록 */
+const Split = styled.div`
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 1fr;
+  }
+`
+
+const VehicleList = styled.div`
+  position: sticky;
+  top: 132px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid ${({ theme }) => theme.status.neutral.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: #fff;
+  box-shadow: ${({ theme }) => theme.shadow.card};
+  max-height: calc(100vh - 160px);
+  overflow: hidden;
+
+  .search {
+    padding: 12px;
+    border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+  }
+
+  ul {
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    overflow-y: auto;
+  }
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    position: static;
+    max-height: 320px;
+  }
+`
+
+const VehicleButton = styled.button<{ $active: boolean }>`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ $active, theme }) => ($active ? theme.colors.primarySoft : 'transparent')};
+  text-align: left;
+  ${({ theme }) => theme.typography.body}
+  color: ${({ theme }) => theme.colors.textBody};
+
+  &:hover {
+    background: ${({ $active, theme }) => ($active ? theme.colors.primarySoft : theme.colors.surface)};
+  }
+
+  b {
+    color: ${({ $active, theme }) => ($active ? theme.colors.primaryDark : theme.colors.text)};
+  }
+
+  small {
+    display: block;
+    ${({ theme }) => theme.typography.caption}
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+
+  .count {
+    ${({ theme }) => theme.typography.tag}
+    color: ${({ theme }) => theme.colors.textMuted};
+    white-space: nowrap;
+  }
+`
+
+const Stack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+`
+
+const TABS = ['summary', 'ledger', 'daily', 'vehicle', 'documents'] as const
+type Tab = (typeof TABS)[number]
+
+const TAB_LABEL: Record<Tab, string> = {
+  summary: '월 결산',
+  ledger: '입출고 대장',
+  daily: '일자별 정비일지',
+  vehicle: '차량별 정비일지',
+  documents: '증빙 문서',
+}
+
+/** YYYY-MM */
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+function thisMonth() {
+  return toYmd(new Date()).slice(0, 7)
+}
+
+function shiftMonth(month: string, delta: number) {
+  const [y, m] = month.split('-').map(Number)
+  return toYmd(new Date(y, m - 1 + delta, 1)).slice(0, 7)
+}
+
+function monthRange(month: string) {
+  const [y, m] = month.split('-').map(Number)
+  return { from: `${month}-01`, to: toYmd(new Date(y, m, 0)) }
+}
+
+function monthLabel(month: string) {
+  const [y, m] = month.split('-').map(Number)
+  return `${y}년 ${m}월`
+}
+
+/** 주소 값 여러 개를 한 번에 바꿈(null이면 지움). 나머지 값은 그대로 */
+const withParams = (values: Record<string, string | null>) => (prev: URLSearchParams) => {
+  const next = new URLSearchParams(prev)
+  for (const [key, value] of Object.entries(values)) {
+    if (value) next.set(key, value)
+    else next.delete(key)
+  }
+  return next
+}
+
+/**
+ * A-11 장부(옛 결산·증빙). 현장 엑셀 장부(부품입출고 통합관리대장, 정비일지)를 탭으로 모음.
+ * - 기간은 월 단위가 기본(?month=2026-11). '기간 직접 지정'을 켜면 ?from=&to=
+ * - 월 결산: 표준코드·거래처별 집계 / 차량별 정비일지: 차량 하나의 출고 기록(?vehicle=) / 증빙 문서: 승인 문서 목록
+ * - 입출고 대장: 승인 입고 품목 한 줄씩, 출고를 선입선출로 붙임(lib/ledger). CSV·A4 가로 인쇄
+ * - 정비일지 일자별: 하루 1장 양식(?day=). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄(하루 한 장)
+ * 결산 API는 차량을 받지 않아서, 차량별 부품은 그 차량 정비일지 상세를 모아 화면에서 더함.
+ */
+export function BooksPage() {
+  const [params, setParams] = useSearchParams()
+  const rawTab = params.get('tab')
+  const tab: Tab = (TABS as readonly string[]).includes(rawTab ?? '') ? (rawTab as Tab) : 'summary'
+  const plate = params.get('vehicle') ?? ''
+
+  const rawFrom = params.get('from') ?? ''
+  const rawTo = params.get('to') ?? ''
+  const custom = DAY_RE.test(rawFrom) && DAY_RE.test(rawTo)
+  const rawMonth = params.get('month') ?? ''
+  const month = MONTH_RE.test(rawMonth) ? rawMonth : thisMonth()
+  const { from, to } = custom ? { from: rawFrom, to: rawTo } : monthRange(month)
+  const periodLabel = custom ? `${from} ~ ${to}` : monthLabel(month)
+
+  const { data, isPending, error, refetch } = useSettlementQuery(from, to)
+  const { data: vehicles } = useVehiclesQuery()
+  const [exporting, setExporting] = useState(false)
+
+  // 고른 날(day)은 일자별, 고른 차량(vehicle)은 차량별 탭에서만 의미가 있으므로 다른 탭으로 가면 주소에서 뺌
+  const setTab = (v: Tab) =>
+    setParams(
+      withParams({
+        tab: v === 'summary' ? null : v,
+        day: v === 'daily' ? params.get('day') : null,
+        vehicle: v === 'vehicle' ? params.get('vehicle') : null,
+      }),
+      { replace: true },
+    )
+  // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌
+  const setMonth = (m: string) =>
+    setParams(withParams({ month: m === thisMonth() ? null : m, day: null }), { replace: true })
+  const openCustom = () => setParams(withParams({ from, to }), { replace: true })
+  const closeCustom = () =>
+    // 직접 지정을 끄면 시작일이 든 달로 돌아감
+    setParams(withParams({ from: null, to: null, month: from.slice(0, 7) === thisMonth() ? null : from.slice(0, 7) }), {
+      replace: true,
+    })
+  const setRange = (nextFrom: string, nextTo: string) => {
+    if (!DAY_RE.test(nextFrom) || !DAY_RE.test(nextTo)) return
+    setParams(withParams({ from: nextFrom, to: nextTo }), { replace: true })
+  }
+
+  const vehicleDocs = useMemo(
+    () => (plate ? (data?.documents ?? []).filter((d) => d.direction === 'OUT' && d.plateNo === plate) : []),
+    [data, plate],
+  )
+  const vehicleRow = plate ? data?.vehicles.find((v) => v.plateNo === plate) : undefined
+  const vehicleType = vehicles?.find((v) => v.plateNo === plate)?.vehicleType ?? vehicleRow?.vehicleLabel ?? null
+  // 대장·정비일지 탭에서만 기간 안 승인 문서(입고·출고) 상세를 모아 선입선출로 계산(구입처를 알려면 차량별도 필요)
+  const needsLedger = tab === 'ledger' || tab === 'daily' || (tab === 'vehicle' && !!plate)
+  const ledger = useLedger(needsLedger ? data : undefined)
+  const { data: closings } = useMechanicClosingsQuery()
+  const journal = useMemo(
+    () =>
+      (tab === 'daily' || tab === 'vehicle') && data && ledger.details
+        ? buildJournal(data, ledger.details, ledger.data, closings)
+        : undefined,
+    [tab, data, ledger.details, ledger.data, closings],
+  )
+  const vehicleJournal = useMemo(
+    () => (tab === 'vehicle' && plate && journal ? journalForVehicle(journal, plate) : undefined),
+    [tab, plate, journal],
+  )
+  const vehicleInfo = vehicles?.find((v) => v.plateNo === plate)
+  const day = params.get('day') ?? ''
+
+  /** 화면에서 만든 CSV(엑셀로 열림) 내려받기 */
+  const saveCsv = (csv: string, fileName: string, message: string) => {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName
+    a.click()
+    URL.revokeObjectURL(url)
+    toast(message, 'success')
+  }
+
+  /** 입출고 대장: 서버 엑셀에 대장 시트가 없어서 화면 계산 그대로 CSV(엑셀로 열림)로 내려받음 */
+  const exportLedger = () => {
+    if (!ledger.data) return
+    saveCsv(ledgerCsv(ledger.data.rows), `입출고대장_${from}_${to}.csv`, `${periodLabel} 입출고 대장을 내려받았습니다.`)
+  }
+
+  /** 정비일지: 기간 안 모든 기록일(한 줄 = 출고 품목 한 줄) */
+  const exportJournal = () => {
+    if (!journal) return
+    saveCsv(journalCsv(journal), `정비일지_${from}_${to}.csv`, `${periodLabel} 정비일지를 내려받았습니다.`)
+  }
+
+  const exportDocuments = () => {
+    if (!data) return
+    saveCsv(documentsCsv(data.documents), `증빙문서_${from}_${to}.csv`, `${periodLabel} 증빙 문서 목록을 내려받았습니다.`)
+  }
+
+  const exportVehicleJournal = () => {
+    if (!vehicleJournal) return
+    saveCsv(
+      journalCsv(vehicleJournal),
+      `차량별정비일지_${plate}_${from}_${to}.csv`,
+      `${plate} ${periodLabel} 정비일지를 내려받았습니다.`,
+    )
+  }
+
+  /** 서버는 기간만 받음. 차량 탭에서 내려받아도 파일에는 전체 차량이 담김 */
+  const exportExcel = async () => {
+    setExporting(true)
+    try {
+      await downloadSettlementExcel(from, to)
+      toast(
+        tab === 'vehicle' && plate
+          ? `${periodLabel} 장부를 내려받았습니다. 파일에는 모든 차량이 담깁니다.`
+          : `${periodLabel} 장부를 내려받았습니다.`,
+        'success',
+      )
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  /**
+   * 인쇄: 결산서(인쇄용 화면)를 그린 뒤 브라우저 인쇄 창을 엶 → 'PDF로 저장'.
+   * 차량 탭에서 차량을 골랐으면 그 차량 결산서. 저장 파일 이름은 문서 제목을 따르므로 잠깐 바꿈
+   */
+  const printVehicle = tab === 'vehicle' && !!plate
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    if (!printing) return
+    const title = document.title
+    document.title =
+      tab === 'ledger'
+        ? `입출고대장_${from}_${to}`
+        : tab === 'daily'
+          ? `정비일지_${from}_${to}`
+          : printVehicle
+            ? `차량별정비일지_${plate}_${from}_${to}`
+            : tab === 'documents'
+              ? `증빙문서_${from}_${to}`
+              : `장부_${from}_${to}`
+    // 결산서가 그려진 뒤(이 effect 다음 틱) 인쇄 창. print()는 창을 닫을 때까지 기다림
+    const timer = window.setTimeout(() => {
+      window.print()
+      document.title = title
+      setPrinting(false)
+    }, 0)
+    return () => {
+      window.clearTimeout(timer)
+      document.title = title
+    }
+  }, [printing, from, to, plate, printVehicle, tab])
+
+  // 차량을 고르지 않은 차량 탭, 내용이 없는 대장·일지는 인쇄할 것이 없음
+  const ledgerReady = !!ledger.data && ledger.data.rows.length > 0
+  const journalReady = !!journal && journal.length > 0
+  const vehicleReady = !!vehicleJournal && vehicleJournal.length > 0
+  const printable =
+    tab === 'summary' ||
+    tab === 'documents' ||
+    (printVehicle && vehicleReady) ||
+    (tab === 'ledger' && ledgerReady) ||
+    (tab === 'daily' && journalReady)
+  const canPrint = printable && !!data
+  const canExport =
+    tab === 'ledger' ? ledgerReady : tab === 'daily' ? journalReady : tab === 'vehicle' && plate ? vehicleReady : true
+
+  return (
+    <>
+      <PageHeader
+        title="장부"
+        description="승인된 문서로 만든 결산·대장·정비일지입니다. 금액은 모두 부가세 10% 포함 총액입니다."
+        actions={
+          <>
+            <Button
+              icon="download"
+              loading={exporting}
+              disabled={!canExport}
+              onClick={
+                tab === 'ledger'
+                  ? exportLedger
+                  : tab === 'daily'
+                    ? exportJournal
+                    : tab === 'vehicle' && plate
+                      ? exportVehicleJournal
+                      : tab === 'documents'
+                        ? exportDocuments
+                        : exportExcel
+              }
+            >
+              엑셀
+            </Button>
+            <Button icon="printer" disabled={!canPrint} onClick={() => setPrinting(true)}>
+              인쇄
+            </Button>
+          </>
+        }
+      />
+
+      <StickyBar>
+        <PeriodRow>
+          {custom ? (
+            <RangeInputs>
+              <Input
+                type="date"
+                aria-label="시작일"
+                value={from}
+                max={to}
+                onChange={(e) => setRange(e.target.value, to)}
+              />
+              ~
+              <Input type="date" aria-label="종료일" value={to} min={from} onChange={(e) => setRange(from, e.target.value)} />
+            </RangeInputs>
+          ) : (
+            <MonthNav>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="chevronLeft"
+                aria-label="이전 달"
+                onClick={() => setMonth(shiftMonth(month, -1))}
+              />
+              <strong aria-live="polite">{monthLabel(month)}</strong>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="chevronRight"
+                aria-label="다음 달"
+                disabled={month >= thisMonth()}
+                onClick={() => setMonth(shiftMonth(month, 1))}
+              />
+              {month !== thisMonth() && (
+                <Button size="sm" variant="ghost" onClick={() => setMonth(thisMonth())}>
+                  이번 달
+                </Button>
+              )}
+            </MonthNav>
+          )}
+          <Button size="sm" variant="ghost" icon={custom ? 'x' : 'clock'} onClick={custom ? closeCustom : openCustom}>
+            {custom ? '월 단위로 보기' : '기간 직접 지정'}
+          </Button>
+          {data && data.unapprovedCount > 0 && (
+            <Warn role="status" title="승인 전 문서는 장부에 빠집니다.">
+              <Icon name="alert" size={14} />
+              미승인 {data.unapprovedCount}건은 장부에 빠져 있습니다.
+              <Link to="/admin/review">검토하러 가기</Link>
+            </Warn>
+          )}
+        </PeriodRow>
+
+        <Tabs
+          label="장부 보기"
+          value={tab}
+          onChange={setTab}
+          items={TABS.map((t) => ({
+            value: t,
+            label: TAB_LABEL[t],
+            count: t === 'documents' && data ? data.documents.length : undefined,
+          }))}
+        />
+      </StickyBar>
+
+      {isPending ? (
+        <Loading />
+      ) : error || !data ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : tab === 'summary' ? (
+        <SummaryTab data={data} />
+      ) : tab === 'ledger' ? (
+        <LedgerTab
+          ledger={ledger.data}
+          isPending={ledger.isPending}
+          error={ledger.error}
+          documentCount={data.documents.length}
+          periodLabel={periodLabel}
+        />
+      ) : tab === 'daily' ? (
+        <JournalTab
+          days={journal}
+          isPending={ledger.isPending}
+          error={ledger.error}
+          outCount={data.documents.filter((d) => d.direction === 'OUT').length}
+          periodLabel={periodLabel}
+          value={day}
+          onChange={(v) => setParams(withParams({ day: v }), { replace: true })}
+        />
+      ) : tab === 'vehicle' ? (
+        <Split>
+          <VehiclePicker
+            vehicles={vehicles ?? []}
+            data={data}
+            value={plate}
+            onChange={(v) => setParams(withParams({ vehicle: v }), { replace: true })}
+          />
+          {plate ? (
+            <Stack>
+              <Tiles style={{ marginBottom: 0 }}>
+                <Tile>
+                  <span>정비일지</span>
+                  <strong>{formatNumber(vehicleDocs.length)}건</strong>
+                </Tile>
+                <Tile>
+                  <span>출고 줄</span>
+                  <strong>{formatNumber(vehicleRow?.lineCount ?? 0)}</strong>
+                </Tile>
+                <Tile>
+                  <span>출고 수량</span>
+                  <strong>{formatNumber(vehicleRow?.outQty ?? 0)}</strong>
+                </Tile>
+                <Tile>
+                  <span>차종</span>
+                  <strong className="text">{vehicleType ?? '-'}</strong>
+                </Tile>
+              </Tiles>
+              <VehicleJournalSheet
+                days={vehicleJournal}
+                isPending={ledger.isPending || !vehicleJournal}
+                error={ledger.error}
+                plateNo={plate}
+                vehicle={vehicleInfo}
+                periodLabel={periodLabel}
+              />
+            </Stack>
+          ) : (
+            <Card>
+              <CardBody>
+                <EmptyState>왼쪽에서 차량을 고르면 그 차량의 정비 기록이 나옵니다.</EmptyState>
+              </CardBody>
+            </Card>
+          )}
+        </Split>
+      ) : (
+        <DocumentsTab documents={data.documents} periodLabel={periodLabel} />
+      )}
+
+      {printing && tab === 'ledger' && ledger.data && <LedgerReport rows={ledger.data.rows} periodLabel={periodLabel} />}
+      {printing && tab === 'daily' && journal && <JournalReport days={journal} />}
+      {printing && printVehicle && vehicleJournal && (
+        <VehicleJournalReport days={vehicleJournal} plateNo={plate} vehicle={vehicleInfo} periodLabel={periodLabel} />
+      )}
+      {printing && data && tab === 'documents' && <DocumentsReport documents={data.documents} periodLabel={periodLabel} />}
+      {printing && data && tab === 'summary' && (
+        <SettlementReport from={from} to={to} data={data} />
+      )}
+    </>
+  )
+}
+
+/** 옛 주소 /admin/settlement → /admin/books. 옛 화면은 차량을 고르면 차량 결산이었으므로 차량 탭으로 */
+export function SettlementRedirect() {
+  const { search } = useLocation()
+  const params = new URLSearchParams(search)
+  if (params.get('vehicle') && !params.get('tab')) params.set('tab', 'vehicle')
+  const query = params.toString()
+  return <Navigate to={`/admin/books${query ? `?${query}` : ''}`} replace />
+}
+
+/* ---------- 월 결산 ---------- */
+
+function SummaryTab({ data }: { data: SettlementData }) {
+  const inQty = data.rows.reduce((s, r) => s + r.inQty, 0)
+  const outQty = data.rows.reduce((s, r) => s + r.outQty, 0)
+  return (
+    <>
+      <Tiles>
+        <Tile>
+          <span>승인 문서</span>
+          <strong>{formatNumber(data.documents.length)}건</strong>
+        </Tile>
+        <Tile>
+          <span>입고 수량</span>
+          <strong>{formatNumber(inQty)}</strong>
+        </Tile>
+        <Tile>
+          <span>출고 수량</span>
+          <strong>{formatNumber(outQty)}</strong>
+        </Tile>
+        <Tile>
+          <span>입고 금액</span>
+          <strong>{formatWon(data.totalInAmount)}</strong>
+        </Tile>
+      </Tiles>
+
+      <Two>
+        <Card>
+          <CardHeader title="표준코드별 입출고" description="기간 시작 재고 + 입고 − 출고 = 기간 끝 재고" />
+          <CardBody>
+            {data.rows.length === 0 ? (
+              <EmptyState>기간 안에 승인된 문서가 없습니다.</EmptyState>
+            ) : (
+              <TableWrap>
+                <Table>
+                  <caption className="sr-only">표준코드별 입출고</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">표준코드</th>
+                      <th scope="col">품명</th>
+                      <th scope="col" className="num">
+                        시작
+                      </th>
+                      <th scope="col" className="num">
+                        입고
+                      </th>
+                      <th scope="col" className="num">
+                        출고
+                      </th>
+                      <th scope="col" className="num">
+                        끝
+                      </th>
+                      <th scope="col" className="num">
+                        입고 금액
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.rows.map((r) => (
+                      <tr key={r.partCode}>
+                        <td className="code">{r.partCode}</td>
+                        <td>{r.partName}</td>
+                        <td className="num muted">{formatNumber(r.startQty)}</td>
+                        <td className="num">{formatNumber(r.inQty)}</td>
+                        <td className="num">{formatNumber(r.outQty)}</td>
+                        <td className="num">
+                          <b>{formatNumber(r.endQty)}</b>
+                        </td>
+                        <td className="num">{formatWon(r.inAmount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="거래처별 입고 금액" />
+          <CardBody>
+            {data.vendors.length === 0 ? (
+              <EmptyState>입고 문서가 없습니다.</EmptyState>
+            ) : (
+              <TableWrap>
+                <Table>
+                  <caption className="sr-only">거래처별 입고 금액</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">거래처</th>
+                      <th scope="col" className="num">
+                        문서
+                      </th>
+                      <th scope="col" className="num">
+                        금액
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.vendors.map((v) => (
+                      <tr key={v.vendor}>
+                        <td>{v.vendor}</td>
+                        <td className="num">{v.count}건</td>
+                        <td className="num">{formatWon(v.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            )}
+          </CardBody>
+        </Card>
+      </Two>
+    </>
+  )
+}
+
+/* ---------- 입출고 대장 데이터 ---------- */
+
+/** 기간 안 승인 문서 상세(입고·출고)를 모아 대장으로. data가 없으면 부르지 않음 */
+function useLedger(data: SettlementData | undefined) {
+  const ids = useMemo(() => (data?.documents ?? []).map((d) => d.id), [data])
+  const details = useDocumentDetailsQuery(ids)
+  const ledger = useMemo(() => (data && details.data ? buildLedger(data, details.data) : undefined), [data, details.data])
+  return { data: ledger, details: details.data, isPending: ids.length > 0 && details.isPending, error: details.error }
+}
+
+/* ---------- 증빙 문서 목록(증빙 탭, 차량 탭이 같이 씀) ---------- */
+
+/* ---------- 차량 고르기(차량 탭 왼쪽) ---------- */
+
+/** 기간 안에 기록이 있는 차량을 위로. 사용 중지 차량은 기록이 있을 때만 */
+function VehiclePicker({
+  vehicles,
+  data,
+  value,
+  onChange,
+}: {
+  vehicles: Vehicle[]
+  data: SettlementData
+  value: string
+  onChange: (plate: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const counts = useMemo(() => new Map(data.vehicles.map((v) => [v.plateNo, v.count])), [data])
+  const list = useMemo(() => {
+    const q = query.trim()
+    return vehicles
+      .filter((v) => v.active || counts.has(v.plateNo))
+      .filter((v) => !q || v.plateNo.includes(q) || v.vehicleType.includes(q))
+      .sort((a, b) => (counts.get(b.plateNo) ?? 0) - (counts.get(a.plateNo) ?? 0) || a.plateNo.localeCompare(b.plateNo, 'ko', { numeric: true }))
+  }, [vehicles, counts, query])
+
+  return (
+    <VehicleList>
+      <div className="search">
+        <Input
+          type="search"
+          aria-label="차량 찾기"
+          placeholder="차량번호·차종 찾기"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      {list.length === 0 ? (
+        <EmptyState>맞는 차량이 없습니다.</EmptyState>
+      ) : (
+        <ul aria-label="차량 목록">
+          {list.map((v) => {
+            const count = counts.get(v.plateNo) ?? 0
+            return (
+              <li key={v.id}>
+                <VehicleButton
+                  type="button"
+                  $active={v.plateNo === value}
+                  aria-current={v.plateNo === value ? 'true' : undefined}
+                  onClick={() => onChange(v.plateNo)}
+                >
+                  <span>
+                    <b>{v.plateNo}</b>
+                    <small>
+                      {v.vehicleType} · {POWERTRAIN_LABEL[v.powertrain]} · {v.modelYear}
+                    </small>
+                  </span>
+                  <span className="count">{count > 0 ? `${count}건` : '기록 없음'}</span>
+                </VehicleButton>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </VehicleList>
+  )
+}

@@ -9,7 +9,7 @@ import { formatDateLong } from '@/lib/format'
 import { adminTheme } from '@/styles/theme'
 import { Brand } from './Brand'
 
-/** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 결산·증빙, DB 관리, 설정) */
+/** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
 /** 본문 최대 폭. 넓은 화면에서는 가운데 정렬 */
 const CONTENT_MAX = 1320
 
@@ -199,7 +199,7 @@ const MENU: { to: string; label: string; icon: IconName; end?: boolean; countKey
   { to: '/admin/review', label: '검토', icon: 'clipboard', countKey: 'review' },
   { to: '/admin/stock', label: '재고 현황', icon: 'package' },
   { to: '/admin/mechanics', label: '정비원별 현황', icon: 'users' },
-  { to: '/admin/settlement', label: '결산·증빙', icon: 'file' },
+  { to: '/admin/books', label: '장부', icon: 'book' },
   { to: '/admin/db', label: 'DB 관리', icon: 'database' },
   { to: '/admin/settings', label: '설정', icon: 'settings' },
 ]
