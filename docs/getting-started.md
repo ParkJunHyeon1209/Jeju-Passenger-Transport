@@ -5,7 +5,7 @@
 처음 온 프론트엔드·백엔드 개발자가 꼭 실행해 보고 읽어 봐야 할 것만 한곳에 정리한 안내서입니다.
 정비원이 부품 서류(거래명세서·영수증·정비일지) 사진을 찍어 올리면 AI가 판독해 표준 부품코드로 기록하고, 관리팀이 승인한 서류만 재고에 반영하는 서비스입니다.
 
-명령은 **PowerShell**과 **Git Bash** 둘 다 적었습니다. 두 창에서 똑같으면 블록 하나, 다르면 블록 두 개입니다. 창은 저장소 맨 위 폴더에서 엽니다.
+명령은 **PowerShell**과 **Git Bash** 둘 다 적었습니다. 두 창에서 똑같으면 블록 하나, 다르면 블록 두 개입니다. 저장소를 받은 뒤에는 창을 저장소 맨 위 폴더에서 엽니다.
 
 ## 1. 준비물
 
@@ -24,7 +24,7 @@
 - 설치가 끝나면 창을 닫고 새로 열어야 확인 명령이 됩니다.
 - 폴더 위치를 정하고 싶을 때는 설치 명령 끝에 `--location "폴더"`를 붙입니다(PostgreSQL을 `C:\Program Files\PostgreSQL`이 아닌 곳에 깔았다면 `setx PG_BIN "그 폴더\bin"`도 쳐 둡니다). (확인 전)
 - PostgreSQL은 `C:\Program Files\PostgreSQL`에 설치되어 있으면 명령을 찾을 수 없다는 글자가 나와도 괜찮습니다. (Git Bash: `command not found`, PowerShell: `인식되지 않습니다`)
-- Python 3.12를 설치했는데도 `py -3.12`가 찾지 못하면, 아래 명령의 `py -3.12` 자리에 설치한 `python.exe`의 경로를 넣습니다. (PowerShell 예: `C:\devtools\python312\python.exe`, Git Bash 예: `/c/devtools/python312/python.exe`)
+- Python 3.12를 설치했는데도 `py -3.12`가 찾지 못하면(예: `No runtime installed that matches 3.12`가 나옴), 아래 명령의 `py -3.12` 자리에 설치한 `python.exe`의 경로를 넣습니다. (PowerShell 예: `C:\devtools\python312\python.exe`, Git Bash 예: `/c/devtools/python312/python.exe`)
 
 ## 2. 실행해 보기
 
