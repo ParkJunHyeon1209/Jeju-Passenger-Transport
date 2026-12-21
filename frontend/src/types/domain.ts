@@ -214,6 +214,8 @@ export interface DocumentSummary {
   retakeReason?: string | null
   /** 이 문서가 다시 찍은 원래 문서(반려·재촬영 요구 문서) id(정비원 화면). 없으면 null */
   reshootOfId?: number | null
+  /** 문서종류로 짐작한 입고/출고가 등록한 구분과 다름(정비원 화면, M-05 구분 오류 안내) */
+  directionMismatch?: boolean
 }
 
 /** 머리 정보에 붙는 문서 단위 경고(PRD 7장 마-2) */

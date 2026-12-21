@@ -5,6 +5,7 @@ import {
   fetchOpenRejectedOriginal,
   useMechanicCancelMutation,
   useMechanicConfirmMutation,
+  useMechanicDirectionMutation,
   useMechanicRereadMutation,
   useMyDocumentQuery,
   useWithdrawMutation,
@@ -16,7 +17,7 @@ import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
-import { READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
+import { DIRECTION_LABEL, READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
 import { RetakeRequest } from './RetakeRequest'
 
@@ -226,6 +227,29 @@ const Item = styled.li`
   }
 `
 
+/** 구분 오류 안내(M-05): 안내 문구 + 구분 바꾸기 버튼 */
+const Mismatch = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.status.warning.bg};
+  color: ${({ theme }) => theme.status.warning.fg};
+  ${({ theme }) => theme.typography.bodySub}
+
+  p {
+    display: flex;
+    gap: 8px;
+    margin: 0;
+  }
+
+  p svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+`
+
 const ActionBar = styled.div`
   position: sticky;
   bottom: 76px;
@@ -266,6 +290,7 @@ export function MechanicDocumentPage() {
   const cancel = useMechanicCancelMutation(id)
   const withdraw = useWithdrawMutation(id)
   const reread = useMechanicRereadMutation(id)
+  const changeDirection = useMechanicDirectionMutation(id)
   const [dialog, setDialog] = useState<'cancel' | 'withdraw' | 'photo' | null>(null)
   const remaining = useRemaining(doc?.mechanicDeadlineAt ?? null)
   const confirming = doc?.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING'
@@ -311,6 +336,17 @@ export function MechanicDocumentPage() {
       await reread.mutateAsync(undefined)
       setDialog(null)
       toast('AI가 사진을 다시 읽고 있습니다.')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
+  // 문서종류로 짐작한 구분과 등록한 구분이 다를 때 짐작한 쪽으로 바꿈. 서버가 부품을 처음부터 다시 맞춤
+  const onChangeDirection = async () => {
+    const next = isIn ? 'OUT' : 'IN'
+    try {
+      await changeDirection.mutateAsync(next)
+      toast(`${DIRECTION_LABEL[next]}로 바꿨습니다. 내용을 다시 확인해 주세요.`)
     } catch (e) {
       toast(errorMessage(e), 'danger')
     }
@@ -474,6 +510,27 @@ export function MechanicDocumentPage() {
           <span>{remaining === 0 ? '확인 시간이 지났어요' : 'AI가 읽었어요. 확인해 주세요'}</span>
           {remaining != null && <b>{remaining === 0 ? '관리팀으로' : `${mmss(remaining)} 남음`}</b>}
         </TimerBar>
+      )}
+
+      {confirming && doc.directionMismatch && (
+        <Mismatch role="alert">
+          <p>
+            <Icon name="alertCircle" size={16} />
+            <span>
+              서류가 <b>‘{doc.docType}’</b>라서 <b>{DIRECTION_LABEL[isIn ? 'OUT' : 'IN']}</b> 서류로 보여요. 지금은{' '}
+              <b>{DIRECTION_LABEL[doc.direction]}</b>로 등록돼 있어요.
+            </span>
+          </p>
+          <Button
+            variant="secondary"
+            icon="refresh"
+            loading={changeDirection.isPending}
+            disabled={confirm.isPending}
+            onClick={onChangeDirection}
+          >
+            {DIRECTION_LABEL[isIn ? 'OUT' : 'IN']}로 바꾸기
+          </Button>
+        </Mismatch>
       )}
 
       {doc.readStatus === 'DONE' && (
