@@ -820,7 +820,7 @@ function VehiclePicker({
                       {v.vehicleType} · {POWERTRAIN_LABEL[v.powertrain]} · {v.modelYear}
                     </small>
                   </span>
-                  <span className="count">{count > 0 ? `${count}건` : '기록 없음'}</span>
+                  <span className="count">{formatNumber(count)}건</span>
                 </VehicleButton>
               </li>
             )
