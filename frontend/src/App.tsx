@@ -2,6 +2,7 @@ import { ThemeProvider } from '@emotion/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { RouterProvider } from 'react-router'
 import { queryClient } from '@/api/queryClient'
+import { TitleTooltip } from '@/components/ui/TitleTooltip'
 import { Toaster } from '@/components/ui/Toast'
 import { router } from '@/router'
 import { GlobalStyle } from '@/styles/GlobalStyle'
@@ -14,6 +15,7 @@ function App() {
         <GlobalStyle />
         <RouterProvider router={router} />
         <Toaster />
+        <TitleTooltip />
       </ThemeProvider>
     </QueryClientProvider>
   )
