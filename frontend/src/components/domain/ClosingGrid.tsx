@@ -37,14 +37,6 @@ const Cell = styled.td<{ $tone: ClosingTone; $compact: boolean }>`
             ? theme.status.info.fg
             : theme.status.neutral.fg};
   }
-
-  small {
-    display: block;
-    margin-top: 3px;
-    ${({ theme }) => theme.typography.micro}
-    color: ${({ theme }) => theme.colors.textMuted};
-    white-space: nowrap;
-  }
 `
 
 /** 좁은 카드(대시보드)용 칸: 아이콘만. 미확인은 빨간 칸에 ✕, 완료는 ✓, 나머지는 옅은 표시 */
@@ -58,6 +50,17 @@ const MarkCell = styled.td<{ $tone: ClosingTone }>`
 
   svg {
     vertical-align: middle;
+  }
+`
+
+/** 출고 건수만 보이는 칸: 가운데 정렬. 미확인 날은 빨간 칸으로 남겨 놓침을 막음 */
+const CountCell = styled.td<{ $tone: ClosingTone }>`
+  && {
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    background: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.bg : 'transparent')};
+    color: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.fg : theme.colors.textBody)};
   }
 `
 
@@ -94,14 +97,14 @@ interface ClosingGridProps {
   rows: MechanicClosingRow[]
   /** 좁은 카드(대시보드)용: 글자 없이 아이콘만(✓ 완료 · 빨간 칸 ✕ 미확인) */
   compact?: boolean
-  /** 칸 아래에 그날 출고 등록 건수 표시 */
-  showCounts?: boolean
+  /** 마감 결과 칩 없이 그날 출고 등록 건수만 표시(마감 결과는 칸에 마우스를 올리면 보임) */
+  countsOnly?: boolean
   /** 정비원 이름 칸을 바꿔 그림(예: 링크) */
   renderName?: (row: MechanicClosingRow) => ReactNode
 }
 
 /** 정비원 × 날짜 마감 결과 표. 빨간 칸은 기한이 지났는데 마감하지 않은 근무조 */
-export function ClosingGrid({ rows, compact = false, showCounts = false, renderName }: ClosingGridProps) {
+export function ClosingGrid({ rows, compact = false, countsOnly = false, renderName }: ClosingGridProps) {
   return (
     <TableWrap>
       <Table>
@@ -131,6 +134,13 @@ export function ClosingGrid({ rows, compact = false, showCounts = false, renderN
               )}
               {m.days.map((d) => {
                 const state = closingState(d, compact)
+                if (countsOnly)
+                  return (
+                    <CountCell key={d.date} $tone={state.tone} title={state.label}>
+                      {d.outCount === 0 ? '출고 없음' : `출고 ${d.outCount}건`}
+                      {state.tone === 'missing' && <span className="sr-only"> · 미확인</span>}
+                    </CountCell>
+                  )
                 if (compact)
                   return (
                     <MarkCell key={d.date} $tone={state.tone} title={state.label}>
@@ -144,9 +154,6 @@ export function ClosingGrid({ rows, compact = false, showCounts = false, renderN
                       <Icon name={state.icon} size={15} />
                       {state.label}
                     </span>
-                    {showCounts && (
-                      <small>{d.outCount === 0 ? '출고 없음' : compact ? `출${d.outCount}` : `출고 ${d.outCount}건`}</small>
-                    )}
                   </Cell>
                 )
               })}

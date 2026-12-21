@@ -44,7 +44,7 @@ export function Badge({ tone = 'neutral', icon, strong = false, children }: Badg
   )
 }
 
-/* ---------- 도메인 상태 배지: 색 + 아이콘 + 글자를 함께 써서 색만으로 구분하지 않게 함 ---------- */
+/* ---------- 도메인 상태 배지: 아이콘 없이 색 + 글자로 표시(글자가 있어 색만으로 구분하지 않음) ---------- */
 
 /** 재고 상태는 글자(정상·부족·음수)만으로 충분해 아이콘 없이 색 + 글자로 표시 */
 const STOCK_TONE: Record<StockStatus, StatusTone> = {
@@ -61,18 +61,17 @@ export function StockStatusBadge({ status }: { status: StockStatus }) {
   )
 }
 
-const DOC_TONE: Record<DocStatus, [StatusTone, IconName]> = {
-  MECHANIC_PENDING: ['info', 'clock'],
-  REVIEW_PENDING: ['warning', 'clipboard'],
-  CONFIRMED: ['success', 'checkCircle'],
-  MECHANIC_CANCELLED: ['neutral', 'x'],
-  REJECTED: ['danger', 'x'],
+const DOC_TONE: Record<DocStatus, StatusTone> = {
+  MECHANIC_PENDING: 'info',
+  REVIEW_PENDING: 'warning',
+  CONFIRMED: 'success',
+  MECHANIC_CANCELLED: 'neutral',
+  REJECTED: 'danger',
 }
 
 export function DocStatusBadge({ status }: { status: DocStatus }) {
-  const [tone, icon] = DOC_TONE[status]
   return (
-    <Badge tone={tone} icon={icon}>
+    <Badge tone={DOC_TONE[status]}>
       {DOC_STATUS_LABEL[status]}
     </Badge>
   )
@@ -99,17 +98,16 @@ export function DirectionLabel({ direction }: { direction: Direction }) {
   return <DirectionMark $direction={direction}>{DIRECTION_LABEL[direction]}</DirectionMark>
 }
 
-const READ_TONE: Record<ReadStatus, [StatusTone, IconName]> = {
-  WAITING: ['neutral', 'clock'],
-  READING: ['info', 'sparkle'],
-  DONE: ['success', 'check'],
-  FAILED: ['danger', 'alertCircle'],
+const READ_TONE: Record<ReadStatus, StatusTone> = {
+  WAITING: 'neutral',
+  READING: 'info',
+  DONE: 'success',
+  FAILED: 'danger',
 }
 
 export function ReadStatusBadge({ status }: { status: ReadStatus }) {
-  const [tone, icon] = READ_TONE[status]
   return (
-    <Badge tone={tone} icon={icon}>
+    <Badge tone={READ_TONE[status]}>
       {READ_STATUS_LABEL[status]}
     </Badge>
   )
