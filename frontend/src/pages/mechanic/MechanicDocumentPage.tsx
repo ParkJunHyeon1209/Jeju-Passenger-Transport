@@ -5,6 +5,7 @@ import {
   fetchOpenRejectedOriginal,
   useMechanicCancelMutation,
   useMechanicConfirmMutation,
+  useMechanicRereadMutation,
   useMyDocumentQuery,
   useWithdrawMutation,
 } from '@/api/queries'
@@ -264,6 +265,7 @@ export function MechanicDocumentPage() {
   const confirm = useMechanicConfirmMutation(id)
   const cancel = useMechanicCancelMutation(id)
   const withdraw = useWithdrawMutation(id)
+  const reread = useMechanicRereadMutation(id)
   const [dialog, setDialog] = useState<'cancel' | 'withdraw' | 'photo' | null>(null)
   const remaining = useRemaining(doc?.mechanicDeadlineAt ?? null)
   const confirming = doc?.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING'
@@ -303,6 +305,17 @@ export function MechanicDocumentPage() {
     }
   }
 
+  // 취소하지 않고 이미 찍은 사진을 다시 읽음. 이 화면이 그대로 판독 중으로 바뀜
+  const onReread = async () => {
+    try {
+      await reread.mutateAsync(undefined)
+      setDialog(null)
+      toast('AI가 사진을 다시 읽고 있습니다.')
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
   const onWithdraw = async () => {
     try {
       await withdraw.mutateAsync(undefined)
@@ -321,17 +334,28 @@ export function MechanicDocumentPage() {
 
   const dialogs = (
     <>
-      <ConfirmDialog
+      <Dialog
         open={dialog === 'cancel'}
         title="이 문서를 취소하고 다시 찍을까요?"
-        confirmLabel="취소하고 다시 찍기"
-        confirmVariant="danger"
-        loading={cancel.isPending}
-        onConfirm={onCancel}
         onClose={() => setDialog(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDialog(null)}>
+              닫기
+            </Button>
+            <Button variant="secondary" loading={reread.isPending} disabled={cancel.isPending} onClick={onReread}>
+              재판독
+            </Button>
+            <Button variant="danger" loading={cancel.isPending} disabled={reread.isPending} onClick={onCancel}>
+              취소하고 다시 찍기
+            </Button>
+          </>
+        }
       >
         이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
-      </ConfirmDialog>
+        <br />
+        사진은 괜찮은데 잘못 읽었다면 <b>재판독</b>으로 같은 사진을 다시 읽을 수 있습니다.
+      </Dialog>
       <ConfirmDialog
         open={dialog === 'withdraw'}
         title={openRetake ? '이 문서의 등록을 취소할까요?' : '반려된 문서의 등록을 취소할까요?'}
