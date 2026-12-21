@@ -233,12 +233,12 @@ function ClosingTab() {
           <Card>
             <CardHeader
               title="날짜별 마감 현황"
-              description="빨간 칸은 마감 기한(다음 날 07:00)이 지났는데 마감하지 않은 근무조입니다. 칸 아래 숫자는 그날 등록한 출고 문서 수입니다."
+              description="✓는 마감 완료, 빨간 칸 ✕는 마감 기한(다음 날 07:00)이 지났는데 마감하지 않은 근무조입니다. 칸에 마우스를 올리면 결과가 보입니다."
             />
             <CardBody>
               <ClosingGrid
                 rows={data}
-                showCounts
+                compact
                 renderName={(row) => <NameLink to={recordsLink(row.mechanicId)}>{row.mechanic}</NameLink>}
               />
             </CardBody>
@@ -477,7 +477,7 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
           ) : closings.error || !closingRow ? (
             <ErrorState error={closings.error} onRetry={closings.refetch} />
           ) : (
-            <ClosingGrid rows={[closingRow]} showCounts />
+            <ClosingGrid rows={[closingRow]} countsOnly />
           )}
         </CardBody>
       </Card>
