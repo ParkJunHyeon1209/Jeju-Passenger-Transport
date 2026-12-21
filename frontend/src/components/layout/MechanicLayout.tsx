@@ -97,17 +97,20 @@ const Tab = styled(NavLink)`
   justify-content: center;
   gap: 3px;
   ${({ theme }) => theme.typography.micro}
-  color: ${({ theme }) => theme.colors.textMuted};
+  font-weight: 400;
+  color: ${({ theme }) => theme.colors.textBody};
 
+  /* 선택된 탭은 먹색 굵은 글자 */
   &.active {
-    color: ${({ theme }) => theme.colors.primary};
+    color: ${({ theme }) => theme.colors.text};
+    font-weight: 800;
   }
 `
 
 const TABS: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/mechanic', label: '홈', icon: 'home', end: true },
   { to: '/mechanic/history', label: '등록 내역', icon: 'list' },
-  { to: '/mechanic/closing', label: '근무조 마감', icon: 'calendarCheck' },
+  { to: '/mechanic/closing', label: '근무조 마감', icon: 'check' },
   { to: '/mechanic/stock', label: '부족 재고', icon: 'package' },
 ]
 
@@ -119,7 +122,7 @@ export function MechanicLayout() {
     <Backdrop>
       <Phone>
         <Top>
-          <Brand to="/mechanic" inverse compact />
+          <Brand to="/mechanic" inverse compact mark={false} />
           <Who>
             <span>
               {user?.name} · {shift ? SHIFT_LABEL[shift.shiftType] : ''}

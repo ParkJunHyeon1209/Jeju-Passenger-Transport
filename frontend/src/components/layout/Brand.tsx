@@ -41,12 +41,25 @@ const Text = styled.span<{ $inverse: boolean }>`
   }
 `
 
-export function Brand({ to = '/', inverse = false, compact = false }: { to?: string; inverse?: boolean; compact?: boolean }) {
+/** mark=false면 버스 로고 없이 글자만(정비원 상단 띠) */
+export function Brand({
+  to = '/',
+  inverse = false,
+  compact = false,
+  mark = true,
+}: {
+  to?: string
+  inverse?: boolean
+  compact?: boolean
+  mark?: boolean
+}) {
   return (
     <Wrap to={to} aria-label="제주여객자동차 정비 부품 재고 관리 첫 화면">
-      <Mark $inverse={inverse}>
-        <Icon name="bus" size={20} />
-      </Mark>
+      {mark && (
+        <Mark $inverse={inverse}>
+          <Icon name="bus" size={20} />
+        </Mark>
+      )}
       <Text $inverse={inverse}>
         <strong>제주여객자동차</strong>
         {!compact && <small>정비 부품 재고 관리</small>}
