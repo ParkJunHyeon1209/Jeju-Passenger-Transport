@@ -473,6 +473,51 @@ export const useStocksQuery = (vehicleId?: number) =>
   })
 
 /**
+ * 차량마다 맞는 부품 id(재고 현황 차량별 탭). 서버의 차량 조건은 차종·연식뿐이라(동력원은 차종에서),
+ * 차종·연식이 같은 차량은 한 대만 물어보고 결과를 같이 씀. 차량 하나 조회와 같은 캐시(keys.stocks)
+ */
+export const useVehicleFitsQuery = (vehicles: { id: number; typeId: number; modelYear: number }[]) => {
+  const reps = new Map<string, number>()
+  for (const v of vehicles) {
+    const k = `${v.typeId}-${v.modelYear}`
+    if (!reps.has(k)) reps.set(k, v.id)
+  }
+  const repIds = [...reps.values()]
+  return useQueries({
+    queries: repIds.map((id) => ({
+      queryKey: keys.stocks(id),
+      queryFn: () => api.get<StockRow[]>('/stock', { query: { vehicleId: id } }).then((list) => list.map(toStockItem)),
+    })),
+    combine: (results) => {
+      const done = results.every((r) => r.data)
+      const byRep = new Map(repIds.map((id, i) => [id, new Set((results[i].data ?? []).map((s) => s.partId))]))
+      return {
+        /** 차량 id → 맞는 부품 id */
+        data: done
+          ? new Map(vehicles.map((v) => [v.id, byRep.get(reps.get(`${v.typeId}-${v.modelYear}`)!)!]))
+          : undefined,
+        isPending: results.some((r) => r.isPending),
+        error: results.find((r) => r.error)?.error ?? null,
+        refetch: () => results.forEach((r) => r.refetch()),
+      }
+    },
+  })
+}
+
+/**
+ * 승인된 입고 문서 목록(재고 현황 거래처별 탭). 재고 API에는 거래처가 없어서,
+ * 이 문서들의 상세(useDocumentDetailsQuery)에서 거래처가 납품한 부품을 모음
+ */
+export const useConfirmedInDocumentsQuery = () =>
+  useQuery({
+    queryKey: [...keys.documents('CONFIRMED'), 'IN'] as const,
+    queryFn: () =>
+      api
+        .get<DocumentSummaryDto[]>('/documents', { query: { status: ['CONFIRMED'], direction: 'IN', limit: 500 } })
+        .then((list) => list.map(toDocumentSummary).filter((d) => d.direction === 'IN')),
+  })
+
+/**
  * 차량에 맞는 부품 id 모음. 재고 목록(vehicleId)과 같은 차량 조건(동력원·차종·연식)을 씀.
  * vehicleId가 없으면 부르지 않음
  */

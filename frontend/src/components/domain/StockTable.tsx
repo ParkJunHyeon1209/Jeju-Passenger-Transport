@@ -30,7 +30,7 @@ const MoveHead = styled.span<{ $in: boolean }>`
   }
 `
 
-type SortKey = 'confirmedIn' | 'confirmedOut' | 'onHand' | 'safetyStock' | 'opening'
+type SortKey = 'confirmedIn' | 'confirmedOut' | 'onHand' | 'safetyStock'
 type Sort = { key: SortKey; dir: 'desc' | 'asc' } | null
 
 /** 열 제목 정렬 버튼. 처음 누르면 많은 순, 다시 누르면 적은 순, 한 번 더 누르면 원래 순서 */
@@ -90,7 +90,7 @@ const OpenRow = styled(ClickableRow)<{ $open: boolean }>`
 interface StockTableProps {
   rows: StockItem[]
   caption: string
-  /** 기초·입고·출고 열까지 보여 주고, 열 제목을 눌러 정렬(재고 현황 A-07) */
+  /** 입고·출고 열까지 보여 주고, 열 제목을 눌러 정렬(재고 현황 A-07) */
   detailed?: boolean
   /** 부족 수량 열(안전재고 - 현재고) */
   showGap?: boolean
@@ -100,6 +100,8 @@ interface StockTableProps {
   expandable?: boolean
   /** 단위 열. 대시보드처럼 좁은 곳에서는 뺌 */
   showUnit?: boolean
+  /** 부품종류 열. 이미 종류로 묶인 곳(부품종류 탭)에서는 뺌 */
+  showKind?: boolean
 }
 
 export function StockTable({
@@ -110,6 +112,7 @@ export function StockTable({
   onSelect,
   expandable = false,
   showUnit = true,
+  showKind = true,
 }: StockTableProps) {
   const [sort, setSort] = useState<Sort>(null)
   const [open, setOpen] = useState<Set<number>>(() => new Set())
@@ -159,8 +162,8 @@ export function StockTable({
   }
 
   const canExpand = expandable && detailed
-  /** 현재고 뒤에 오는 열 수: 안전재고·기초·(부족 수량)·부품종류·(단위)·표준코드 */
-  const trailing = 4 + (showGap ? 1 : 0) + (showUnit ? 1 : 0)
+  /** 현재고 뒤에 오는 열 수: 안전재고·(부족 수량)·부품종류·(단위)·표준코드 */
+  const trailing = 2 + (showKind ? 1 : 0) + (showGap ? 1 : 0) + (showUnit ? 1 : 0)
 
   return (
     <TableWrap>
@@ -176,7 +179,7 @@ export function StockTable({
             <th scope="col">상태</th>
             {!detailed && <th scope="col">표준코드</th>}
             <th scope="col">표준품명</th>
-            {!detailed && <th scope="col">부품종류</th>}
+            {!detailed && showKind && <th scope="col">부품종류</th>}
             {detailed && (
               <>
                 {numHead('confirmedIn', <MoveHead $in>입고</MoveHead>)}
@@ -185,13 +188,12 @@ export function StockTable({
             )}
             {numHead('onHand', '현재고')}
             {numHead('safetyStock', '안전재고')}
-            {detailed && numHead('opening', '기초')}
             {showGap && (
               <th scope="col" className="num">
                 부족 수량
               </th>
             )}
-            {detailed && <th scope="col">부품종류</th>}
+            {detailed && showKind && <th scope="col">부품종류</th>}
             {showUnit && <th scope="col">단위</th>}
             {detailed && <th scope="col">표준코드</th>}
           </tr>
@@ -212,7 +214,7 @@ export function StockTable({
                 </td>
                 {!detailed && <td className="code">{s.partCode}</td>}
                 <td>{s.partName}</td>
-                {!detailed && <td className="muted">{s.partKind}</td>}
+                {!detailed && showKind && <td className="muted">{s.partKind}</td>}
                 {detailed && (
                   <>
                     <td className="num">
@@ -227,9 +229,8 @@ export function StockTable({
                   {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
                 </td>
                 <td className="num muted">{formatNumber(s.safetyStock)}</td>
-                {detailed && <td className="num muted">{formatNumber(s.opening)}</td>}
                 {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
-                {detailed && <td>{s.partKind}</td>}
+                {detailed && showKind && <td>{s.partKind}</td>}
                 {showUnit && <td className="muted">{s.unit}</td>}
                 {detailed && <td className="code">{s.partCode}</td>}
               </>

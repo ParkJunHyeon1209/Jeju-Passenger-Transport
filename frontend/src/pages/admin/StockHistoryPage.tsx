@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useStockHistoryQuery, useStocksQuery } from '@/api/queries'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -125,6 +125,9 @@ const num = (n: number) => (n < 0 ? <Neg>{formatNumber(n)}</Neg> : formatNumber(
 export function StockHistoryPage() {
   const partId = Number(useParams().partId)
   const navigate = useNavigate()
+  const location = useLocation()
+  /** 재고 현황의 어느 탭에서 왔는지(부품종류 탭 등). 기간을 바꿔도 남도록 처음 값만 씀 */
+  const [backTo] = useState(() => (location.state as { from?: string } | null)?.from ?? '/admin/stock')
   const [params, setParams] = useSearchParams()
   // 화면을 연 날 기준(다시 그릴 때마다 바뀌지 않게)
   const [today] = useState(() => toYmd(new Date()))
@@ -154,7 +157,7 @@ export function StockHistoryPage() {
 
   return (
     <>
-      <Back to="/admin/stock">
+      <Back to={backTo}>
         <Icon name="chevronLeft" size={18} />
         재고 현황
       </Back>
