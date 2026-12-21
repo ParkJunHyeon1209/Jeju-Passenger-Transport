@@ -31,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingService implements ApplicationRunner {
 
     private static final int MAX_INT_SETTING = 1_000_000;
-    private static final List<String> OCR_ENGINES = List.of("GOOGLE", "PADDLE");
 
     private final SettingRepository repository;
     private final AuditService audit;
@@ -149,10 +148,6 @@ public class SettingService implements ApplicationRunner {
                     }
                 }
                 default -> {
-                    // 출고 OCR은 둘 중 하나만. 오타(GOGLE)가 들어가면 조용히 OCR 서버로 읽게 되므로 저장할 때 막는다
-                    if (key == SettingKey.OCR_OUTBOUND_ENGINE && !OCR_ENGINES.contains(value.trim().toUpperCase())) {
-                        throw new IllegalArgumentException();
-                    }
                 }
             }
         } catch (Exception e) {

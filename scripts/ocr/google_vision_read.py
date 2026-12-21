@@ -1,15 +1,16 @@
-"""② 글자 읽기 비교 시험: 구글 Vision(문서 글자 읽기)으로 사진을 읽어 paddle_read.py와 같은 모양의 JSON을 남긴다.
+"""② 글자 읽기 시험: 구글 Vision(문서 글자 읽기)으로 사진을 읽어 채점 도구가 읽는 JSON(예전 paddle_read.py와 같은 모양)을 남긴다.
 
 출고 정비일지는 손글씨가 많아 PaddleOCR이 약하다(실제 사진 9장 25/56칸, "1개"→174).
 손글씨에 강하다는 후보(구글 Vision·네이버 CLOVA)를 같은 사진으로 비교해 고르기로 해서(2026-12-18 결정) 만든 시험 도구다.
-판독 엔진(백엔드)에는 아직 붙이지 않았다. 비교 결과를 보고 정한다.
+판독 엔진(백엔드)은 출고(2026-12-18)에 이어 입고도(2026-12-21) 구글로 읽고, PaddleOCR(paddle_read.py)은 지웠다.
+입고 서류를 구글로 읽은 점수는 이 도구 + score_ocr.py로 낸다(아직 안 함).
 
-- 운영과 같게 읽으려고 paddle_read.py와 똑같이 긴 변 1600px, JPEG 85%로 줄여서 보낸다(vlm_split.as_uploaded_jpeg).
+- 운영과 같게 읽으려고 예전 paddle_read.py와 똑같이 긴 변 1600px, JPEG 85%로 줄여서 보낸다(vlm_split.as_uploaded_jpeg).
 - 열쇠는 backend/data/ai.env의 GOOGLE_VISION_API_KEY 줄에서 읽는다. 주소(URL)가 아니라 요청 머리글로 보내고,
   화면·결과 파일 어디에도 남기지 않는다.
 - 이미 결과 JSON이 있는 사진은 다시 보내지 않는다(같은 사진으로 무료 한도를 쓰지 않게). 다시 읽으려면 GOOGLE_FORCE=1
 - 구글이 돌려준 원본 답은 <결과 폴더>/raw/에 남긴다(줄 나누기가 이상할 때 확인용).
-- 비교: GOOGLE_COMPARE=<paddle_read.py 결과 폴더>를 붙이면 사진마다 Paddle 줄과 구글 줄을 위아래로 보여 준다.
+- 비교: GOOGLE_COMPARE=<예전 paddle_read.py 결과 폴더>를 붙이면 사진마다 Paddle 줄과 구글 줄을 위아래로 보여 준다.
 
 요금(2026-12-18 기준): 문서 글자 읽기는 매달 1,000장까지 무료, 넘으면 1,000장에 1.5달러.
 

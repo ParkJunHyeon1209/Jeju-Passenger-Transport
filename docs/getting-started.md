@@ -17,14 +17,12 @@
 | Node.js 22.13 이상 (DB·화면 켜는 명령) | `winget install --id OpenJS.NodeJS.24 -e --source winget` | `node -v` | `v22.13.0`보다 크거나 같음 (예: `v24.22.2`) |
 | PostgreSQL 16 이상 (DB) | `winget install --id PostgreSQL.PostgreSQL.16 -e --source winget` | `pg_ctl --version` | `pg_ctl (PostgreSQL) 16.15`처럼 16 이상 |
 | JDK 17 (백엔드) | `winget install --id EclipseAdoptium.Temurin.17.JDK -e --source winget` | `java -version` | 첫 줄에 `17`로 시작하는 버전 (예: `"17.0.21"`) |
-| Python 3.12 (사진 판독용 OCR 서버) | `winget install --id Python.Python.3.12 -e --source winget` | `py -3.12 --version` | `Python 3.12`로 시작 |
 | Cloudflare 계정 ID와 API 키 (AI 판독) | 팀 담당자에게 받기 | - | 채팅이나 GitHub에 올리지 않기 |
 
 - 관리자 권한을 묻는 창이 뜨면 "예"를 누릅니다.
 - 설치가 끝나면 창을 닫고 새로 열어야 확인 명령이 됩니다.
 - 폴더 위치를 정하고 싶을 때는 설치 명령 끝에 `--location "폴더"`를 붙입니다(PostgreSQL을 `C:\Program Files\PostgreSQL`이 아닌 곳에 깔았다면 `setx PG_BIN "그 폴더\bin"`도 쳐 둡니다). (확인 전)
 - PostgreSQL은 `C:\Program Files\PostgreSQL`에 설치되어 있으면 명령을 찾을 수 없다는 글자가 나와도 괜찮습니다. (Git Bash: `command not found`, PowerShell: `인식되지 않습니다`)
-- Python 3.12를 설치했는데도 `py -3.12`가 찾지 못하면(예: `No runtime installed that matches 3.12`가 나옴) 괜찮습니다. 2장 `npm run setup`에서 경로를 알려 주는 방법을 적어 두었습니다.
 
 ## 2. 실행해 보기
 
@@ -46,8 +44,6 @@ PowerShell · Git Bash 같음
 ```
 npm run setup
 ```
-
-- Python 3.12를 못 찾는다고 나오면: 1장대로 설치했는데도 그렇다면 `JEJU_PYTHON` 환경변수에 `python.exe` 경로를 넣고 다시 실행합니다. (PowerShell 예: `$env:JEJU_PYTHON="C:\devtools\python312\python.exe"; npm run setup`, Git Bash 예: `JEJU_PYTHON=/c/devtools/python312/python.exe npm run setup`)
 
 `backend/data/`의 파일에는 비밀번호와 키가 들어 있습니다. 지우거나 GitHub에 올리지 마세요.
 
@@ -76,15 +72,15 @@ bash scripts/ai-setup.sh
 
 `저장했습니다`가 나오면 창 1(`npm start`)을 `Ctrl+C`로 끄고 다시 켭니다.
 
-#### 3. 출고 서류용 구글 Vision 키 넣기 (키를 받았을 때)
+#### 3. 구글 Vision 키 넣기 (키를 받았을 때)
 
-- 왜: 출고 정비일지는 손글씨가 많아 구글 Vision으로 읽음. 키가 없으면 출고도 OCR 서버로 읽음
+- 왜: 입고·출고 서류 사진의 글자를 구글 Vision이 읽음(2026-12-21부터 입고도). 키가 없으면 OCR 없이 AI가 사진만 보고 읽음
 - 넣는 곳: `backend/data/ai.env`에 한 줄 `GOOGLE_VISION_API_KEY=받은 키`를 더하고 창 1(`npm start`)을 다시 켬
 - 키는 팀 담당자에게 받고, 채팅이나 GitHub에 올리지 않습니다.
 
 ### 켜기
 
-창을 두 개 열어 하나씩 실행하고, 둘 다 켜 둡니다. 끌 때는 각 창에서 `Ctrl+C`를 누릅니다(개발 DB는 계속 켜져 있음. DB까지 끄려면 `npm run db:stop`).
+창 하나에서 실행하고 켜 둡니다. 끌 때는 그 창에서 `Ctrl+C`를 누릅니다(개발 DB는 계속 켜져 있음. DB까지 끄려면 `npm run db:stop`).
 
 #### 창 1. DB · 백엔드 · 화면
 
@@ -94,18 +90,6 @@ PowerShell · Git Bash 같음
 
 ```
 npm start
-```
-
-#### 창 2. OCR 서버
-
-- 왜: 사진에서 글자를 읽음
-- 성공하면: `OCR 서버 준비됨: http://127.0.0.1:8866`
-- Git Bash에서 글자를 복사할 때는 마우스로 드래그만 합니다. `Ctrl+C`는 복사가 아니라 OCR 서버를 끕니다.
-
-PowerShell · Git Bash 같음
-
-```
-npm run ocr
 ```
 
 #### 로그인

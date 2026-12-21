@@ -30,8 +30,8 @@ public final class OcrTextGuard {
     private OcrTextGuard() {
     }
 
-    public static Guarded apply(ReadResult r, List<OcrClient.Line> ocrLines) {
-        List<String> texts = ocrLines.stream().map(OcrClient.Line::text).filter(t -> t != null && !t.isBlank())
+    public static Guarded apply(ReadResult r, List<OcrResult.Line> ocrLines) {
+        List<String> texts = ocrLines.stream().map(OcrResult.Line::text).filter(t -> t != null && !t.isBlank())
                 .toList();
         String allText = squash(String.join("", texts)).replace(",", "");
         List<String> pieces = pieces(texts);

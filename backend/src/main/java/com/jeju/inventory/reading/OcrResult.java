@@ -1,0 +1,16 @@
+package com.jeju.inventory.reading;
+
+import java.util.List;
+
+/**
+ * OCR이 사진에서 읽은 글자(구글 Vision, GoogleVisionOcrClient). 판독 엔진의 다시 찍기 판정·AI 칸 나누기·OCR 글자 맞추기가 이 모양을 쓴다.
+ * 예전 OCR 서버(PaddleOCR)와 같은 모양이라 판독 로그(ai_raw)의 "OCR" 칸도 그때와 같다. PaddleOCR은 2026-12-21부터 쓰지 않는다.
+ *
+ * @param avgScore 줄마다 자신감(0~1)의 평균. 낮으면 사진을 알아보기 어렵다는 뜻
+ */
+public record OcrResult(double seconds, List<Integer> size, double avgScore, List<Line> lines) {
+
+    /** 글자 줄 하나. box는 사진 안 위치 [x1, y1, x2, y2] */
+    public record Line(String text, double score, List<Integer> box) {
+    }
+}
