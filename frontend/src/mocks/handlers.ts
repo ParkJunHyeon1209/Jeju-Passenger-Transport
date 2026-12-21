@@ -651,6 +651,20 @@ export const handlers = [
     return HttpResponse.json(toMechanicDto(doc))
   }),
 
+  http.post(`${API}/documents/mine/:id/direction`, async ({ params, request }) => {
+    await delay(400)
+    const doc = myDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
+    const { direction } = (await request.json()) as { direction: Direction }
+    if (direction !== doc.direction) {
+      doc.direction = direction
+      doc.version++
+      refreshDerived(doc)
+    }
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
   http.post(`${API}/documents/mine/:id/withdraw`, async ({ params }) => {
     await delay(400)
     const doc = myDoc(params.id)

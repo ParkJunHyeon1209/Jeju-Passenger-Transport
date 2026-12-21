@@ -288,6 +288,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     rejectResolution: d.reject?.resolution ?? null,
     retakeReason: d.retakeReason ?? null,
     reshootOfId: d.reshootOf?.id ?? null,
+    directionMismatch: d.directionMismatch,
     photoUrl: photoUrl(d.photoId),
     items,
     documentIssues: d.readError ? [d.readError] : [],

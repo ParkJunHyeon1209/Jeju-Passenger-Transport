@@ -201,6 +201,12 @@ export const useMechanicConfirmMutation = (id: number) =>
 export const useMechanicCancelMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
+/** 정비원 구분 변경(입고↔출고). 판독이 끝났으면 서버가 모든 줄을 처음부터 다시 정함(M-05) */
+export const useMechanicDirectionMutation = (id: number) =>
+  useMyDocumentAction(id, (direction: Direction) =>
+    api.post<MechanicDocumentView>(`/documents/mine/${id}/direction`, { direction }),
+  )
+
 /**
  * 정비원 재판독: 취소하지 않고 이미 찍은 사진을 AI가 다시 읽게 함(판독 중으로 돌아감).
  * 백엔드 POST /api/documents/mine/{id}/reread가 필요함(아직 없음: 관리팀 /documents/{id}/reread만 있음).
