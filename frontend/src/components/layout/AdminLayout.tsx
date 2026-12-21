@@ -17,7 +17,8 @@ const Shell = styled.div`
   display: grid;
   grid-template-columns: ${({ theme }) => theme.layout.sidebarWidth} 1fr;
   min-height: 100vh;
-  background: ${({ theme }) => theme.colors.surface};
+  /* 본문 바탕은 가장 옅은 회색. 표 머리·건수 칸(surface)과 구분되게 */
+  background: ${({ theme }) => theme.colors.canvas};
   /* 관리팀 화면의 기본 글씨(따로 위계를 안 준 글자)도 관리팀 본문 크기로 */
   ${({ theme }) => theme.typography.body}
 

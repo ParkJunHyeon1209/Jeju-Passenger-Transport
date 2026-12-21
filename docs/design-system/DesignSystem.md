@@ -77,9 +77,9 @@
 | 이름 | 값 | 쓰는 곳 |
 | --- | --- | --- |
 | 종이 `colors.background` | `#FFFFFF` | 카드, 패널, 입력칸, 표 |
-| 회색 종이 `colors.surface` | `#E8E8E6` | 관리팀 본문 바탕, 정비원 화면 바탕, 탭 묶음 바탕, 표 머리 |
+| 회색 종이 `colors.surface` | `#E8E8E6` | 정비원 화면 바탕, 탭 묶음 바탕, 표 머리, 대시보드 오늘 할 일 건수 칸 |
 | 옅은 회색 `colors.surfaceSoft` | `#EFEEEB` | 정비원 홈 숫자 상자 바탕 |
-| 책상 `colors.canvas` | `#F7F7F6` | PC에서 정비원 화면 바깥 바탕 |
+| 책상 `colors.canvas` | `#F7F7F6` | 관리팀 본문 바탕, PC에서 정비원 화면 바깥 바탕 |
 | 줄 `colors.border` | `#CFCBC2` | 카드 테두리, 표 줄, 목록 구분선, 마감률 막대 빈 칸 |
 | 진한 줄 `colors.borderStrong` | `#8F8A80` | 입력칸 · 보조 버튼 테두리처럼 **경계가 기능인 선**. 3.4 : 1 |
 
@@ -478,7 +478,7 @@ UI 피드백(채도가 낮고 대비가 약함)을 받아 색을 새로 정했�
 | `colors.accent` | `#F39800` | `#E3C25E` | 1.7 | 글자로 쓰지 않음. 남색 위 6.3 |
 | `colors.text` · `textBody` | `#111821` · `#333B46` | `#141414` | 18.4 | 두 단계가 같은 색. 굵기로 위계 |
 | `colors.textMuted` | `#636F80` | `#55524C` | 7.8 | |
-| `colors.surface` · `canvas` | `#F4F6F9` · `#ECEFF4` | `#E8E8E6` · `#F7F7F6` | | |
+| `colors.surface` · `canvas` | `#F4F6F9` · `#ECEFF4` | `#E8E8E6` · `#F7F7F6` | | 관리팀 본문 바탕은 `surface` → `canvas`(표 머리·건수 칸과 구분) |
 | `colors.border` · `borderStrong` | `#E3E7ED` · `#8792A2` | `#CFCBC2` · `#8F8A80` | 3.4(진한 줄) | |
 | `colors.surfaceSoft` | 없음 | `#EFEEEB` | | 정비원 홈 숫자 상자 바탕 |
 | `colors.sidebarText` | 흰색 직접 씀 | `#F2F0EA` | 남색 위 12.9 | 관리팀 메뉴, 정비원 상단 띠 글자 |
