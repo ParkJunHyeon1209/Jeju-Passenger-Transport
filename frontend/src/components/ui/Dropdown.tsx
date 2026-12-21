@@ -81,6 +81,8 @@ const Placeholder = styled.span`
 const List = styled.ul`
   position: fixed;
   z-index: 150;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   max-height: 280px;
   margin: 0;
   padding: 4px;
@@ -105,6 +107,12 @@ const Item = styled.li<{ $active: boolean; $selected: boolean }>`
   color: ${({ theme, $selected }) => ($selected ? theme.colors.primary : theme.colors.text)};
   font-weight: ${({ $selected }) => ($selected ? 600 : 400)};
   background: ${({ theme, $active }) => ($active ? theme.colors.primarySoft : 'transparent')};
+
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   > svg {
     flex: none;
@@ -176,8 +184,11 @@ export function Dropdown<T extends string | number>({
       const upward = below < Math.min(MAX_HEIGHT, 160) && above > below
       const maxHeight = Math.min(MAX_HEIGHT, upward ? above : below)
       const height = Math.min(listRef.current?.scrollHeight ?? MAX_HEIGHT, maxHeight)
+      // 목록이 버튼보다 넓어 오른쪽이 화면 밖으로 나가면 버튼 오른쪽 끝에 맞춤
+      const width = Math.max(listRef.current?.offsetWidth ?? rect.width, rect.width)
+      const overflows = rect.left + width > window.innerWidth - 8
       setPos({
-        left: Math.min(rect.left, window.innerWidth - rect.width - 8),
+        left: Math.max(8, overflows ? Math.min(rect.right, window.innerWidth - 8) - width : rect.left),
         top: upward ? rect.top - GAP - height : rect.bottom + GAP,
         minWidth: rect.width,
         maxHeight,
