@@ -29,12 +29,6 @@ const STATUS_LABEL: Record<CandidateStatus, string> = { PENDING: '처리 전', R
 /** 열 이름으로 품명·품번 열을 짐작 */
 const guess = (columns: string[], words: string[]) => columns.find((c) => words.some((w) => c.includes(w))) ?? ''
 
-const Intro = styled.p`
-  margin: 0 0 16px;
-  ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-`
-
 /** 후보 상태 고르기. DB 관리 탭 안에 또 탭이 있어 보이지 않게 작은 단추 모양으로 */
 const Segments = styled.div`
   display: inline-flex;
@@ -245,13 +239,9 @@ export function LegacyImportPanel() {
 
   return (
     <>
-      <Intro>
-        회사가 쓰던 엑셀 대장의 품명 표기를 모아 부품종류에 연결합니다. 등록한 표기는 <b>별칭</b>이 되어 다음 판독부터 바로
-        연결됩니다.
-      </Intro>
       <UploadCard />
       <Card>
-        <CardHeader title="정리할 표기" description="같은 부품으로 보이는 표기는 한 묶음으로 보여 줍니다. 많이 나온 순서입니다." />
+        <CardHeader title="정리할 표기" />
         <CardBody>
           <Segments role="tablist" aria-label="후보 상태">
             {STATUSES.map((s) => (
@@ -333,7 +323,7 @@ function UploadCard() {
 
   return (
     <Card style={{ marginBottom: 16 }}>
-      <CardHeader title="대장 파일 올리기" description="엑셀(.xlsx, .xls)이나 CSV. 파일은 서버에 남기지 않고, 품명 표기만 후보로 남깁니다." />
+      <CardHeader title="대장 파일 올리기" />
       <CardBody>
         <Steps>
           <li>

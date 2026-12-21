@@ -103,7 +103,6 @@ export function DbPage() {
     <>
       <PageHeader
         title="DB 관리"
-        description="AI가 서류 표기를 표준코드에 연결할 때 쓰는 기준 정보입니다. 지우지 않고 ‘사용 중지’로 관리합니다."
       />
       <Tabs
         label="기준 정보"

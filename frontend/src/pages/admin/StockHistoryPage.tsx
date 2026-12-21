@@ -205,7 +205,6 @@ export function StockHistoryPage() {
       <Card>
         <CardHeader
           title="기간별 내역"
-          description="재고 열은 그 문서까지 반영한 수량입니다. 줄을 누르면 문서 상세로 갑니다."
           actions={isFetching && !isPending ? <Spinner aria-label="불러오는 중" /> : null}
         />
         <CardBody>

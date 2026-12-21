@@ -11,7 +11,7 @@ import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { formatDateTime, formatTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import type { DocStatus, DocumentSummary } from '@/types/domain'
 
 /** 탭: 관리팀이 보는 상태만. 정비원 확인 대기·정비원 취소 문서는 ‘전체’에서 볼 수 있음 */
@@ -113,7 +113,7 @@ export function ReviewListPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const filter = (FILTERS.includes(params.get('status') as Filter) ? params.get('status') : 'REVIEW_PENDING') as Filter
-  const { data, isPending, error, refetch, dataUpdatedAt } = useDocumentsQuery(filter)
+  const { data, isPending, error, refetch } = useDocumentsQuery(filter)
   const pendingDocs = useDocumentsQuery('REVIEW_PENDING').data
   const pendingCount = pendingDocs?.length
   const blockedCount = pendingDocs?.filter((d) => !d.canApprove).length ?? 0
@@ -144,7 +144,6 @@ export function ReviewListPage() {
     <>
       <PageHeader
         title="문서 검토"
-        description={`AI가 읽은 문서를 확인하고 승인합니다. 승인한 문서만 재고에 반영됩니다. · 15초마다 확인 (${formatTime(dataUpdatedAt)} 기준)`}
       />
 
       <Tabs
