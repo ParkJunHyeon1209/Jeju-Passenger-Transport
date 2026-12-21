@@ -1,5 +1,5 @@
 # OCR 서버(ocr_server.py)와 시험 도구가 쓰는 Python 프로그램. Python 3.12에서 확인함.
-# 설치·켜는 순서는 docs/local-dev.md "7. OCR 서버 켜기".
+# 설치는 npm run setup, 켜기는 npm run ocr. 자세한 것은 docs/local-dev.md "3. OCR과 구글 Vision".
 #
 # 버전을 고정한 이유:
 # - paddlepaddle 3.3.1은 CPU 가속(oneDNN)을 켜면 오류가 나서 3.2.2로 둔다(2026-12-16 확인).
