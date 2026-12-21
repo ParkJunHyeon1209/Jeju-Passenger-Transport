@@ -22,7 +22,7 @@ export const MobileLead = styled.p`
 
 export const Panel = styled.section`
   padding: 16px;
-  border-radius: ${({ theme }) => theme.radius.lg};
+  border-radius: ${({ theme }) => theme.radius.sm};
   background: #fff;
   border: 1px solid ${({ theme }) => theme.colors.border};
 `

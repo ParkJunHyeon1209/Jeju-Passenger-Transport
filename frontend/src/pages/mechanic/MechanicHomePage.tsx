@@ -6,10 +6,10 @@ import { Badge, DirectionLabel } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, Loading } from '@/components/ui/States'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { formatDateLong, formatDateTime } from '@/lib/format'
-import { CLOSING_RESULT_LABEL, SHIFT_LABEL } from '@/types/domain'
+import { formatDateTime } from '@/lib/format'
+import { CLOSING_RESULT_LABEL } from '@/types/domain'
 import { ClosingButtons } from './ClosingButtons'
-import { MobileLead, MobileTitle, Panel, PanelHead, RowLink, RowText, Stack } from './mobileUi'
+import { MobileTitle, Panel, PanelHead, RowLink, RowText, Stack } from './mobileUi'
 
 /** 제목 아래 구분선. 바로 아래 목록 줄과 같은 선 */
 const DividedHead = styled(PanelHead)`
@@ -36,13 +36,37 @@ const RowAction = styled.span`
   display: inline-flex;
   margin-left: auto;
   flex-shrink: 0;
-  color: ${({ theme }) => theme.colors.textMuted};
+  color: ${({ theme }) => theme.colors.text};
 `
 
 /** 섹션 제목 옆 건수 */
 const HeadCount = styled.span`
-  ${({ theme }) => theme.typography.rowTitle}
-  color: ${({ theme }) => theme.status.warning.fg};
+  && {
+    ${({ theme }) => theme.typography.rowTitle}
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+/** 근무조 마감 제목 오른쪽: 상태 배지 + 마감 화면으로 가는 화살표 */
+const HeadSide = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  > a {
+    display: inline-flex;
+    padding: 4px;
+    margin-right: -4px;
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+/** 오른쪽 위 글자 링크(표로 보기) */
+const HeadLink = styled(Link)`
+  && {
+    ${({ theme }) => theme.typography.bodyStrong}
+    color: ${({ theme }) => theme.colors.text};
+  }
 `
 
 const RegisterGrid = styled.div`
@@ -58,17 +82,18 @@ const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWit
   gap: 10px;
   min-height: 140px;
   padding: 18px 16px;
-  border-radius: ${({ theme }) => theme.radius.lg};
-  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.outStrong)};
-  color: #fff;
-  box-shadow: ${({ theme }) => theme.shadow.card};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  /* 입고는 파랑 + 흰 글자, 출고는 노랑 + 먹색 글자(노랑 위 흰 글자는 대비가 낮음) */
+  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
+  color: ${({ theme, $direction }) => ($direction === 'IN' ? '#fff' : theme.colors.text)};
 
   &:active {
     transform: scale(0.98);
   }
 
   strong {
-    ${({ theme }) => theme.typography.sectionTitle}
+    margin-top: auto;
+    ${({ theme }) => theme.typography.mobileTitle}
   }
 
   small {
@@ -77,37 +102,40 @@ const RegisterTile = styled(Link, { shouldForwardProp: (prop) => !prop.startsWit
   }
 `
 
-const TileIcon = styled.span`
+const TileIcon = styled.span<{ $direction: 'IN' | 'OUT' }>`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.2);
+  width: 48px;
+  height: 48px;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ $direction }) => ($direction === 'IN' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.1)')};
 `
 
-const Figures = styled.div`
+const Figures = styled.div<{ $single?: boolean }>`
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: ${({ $single }) => ($single ? '1fr' : '1fr 1fr')};
   gap: 8px;
   margin-bottom: 12px;
 `
 
-const Figure = styled.div<{ $alert?: boolean }>`
-  padding: 10px 12px;
-  border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme, $alert }) => ($alert ? theme.status.warning.bg : theme.colors.surfaceSoft)};
+/** 숫자 상자. 음수 재고처럼 문제가 있으면 위험색 */
+const Figure = styled.div<{ $danger?: boolean }>`
+  padding: 12px 14px;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme, $danger }) => ($danger ? theme.status.danger.bg : theme.colors.surfaceSoft)};
 
   span {
     display: block;
-    ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textMuted};
+    ${({ theme }) => theme.typography.bodySub}
+    color: ${({ theme, $danger }) => ($danger ? theme.status.danger.fg : theme.colors.textBody)};
   }
 
   strong {
-    ${({ theme }) => theme.typography.sectionTitle}
-    color: ${({ theme, $alert }) => ($alert ? theme.status.warning.fg : theme.colors.text)};
+    display: block;
+    margin-top: 4px;
+    ${({ theme }) => theme.typography.mobileTitle}
+    color: ${({ theme, $danger }) => ($danger ? theme.status.danger.fg : theme.colors.text)};
   }
 `
 
@@ -145,24 +173,18 @@ export function MechanicHomePage() {
 
   return (
     <Stack>
-      <div>
-        <MobileTitle>{user?.name} 님, 안녕하세요</MobileTitle>
-        <MobileLead>
-          {formatDateLong(new Date())}
-          {shift.data && ` · ${SHIFT_LABEL[shift.data.shiftType]} ${shift.data.shiftTime}`}
-        </MobileLead>
-      </div>
+      <MobileTitle>{user?.name} 님, 안녕하세요</MobileTitle>
 
       <RegisterGrid>
         <RegisterTile to="/mechanic/register/IN" $direction="IN">
-          <TileIcon>
+          <TileIcon $direction="IN">
             <Icon name="boxIn" size={26} />
           </TileIcon>
           <strong>입고 등록</strong>
           <small>거래명세서·영수증 촬영</small>
         </RegisterTile>
         <RegisterTile to="/mechanic/register/OUT" $direction="OUT">
-          <TileIcon>
+          <TileIcon $direction="OUT">
             <Icon name="boxOut" size={26} />
           </TileIcon>
           <strong>출고 등록</strong>
@@ -197,7 +219,7 @@ export function MechanicHomePage() {
                 </Reason>
               </RowText>
               <RowAction aria-hidden="true">
-                <Icon name="chevronRight" size={20} />
+                <Icon name="arrowRight" size={20} />
               </RowAction>
             </RowLink>
             )
@@ -207,28 +229,28 @@ export function MechanicHomePage() {
 
       <Panel aria-labelledby="closing-title">
         <PanelHead>
-          <h2 id="closing-title">
-            근무조 마감 <Link to="/mechanic/closing">자세히</Link>
-          </h2>
-          {shift.data?.result ? (
-            <Badge tone="success" icon="checkCircle">
-              {CLOSING_RESULT_LABEL[shift.data.result]}
-            </Badge>
-          ) : (
-            <Badge tone="warning" icon="clock">
-              마감 전
-            </Badge>
-          )}
+          <h2 id="closing-title">근무조 마감</h2>
+          <HeadSide>
+            {shift.data?.result ? (
+              <Badge tone="success" icon="checkCircle">
+                {CLOSING_RESULT_LABEL[shift.data.result]}
+              </Badge>
+            ) : (
+              <Badge tone="neutral" icon="clock">
+                마감 전
+              </Badge>
+            )}
+            <Link to="/mechanic/closing" aria-label="근무조 마감 화면으로">
+              <Icon name="arrowRight" size={20} />
+            </Link>
+          </HeadSide>
         </PanelHead>
+        {/* 다시 찍을 문서는 위 목록과 마감 버튼 아래 이유로 보여 줌 */}
         {shift.data && (
-          <Figures>
+          <Figures $single>
             <Figure>
               <span>오늘 출고 등록</span>
               <strong>{shift.data.outCount}건</strong>
-            </Figure>
-            <Figure $alert={shift.data.openRejectedCount + shift.data.openRetakeCount > 0}>
-              <span>다시 찍을 문서</span>
-              <strong>{shift.data.openRejectedCount + shift.data.openRetakeCount}건</strong>
             </Figure>
           </Figures>
         )}
@@ -238,10 +260,10 @@ export function MechanicHomePage() {
       <Panel aria-labelledby="stock-title">
         <PanelHead>
           <h2 id="stock-title">부족·음수 재고</h2>
-          <Link to="/mechanic/stock">표로 보기</Link>
+          <HeadLink to="/mechanic/stock">표로 보기</HeadLink>
         </PanelHead>
         <Figures>
-          <Figure $alert={negative > 0}>
+          <Figure $danger={negative > 0}>
             <span>음수 재고</span>
             <strong>{negative}품목</strong>
           </Figure>
