@@ -10,7 +10,7 @@ Spring Boot 3.5(Spring Framework 6.2) · Java 17 · PostgreSQL 16 · Flyway · S
 | `auth` | 로그인(비밀번호·인증 앱·잠금·복구 코드), 세션, 접속기록, 권한(`SecurityConfig`) |
 | `user` | 사용자(정비원·관리팀, 주간/야간), 첫 관리팀 계정 만들기 |
 | `setting` | 업무 기준값. DB `settings` 표에 두고 화면에서 바꿈(`SettingKey`에 기본값·설명) |
-| `master` | 기준 정보(차종·차량·거래처·부품종류·부품·품번·별칭·줄임말), CSV 내보내기·가져오기 |
+| `master` | 기준 정보(차종·차량·거래처·부품종류·부품·품번·별칭·표기묶기규칙), CSV 내보내기·가져오기 |
 | `importing` | 기존 기록 정리(엑셀 대장에서 별칭 후보 만들기) |
 | `resolve` | 표준코드 정하기 규칙(순수 계산, DB 안 씀) |
 | `reading` | 사진 판독·AI 추천 백그라운드 작업(시뮬레이션 / OpenAI 호환 AI) |
@@ -20,7 +20,7 @@ Spring Boot 3.5(Spring Framework 6.2) · Java 17 · PostgreSQL 16 · Flyway · S
 | `report` | 첫 화면 숫자, 누락 경고, 정산·엑셀, 수정이력 조회 |
 | `audit` | 수정이력 기록 |
 | `photo` | 서류 사진 저장. `APP_PHOTO_STORE`가 `local`이면 서버 디스크, `azure`면 Azure Blob |
-| `seed` | 빈 DB에 가상 데이터 넣기, 가상 입출고 기록 넣기(`npm run db:sample`). 개발·시연용 |
+| `seed` | 빈 DB에 초기 데이터(DB v4) 넣기, 가상 입출고 기록 넣기(`npm run db:sample`). 개발·시연용 |
 | `common` | 오류 응답, 시간대, 코드값 목록, 서버 상태, 오래된 기록 지우기 |
 
 ## 판독은 백그라운드 작업
@@ -51,7 +51,7 @@ ReadingJobRunner(2초마다) ──▶ 작업 하나씩 꺼내 판독 ──▶ 
 - **재고:** 숫자를 저장하지 않고 DB 뷰 `stock_view`가 매번 계산합니다(기초재고 + 확정 입고 − 확정 출고). 승인 취소하면 바로 돌아갑니다.
 - **동시 수정:** 문서는 `@Version`. 화면이 본 `version`과 다르면 `409 STALE_VERSION`.
 - **수정이력:** 목록 줄 = 무슨 일 + 대상, 펼친 내용 = 전/후 값·근거. 사유 칸에는 사람이 입력한 사유만 넣습니다. 승인 줄에는 그때 기준값을 남겨, 기준이 바뀌어도 예전 판단을 읽을 수 있습니다.
-- **DB 구조:** `db/migration/V1~V3`. 바꿀 때는 새 파일(`V4__…sql`)로만 추가합니다(JPA는 확인만 함).
+- **DB 구조:** `db/migration/`의 `V` 파일들. 바꿀 때는 가장 큰 번호 다음 번호로 새 파일만 추가합니다(JPA는 확인만 함. 자세한 규칙은 [database.md](database.md) 7장).
 
 ## 시험 (`backend/src/test`)
 
