@@ -134,6 +134,8 @@ export const theme = {
     danger: { fg: '#a4493d', bg: '#f7e4e1', border: '#e2b3ab', solid: '#a4493d' },
     info: { fg: '#2e59b1', bg: '#e7edf8', border: '#b5c6e8', solid: '#2e59b1' },
     neutral: { fg: '#55524c', bg: '#dedbd4', border: '#cfcbc2', solid: '#55524c' },
+    /** 다른 상태와 겹치지 않는 보라. 정비원 미확인(자동 전달) 표시 */
+    notice: { fg: '#6b4fa8', bg: '#efeaf8', border: '#cbbde8', solid: '#6b4fa8' },
   },
   /** 입고·출고 색. 모든 차트와 표시에서 같은 색(색은 항목을 따라감) */
   chart: {

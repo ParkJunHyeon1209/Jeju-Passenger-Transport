@@ -2220,7 +2220,7 @@ export function ReviewDetailPage() {
             <DirectionLabel direction={doc.direction} /> {doc.docType}
             <DocStatusBadge status={doc.status} />
             {doc.autoForwarded && (
-              <Badge tone="warning" icon="clock">
+              <Badge tone="notice">
                 정비원 미확인
               </Badge>
             )}

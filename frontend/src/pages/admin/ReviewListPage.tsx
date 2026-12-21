@@ -260,7 +260,7 @@ export function ReviewListPage() {
                         {d.autoForwarded && (
                           <>
                             {' '}
-                            <Badge tone="warning" icon="clock">
+                            <Badge tone="notice">
                               정비원 미확인
                             </Badge>
                           </>
