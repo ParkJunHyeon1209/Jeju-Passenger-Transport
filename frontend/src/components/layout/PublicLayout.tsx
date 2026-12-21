@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { Outlet, ScrollRestoration } from 'react-router'
+import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { Button, LinkButton } from '@/components/ui/Button'
 import { HOME_BY_ROLE, useSession } from '@/hooks/useSession'
 import { Brand } from './Brand'
@@ -65,6 +65,7 @@ const Footer = styled.footer`
 
 export function PublicLayout() {
   const { user, signOut } = useSession()
+  const { pathname } = useLocation()
 
   return (
     <Shell>
@@ -96,7 +97,8 @@ export function PublicLayout() {
         <Outlet />
           <ScrollRestoration />
       </Main>
-      <Footer>제주여객자동차 정비 부품 재고 관리 · 시안(가상 데이터)</Footer>
+      {/* 시안(가상 데이터) 안내는 로그인 화면에만 */}
+      {pathname === '/login' && <Footer>제주여객자동차 정비 부품 재고 관리 · 시안(가상 데이터)</Footer>}
     </Shell>
   )
 }
