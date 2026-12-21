@@ -2,21 +2,22 @@ import styled from '@emotion/styled'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
-  downloadStockExcel,
   useConfirmedInDocumentsQuery,
   useDocumentDetailsQuery,
   useStocksQuery,
   useVehicleFitsQuery,
   useVehiclesQuery,
 } from '@/api/queries'
-import { GroupedStockTable, type StockGroup } from '@/components/domain/GroupedStockTable'
+import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/components/domain/GroupedStockTable'
 import { StockTable } from '@/components/domain/StockTable'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
+import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
+import { toYmd } from '@/lib/format'
+import { stockCsv } from '@/lib/stock'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
 /** 보기 탭. LOW는 부족·음수 품목 */
@@ -38,7 +39,6 @@ export function StockPage() {
   const [params, setParams] = useSearchParams()
   const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'ALL') as View
   const [keyword, setKeyword] = useState('')
-  const [exporting, setExporting] = useState(false)
 
   const base = useStocksQuery()
   const { data: vehicles } = useVehiclesQuery()
@@ -145,20 +145,35 @@ export function StockPage() {
     { value: 'VEHICLE', label: '차량별' },
   ]
 
-  /** 서버는 차량만 받음. 차량별 탭이면 그 차량, 나머지는 전체 품목이 내려옴 */
-  const exportVehicle =
-    view === 'VEHICLE' ? String(activeVehicles.find((v) => v.plateNo === params.get('group'))?.id ?? '') : ''
-  const exportExcel = async () => {
-    setExporting(true)
-    try {
-      await downloadStockExcel(exportVehicle ? Number(exportVehicle) : undefined)
-      const plate = vehicles?.find((v) => String(v.id) === exportVehicle)?.plateNo
-      toast(plate ? `${plate}에 맞는 부품 재고를 내려받았습니다.` : '전체 부품 재고를 내려받았습니다.', 'success')
-    } catch (e) {
-      toast(errorMessage(e), 'danger')
-    } finally {
-      setExporting(false)
+  /** 부품종류·거래처별·차량별 탭에서 오른쪽에 보이는 묶음(왼쪽 목록과 같은 순서·기본값) */
+  const shownGroup = useMemo(() => pickGroup(orderGroups(groups), params.get('group') ?? ''), [groups, params])
+
+  /**
+   * 내보내기: 지금 탭에서 보고 있는 품목만(검색어 반영), 화면 순서 그대로 CSV로.
+   * 서버 엑셀은 차량 조건만 받아서 탭·묶음별로는 화면에서 만듦
+   */
+  const exportStock = () => {
+    const isGroup = view === 'KIND' || view === 'VENDOR' || view === 'VEHICLE'
+    const items = isGroup ? (shownGroup?.items ?? []) : rows
+    if (items.length === 0) {
+      toast('내보낼 품목이 없습니다.', 'danger')
+      return
     }
+    const what =
+      view === 'ALL'
+        ? '전체'
+        : view === 'LOW'
+          ? '부족·음수'
+          : `${view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}_${shownGroup!.name}`
+    const searched = keyword.trim() ? ' (검색 결과)' : ''
+    const fileName = `재고현황_${what.replace(/[\\/:*?"<>|]/g, '-')}_${toYmd(new Date())}.csv`
+    const url = URL.createObjectURL(new Blob([stockCsv(items)], { type: 'text/csv;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName
+    a.click()
+    URL.revokeObjectURL(url)
+    toast(`${what.replace('_', ' ')}${searched} 재고 ${items.length}개를 내려받았습니다.`, 'success')
   }
 
   const hint =
@@ -176,7 +191,7 @@ export function StockPage() {
         title="재고 현황"
         description="관리팀이 승인한 문서만 반영한 현재고입니다. 탭에서 부품종류·거래처·차량별로 나눠 보고, 품목을 누르면 최근 입출고를 펼쳐 봅니다. 열 제목을 누르면 정렬됩니다."
         actions={
-          <Button icon="download" loading={exporting} onClick={exportExcel}>
+          <Button icon="download" onClick={exportStock} disabled={source.isPending}>
             내보내기
           </Button>
         }
