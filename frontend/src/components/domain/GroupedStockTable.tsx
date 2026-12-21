@@ -126,6 +126,30 @@ interface GroupedStockTableProps {
 }
 
 /**
+ * 왼쪽 목록 순서: 품목 없는 묶음은 빼고, 음수가 있는 것 > 부족이 있는 것 > 나머지, 같으면 이름 순
+ */
+export function orderGroups(groups: StockGroup[]) {
+  return groups
+    .filter((g) => g.items.length > 0)
+    .map((g) => ({
+      ...g,
+      negative: g.items.filter((i) => i.status === 'NEGATIVE').length,
+      shortage: g.items.filter((i) => i.status === 'SHORTAGE').length,
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.negative > 0) - Number(a.negative > 0) ||
+        Number(b.shortage > 0) - Number(a.shortage > 0) ||
+        a.name.localeCompare(b.name, 'ko'),
+    )
+}
+
+/** 지금 보이는 묶음: 고른 이름이 목록에 있으면 그것, 아니면 맨 위. 목록이 비면 undefined */
+export function pickGroup<T extends StockGroup>(ordered: T[], selected: string): T | undefined {
+  return ordered.find((g) => g.name === selected) ?? ordered[0]
+}
+
+/**
  * 재고 현황 부품종류·거래처별·차량별 탭. 왼쪽에서 묶음을 고르면 오른쪽에 그 묶음의 부품이 나오고,
  * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
  * 묶음은 음수가 있는 것 > 부족이 있는 것 > 나머지, 같으면 이름 순
@@ -134,27 +158,11 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
   const navigate = useNavigate()
   const location = useLocation()
 
-  const groups = useMemo(
-    () =>
-      input
-        .filter((g) => g.items.length > 0)
-        .map((g) => ({
-          ...g,
-          negative: g.items.filter((i) => i.status === 'NEGATIVE').length,
-          shortage: g.items.filter((i) => i.status === 'SHORTAGE').length,
-        }))
-        .sort(
-          (a, b) =>
-            Number(b.negative > 0) - Number(a.negative > 0) ||
-            Number(b.shortage > 0) - Number(a.shortage > 0) ||
-            a.name.localeCompare(b.name, 'ko'),
-        ),
-    [input],
-  )
+  const groups = useMemo(() => orderGroups(input), [input])
 
   if (groups.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
 
-  const current = groups.find((g) => g.name === selected) ?? groups[0]
+  const current = pickGroup(groups, selected)!
 
   return (
     <Layout>
