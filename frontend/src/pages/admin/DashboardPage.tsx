@@ -189,12 +189,6 @@ const BarFill = styled.span<{ $ratio: number }>`
   background: ${({ theme }) => theme.chart.out};
 `;
 
-const Caveat = styled.p`
-  margin: 12px 0 0;
-  ${({ theme }) => theme.typography.caption}
-  color: ${({ theme }) => theme.colors.textMuted};
-`;
-
 /** 대시보드에 보여 줄 재고 부족 품목 수 */
 const LOW_STOCK_LIMIT = 5;
 
@@ -344,7 +338,6 @@ export function DashboardPage() {
           <CardHeader
             id="chart-mechanic"
             title="정비원별 최근 7일 출고 등록"
-            description="오늘 포함 7일 · 취소 문서 제외"
           />
           <CardBody>
             <Bars aria-labelledby="chart-mechanic">
@@ -371,7 +364,6 @@ export function DashboardPage() {
                 재고 부족·음수 품목 <Alert>{data.lowStock.total}</Alert>
               </>
             }
-            description={`음수 먼저 · 안전재고와 차이가 큰 상위 ${LOW_STOCK_LIMIT}개`}
             actions={
               <LinkButton to="/admin/stock" size="sm" variant="ghost">
                 재고 현황 전체
@@ -386,10 +378,6 @@ export function DashboardPage() {
               showGap
               showUnit={false}
             />
-            <Caveat>
-              현재고 = 기초재고 + 확정 입고 − 확정 출고. 관리팀이 승인한 문서만
-              반영됩니다.
-            </Caveat>
           </CardBody>
         </Card>
 

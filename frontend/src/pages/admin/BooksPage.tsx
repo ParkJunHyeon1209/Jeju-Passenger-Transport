@@ -450,7 +450,6 @@ export function BooksPage() {
     <>
       <PageHeader
         title="장부"
-        description="승인된 문서로 만든 결산·대장·정비일지입니다. 금액은 모두 부가세 10% 포함 총액입니다."
         actions={
           <>
             <Button
@@ -664,7 +663,7 @@ function SummaryTab({ data }: { data: SettlementData }) {
 
       <Two>
         <Card>
-          <CardHeader title="표준코드별 입출고" description="기간 시작 재고 + 입고 − 출고 = 기간 끝 재고" />
+          <CardHeader title="표준코드별 입출고" />
           <CardBody>
             {data.rows.length === 0 ? (
               <EmptyState>기간 안에 승인된 문서가 없습니다.</EmptyState>

@@ -1,4 +1,3 @@
-import styled from '@emotion/styled'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -176,20 +175,11 @@ export function StockPage() {
     toast(`${what.replace('_', ' ')}${searched} 재고 ${items.length}개를 내려받았습니다.`, 'success')
   }
 
-  const hint =
-    view === 'VENDOR'
-      ? '거래처마다 승인된 입고 문서로 들어온 적이 있는 부품을 보여 줍니다.'
-      : view === 'VEHICLE'
-        ? '차량마다 동력원·차종·연식에 맞는 부품을 보여 줍니다.'
-        : view === 'LOW'
-          ? '안전재고보다 모자라거나 음수인 품목입니다. 음수부터, 같은 상태에서는 많이 모자란 것부터 보여 줍니다.'
-          : null
 
   return (
     <>
       <PageHeader
         title="재고 현황"
-        description="관리팀이 승인한 문서만 반영한 현재고입니다. 탭에서 부품종류·거래처·차량별로 나눠 보고, 품목을 누르면 최근 입출고를 펼쳐 봅니다. 열 제목을 누르면 정렬됩니다."
         actions={
           <Button icon="download" onClick={exportStock} disabled={source.isPending}>
             내보내기
@@ -210,7 +200,6 @@ export function StockPage() {
               />
             </div>
           </Toolbar>
-          {hint && <Hint>{hint}</Hint>}
           {source.isPending ? (
             <Loading />
           ) : source.error ? (
@@ -234,8 +223,3 @@ export function StockPage() {
   )
 }
 
-const Hint = styled.p`
-  margin: 0 0 12px;
-  color: ${({ theme }) => theme.colors.textMuted};
-  ${({ theme }) => theme.typography.caption}
-`

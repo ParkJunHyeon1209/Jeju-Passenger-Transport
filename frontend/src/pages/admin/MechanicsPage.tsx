@@ -111,7 +111,7 @@ export function MechanicsPage() {
 
   return (
     <>
-      <PageHeader title="정비원별 현황" description="정비원마다 근무조 마감 결과와 등록한 입고·출고 문서를 봅니다." />
+      <PageHeader title="정비원별 현황" />
 
       <Tabs
         label="정비원별 현황 보기"
@@ -157,7 +157,6 @@ function ClosingTab() {
           <Card style={{ marginBottom: 16 }}>
             <CardHeader
               title="정비원별 마감 요약 · 최근 7일"
-              description="마감률 = 마감한 근무조 ÷ 마감해야 했던 근무조 (휴무·마감 전·확인 대상 아닌 날 제외)"
             />
             <CardBody>
               <TableWrap>
@@ -233,7 +232,6 @@ function ClosingTab() {
           <Card>
             <CardHeader
               title="날짜별 마감 현황"
-              description="✓는 마감 완료, 빨간 칸 ✕는 마감 기한(다음 날 07:00)이 지났는데 마감하지 않은 근무조입니다. 칸에 마우스를 올리면 결과가 보입니다."
             />
             <CardBody>
               <ClosingGrid
@@ -337,7 +335,7 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
       </Card>
 
       <Card>
-        <CardHeader title="정비원 목록" description="정비원을 누르면 그 정비원이 등록한 입고·출고 문서와 마감 결과를 봅니다." />
+        <CardHeader title="정비원 목록" />
         <CardBody>
           {isPending || users.isPending ? (
             <Loading />
@@ -483,7 +481,7 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
       </Card>
 
       <Card>
-        <CardHeader title="등록한 문서" description="등록 시각 순, 취소한 문서도 포함합니다. 줄을 누르면 문서 상세로 이동합니다." />
+        <CardHeader title="등록한 문서" />
         <CardBody>
           {isPending ? (
             <Loading />

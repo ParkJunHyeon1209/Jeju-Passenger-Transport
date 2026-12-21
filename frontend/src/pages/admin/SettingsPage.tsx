@@ -122,12 +122,11 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="설정" description="사용자 등록·역할과 운영 설정값을 관리합니다. 비밀값(API 키)은 서버 환경변수로만 둡니다." />
+      <PageHeader title="설정" />
       <Grid>
         <Card>
           <CardHeader
             title="사용자"
-            description="관리팀이 등록한 이메일로만 로그인할 수 있습니다."
             actions={
               <Button size="sm" variant="primary" icon="plus" onClick={() => setAddingUser(true)}>
                 사용자 추가
@@ -178,7 +177,7 @@ export function SettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader title="운영 설정" description="비워 두거나 ‘기본값으로’를 누르면 기본값을 씁니다. 바꾼 값은 수정이력에 남습니다." />
+          <CardHeader title="운영 설정" />
           <CardBody>
             {settings.isPending ? (
               <Loading />
