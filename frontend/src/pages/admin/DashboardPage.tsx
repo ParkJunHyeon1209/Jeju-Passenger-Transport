@@ -14,7 +14,7 @@ import {
 } from "@/lib/format";
 import { useAuthStore } from "@/stores/useAuthStore";
 import type { StatusTone } from "@/styles/theme";
-import { SHIFT_LABEL, type DashboardData } from "@/types/domain";
+import { SHIFT_LABEL, type DashboardData, type StockItem } from "@/types/domain";
 
 const Head = styled.div`
   display: flex;
@@ -195,6 +195,21 @@ const Caveat = styled.p`
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
+/** 대시보드에 보여 줄 재고 부족 품목 수 */
+const LOW_STOCK_LIMIT = 5;
+
+/** 음수 재고 먼저, 그다음 안전재고와 차이(안전재고 − 현재고)가 큰 순으로 상위 N개 */
+function topLowStocks(rows: StockItem[], limit = LOW_STOCK_LIMIT): StockItem[] {
+  return [...rows]
+    .sort((a, b) => {
+      const negA = a.onHand < 0 ? 0 : 1;
+      const negB = b.onHand < 0 ? 0 : 1;
+      if (negA !== negB) return negA - negB;
+      return b.safetyStock - b.onHand - (a.safetyStock - a.onHand);
+    })
+    .slice(0, limit);
+}
+
 function greeting(hour: number) {
   if (hour < 12) return "좋은 아침이에요";
   if (hour < 18) return "좋은 오후예요";
@@ -356,7 +371,7 @@ export function DashboardPage() {
                 재고 부족·음수 품목 <Alert>{data.lowStock.total}</Alert>
               </>
             }
-            description="현재고 < 안전재고인 품목 · 음수 먼저"
+            description={`음수 먼저 · 안전재고와 차이가 큰 상위 ${LOW_STOCK_LIMIT}개`}
             actions={
               <LinkButton to="/admin/stock" size="sm" variant="ghost">
                 재고 현황 전체
@@ -366,7 +381,7 @@ export function DashboardPage() {
           />
           <CardBody>
             <StockTable
-              rows={data.lowStocks}
+              rows={topLowStocks(data.lowStocks)}
               caption="재고 부족·음수 품목"
               showGap
               showUnit={false}
