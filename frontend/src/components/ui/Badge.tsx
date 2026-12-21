@@ -16,8 +16,8 @@ import { Icon, type IconName } from './Icon'
 const StyledBadge = styled.span<{ $tone: StatusTone; $strong: boolean }>`
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 24px;
+  gap: 5px;
+  height: 26px;
   padding: 0 8px;
   border-radius: 999px;
   border: 1px solid ${({ theme, $tone }) => theme.status[$tone].border};
@@ -38,7 +38,7 @@ interface BadgeProps {
 export function Badge({ tone = 'neutral', icon, strong = false, children }: BadgeProps) {
   return (
     <StyledBadge $tone={tone} $strong={strong}>
-      {icon && <Icon name={icon} size={13} />}
+      {icon && <Icon name={icon} size={16} />}
       {children}
     </StyledBadge>
   )

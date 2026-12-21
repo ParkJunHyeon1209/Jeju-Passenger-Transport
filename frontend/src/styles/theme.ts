@@ -92,55 +92,63 @@ export const theme = {
    * 바꿀 때는 docs/design-system/DesignSystem.md의 대비 표도 같이 고친다.
    */
   colors: {
-    /** 브랜드 파랑. 헤더·GNB와 포인트(주요 버튼, 선택 상태, 포커스)에만 */
-    primary: '#0067b1',
-    primaryDark: '#00578f',
-    primarySoft: '#e6f0fa',
-    accent: '#f39800',
+    /** 브랜드 남색. 관리팀 왼쪽 메뉴·정비원 상단 띠 바탕과 포인트(주요 버튼, 선택 상태, 포커스)에만. 흰 바탕 14.7:1 */
+    primary: '#14274e',
+    primaryDark: '#0c1a36',
+    primarySoft: '#e7ebf3',
+    /** 노랑 포인트. 남색 위 글자(선택된 메뉴)·막대에만. 흰 바탕 위 글자로는 쓰지 않음(1.7:1) */
+    accent: '#e3c25e',
     /**
      * 글자 색은 3단계만 쓴다. 중요한 글일수록 진하게, 덜 중요할수록 색을 뺀다.
      * 같은 크기 안에서는 굵기(700 vs 400)와 이 3단계로 위계를 나눈다.
      */
-    /** 1단계 제목·핵심 값(페이지·카드·목록 줄 제목, 큰 숫자) 17.9:1 */
-    text: '#111821',
-    /** 2단계 본문·설명(표 칸, 입력칸, 안내 문장). body 기본 색 11.3:1 */
-    textBody: '#333b46',
-    /** 3단계 날짜·시각·작성자·개수 같은 덧붙임 정보, 표 머리. 회색 바탕에서도 4.7:1 */
-    textMuted: '#636f80',
+    /** 1단계 제목·핵심 값(페이지·카드·목록 줄 제목, 큰 숫자) 18.4:1 */
+    text: '#141414',
+    /** 2단계 본문·설명(표 칸, 입력칸, 안내 문장). body 기본 색 18.4:1. 제목과는 굵기로 나눔 */
+    textBody: '#141414',
+    /** 3단계 날짜·시각·작성자·개수 같은 덧붙임 정보, 표 머리. 7.8:1, 회색 바탕에서도 6.3:1 */
+    textMuted: '#55524c',
     /** 카드 테두리·구분선(장식선) */
-    border: '#e3e7ed',
-    /** 입력칸·보조 버튼처럼 경계가 기능인 선 3.2:1 */
-    borderStrong: '#8792a2',
+    border: '#cfcbc2',
+    /** 입력칸·보조 버튼처럼 경계가 기능인 선 3.4:1 */
+    borderStrong: '#8f8a80',
     background: '#ffffff',
-    surface: '#f4f6f9',
-    canvas: '#eceff4',
-    danger: '#d11a1a',
-    warning: '#b45309',
+    surface: '#e8e8e6',
+    canvas: '#f7f7f6',
+    /** 옅은 회색 상자 바탕(정비원 홈 숫자 상자) */
+    surfaceSoft: '#efeeeb',
+    /** 남색 바탕 위 글자·아이콘(관리팀 왼쪽 메뉴, 정비원 상단 띠). 남색 위 12.9:1 */
+    sidebarText: '#f2f0ea',
+    /** 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕. 노랑 글자 6.3:1 */
+    navActiveBg: '#313d50',
+    danger: '#a4493d',
+    warning: '#86672e',
   },
   /**
    * 상태 표시. 색만으로 구분하지 않도록 아이콘·글자와 함께 씀.
    * fg: 글자(bg 위 4.5:1 이상) / bg: 옅은 바탕 / border: 테두리 / solid: 막대·진한 배지 바탕(흰 바탕 위 3:1 이상)
    */
   status: {
-    success: { fg: '#137333', bg: '#e3f6e8', border: '#a6dbb5', solid: '#15803d' },
-    warning: { fg: '#a14a00', bg: '#fff3d6', border: '#f6cf7e', solid: '#b45309' },
-    danger: { fg: '#d11a1a', bg: '#fdecec', border: '#f6b3b3', solid: '#d11a1a' },
-    info: { fg: '#0b5fb8', bg: '#e6f0fb', border: '#b3d0f0', solid: '#1f6feb' },
-    neutral: { fg: '#475467', bg: '#eef1f5', border: '#d3d9e1', solid: '#687485' },
+    success: { fg: '#2f6b3f', bg: '#e4efe6', border: '#b9d5bd', solid: '#3d7a4c' },
+    warning: { fg: '#86672e', bg: '#f8f1dd', border: '#e3c25e', solid: '#86672e' },
+    danger: { fg: '#a4493d', bg: '#f7e4e1', border: '#e2b3ab', solid: '#a4493d' },
+    info: { fg: '#2e59b1', bg: '#e7edf8', border: '#b5c6e8', solid: '#2e59b1' },
+    neutral: { fg: '#55524c', bg: '#dedbd4', border: '#cfcbc2', solid: '#55524c' },
   },
   /** 입고·출고 색. 모든 차트와 표시에서 같은 색(색은 항목을 따라감) */
   chart: {
-    in: '#1f6feb',
-    /** 출고 막대·점. 흰 바탕 10:1 */
-    out: '#1e3a8a',
-    /** 흰 글자를 올리는 출고 면(정비원 홈 출고 버튼) 10:1 */
-    outStrong: '#1e3a8a',
-    /** 출고 면에 마우스를 올렸을 때 */
-    outStrongHover: '#172e6e',
-    /** 출고 남색의 옅은 바탕(마감 카드 마우스 올림) */
-    outSoft: '#e8edf7',
-    grid: '#eceff3',
-    axis: '#636f80',
+    /** 입고 막대·점·글자. 흰 바탕 6.6:1 */
+    in: '#2e59b1',
+    /** 출고 막대·점. 흰 바탕 1.7:1이라 글자로는 쓰지 않고 outStrong을 씀. 항상 '출고' 글자와 함께 */
+    out: '#e3c25e',
+    /** 출고 글자, 흰 글자를 올리는 출고 면(정비원 홈 출고 버튼) 5.3:1 */
+    outStrong: '#86672e',
+    /** 출고 면에 마우스를 올렸을 때 7.0:1 */
+    outStrongHover: '#6f5525',
+    /** 출고 노랑의 옅은 바탕(마감 카드 마우스 올림). 출고 글자 4.7:1 */
+    outSoft: '#f8f1dd',
+    grid: '#dedbd4',
+    axis: '#55524c',
   },
   breakpoints: {
     mobile: '@media (max-width: 767px)',

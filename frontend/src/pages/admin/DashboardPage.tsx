@@ -68,8 +68,8 @@ const Stack = styled.div`
   gap: 16px;
 `;
 
-const Muted = styled.span`
-  ${({ theme }) => theme.typography.caption}
+/** 카드 제목 옆 건수(오늘 할 일 8건) */
+const TitleCount = styled.span`
   color: ${({ theme }) => theme.colors.textMuted};
 `;
 
@@ -88,21 +88,22 @@ const Todos = styled.ul`
   list-style: none;
 `;
 
-const Todo = styled(Link)<{ $tone: StatusTone }>`
+/** 한 줄: 왼쪽 회색 칸에 건수, 가운데 제목(·한 줄 설명), 오른쪽 이동 글자 */
+const Todo = styled(Link)`
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
-  border: 1px solid ${({ theme, $tone }) => theme.status[$tone].border};
-  border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme, $tone }) => theme.status[$tone].bg};
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: stretch;
+  min-height: 60px;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ theme }) => theme.colors.background};
+  overflow: hidden;
   color: inherit;
   text-decoration: none;
-  transition: filter 0.15s;
+  transition: border-color 0.15s;
 
   &:hover {
-    filter: brightness(0.98);
+    border-color: ${({ theme }) => theme.colors.borderStrong};
   }
 
   &:focus-visible {
@@ -111,31 +112,32 @@ const Todo = styled(Link)<{ $tone: StatusTone }>`
   }
 `;
 
-const TodoCount = styled.span<{ $tone: StatusTone }>`
+/** 건수 색: 확인 필요는 위험, 미마감은 경고, 바로 승인은 먹색 */
+const TodoCount = styled.span<{ $tone: StatusTone | null }>`
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  background: ${({ theme }) => theme.colors.background};
-  ${({ theme }) => theme.typography.sectionTitle}
-  color: ${({ theme, $tone }) => theme.status[$tone].fg};
+  border-right: 1px solid ${({ theme }) => theme.colors.border};
+  background: ${({ theme }) => theme.colors.surface};
+  ${({ theme }) => theme.typography.mobileTitle}
+  color: ${({ theme, $tone }) => ($tone ? theme.status[$tone].fg : theme.colors.text)};
 `;
 
 const TodoText = styled.span`
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
+  padding: 10px 16px;
 
   strong {
-    display: block;
-    ${({ theme }) => theme.typography.rowTitle}
+    ${({ theme }) => theme.typography.cardTitle}
     color: ${({ theme }) => theme.colors.text};
   }
 
   small {
-    display: block;
     margin-top: 2px;
     ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textBody};
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 `;
 
@@ -143,9 +145,10 @@ const TodoGo = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  padding-right: 16px;
   ${({ theme }) => theme.typography.label}
   white-space: nowrap;
-  color: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.text};
 `;
 
 const Done = styled.p`
@@ -207,7 +210,8 @@ function greeting(hour: number) {
 
 interface TodoItem {
   key: string;
-  tone: StatusTone;
+  /** 건수 색. null이면 먹색 */
+  tone: StatusTone | null;
   count: number;
   title: string;
   detail: string | null;
@@ -237,9 +241,7 @@ function todosOf(data: DashboardData): TodoItem[] {
       tone: "danger",
       count: data.reviewPending.blocked,
       title: "확인이 필요한 문서",
-      detail:
-        "빨간 줄을 고쳐야 승인할 수 있어요" +
-        (data.readFailed > 0 ? ` · 그중 판독 실패 ${data.readFailed}` : ""),
+      detail: data.readFailed > 0 ? `그중 판독 실패 ${data.readFailed}건` : null,
       to: "/admin/review",
       go: "검토 목록",
     },
@@ -254,10 +256,10 @@ function todosOf(data: DashboardData): TodoItem[] {
     },
     {
       key: "approvable",
-      tone: "success",
+      tone: null,
       count: data.reviewPending.approvable,
       title: "바로 승인할 수 있는 문서",
-      detail: "확인 항목이 없어요. 열어서 내용만 보고 승인하면 됩니다",
+      detail: null,
       to: "/admin/review",
       go: "검토 목록",
     },
@@ -307,10 +309,9 @@ export function DashboardPage() {
             id="todo-title"
             title={
               <>
-                오늘 할 일 <Alert>{todoTotal}건</Alert>
+                오늘 할 일 <TitleCount>{todoTotal}건</TitleCount>
               </>
             }
-            actions={<Muted>급한 순서 · 누르면 바로 이동</Muted>}
           />
           <CardBody>
             {todos.length === 0 ? (
@@ -319,15 +320,15 @@ export function DashboardPage() {
               <Todos>
                 {todos.map((t) => (
                   <li key={t.key}>
-                    <Todo to={t.to} $tone={t.tone}>
+                    <Todo to={t.to}>
                       <TodoCount $tone={t.tone}>{t.count}</TodoCount>
                       <TodoText>
                         <strong>{t.title}</strong>
-                        <small>{t.detail}</small>
+                        {t.detail && <small>{t.detail}</small>}
                       </TodoText>
                       <TodoGo>
                         {t.go}
-                        <Icon name="chevronRight" size={14} />
+                        <Icon name="chevronRight" size={12} />
                       </TodoGo>
                     </Todo>
                   </li>
@@ -394,7 +395,6 @@ export function DashboardPage() {
           <CardHeader
             id="closing-title"
             title="정비원별 최근 7일 마감"
-            description="빨간 칸은 기한이 지나도 마감하지 않은 근무조"
             actions={
               <LinkButton to="/admin/mechanics" size="sm" variant="ghost">
                 정비원별 현황
