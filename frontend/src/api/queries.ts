@@ -202,6 +202,13 @@ export const useMechanicCancelMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
 /**
+ * 정비원 재판독: 취소하지 않고 이미 찍은 사진을 AI가 다시 읽게 함(판독 중으로 돌아감).
+ * 백엔드 POST /api/documents/mine/{id}/reread가 필요함(아직 없음: 관리팀 /documents/{id}/reread만 있음).
+ */
+export const useMechanicRereadMutation = (id: number) =>
+  useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/reread`))
+
+/**
  * 다시 찍은 문서를 취소한 뒤, 원래 반려 문서가 다시 열렸는지(반려 미처리) 확인.
  * 열려 있으면 그 문서를, 아니면 null을 돌려준다(다시 찍기를 원래 문서와 이을지 정할 때 씀).
  */

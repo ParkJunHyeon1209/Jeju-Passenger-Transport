@@ -136,6 +136,8 @@ function advanceReread(doc: DocRecord) {
   else {
     doc.readStatus = 'DONE'
     rereadStartedAt.delete(doc.id)
+    // 정비원 재판독이면 확인 기한을 판독이 끝난 때부터 다시 셈
+    if (doc.status === 'MECHANIC_PENDING') doc.mechanicDeadlineAt = confirmDeadline(Date.now())
     doc.version++
   }
   refreshDerived(doc)
@@ -631,6 +633,21 @@ export const handlers = [
       original.rejectResolution = null
       original.version++
     }
+    return HttpResponse.json(toMechanicDto(doc))
+  }),
+
+  http.post(`${API}/documents/mine/:id/reread`, async ({ params }) => {
+    await delay(400)
+    const doc = myDoc(params.id)
+    if (!doc) return fail(404, 'NOT_FOUND', '문서를 찾을 수 없습니다.')
+    if (doc.status !== 'MECHANIC_PENDING') return fail(409, 'NOT_MECHANIC_PENDING', '이미 처리된 문서입니다.')
+    if (doc.readStatus === 'WAITING' || doc.readStatus === 'READING')
+      return fail(409, 'READ_IN_PROGRESS', '이미 판독 중입니다.')
+    rereadStartedAt.set(doc.id, Date.now())
+    doc.readStatus = 'WAITING'
+    doc.mechanicDeadlineAt = null
+    doc.version++
+    refreshDerived(doc)
     return HttpResponse.json(toMechanicDto(doc))
   }),
 
