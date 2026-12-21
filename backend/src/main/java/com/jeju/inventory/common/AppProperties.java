@@ -36,7 +36,7 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     public record Ai(String apiKey) {
     }
 
-    /** 출고 서류를 읽는 구글 Vision 열쇠(2026-12-18). 비어 있으면 출고도 OCR 서버(PaddleOCR)로 읽는다 */
+    /** 입고·출고 서류를 읽는 구글 Vision 열쇠(출고 2026-12-18, 입고 2026-12-21). 비어 있으면 OCR 없이 AI가 사진만 보고 읽는다 */
     public record GoogleVision(String apiKey) {
     }
 

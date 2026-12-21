@@ -11,7 +11,7 @@
 
 실행(Git Bash, 저장소 맨 위에서):
   CF_ACCOUNT_ID=... /c/devtools/paddleocr-venv-test/Scripts/python.exe scripts/ocr/vlm_split.py \
-      <결과 폴더> <사진> <paddle_read.py가 만든 JSON> [cloudflare,gemma26,gemma31]
+      <결과 폴더> <사진> <google_vision_read.py가 만든 JSON> [cloudflare,gemma26,gemma31]
 """
 import base64
 import hashlib

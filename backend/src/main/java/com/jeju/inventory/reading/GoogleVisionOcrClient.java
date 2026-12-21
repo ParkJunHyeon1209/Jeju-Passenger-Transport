@@ -24,9 +24,9 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * 구글 Vision(문서 글자 읽기) 호출. 출고 정비일지는 손글씨가 많아 PaddleOCR이 약해서(실제 사진 9장 25/56칸)
- * 구글로 읽기로 했다(2026-12-18 결정, 같은 사진 36/56칸). 입고는 그대로 OCR 서버(PaddleOCR)가 읽는다.
+ * 구글로 읽기로 했다(2026-12-18 결정, 같은 사진 36/56칸). 2026-12-21부터 입고도 구글로 읽고 PaddleOCR은 쓰지 않는다.
  *
- * <p>구글 답(페이지 → 블록 → 문단 → 낱말 → 글자)을 OCR 서버와 같은 모양(글자 줄·자신감·위치)으로 바꿔 돌려주므로
+ * <p>구글 답(페이지 → 블록 → 문단 → 낱말 → 글자)을 예전 OCR 서버와 같은 모양(글자 줄·자신감·위치)으로 바꿔 돌려주므로
  * 그 뒤의 판정·AI 칸 나누기·OCR 글자 맞추기는 그대로다. 줄 나누는 규칙은 시험 도구 scripts/ocr/google_vision_read.py와 같다.
  *
  * <p>주소는 설정 ocr.google_url, 열쇠는 환경변수 GOOGLE_VISION_API_KEY(backend/data/ai.env). 열쇠는 주소가 아니라
@@ -47,11 +47,6 @@ public class GoogleVisionOcrClient {
     /** 열쇠를 읽는 곳. 시험은 가짜 열쇠로 바꿔 끼운다(시험 설정은 내 PC의 ai.env 열쇠를 읽지 않는다) */
     private Supplier<String> keySource;
 
-    /** 출고 OCR 설정(ocr.outbound_engine)이 GOOGLE인지 */
-    public boolean selected() {
-        return "GOOGLE".equalsIgnoreCase(settings.get(SettingKey.OCR_OUTBOUND_ENGINE).trim());
-    }
-
     public boolean hasKey() {
         return !Texts.isBlank(key());
     }
@@ -68,7 +63,7 @@ public class GoogleVisionOcrClient {
         return props.googleVision() == null ? null : props.googleVision().apiKey();
     }
 
-    public OcrClient.OcrResult read(byte[] image) {
+    public OcrResult read(byte[] image) {
         String baseUrl = settings.get(SettingKey.OCR_GOOGLE_URL).trim();
         Map<String, Object> body = Map.of("requests", List.of(Map.of(
                 "image", Map.of("content", Base64.getEncoder().encodeToString(image)),
@@ -118,13 +113,13 @@ public class GoogleVisionOcrClient {
     }
 
     /**
-     * 구글 답 하나를 OCR 서버와 같은 결과로 바꾼다.
+     * 구글 답 하나를 예전 OCR 서버와 같은 결과로 바꾼다.
      * 줄 = 줄바꿈 끊김(LINE_BREAK·EOL_SURE_SPACE·HYPHEN)이 나오거나 문단이 끝날 때까지의 낱말들.
-     * 줄 자신감 = 그 줄 낱말 자신감의 평균(OCR 서버는 줄마다 자신감 하나라 같은 기준으로 보려고). 위치 = 낱말 위치를 모두 감싸는 상자.
-     * 평균 자신감은 OCR 서버와 같게 글자 없는 줄을 뺀 줄 자신감의 평균이다.
+     * 줄 자신감 = 그 줄 낱말 자신감의 평균(예전 OCR 서버는 줄마다 자신감 하나라 같은 기준으로 보려고). 위치 = 낱말 위치를 모두 감싸는 상자.
+     * 평균 자신감은 예전 OCR 서버와 같게 글자 없는 줄을 뺀 줄 자신감의 평균이다.
      */
-    static OcrClient.OcrResult toResult(JsonNode response, double seconds) {
-        List<OcrClient.Line> lines = new ArrayList<>();
+    static OcrResult toResult(JsonNode response, double seconds) {
+        List<OcrResult.Line> lines = new ArrayList<>();
         JsonNode pages = response.path("fullTextAnnotation").path("pages");
         for (JsonNode page : pages) {
             for (JsonNode block : page.path("blocks")) {
@@ -151,12 +146,12 @@ public class GoogleVisionOcrClient {
                 }
             }
         }
-        // OCR 서버와 같은 순서(위에서 아래, 왼쪽에서 오른쪽)
-        lines.sort(Comparator.<OcrClient.Line>comparingLong(l -> Math.round(l.box().get(1) / 15.0))
+        // 예전 OCR 서버와 같은 순서(위에서 아래, 왼쪽에서 오른쪽)
+        lines.sort(Comparator.<OcrResult.Line>comparingLong(l -> Math.round(l.box().get(1) / 15.0))
                 .thenComparingInt(l -> l.box().get(0)));
-        double avg = lines.stream().mapToDouble(OcrClient.Line::score).average().orElse(0);
+        double avg = lines.stream().mapToDouble(OcrResult.Line::score).average().orElse(0);
         JsonNode first = pages.path(0);
-        return new OcrClient.OcrResult(seconds, List.of(first.path("width").asInt(0), first.path("height").asInt(0)),
+        return new OcrResult(seconds, List.of(first.path("width").asInt(0), first.path("height").asInt(0)),
                 Math.round(avg * 1000) / 1000.0, lines);
     }
 
@@ -185,11 +180,11 @@ public class GoogleVisionOcrClient {
         }
 
         /** 글자가 있으면 줄 하나로 넣고 비운다. 글자 없는 줄(빈칸만)은 버린다 */
-        void closeInto(List<OcrClient.Line> lines) {
+        void closeInto(List<OcrResult.Line> lines) {
             String t = text.toString().strip();
             if (!t.isEmpty()) {
                 double score = scores.stream().mapToDouble(Double::doubleValue).average().orElse(0);
-                lines.add(new OcrClient.Line(t, Math.round(score * 1000) / 1000.0, List.of(
+                lines.add(new OcrResult.Line(t, Math.round(score * 1000) / 1000.0, List.of(
                         boxes.stream().mapToInt(b -> b[0]).min().orElse(0),
                         boxes.stream().mapToInt(b -> b[1]).min().orElse(0),
                         boxes.stream().mapToInt(b -> b[2]).max().orElse(0),

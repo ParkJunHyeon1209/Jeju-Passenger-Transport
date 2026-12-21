@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class UnitPriceFromAmountTest {
 
     /** 시연용 가상 영수증(신제주부품, 2026-12-18 09:42, 합계 91,300)을 OCR이 읽은 줄 */
-    private static final List<OcrClient.Line> RECEIPT_OCR = ocr("영수증", "신제주부품", "2026-12-18 09:42", "품명", "수량",
+    private static final List<OcrResult.Line> RECEIPT_OCR = ocr("영수증", "신제주부품", "2026-12-18 09:42", "품명", "수량",
             "금액", "캐빈필터", "2", "19,800", "와이퍼 블레이드", "2", "36,000", "퓨즈 세트", "1", "8,500",
             "브레이크 오일 1L", "3", "27,000", "합계(부가세 포함)", "91,300", "카드 결제", "91,300");
 
@@ -95,7 +95,7 @@ class UnitPriceFromAmountTest {
                 price == null ? null : BigDecimal.valueOf(price), amount == null ? null : BigDecimal.valueOf(amount));
     }
 
-    private static List<OcrClient.Line> ocr(String... texts) {
-        return Arrays.stream(texts).map(t -> new OcrClient.Line(t, 0.98, List.of(0, 0, 10, 10))).toList();
+    private static List<OcrResult.Line> ocr(String... texts) {
+        return Arrays.stream(texts).map(t -> new OcrResult.Line(t, 0.98, List.of(0, 0, 10, 10))).toList();
     }
 }

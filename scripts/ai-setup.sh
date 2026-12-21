@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # AI 판독 연결(Git Bash에서 실행). Cloudflare 계정 ID와 API 키만 붙여 넣으면 나머지는 알아서 넣는다.
-#   - 설정 4개(ai.base_url · ai.model · ocr.base_url · reading.mode)는 개발 DB에 저장
+#   - 설정 3개(ai.base_url · ai.model · reading.mode)는 개발 DB에 저장
+#   - 사진 글자는 구글 Vision이 읽는다. 열쇠는 backend/data/ai.env의 GOOGLE_VISION_API_KEY 줄(이 스크립트는 건드리지 않음)
 #   - API 키는 backend/data/ai.env(Git 제외)에만 저장. 화면과 명령 기록에 남기지 않는다
 # npm start로 백엔드를 켠 뒤:  bash scripts/ai-setup.sh [백엔드 주소]
 set -euo pipefail
@@ -8,7 +9,6 @@ cd "$(dirname "$0")/.."
 
 B=${1:-http://localhost:8080}
 MODEL="@cf/qwen/qwen3.8-27b"
-OCR_URL="http://127.0.0.1:8866"
 ENV_FILE=backend/data/ai.env
 DB_ENV=backend/data/postgres.env   # 개발용 로그인 비밀번호(APP_DEV_PASSWORD)가 있는 곳. 값은 출력하지 않는다
 
@@ -76,7 +76,6 @@ if [ "$code" != 200 ]; then
 fi
 put ai.base_url "https://api.cloudflare.com/client/v4/accounts/$ID/ai/v1"
 put ai.model "$MODEL"
-put ocr.base_url "$OCR_URL"
 put reading.mode AI
 
 if [ -n "$KEY" ]; then
@@ -89,4 +88,5 @@ if [ -n "$KEY" ]; then
 else
   echo "저장했습니다. API 키는 그대로 두었습니다."
 fi
-echo "사진을 올리기 전에 OCR 서버가 켜져 있는지도 확인해 주세요."
+grep -q '^GOOGLE_VISION_API_KEY=.' "$ENV_FILE" 2>/dev/null \
+  || echo "구글 Vision 열쇠(GOOGLE_VISION_API_KEY)가 $ENV_FILE 에 없습니다. 없으면 OCR 없이 AI가 사진만 보고 읽습니다."

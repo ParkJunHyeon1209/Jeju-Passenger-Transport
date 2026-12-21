@@ -92,21 +92,11 @@ public enum SettingKey {
                     + "반드시 목록에 있는 이름만 씁니다. 운반비·공임처럼 부품이 아니거나 맞는 부품이 없으면 빈 배열입니다. "
                     + "JSON 하나만 출력합니다: {\"추천\":[\"부품종류\"]} /no_think",
             Type.TEXT, false, "미등록 품명에 부품종류를 추천하는 규칙"),
-    // ───── OCR(PaddleOCR) + VLM 판독, 사진 상태 판정(2026-12-16) ─────
-    OCR_BASE_URL("ocr.base_url", "", Type.URL, true,
-            "OCR 서버 주소(scripts/ocr/ocr_server.py, 예: http://127.0.0.1:8866). 비어 있으면 OCR 없이 AI에 사진만 보냄"),
-    OCR_TIMEOUT_SECONDS("ocr.timeout_seconds", "60", Type.INT, true, "OCR 서버·구글 Vision 호출 타임아웃(초)"),
-    // ───── 출고 서류는 구글 Vision으로 읽기(2026-12-18) ─────
-    OCR_OUTBOUND_ENGINE("ocr.outbound_engine", "GOOGLE", Type.STRING, true,
-            "출고 서류(정비일지)를 읽는 OCR. GOOGLE=구글 Vision, PADDLE=OCR 서버(PaddleOCR). 입고는 늘 OCR 서버. "
-                    + "2026-12-18 결정: 손글씨 실제 사진 9장에서 구글 36/56칸, PaddleOCR 25/56칸. "
-                    + "구글이 실패하거나 열쇠(GOOGLE_VISION_API_KEY)가 없으면 OCR 서버로 읽고 판독 로그에 이유를 남김"),
+    // ───── OCR(구글 Vision) + VLM 판독, 사진 상태 판정(2026-12-16, 입고·출고 모두 구글은 2026-12-21) ─────
+    OCR_TIMEOUT_SECONDS("ocr.timeout_seconds", "60", Type.INT, true, "구글 Vision 호출 타임아웃(초)"),
     OCR_GOOGLE_URL("ocr.google_url", "https://vision.googleapis.com/v1", Type.URL, true,
-            "구글 Vision 주소. 열쇠는 환경변수 GOOGLE_VISION_API_KEY(설정·DB에 두지 않음). 매달 1,000장까지 무료"),
-    OCR_OUTBOUND_MIN_CONFIDENCE("ocr.outbound_min_confidence_percent", "75", Type.INT, false,
-            "구글 Vision으로 읽은 출고 서류의 글자 못 읽음 기준(%). 평균 자신감이 이보다 작으면 다시 찍게 함. "
-                    + "2026-12-18 임시값: 사람이 읽을 수 있는 실제 사진 9장의 구글 평균 자신감이 81~98이라 가장 낮은 81 아래로 둠. "
-                    + "구글로 흐린 사진을 시험한 적은 없음. PaddleOCR로 읽을 때는 ocr.min_confidence_percent를 씀"),
+            "구글 Vision 주소. 입고·출고 서류 모두 구글로 읽음. 열쇠는 환경변수 GOOGLE_VISION_API_KEY(설정·DB에 두지 않음). "
+                    + "열쇠가 없으면 OCR 없이 AI에 사진만 보내고, 구글이 실패하면 판독 실패로 남음. 매달 1,000장까지 무료"),
     AI_OCR_READ_PROMPT("ai.ocr_read_prompt",
             "당신은 버스 정비 부품 서류 판독기입니다. 아래에 OCR이 사진에서 읽은 글자 줄 목록이 [x1,y1,x2,y2] 위치와 함께 있습니다. "
                     + "사진은 어느 글자가 어느 칸(품명·품번·수량·단가 등)인지 정하는 데만 쓰고, 글자는 반드시 OCR 목록에 있는 그대로 옮깁니다. "
@@ -132,10 +122,10 @@ public enum SettingKey {
                     + "정비일지·메모에서 작업 내용이나 고장 증상(예: 감속기 오일 교환, 사이드 미러 파손, 출입문 작동 불량)처럼 "
                     + "쓴 부품과 수량이 아닌 줄은 품목에 넣지 않습니다. "
                     + "품목을 하나도 못 읽으면 판독상태는 실패, 일부 칸만 못 읽으면 일부입니다. /no_think",
-            Type.TEXT, false, "OCR 글자 줄과 사진을 함께 받은 AI가 칸만 나누는 규칙(OCR 서버를 쓸 때). 글자는 OCR 것을 그대로 씀"),
+            Type.TEXT, false, "OCR 글자 줄과 사진을 함께 받은 AI가 칸만 나누는 규칙(OCR을 쓸 때). 글자는 OCR 것을 그대로 씀"),
     PHOTO_BLUR_MIN("photo.blur_min", "5", Type.INT, false,
             "흐림 기준(선명도). 사진 선명도가 이보다 작으면 읽지 않고 다시 찍게 함. 흐림은 주로 OCR 자신감 기준이 막고, "
-                    + "이 값은 OCR 서버가 없을 때도 완전히 뭉개진 사진을 막는 안전장치. 2026-12-16 결정: 시험 사진 중 가장 흐린 사진이 5.5였고, "
+                    + "이 값은 OCR을 쓰지 않을 때도 완전히 뭉개진 사진을 막는 안전장치. 2026-12-16 결정: 시험 사진 중 가장 흐린 사진이 5.5였고, "
                     + "선명도 7.4·9.1인 흐림 사진도 OCR이 다 읽어 50으로 두면 읽히는 사진까지 막았음"),
     PHOTO_DARK_MIN("photo.dark_min", "35", Type.INT, false,
             "어두움 기준(밝기 0~255). 사진 밝기 평균이 이보다 작으면 다시 찍게 함. 2026-12-16 결정: 일부러 어둡게 한 사진은 "
@@ -143,9 +133,10 @@ public enum SettingKey {
     PHOTO_MIN_LONG_SIDE("photo.min_long_side", "800", Type.INT, false,
             "작은 사진 기준(긴 변 px). 이보다 작으면 다시 찍게 함. 2026-12-16 결정: 일부러 줄인 사진이 800 이상에서는 모두 읽히고, "
                     + "700부터 한두 개씩 놓치기 시작함(600에서는 자신감 86을 넘으면서 값을 놓친 사진도 있음)"),
-    OCR_MIN_CONFIDENCE("ocr.min_confidence_percent", "86", Type.INT, false,
-            "글자 못 읽음 기준(%). OCR 평균 자신감이 이보다 작으면 다시 찍게 함. 2026-12-16 결정(가벼운 글자 찾기 모델 기준): "
-                    + "흐림 아닌 사진은 모두 95 이상, 다 읽힌 흐림 사진은 89.3 이상, 값을 놓친 흐림 사진은 85.8 이하"),
+    OCR_MIN_CONFIDENCE("ocr.min_confidence_percent", "75", Type.INT, false,
+            "글자 못 읽음 기준(%). 구글 Vision 평균 자신감이 이보다 작으면 다시 찍게 함(입고·출고 같은 기준). "
+                    + "2026-12-18 임시값: 사람이 읽을 수 있는 출고 실제 사진 9장의 구글 평균 자신감이 81~98이라 가장 낮은 81 아래로 둠. "
+                    + "입고 서류와 흐린 사진으로 구글을 시험한 적은 아직 없음(2026-12-21)"),
     RETAKE_BLURRY("retake.blurry", "사진이 흐려 글자를 읽을 수 없습니다. 초점을 맞춰 서류 전체가 나오게 다시 찍어 주세요.",
             Type.TEXT, false, "흐림으로 다시 찍게 할 때 정비원 화면에 보이는 문장"),
     RETAKE_DARK("retake.dark", "사진이 너무 어두워 글자를 읽을 수 없습니다. 밝은 곳에서 다시 찍어 주세요.",

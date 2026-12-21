@@ -32,9 +32,9 @@ class GoogleVisionOcrClientTest {
                      "symbols":[{"text":"2"},{"text":"0"},{"text":"2"},{"text":"6"}]}]}
                 ]}]}]}}""");
 
-        OcrClient.OcrResult r = GoogleVisionOcrClient.toResult(answer, 0.5);
+        OcrResult r = GoogleVisionOcrClient.toResult(answer, 0.5);
 
-        assertThat(r.lines()).extracting(OcrClient.Line::text).containsExactly("2026", "패드 앞", "2개");
+        assertThat(r.lines()).extracting(OcrResult.Line::text).containsExactly("2026", "패드 앞", "2개");
         assertThat(r.lines().get(1).score()).isEqualTo(0.85); // 패드(0.9)·앞(0.8)의 평균
         assertThat(r.lines().get(1).box()).containsExactly(90, 790, 620, 950); // 두 낱말을 감싸는 상자
         assertThat(r.lines().get(0).box()).containsExactly(0, 489, 570, 648); // 구글이 뺀 x는 0
@@ -51,13 +51,13 @@ class GoogleVisionOcrClientTest {
                    "symbols":[{"text":"1"},{"text":"2","property":{"detectedBreak":{"type":"HYPHEN"}}}]},
                   {"confidence":0.9,"boundingBox":{"vertices":[{"x":10,"y":60},{"x":50,"y":80}]},
                    "symbols":[{"text":"0"},{"text":"4"}]}]}]}]}]}}""");
-        assertThat(GoogleVisionOcrClient.toResult(answer, 0).lines()).extracting(OcrClient.Line::text)
+        assertThat(GoogleVisionOcrClient.toResult(answer, 0).lines()).extracting(OcrResult.Line::text)
                 .containsExactly("12-", "04");
     }
 
     @Test
     void 글자를_하나도_못_읽으면_줄이_없고_평균_자신감은_0이다() throws Exception {
-        OcrClient.OcrResult r = GoogleVisionOcrClient.toResult(json.readTree("{}"), 0.3);
+        OcrResult r = GoogleVisionOcrClient.toResult(json.readTree("{}"), 0.3);
         assertThat(r.lines()).isEqualTo(List.of());
         assertThat(r.avgScore()).isZero();
         assertThat(r.size()).containsExactly(0, 0);

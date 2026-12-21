@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 /** AI가 나눈 칸을 OCR 글자와 맞춰 보는 안전장치(2026-12-16 결정: 글자는 OCR이 원문, VLM이 글자를 만들어 내면 안 됨). */
 class OcrTextGuardTest {
 
-    private static final List<OcrClient.Line> OCR = lines("한라부품상사", "제주여객자동차(주) 귀하", "후미등",
+    private static final List<OcrResult.Line> OCR = lines("한라부품상사", "제주여객자동차(주) 귀하", "후미등",
             "92401-E130", "1", "61,200", "02휠너트", "4,000 × 10", "컴프레서 필터");
 
     @Test
@@ -107,7 +107,7 @@ class OcrTextGuardTest {
                 price == null ? null : BigDecimal.valueOf(price));
     }
 
-    private static List<OcrClient.Line> lines(String... texts) {
-        return java.util.Arrays.stream(texts).map(t -> new OcrClient.Line(t, 0.98, List.of(0, 0, 10, 10))).toList();
+    private static List<OcrResult.Line> lines(String... texts) {
+        return java.util.Arrays.stream(texts).map(t -> new OcrResult.Line(t, 0.98, List.of(0, 0, 10, 10))).toList();
     }
 }

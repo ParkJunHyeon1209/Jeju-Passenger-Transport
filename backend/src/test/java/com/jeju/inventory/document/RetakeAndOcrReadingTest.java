@@ -11,7 +11,6 @@ import com.jeju.inventory.reading.GoogleVisionOcrClient;
 import com.jeju.inventory.reading.PhotoQuality;
 import com.jeju.inventory.reading.ReadResult;
 import com.jeju.inventory.setting.SettingKey;
-import com.jeju.inventory.setting.SettingService;
 import com.jeju.inventory.support.ApiTest;
 import com.sun.net.httpserver.HttpServer;
 import java.awt.Color;
@@ -38,15 +37,14 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
 
 /**
- * 사진 상태 판정 → OCR → AI(칸 나누기) → OCR 글자로 맞추기, 그리고 "다시 찍어 주세요"(V4 retake_reason).
- * OCR 서버와 AI 서버는 이 시험 안에서 띄운 가짜 서버가 대신한다(네트워크·무료 한도를 쓰지 않음).
+ * 사진 상태 판정 → OCR(구글 Vision) → AI(칸 나누기) → OCR 글자로 맞추기, 그리고 "다시 찍어 주세요"(V4 retake_reason).
+ * 구글과 AI 서버는 이 시험 안에서 띄운 가짜 서버가 대신한다(네트워크·무료 한도를 쓰지 않음).
  * 완료 조건 한 줄 = 확인 한 줄: DB에 남은 값과 정비원 API 응답을 함께 본다.
  */
 class RetakeAndOcrReadingTest extends ApiTest {
 
     private static final List<SettingKey> TOUCHED = List.of(SettingKey.READING_MODE, SettingKey.AI_BASE_URL,
-            SettingKey.OCR_BASE_URL, SettingKey.OCR_MIN_CONFIDENCE, SettingKey.OCR_GOOGLE_URL,
-            SettingKey.OCR_OUTBOUND_ENGINE, SettingKey.OCR_OUTBOUND_MIN_CONFIDENCE);
+            SettingKey.OCR_MIN_CONFIDENCE, SettingKey.OCR_GOOGLE_URL);
     private static final String GOOGLE_KEY = "test-google-key";
     /** 칸 나누기 지시문에 더한 문장(2026-12-18). V6이 개발 DB에 넣는 문장과 글자 하나까지 같아야 한다 */
     private static final String QUANTITY_SPLIT = "한 줄에 품명과 수량이 붙어 있으면(예: 사이드 미러 1, 브레이크 패드앞 2개, "
@@ -64,30 +62,19 @@ class RetakeAndOcrReadingTest extends ApiTest {
     private DocumentReadApplier applier;
     @Autowired
     private GoogleVisionOcrClient googleOcr;
-    @Autowired
-    private SettingService settingService;
     private final AtomicReference<String> googleAnswer = new AtomicReference<>();
     private final AtomicReference<String> googleKeySent = new AtomicReference<>();
     private final AtomicInteger googleStatus = new AtomicInteger(200);
     private final AtomicInteger googleCalls = new AtomicInteger();
 
     private HttpServer fake;
-    private final AtomicReference<String> ocrAnswer = new AtomicReference<>();
     private final AtomicReference<String> aiContent = new AtomicReference<>();
     private final AtomicReference<String> aiRequest = new AtomicReference<>();
-    private final AtomicReference<String> ocrMinPercent = new AtomicReference<>();
-    private final AtomicInteger ocrCalls = new AtomicInteger();
     private final AtomicInteger aiCalls = new AtomicInteger();
 
     @BeforeEach
     void startFakeServers() throws Exception {
         fake = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        fake.createContext("/ocr", ex -> {
-            ocrCalls.incrementAndGet();
-            ocrMinPercent.set(ex.getRequestHeaders().getFirst("X-Min-Confidence-Percent"));
-            ex.getRequestBody().readAllBytes();
-            reply(ex, ocrAnswer.get());
-        });
         fake.createContext("/v1/chat/completions", ex -> {
             aiCalls.incrementAndGet();
             aiRequest.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -104,9 +91,10 @@ class RetakeAndOcrReadingTest extends ApiTest {
         String base = "http://127.0.0.1:" + fake.getAddress().getPort();
         setting(SettingKey.READING_MODE, "AI");
         setting(SettingKey.AI_BASE_URL, base + "/v1");
-        setting(SettingKey.OCR_BASE_URL, base);
         setting(SettingKey.OCR_GOOGLE_URL, base + "/v1");
-        ocrAnswer.set(ocr(0.97, "한라부품상사", "후미등", "92401-E130", "1", "61,200"));
+        // 입고·출고 모두 구글로 읽는다(2026-12-21). 열쇠가 없을 때는 그 시험에서 null로 바꾼다
+        googleOcr.useKeySource(() -> GOOGLE_KEY);
+        googleAnswer.set(google(0.97, "한라부품상사", "후미등", "92401-E130", "1", "61,200"));
         aiContent.set("""
                 ```json
                 {"문서종류":"거래명세서","거래처":"한라부품상사","차량번호":"","일자":"2026-12-02","판독상태":"성공",
@@ -125,7 +113,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     @Test
     void 금액만_적힌_영수증은_금액을_수량으로_나눈_값이_단가로_저장되고_근거가_판독_로그에_남는다() throws Exception {
-        ocrAnswer.set(ocr(0.97, "영수증", "신제주부품", "2026-12-18 09:42", "품명", "수량", "금액",
+        googleAnswer.set(google(0.97, "영수증", "신제주부품", "2026-12-18 09:42", "품명", "수량", "금액",
                 "캐빈필터", "2", "19,800", "브레이크 오일 1L", "3", "27,000", "합계(부가세 포함)", "46,800"));
         aiContent.set("""
                 {"문서종류":"영수증","거래처":"신제주부품","일자":"2026-12-18","판독상태":"성공",
@@ -149,17 +137,15 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(aiRaw(id).has("금액으로_계산한_단가")).isFalse();
     }
 
-    // ───── 출고 서류는 구글 Vision으로 읽기(2026-12-18) ─────
+    // ───── 입고·출고 모두 구글 Vision으로 읽기(출고 2026-12-18, 입고 2026-12-21) ─────
 
     @Test
-    void 출고_서류는_구글로_읽고_입고는_그대로_OCR_서버로_읽는다() throws Exception {
-        googleOcr.useKeySource(() -> GOOGLE_KEY);
+    void 입고와_출고_서류를_모두_구글로_읽고_같은_기준_75를_쓴다() throws Exception {
         googleAnswer.set(google(0.98, "2026.12.18", "79아3105", "브레이크 패드앞 2개"));
         MockHttpSession mech = mechanic();
 
         long out = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
         assertThat(googleCalls.get()).isEqualTo(1);
-        assertThat(ocrCalls.get()).isZero();
         assertThat(googleKeySent.get()).isEqualTo(GOOGLE_KEY); // 열쇠는 주소가 아니라 머리글로
         assertThat(aiRequest.get()).contains("OCR 글자 줄").contains("브레이크 패드앞 2개");
         JsonNode log = aiRaw(out);
@@ -169,84 +155,82 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(log.toString()).doesNotContain(GOOGLE_KEY); // 열쇠는 판독 로그에 남지 않는다
         assertThat(read(mech, "/api/documents/mine/" + out).get("readStatus").asText()).isEqualTo("DONE");
 
-        // 그대로여야 하는 것: 입고는 OCR 서버(PaddleOCR)와 기준 86
+        // 입고도 구글과 같은 기준으로 읽는다(예전에는 PaddleOCR과 기준 86)
+        googleAnswer.set(google(0.97, "한라부품상사", "후미등", "92401-E130", "1", "61,200"));
         long in = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        assertThat(googleCalls.get()).isEqualTo(1);
-        assertThat(ocrCalls.get()).isEqualTo(1);
-        assertThat(aiRaw(in).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
-        assertThat(aiRaw(in).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.86);
+        assertThat(googleCalls.get()).isEqualTo(2);
+        assertThat(aiRaw(in).at("/OCR/엔진").asText()).isEqualTo("구글 Vision");
+        assertThat(aiRaw(in).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.75);
+        assertThat(read(mech, "/api/documents/mine/" + in).get("readStatus").asText()).isEqualTo("DONE");
     }
 
     @Test
-    void 구글로_읽은_출고_서류는_기준_75로_다시_찍기를_정한다() throws Exception {
-        googleOcr.useKeySource(() -> GOOGLE_KEY);
+    void 구글로_읽은_서류는_입고_출고_모두_기준_75로_다시_찍기를_정한다() throws Exception {
         MockHttpSession mech = mechanic();
 
-        // 86보다 낮아도 75 이상이면 읽는다(실제 사진 9장 중 가장 낮은 81이 막히지 않게)
+        // 예전 PaddleOCR 기준 86보다 낮아도 75 이상이면 읽는다(실제 사진 9장 중 가장 낮은 81이 막히지 않게)
         googleAnswer.set(google(0.81, "2026.12.18", "브레이크 패드앞 2개"));
         long ok = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
         assertThat(read(mech, "/api/documents/mine/" + ok).get("readStatus").asText()).isEqualTo("DONE");
 
         googleAnswer.set(google(0.70, "2026.12.18", "브레이크 패드앞 2개"));
         int aiBefore = aiCalls.get();
-        long low = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
-        assertThat(read(mech, "/api/documents/mine/" + low).get("retakeReason").asText())
-                .isEqualTo(SettingKey.RETAKE_UNREADABLE.defaultValue());
+        for (String direction : List.of("OUT", "IN")) {
+            long low = registerPhoto(mech, direction, jpeg(page(1600, 1100)));
+            assertThat(read(mech, "/api/documents/mine/" + low).get("retakeReason").asText()).as(direction)
+                    .isEqualTo(SettingKey.RETAKE_UNREADABLE.defaultValue());
+            assertThat(aiRaw(low).get("판정").asText()).as(direction).isEqualTo("글자 못 읽음");
+        }
         assertThat(aiCalls.get()).isEqualTo(aiBefore);
-        assertThat(aiRaw(low).get("판정").asText()).isEqualTo("글자 못 읽음");
 
         // 관리자가 기준을 바꾸면 그 값으로 판정하고, 그때 기준이 로그에 남는다
-        setting(SettingKey.OCR_OUTBOUND_MIN_CONFIDENCE, "65");
-        long relaxed = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        setting(SettingKey.OCR_MIN_CONFIDENCE, "65");
+        long relaxed = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
         assertThat(read(mech, "/api/documents/mine/" + relaxed).get("readStatus").asText()).isEqualTo("DONE");
         assertThat(aiRaw(relaxed).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.65);
     }
 
     @Test
-    void 구글이_실패하면_OCR_서버로_읽고_이유를_판독_로그에_남긴다() throws Exception {
-        googleOcr.useKeySource(() -> GOOGLE_KEY);
-        googleStatus.set(403);
-        googleAnswer.set("{\"error\":{\"code\":403,\"message\":\"Cloud Vision API has not been used in project\"}}");
+    void 구글이_실패하면_다른_OCR로_넘기지_않고_판독_실패로_남으며_이유가_보인다() throws Exception {
+        googleStatus.set(429);
+        googleAnswer.set("{\"error\":{\"code\":429,\"message\":\"Quota exceeded\"}}");
         MockHttpSession mech = mechanic();
-        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
-
-        assertThat(googleCalls.get()).isEqualTo(1);
-        assertThat(ocrCalls.get()).isEqualTo(1);
-        assertThat(read(mech, "/api/documents/mine/" + id).get("readStatus").asText()).isEqualTo("DONE");
-        JsonNode log = aiRaw(id);
-        assertThat(log.get("구글_실패").asText()).contains("403").contains("Cloud Vision API has not been used");
-        assertThat(log.at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
-        assertThat(log.at("/OCR/기준_자신감").asDouble()).isEqualTo(0.86);
+        for (String direction : List.of("IN", "OUT")) {
+            long id = registerPhoto(mech, direction, jpeg(page(1600, 1100)));
+            JsonNode doc = read(mech, "/api/documents/mine/" + id);
+            assertThat(doc.get("readStatus").asText()).as(direction).isEqualTo("FAILED");
+            assertThat(doc.get("readError").asText()).as(direction).startsWith("판독 실패").contains("429")
+                    .contains("Quota exceeded");
+            assertThat(doc.get("retakeReason").isNull()).as(direction).isTrue(); // 사진 탓이 아니라 다시 찍기가 아니다
+        }
+        assertThat(aiCalls.get()).isZero(); // OCR 글자 없이 AI가 사진만 보고 글자를 만들지 않는다
     }
 
     @Test
-    void 구글이_실패하고_OCR_서버도_없으면_판독_실패로_남는다() throws Exception {
-        googleOcr.useKeySource(() -> GOOGLE_KEY);
-        googleStatus.set(429);
-        googleAnswer.set("{\"error\":{\"code\":429,\"message\":\"Quota exceeded\"}}");
-        setting(SettingKey.OCR_BASE_URL, "");
+    void 구글에_연결되지_않아도_판독_실패로_남는다_다시_찍기가_아니다() throws Exception {
+        setting(SettingKey.OCR_GOOGLE_URL, "http://127.0.0.1:1");
         MockHttpSession mech = mechanic();
-        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
         JsonNode doc = read(mech, "/api/documents/mine/" + id);
         assertThat(doc.get("readStatus").asText()).isEqualTo("FAILED");
-        assertThat(doc.get("retakeReason").isNull()).isTrue(); // 사진 탓이 아니라 다시 찍기가 아니다
+        assertThat(doc.get("readError").asText()).startsWith("판독 실패");
+        assertThat(doc.get("retakeReason").isNull()).isTrue();
         assertThat(aiCalls.get()).isZero();
     }
 
     @Test
-    void 구글_열쇠가_없거나_설정이_PADDLE이면_구글을_부르지_않는다() throws Exception {
+    void 구글_열쇠가_없으면_구글을_부르지_않고_예전처럼_AI가_사진만_보고_읽는다() throws Exception {
+        googleOcr.useKeySource(() -> "");
         MockHttpSession mech = mechanic();
-        long noKey = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        for (String direction : List.of("IN", "OUT")) {
+            long id = registerPhoto(mech, direction, jpeg(page(1600, 1100)));
+            assertThat(aiRaw(id).get("구글_건너뜀").asText()).as(direction).contains("GOOGLE_VISION_API_KEY");
+            assertThat(aiRaw(id).has("OCR")).as(direction).isFalse();
+            assertThat(aiRequest.get()).as(direction).doesNotContain("OCR 글자 줄");
+            assertThat(read(mech, "/api/documents/mine/" + id).get("readStatus").asText()).as(direction)
+                    .isEqualTo("DONE");
+        }
         assertThat(googleCalls.get()).isZero();
-        assertThat(aiRaw(noKey).get("구글_건너뜀").asText()).contains("GOOGLE_VISION_API_KEY");
-        assertThat(aiRaw(noKey).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
-
-        googleOcr.useKeySource(() -> GOOGLE_KEY);
-        setting(SettingKey.OCR_OUTBOUND_ENGINE, "PADDLE");
-        long paddle = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
-        assertThat(googleCalls.get()).isZero();
-        assertThat(aiRaw(paddle).has("구글_건너뜀")).isFalse(); // 일부러 고른 것이라 건너뛴 게 아니다
-        assertThat(aiRaw(paddle).at("/OCR/엔진").asText()).isEqualTo("PaddleOCR");
     }
 
     @Test
@@ -354,15 +338,42 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     @Test
-    void 출고_OCR_설정은_GOOGLE이나_PADDLE만_저장된다() {
-        var u = user(com.jeju.inventory.user.Role.ADMIN);
-        var serverAdmin = new com.jeju.inventory.auth.LoginUser(u.getId(), u.getName(), u.getEmail(), u.getRole(),
-                true, null, 0);
-        assertThat(org.assertj.core.api.Assertions.catchThrowable(
-                () -> settingService.update("ocr.outbound_engine", "GOGLE", serverAdmin)))
-                .isInstanceOf(com.jeju.inventory.common.ApiException.class);
-        assertThat(settingService.update("ocr.outbound_engine", "paddle", serverAdmin).value()).isEqualTo("paddle");
-        assertThat(googleOcr.selected()).isFalse();
+    void 개발_DB에_남은_PaddleOCR_기준_86은_V9가_구글_기준으로_바꾸고_안_쓰는_설정_줄은_지운다() throws Exception {
+        String v9 = migration("V9__ocr_google_only.sql");
+        List<String> gone = List.of("ocr.base_url", "ocr.outbound_engine", "ocr.outbound_min_confidence_percent");
+        try {
+            // 2026-12-20까지 쓰던 개발 DB: PaddleOCR 기준 86, 출고 구글 기준 75, OCR 서버 주소가 저장돼 있다
+            putSetting("ocr.base_url", "http://127.0.0.1:8866");
+            putSetting("ocr.outbound_engine", "GOOGLE");
+            putSetting("ocr.outbound_min_confidence_percent", "75");
+            setting(SettingKey.OCR_MIN_CONFIDENCE, "86");
+            jdbc.sql(v9).update();
+            assertThat(stored(SettingKey.OCR_MIN_CONFIDENCE)).isEqualTo("75");
+            assertThat(count("SELECT COUNT(*) FROM settings WHERE key IN ('%s')".formatted(String.join("','", gone))))
+                    .isZero();
+            jdbc.sql(v9).update();
+            assertThat(stored(SettingKey.OCR_MIN_CONFIDENCE)).isEqualTo("75"); // 두 번 실행해도 같다
+
+            // 관리자가 출고 구글 기준을 고쳐 두었으면 그 값을 이어 쓴다
+            putSetting("ocr.outbound_min_confidence_percent", "70");
+            setting(SettingKey.OCR_MIN_CONFIDENCE, "86");
+            jdbc.sql(v9).update();
+            assertThat(stored(SettingKey.OCR_MIN_CONFIDENCE)).isEqualTo("70");
+
+            // 그대로여야 하는 것: 관리자가 86이 아닌 값으로 고친 기준
+            setting(SettingKey.OCR_MIN_CONFIDENCE, "90");
+            jdbc.sql(v9).update();
+            assertThat(stored(SettingKey.OCR_MIN_CONFIDENCE)).isEqualTo("90");
+        } finally {
+            setting(SettingKey.OCR_MIN_CONFIDENCE, SettingKey.OCR_MIN_CONFIDENCE.defaultValue());
+            jdbc.sql("DELETE FROM settings WHERE key IN (:keys)").param("keys", gone).update();
+        }
+    }
+
+    private void putSetting(String key, String value) {
+        jdbc.sql("""
+                INSERT INTO settings (key, value) VALUES (:k, :v)
+                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value""").param("k", key).param("v", value).update();
     }
 
     @Test
@@ -376,7 +387,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(doc.get("retakeReason").asText()).isEqualTo(SettingKey.RETAKE_BLURRY.defaultValue());
         assertThat(doc.get("readError").isNull()).isTrue(); // 판독 실패(재판독)와 구분
         assertThat(doc.get("mechanicDeadlineAt").isNull()).isTrue(); // 확인 기한이 없어 자동으로 넘어가지 않는다
-        assertThat(ocrCalls.get()).isZero();
+        assertThat(googleCalls.get()).isZero();
         assertThat(aiCalls.get()).isZero();
         // 판독 로그에 잰 숫자와 그때 기준을 남긴다(나중에 기준이 바뀌어도 왜 막았는지 보이게)
         JsonNode log = aiRaw(id);
@@ -458,28 +469,16 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     @Test
     void OCR_자신감이_기준보다_낮으면_AI에_보내지_않고_다시_찍게_한다() throws Exception {
-        ocrAnswer.set(ocr(0.62, "한라부품상사", "후미등"));
+        googleAnswer.set(google(0.62, "한라부품상사", "후미등"));
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
         assertThat(read(mech, "/api/documents/mine/" + id).get("retakeReason").asText())
                 .isEqualTo(SettingKey.RETAKE_UNREADABLE.defaultValue());
-        assertThat(ocrCalls.get()).isEqualTo(1);
+        assertThat(googleCalls.get()).isEqualTo(1);
         assertThat(aiCalls.get()).isZero();
         JsonNode log = aiRaw(id);
         assertThat(log.get("판정").asText()).isEqualTo("글자 못 읽음");
         assertThat(log.at("/OCR/평균자신감").asDouble()).isEqualTo(0.62);
-    }
-
-    /** OCR 서버는 이 기준보다 낮을 때 사진을 돌려 다시 읽는다. 다시 찍기 판정과 다른 값이면 돌려 보지도 않고 다시 찍게 된다 */
-    @Test
-    void OCR_서버에_지금_설정된_자신감_기준을_함께_보낸다() throws Exception {
-        MockHttpSession mech = mechanic();
-        registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        assertThat(ocrMinPercent.get()).isEqualTo("86");
-
-        setting(SettingKey.OCR_MIN_CONFIDENCE, "90");
-        registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        assertThat(ocrMinPercent.get()).isEqualTo("90");
     }
 
     @Test
@@ -532,7 +531,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     @Test
     void 출고_서류에_차량이_두_대면_AI에_보내지_않고_나눠_찍게_한다() throws Exception {
-        ocrAnswer.set(ocr(0.97, "정비일지", "3164", "와이퍼 날", "2EA", "3124", "LED 헤드램프", "1개"));
+        googleAnswer.set(google(0.97, "정비일지", "3164", "와이퍼 날", "2EA", "3124", "LED 헤드램프", "1개"));
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
         JsonNode doc = read(mech, "/api/documents/mine/" + id);
@@ -549,28 +548,6 @@ class RetakeAndOcrReadingTest extends ApiTest {
         // 그대로여야 하는 것: 입고 서류는 차량을 쓰지 않으므로 막지 않는다
         long in = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
         assertThat(read(mech, "/api/documents/mine/" + in).get("readStatus").asText()).isEqualTo("DONE");
-    }
-
-    @Test
-    void OCR_서버가_꺼져_있으면_판독_실패로_남는다_다시_찍기가_아니다() throws Exception {
-        setting(SettingKey.OCR_BASE_URL, "http://127.0.0.1:1");
-        MockHttpSession mech = mechanic();
-        long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        JsonNode doc = read(mech, "/api/documents/mine/" + id);
-        assertThat(doc.get("readStatus").asText()).isEqualTo("FAILED");
-        assertThat(doc.get("readError").asText()).startsWith("판독 실패");
-        assertThat(doc.get("retakeReason").isNull()).isTrue();
-        assertThat(aiCalls.get()).isZero();
-    }
-
-    @Test
-    void OCR_주소가_비어_있으면_예전처럼_AI가_사진만_보고_읽는다() throws Exception {
-        setting(SettingKey.OCR_BASE_URL, "");
-        MockHttpSession mech = mechanic();
-        long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        assertThat(ocrCalls.get()).isZero();
-        assertThat(aiRequest.get()).doesNotContain("OCR 글자 줄");
-        assertThat(read(mech, "/api/documents/mine/" + id).get("readStatus").asText()).isEqualTo("DONE");
     }
 
     @Test
@@ -658,7 +635,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     /** 일자만 바꿔 가며 쓰는 정비일지. ocrDate는 OCR이 읽은 글자, aiDate는 AI가 일자 칸에 넣은 글자 */
     private long registerDated(String ocrDate, String aiDate) throws Exception {
-        ocrAnswer.set(ocr(0.97, "정비일지", ocrDate, "79아3114", "와이퍼 고무", "2EA"));
+        googleAnswer.set(google(0.97, "정비일지", ocrDate, "79아3114", "와이퍼 고무", "2EA"));
         aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", "79아3114", "일자", aiDate,
                 "판독상태", "성공", "품목", List.of(Map.of("원문품명", "와이퍼 고무", "수량", 2)))));
         return registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
@@ -676,7 +653,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
     /** 차량번호만 바꿔 가며 쓰는 정비일지. AI는 OCR 글자를 그대로 칸에 넣었다고 하자 */
     private long registerWorklog(String plate) throws Exception {
-        ocrAnswer.set(ocr(0.97, "정비일지", plate, "와이퍼 고무", "2EA"));
+        googleAnswer.set(google(0.97, "정비일지", plate, "와이퍼 고무", "2EA"));
         aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", plate, "일자", "2026-12-06",
                 "판독상태", "성공", "품목", List.of(Map.of("원문품명", "와이퍼 고무", "수량", 2)))));
         return registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
@@ -701,16 +678,6 @@ class RetakeAndOcrReadingTest extends ApiTest {
         jdbc.sql("UPDATE settings SET value = :v WHERE key = :k").param("v", value).param("k", key.key()).update();
     }
 
-    private String ocr(double avg, String... texts) throws Exception {
-        List<Map<String, Object>> lines = new java.util.ArrayList<>();
-        int y = 100;
-        for (String t : texts) {
-            lines.add(Map.of("text", t, "score", avg, "box", List.of(100, y, 300, y + 30)));
-            y += 50;
-        }
-        return json.writeValueAsString(Map.of("seconds", 1.2, "size", List.of(1600, 1100), "avgScore", avg,
-                "lines", lines));
-    }
 
     /** 구글 Vision 답 흉내: 글자 줄마다 문단 하나, 낱말은 띄어쓰기로 나누고 줄 끝은 줄바꿈. 모든 낱말 자신감은 conf */
     private String google(double conf, String... texts) throws Exception {
