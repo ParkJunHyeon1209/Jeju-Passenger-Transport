@@ -27,18 +27,18 @@ import { LedgerReport, LedgerTab } from '@/pages/admin/LedgerTab'
 import { POWERTRAIN_LABEL, type SettlementData, type Vehicle } from '@/types/domain'
 
 /**
- * 기간 바 + 탭. 카드 없이 한 덩어리로 화면 위에 붙어 있어서, 긴 표를 내려도 기간·탭이 보임.
- * 바탕은 페이지와 같은 흰색(아래 내용이 비치지 않게)
+ * 기간 바 + 탭. 화면 위에 붙어 있어서, 긴 표를 내려도 기간·탭이 보임.
+ * 아래 카드들과 같은 폭의 흰 카드로 만들어, 회색 탭 목록이 바탕과 구분되게 함
  */
 const StickyBar = styled.div`
   position: sticky;
   top: 0;
   z-index: 5;
-  margin: 0 -28px 24px;
-  padding: 12px 28px 16px;
-  background: ${({ theme }) => theme.colors.background};
-  /* 본문과 나누는 경계선. 카드 테두리보다 한 단계 진하게 */
-  border-bottom: 1px solid ${({ theme }) => theme.status.neutral.border};
+  margin: 0 0 24px;
+  padding: 12px 16px 16px;
+  background: #fff;
+  border: 1px solid ${({ theme }) => theme.status.neutral.border};
+  border-radius: ${({ theme }) => theme.radius.md};
   display: flex;
   flex-direction: column;
   gap: 12px;
