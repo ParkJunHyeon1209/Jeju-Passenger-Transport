@@ -41,7 +41,7 @@ const Top = styled.header`
   height: 56px;
   padding: 0 12px 0 16px;
   background: ${({ theme }) => theme.colors.primary};
-  color: #fff;
+  color: ${({ theme }) => theme.colors.sidebarText};
 `
 
 const Who = styled.div`

@@ -97,7 +97,7 @@ const Figures = styled.div`
 const Figure = styled.div<{ $alert?: boolean }>`
   padding: 10px 12px;
   border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme, $alert }) => ($alert ? theme.status.warning.bg : theme.colors.surface)};
+  background: ${({ theme, $alert }) => ($alert ? theme.status.warning.bg : theme.colors.surfaceSoft)};
 
   span {
     display: block;

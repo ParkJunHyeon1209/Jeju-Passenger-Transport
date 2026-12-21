@@ -33,8 +33,8 @@ const Sidebar = styled.aside`
   flex-direction: column;
   height: 100vh;
   padding: 16px 12px;
-  background: #0f2a43;
-  color: #fff;
+  background: ${({ theme }) => theme.colors.primary};
+  color: ${({ theme }) => theme.colors.sidebarText};
 `
 
 const BrandWrap = styled.div`
@@ -71,8 +71,8 @@ const Item = styled(NavLink)`
   }
 
   &.active {
-    background: rgba(255, 255, 255, 0.12);
-    color: #fff;
+    background: ${({ theme }) => theme.colors.navActiveBg};
+    color: ${({ theme }) => theme.colors.accent};
     font-weight: 700;
   }
 

@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import type { ReactNode } from 'react'
-import { Icon } from '@/components/ui/Icon'
+import { Icon, type IconName } from '@/components/ui/Icon'
 import { closingState, type ClosingTone } from '@/lib/closing'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { formatMonthDay } from '@/lib/format'
@@ -47,9 +47,52 @@ const Cell = styled.td<{ $tone: ClosingTone; $compact: boolean }>`
   }
 `
 
+/** 좁은 카드(대시보드)용 칸: 아이콘만. 미확인은 빨간 칸에 ✕, 완료는 ✓, 나머지는 옅은 표시 */
+const MarkCell = styled.td<{ $tone: ClosingTone }>`
+  && {
+    text-align: center;
+    background: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.bg : 'transparent')};
+    color: ${({ theme, $tone }) =>
+      $tone === 'missing' ? theme.status.danger.fg : $tone === 'ok' ? theme.colors.text : theme.colors.textMuted};
+  }
+
+  svg {
+    vertical-align: middle;
+  }
+`
+
+/** 대시보드 표의 정비원 이름 칸: 표 머리 회색 대신 흰 바탕, 이름 굵게 + 근무조 옅게 */
+const NameCell = styled.th`
+  && {
+    text-align: left;
+    white-space: nowrap;
+    background: transparent;
+    ${({ theme }) => theme.typography.bodyStrong}
+    color: ${({ theme }) => theme.colors.text};
+  }
+
+  /* 다른 칸처럼 마지막 줄 아래 선 없음 */
+  tbody tr:last-of-type > && {
+    border-bottom: none;
+  }
+
+  small {
+    margin-left: 4px;
+    ${({ theme }) => theme.typography.caption}
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`
+
+const MARK_ICON: Record<ClosingTone, IconName> = {
+  ok: 'check',
+  missing: 'x',
+  open: 'clock',
+  off: 'minusCircle',
+}
+
 interface ClosingGridProps {
   rows: MechanicClosingRow[]
-  /** 좁은 카드용: 짧은 표기, 좁은 칸 */
+  /** 좁은 카드(대시보드)용: 글자 없이 아이콘만(✓ 완료 · 빨간 칸 ✕ 미확인) */
   compact?: boolean
   /** 칸 아래에 그날 출고 등록 건수 표시 */
   showCounts?: boolean
@@ -76,15 +119,29 @@ export function ClosingGrid({ rows, compact = false, showCounts = false, renderN
         <tbody>
           {rows.map((m) => (
             <tr key={m.mechanicId}>
-              <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
-                {renderName ? renderName(m) : m.mechanic} <small className="muted">{SHIFT_LABEL[m.shiftType]}</small>
-              </th>
+              {compact ? (
+                <NameCell scope="row">
+                  {renderName ? renderName(m) : m.mechanic}
+                  <small>{SHIFT_LABEL[m.shiftType]}</small>
+                </NameCell>
+              ) : (
+                <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                  {renderName ? renderName(m) : m.mechanic} <small className="muted">{SHIFT_LABEL[m.shiftType]}</small>
+                </th>
+              )}
               {m.days.map((d) => {
                 const state = closingState(d, compact)
+                if (compact)
+                  return (
+                    <MarkCell key={d.date} $tone={state.tone} title={state.label}>
+                      <Icon name={MARK_ICON[state.tone]} size={state.tone === 'ok' || state.tone === 'missing' ? 20 : 16} />
+                      <span className="sr-only">{state.tone === 'missing' ? '미확인' : state.label}</span>
+                    </MarkCell>
+                  )
                 return (
                   <Cell key={d.date} $tone={state.tone} $compact={compact}>
                     <span>
-                      <Icon name={state.icon} size={12} />
+                      <Icon name={state.icon} size={15} />
                       {state.label}
                     </span>
                     {showCounts && (
