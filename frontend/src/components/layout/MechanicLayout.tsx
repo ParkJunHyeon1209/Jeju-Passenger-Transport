@@ -11,7 +11,7 @@ import { Brand } from './Brand'
 const Backdrop = styled.div`
   min-height: 100vh;
   min-height: 100dvh;
-  background: ${({ theme }) => theme.colors.canvas};
+  background: ${({ theme }) => theme.colors.surface};
 `
 
 const Phone = styled.div`
@@ -21,7 +21,8 @@ const Phone = styled.div`
   /* 휴대폰 브라우저 주소창 높이까지 더해 아래가 비는 것을 막음 */
   min-height: 100dvh;
   margin: 0 auto;
-  background: ${({ theme }) => theme.colors.surface};
+  /* 화면 바탕은 가장 옅은 회색. 숫자 상자(surfaceSoft)·카드(흰색)와 구분 */
+  background: ${({ theme }) => theme.colors.canvas};
   box-shadow: 0 0 0 1px ${({ theme }) => theme.colors.border};
   /* 하단 탭바(64px) 높이만큼. 콘텐츠와의 간격은 Main 안쪽 여백 16px */
   padding-bottom: 64px;

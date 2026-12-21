@@ -26,27 +26,25 @@ const Cell = styled.div`
     ${({ theme }) => theme.typography.rowTitle}
   }
 
-  /* 마감 버튼은 출고 남색. 브랜드 파랑(헤더)과 구분 */
-  button[aria-pressed='false'] {
-    background: ${({ theme }) => theme.chart.outStrong};
-    border-color: ${({ theme }) => theme.chart.outStrong};
+  /* 두 번째(쓴 부품 없음)는 흰 바탕 + 남색 테두리·글자 */
+  &[data-outline] button[aria-pressed='false'] {
+    background: #fff;
+    border-color: ${({ theme }) => theme.colors.primary};
+    color: ${({ theme }) => theme.colors.primary};
   }
 
-  button[aria-pressed='false']:hover:not(:disabled) {
-    background: ${({ theme }) => theme.chart.outStrongHover};
-  }
-
-  button[aria-pressed='false']:focus-visible {
-    outline-color: ${({ theme }) => theme.chart.outStrong};
+  &[data-outline] button[aria-pressed='false']:hover:not(:disabled) {
+    background: ${({ theme }) => theme.colors.primarySoft};
   }
 `
 
-const Reason = styled.small`
+/** 고를 수 없는 이유. 정비원이 처리할 일(반려·재촬영)이면 경고색 + 아이콘, 아니면 옅은 글자 */
+const Reason = styled.small<{ $action?: boolean }>`
   display: flex;
   align-items: flex-start;
   gap: 4px;
   ${({ theme }) => theme.typography.caption}
-  color: ${({ theme }) => theme.status.danger.fg};
+  color: ${({ theme, $action }) => ($action ? theme.status.warning.fg : theme.colors.textMuted)};
 
   svg {
     flex-shrink: 0;
@@ -87,11 +85,14 @@ export function ClosingButtons({ shift }: { shift: CurrentShift }) {
   return (
     <>
       <Grid>
-        {OPTIONS.map((option) => {
+        {OPTIONS.map((option, index) => {
           const reason = blockedReason(option.value)
           const selected = shift.result === option.value
+          // 반려·재촬영 문서 때문에 막힌 경우: 정비원이 할 일이 있음
+          const action =
+            option.value === 'REGISTERED_ALL' && shift.openRejectedCount + shift.openRetakeCount > 0
           return (
-            <Cell key={option.value}>
+            <Cell key={option.value} data-outline={index === 1 ? '' : undefined}>
               <Button
                 block
                 variant={selected ? 'secondary' : 'primary'}
@@ -109,8 +110,8 @@ export function ClosingButtons({ shift }: { shift: CurrentShift }) {
                 </Chosen>
               ) : (
                 reason && (
-                  <Reason>
-                    <Icon name="minusCircle" size={13} />
+                  <Reason $action={action}>
+                    {action && <Icon name="alert" size={13} />}
                     {reason}
                   </Reason>
                 )
