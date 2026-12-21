@@ -1,13 +1,10 @@
 import { ThemeProvider } from '@emotion/react'
 import styled from '@emotion/styled'
-import { NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
-import { Button } from '@/components/ui/Button'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { useSession } from '@/hooks/useSession'
-import { formatDateLong } from '@/lib/format'
 import { adminTheme } from '@/styles/theme'
-import { Brand } from './Brand'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
 /** 본문 최대 폭. 넓은 화면에서는 가운데 정렬 */
@@ -38,14 +35,31 @@ const Sidebar = styled.aside`
   color: ${({ theme }) => theme.colors.sidebarText};
 `
 
-const BrandWrap = styled.div`
-  padding: 4px 8px 20px;
+/** 메뉴 위 서비스 이름: 시안처럼 로고 없이 글자만. 좁은 화면(아이콘 메뉴)에서는 버스 아이콘만 */
+const BrandLink = styled(Link)`
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 12px 20px;
+  ${({ theme }) => theme.typography.cardTitle}
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: ${({ theme }) => theme.colors.sidebarText};
+
+  .mark {
+    display: none;
+  }
 
   ${({ theme }) => theme.breakpoints.tablet} {
+    justify-content: center;
     padding: 4px 0 20px;
-    small,
-    strong {
+
+    .label {
       display: none;
+    }
+
+    .mark {
+      display: inline-flex;
     }
   }
 `
@@ -108,18 +122,6 @@ const SidebarFoot = styled.div`
   margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);
-
-  small {
-    padding: 0 12px;
-    ${({ theme }) => theme.typography.caption}
-    color: rgba(255, 255, 255, 0.5);
-  }
-
-  ${({ theme }) => theme.breakpoints.tablet} {
-    small {
-      display: none;
-    }
-  }
 `
 
 const LogoutButton = styled.button`
@@ -160,30 +162,27 @@ const Content = styled.div`
   flex-direction: column;
 `
 
-const Top = styled.header`
-  position: sticky;
-  top: 0;
-  z-index: 5;
+/** 메뉴 아래 로그인한 사람: 이름 굵게 + 관리팀 */
+const UserLine = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 56px;
-  padding: 0 28px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+  gap: 10px;
+  min-height: 32px;
+  padding: 0 12px;
   ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-`
-
-const UserBox = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  color: rgba(255, 255, 255, 0.72);
 
   strong {
-    color: ${({ theme }) => theme.colors.text};
+    color: ${({ theme }) => theme.colors.sidebarText};
+  }
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    justify-content: center;
+    padding: 0;
+
+    .label {
+      display: none;
+    }
   }
 `
 
@@ -213,9 +212,10 @@ export function AdminLayout() {
     <ThemeProvider theme={adminTheme}>
       <Shell>
         <Sidebar>
-          <BrandWrap>
-            <Brand to="/admin" inverse />
-          </BrandWrap>
+          <BrandLink to="/admin" aria-label="제주여객자동차 관리팀 대시보드">
+            <span className="label">제주여객자동차</span>
+            <Icon className="mark" name="bus" size={22} />
+          </BrandLink>
           <Nav aria-label="관리팀 메뉴">
             {MENU.map((m) => (
               <Item key={m.to} to={m.to} end={m.end} title={m.label}>
@@ -234,24 +234,19 @@ export function AdminLayout() {
             ))}
           </Nav>
           <SidebarFoot>
+            <UserLine title={`${user?.name ?? ''} 관리팀`}>
+              <Icon name="users" size={19} />
+              <span className="label">
+                <strong>{user?.name}</strong> 관리팀{user?.isServerAdmin ? ' · 서버 관리' : ''}
+              </span>
+            </UserLine>
             <LogoutButton type="button" onClick={signOut} title="로그아웃">
               <Icon name="logout" size={19} />
               <span className="label">로그아웃</span>
             </LogoutButton>
-            <small>시안 · 가상 데이터</small>
           </SidebarFoot>
         </Sidebar>
         <Content>
-          <Top>
-            <span>{formatDateLong(new Date())}</span>
-            <UserBox>
-              <Icon name="user" size={18} />
-              <strong>{user?.name}</strong> 관리팀{user?.isServerAdmin ? ' · 서버 관리 담당' : ''}
-              <Button size="sm" variant="ghost" icon="logout" onClick={signOut}>
-                로그아웃
-              </Button>
-            </UserBox>
-          </Top>
           <Main>
             <Outlet />
             <ScrollRestoration />

@@ -8,7 +8,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { ErrorState, Loading } from "@/components/ui/States";
 import {
-  formatDateLong,
   formatMonthDay,
   formatNumber,
   formatWon,
@@ -19,7 +18,7 @@ import { SHIFT_LABEL, type DashboardData } from "@/types/domain";
 
 const Head = styled.div`
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
@@ -28,12 +27,6 @@ const Head = styled.div`
   h1 {
     margin: 0;
     ${({ theme }) => theme.typography.pageTitle}
-  }
-
-  p {
-    margin: 4px 0 0;
-    ${({ theme }) => theme.typography.body}
-    color: ${({ theme }) => theme.colors.textBody};
   }
 `;
 
@@ -267,9 +260,6 @@ function todosOf(data: DashboardData): TodoItem[] {
   return items.filter((item) => item.count > 0);
 }
 
-const hhmm = (d: Date) =>
-  `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const { data, isPending, error, refetch, dataUpdatedAt } =
@@ -291,9 +281,6 @@ export function DashboardPage() {
             {greeting(updated.getHours())}
             {user && `, ${user.name} 님`}
           </h1>
-          <p>
-            {formatDateLong(updated)} · 자동 갱신 · {hhmm(updated)} 기준
-          </p>
         </div>
         <Summary>
           오늘 등록 <b>{formatNumber(data.todayRegistered.total)}건</b> (입고{" "}
