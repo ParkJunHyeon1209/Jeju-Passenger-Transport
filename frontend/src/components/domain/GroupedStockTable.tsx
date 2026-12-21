@@ -1,0 +1,211 @@
+import styled from '@emotion/styled'
+import { useMemo } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { EmptyState } from '@/components/ui/States'
+import { formatNumber } from '@/lib/format'
+import type { StockItem } from '@/types/domain'
+import { StockTable } from './StockTable'
+
+const Layout = styled.div`
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+
+  @media (max-width: 960px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+`
+
+/** 왼쪽 묶음(부품종류·거래처) 목록. 장부 > 차량별 정비일지의 차량 목록과 같은 색. 길면 목록만 스크롤 */
+const KindList = styled.ul`
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid ${({ theme }) => theme.status.neutral.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: #fff;
+  box-shadow: ${({ theme }) => theme.shadow.card};
+  max-height: 640px;
+  overflow-y: auto;
+
+  @media (max-width: 960px) {
+    max-height: 240px;
+  }
+`
+
+const KindButton = styled.button<{ $active: boolean }>`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: ${({ $active, theme }) => ($active ? theme.colors.primarySoft : 'transparent')};
+  ${({ theme }) => theme.typography.body}
+  color: ${({ theme }) => theme.colors.textBody};
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ $active, theme }) => ($active ? theme.colors.primarySoft : theme.colors.surface)};
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    word-break: keep-all;
+    color: ${({ $active, theme }) => ($active ? theme.colors.primaryDark : theme.colors.text)};
+    font-weight: 700;
+
+    small {
+      display: block;
+      ${({ theme }) => theme.typography.caption}
+      color: ${({ theme }) => theme.colors.textMuted};
+      font-weight: 400;
+    }
+  }
+
+  .count {
+    ${({ theme }) => theme.typography.tag}
+    color: ${({ theme }) => theme.colors.textMuted};
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+`
+
+/** 음수·부족 개수 배지. 글자(음/부)와 함께 써서 색만으로 구분하지 않음 */
+const Pill = styled.span<{ $tone: 'danger' | 'warning' }>`
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  ${({ theme }) => theme.typography.tag}
+  line-height: 20px;
+  background: ${({ theme, $tone }) => theme.status[$tone].bg};
+  color: ${({ theme, $tone }) => theme.status[$tone].fg};
+  border: 1px solid ${({ theme, $tone }) => theme.status[$tone].border};
+`
+
+const Head = styled.div`
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+
+  h3 {
+    margin: 0;
+    ${({ theme }) => theme.typography.cardTitle}
+  }
+
+  span {
+    color: ${({ theme }) => theme.colors.textMuted};
+    ${({ theme }) => theme.typography.bodySub}
+  }
+`
+
+export interface StockGroup {
+  /** 목록에 보이는 이름(부품종류·거래처). 고른 것을 가리키는 값으로도 씀 */
+  name: string
+  /** 이름 아래 작은 설명(차량의 차종·동력원·연식) */
+  sub?: string
+  /** 음수 > 부족 > 정상 순으로 정렬된 품목 */
+  items: StockItem[]
+}
+
+interface GroupedStockTableProps {
+  groups: StockGroup[]
+  /** 왼쪽 목록 이름(접근성), 예: 부품종류, 거래처 */
+  listLabel: string
+  /** 고른 묶음. 비었거나 목록에 없으면 맨 위 묶음 */
+  selected: string
+  onSelect: (name: string) => void
+  /** 오른쪽 표의 부품종류 열. 부품종류로 묶었으면 뺌 */
+  showKind?: boolean
+}
+
+/**
+ * 재고 현황 부품종류·거래처별·차량별 탭. 왼쪽에서 묶음을 고르면 오른쪽에 그 묶음의 부품이 나오고,
+ * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
+ * 묶음은 음수가 있는 것 > 부족이 있는 것 > 나머지, 같으면 이름 순
+ */
+export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true }: GroupedStockTableProps) {
+  const navigate = useNavigate()
+  const location = useLocation()
+
+  const groups = useMemo(
+    () =>
+      input
+        .filter((g) => g.items.length > 0)
+        .map((g) => ({
+          ...g,
+          negative: g.items.filter((i) => i.status === 'NEGATIVE').length,
+          shortage: g.items.filter((i) => i.status === 'SHORTAGE').length,
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.negative > 0) - Number(a.negative > 0) ||
+            Number(b.shortage > 0) - Number(a.shortage > 0) ||
+            a.name.localeCompare(b.name, 'ko'),
+        ),
+    [input],
+  )
+
+  if (groups.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
+
+  const current = groups.find((g) => g.name === selected) ?? groups[0]
+
+  return (
+    <Layout>
+      <KindList aria-label={listLabel}>
+        {groups.map((g) => (
+          <li key={g.name}>
+            <KindButton
+              type="button"
+              $active={g === current}
+              aria-pressed={g === current}
+              onClick={() => onSelect(g.name)}
+            >
+              <span className="name">
+                {g.name}
+                {g.sub && <small>{g.sub}</small>}
+              </span>
+              {g.negative > 0 && (
+                <Pill $tone="danger" title={`음수 ${g.negative}개`}>
+                  음 {g.negative}
+                </Pill>
+              )}
+              {g.shortage > 0 && (
+                <Pill $tone="warning" title={`부족 ${g.shortage}개`}>
+                  부 {g.shortage}
+                </Pill>
+              )}
+              <span className="count">{formatNumber(g.items.length)}개</span>
+            </KindButton>
+          </li>
+        ))}
+      </KindList>
+      <section aria-label={`${current.name} 부품`}>
+        <Head>
+          <h3>{current.name}</h3>
+          <span>
+            품목 {formatNumber(current.items.length)}개
+            {current.negative > 0 && ` · 음수 ${current.negative}`}
+            {current.shortage > 0 && ` · 부족 ${current.shortage}`}
+            {' · 부품을 누르면 입출고 전체 내역으로 이동합니다.'}
+          </span>
+        </Head>
+        <StockTable
+          rows={current.items}
+          caption={`${current.name} 부품`}
+          detailed
+          showKind={showKind}
+          onSelect={(p) =>
+            navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
+          }
+        />
+      </section>
+    </Layout>
+  )
+}
