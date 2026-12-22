@@ -6,6 +6,7 @@ import {
   useStocksQuery,
   useVehicleFitsQuery,
   useVehiclesQuery,
+  useVendorsQuery,
 } from '@/api/queries'
 import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/components/domain/GroupedStockTable'
 import { StockTable } from '@/components/domain/StockTable'
@@ -44,6 +45,7 @@ export function StockPage() {
 
   const base = useStocksQuery()
   const { data: vehicles } = useVehiclesQuery()
+  const vendors = useVendorsQuery()
   const inDocs = useConfirmedInDocumentsQuery()
 
   const all = useMemo(() => base.data ?? [], [base.data])
@@ -53,7 +55,7 @@ export function StockPage() {
   const activeVehicles = useMemo(() => (vehicles ?? []).filter((v) => v.active), [vehicles])
   const vehicleFits = useVehicleFitsQuery(view === 'VEHICLE' ? activeVehicles : [])
 
-  /** 거래처별: 거래처마다 승인된 입고 문서에 나온 부품 id. 문서 상세는 거래처별 탭을 열 때만 불러옴 */
+  /** 거래처별: 거래처마다 승인된 입고 문서에 나온 부품 id. 입고 내역이 없는 사용 중 거래처는 빈 집합. 문서 상세는 거래처별 탭을 열 때만 불러옴 */
   const vendorDocIds = useMemo(
     () => (view === 'VENDOR' ? (inDocs.data ?? []).filter((d) => d.vendorName).map((d) => d.id) : []),
     [view, inDocs.data],
@@ -61,6 +63,7 @@ export function StockPage() {
   const vendorDocs = useDocumentDetailsQuery(vendorDocIds)
   const vendorParts = useMemo(() => {
     const map = new Map<string, Set<number>>()
+    for (const v of vendors.data ?? []) if (v.active) map.set(v.name, new Set())
     for (const d of vendorDocs.data ?? []) {
       const name = d.vendorName
       if (!name) continue
@@ -69,7 +72,7 @@ export function StockPage() {
       map.set(name, set)
     }
     return map
-  }, [vendorDocs.data])
+  }, [vendors.data, vendorDocs.data])
 
   const source =
     view === 'VEHICLE'
@@ -83,10 +86,11 @@ export function StockPage() {
         }
       : view === 'VENDOR'
         ? {
-            isPending: base.isPending || inDocs.isPending || vendorDocs.isPending,
-            error: base.error ?? inDocs.error ?? vendorDocs.error,
+            isPending: base.isPending || vendors.isPending || inDocs.isPending || vendorDocs.isPending,
+            error: base.error ?? vendors.error ?? inDocs.error ?? vendorDocs.error,
             refetch: () => {
               base.refetch()
+              vendors.refetch()
               inDocs.refetch()
             },
           }
@@ -105,7 +109,8 @@ export function StockPage() {
 
   /**
    * 부품종류·거래처별·차량별 탭의 왼쪽 묶음. 검색어로 거른 품목만 넣음.
-   * 단, 차량번호·거래처 이름이 검색어와 맞는 묶음이 하나라도 있으면 그 묶음만, 품목은 모두 보여줌
+   * 단, 차량번호·거래처 이름이 검색어와 맞는 묶음이 하나라도 있으면 그 묶음만, 품목은 모두 보여줌.
+   * 거래처는 품목이 없어도 0개로 보여줌(품목으로 검색할 때는 맞는 품목이 있는 거래처만)
    */
   const groups = useMemo<StockGroup[]>(() => {
     const q = squash(keyword)
@@ -115,6 +120,7 @@ export function StockPage() {
       return (named.length > 0 ? named : list).map(({ ids, ...g }) => ({
         ...g,
         items: items.filter((p) => ids.has(p.partId)),
+        keepEmpty: view === 'VENDOR' && (!q || named.length > 0),
       }))
     }
     if (view === 'KIND') {
@@ -221,7 +227,7 @@ export function StockPage() {
           ) : source.error ? (
             <ErrorState error={source.error} onRetry={source.refetch} />
           ) : view === 'VENDOR' && vendorParts.size === 0 ? (
-            <EmptyState>아직 승인된 입고 문서가 없습니다.</EmptyState>
+            <EmptyState>등록된 거래처가 없습니다.</EmptyState>
           ) : view === 'KIND' || view === 'VENDOR' || view === 'VEHICLE' ? (
             <GroupedStockTable
               groups={groups}

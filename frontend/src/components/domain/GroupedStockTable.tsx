@@ -112,6 +112,8 @@ export interface StockGroup {
   sub?: string
   /** 음수 > 부족 > 정상 순으로 정렬된 품목 */
   items: StockItem[]
+  /** 품목이 없어도 목록에 0개로 보여줌(입고 내역이 없는 거래처) */
+  keepEmpty?: boolean
 }
 
 interface GroupedStockTableProps {
@@ -126,11 +128,12 @@ interface GroupedStockTableProps {
 }
 
 /**
- * 왼쪽 목록 순서: 품목 없는 묶음은 빼고, 음수가 있는 것 > 부족이 있는 것 > 나머지, 같으면 이름 순
+ * 왼쪽 목록 순서: 음수가 있는 것 > 부족이 있는 것 > 나머지 > 품목 없는 것, 같으면 이름 순.
+ * 품목 없는 묶음은 keepEmpty일 때만 보여줌
  */
 export function orderGroups(groups: StockGroup[]) {
   return groups
-    .filter((g) => g.items.length > 0)
+    .filter((g) => g.items.length > 0 || g.keepEmpty)
     .map((g) => ({
       ...g,
       negative: g.items.filter((i) => i.status === 'NEGATIVE').length,
@@ -138,6 +141,7 @@ export function orderGroups(groups: StockGroup[]) {
     }))
     .sort(
       (a, b) =>
+        Number(b.items.length > 0) - Number(a.items.length > 0) ||
         Number(b.negative > 0) - Number(a.negative > 0) ||
         Number(b.shortage > 0) - Number(a.shortage > 0) ||
         a.name.localeCompare(b.name, 'ko'),
@@ -152,7 +156,7 @@ export function pickGroup<T extends StockGroup>(ordered: T[], selected: string):
 /**
  * 재고 현황 부품종류·거래처별·차량별 탭. 왼쪽에서 묶음을 고르면 오른쪽에 그 묶음의 부품이 나오고,
  * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
- * 묶음은 음수가 있는 것 > 부족이 있는 것 > 나머지, 같으면 이름 순
+ * 묶음 순서는 orderGroups 참고
  */
 export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true }: GroupedStockTableProps) {
   const navigate = useNavigate()
@@ -201,18 +205,22 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
             품목 {formatNumber(current.items.length)}개
             {current.negative > 0 && ` · 음수 ${current.negative}`}
             {current.shortage > 0 && ` · 부족 ${current.shortage}`}
-            {' · 부품을 누르면 입출고 전체 내역으로 이동합니다.'}
+            {current.items.length > 0 && ' · 부품을 누르면 입출고 전체 내역으로 이동합니다.'}
           </span>
         </Head>
-        <StockTable
-          rows={current.items}
-          caption={`${current.name} 부품`}
-          detailed
-          showKind={showKind}
-          onSelect={(p) =>
-            navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
-          }
-        />
+        {current.items.length === 0 ? (
+          <EmptyState>승인된 입고 부품이 없습니다.</EmptyState>
+        ) : (
+          <StockTable
+            rows={current.items}
+            caption={`${current.name} 부품`}
+            detailed
+            showKind={showKind}
+            onSelect={(p) =>
+              navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
+            }
+          />
+        )}
       </section>
     </GroupLayout>
   )
