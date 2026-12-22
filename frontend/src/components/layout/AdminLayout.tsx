@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { useSession } from '@/hooks/useSession'
+import logoUrl from '@/assets/logo.svg'
 import { adminTheme } from '@/styles/theme'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
@@ -89,38 +90,25 @@ const rowBase = `
   }
 `
 
-/** 메뉴 위 서비스 이름: 시안처럼 로고 없이 글자만. 접힌 메뉴에서는 버스 아이콘만 */
+/** 메뉴 위 서비스 이름: 로고 + 글자. 접힌 메뉴에서는 로고만(접은 폭 48px의 가운데) */
 const BrandLink = styled(Link)`
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 10px;
   height: 36px;
   margin-bottom: 16px;
-  /* 아래 메뉴 아이콘 왼쪽 끝(14.5px)과 글자 시작을 맞춤 */
-  padding-left: 14.5px;
+  /* 로고 가운데를 아래 메뉴 아이콘 가운데(약 24px)에 맞춤 */
+  padding-left: 8px;
   overflow: hidden;
   ${({ theme }) => theme.typography.cardTitle}
   font-weight: 800;
   letter-spacing: -0.01em;
   color: ${({ theme }) => theme.colors.sidebarText};
 
-  .mark {
-    position: absolute;
-    top: 50%;
-    left: 13px;
-    opacity: 0;
-    transform: translateY(-50%) scale(0.8);
-    transition:
-      opacity 160ms ease,
-      transform 160ms ease;
-  }
-
-  .is-collapsed & .mark {
-    opacity: 1;
-    transform: translateY(-50%) scale(1);
-    transition:
-      opacity 200ms ease 120ms,
-      transform 240ms ${EASE} 120ms;
+  img {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
   }
 `
 
@@ -431,8 +419,8 @@ export function AdminLayout() {
       <Shell className={collapsed ? 'is-collapsed' : undefined}>
         <Sidebar id="admin-sidebar">
           <BrandLink to="/admin" aria-label="제주여객자동차 관리팀 대시보드">
+            <img src={logoUrl} alt="" />
             <span className="label">제주여객자동차</span>
-            <Icon className="mark" name="bus" size={22} />
           </BrandLink>
           <Nav aria-label="관리팀 메뉴">
             {MENU.map((m) => (

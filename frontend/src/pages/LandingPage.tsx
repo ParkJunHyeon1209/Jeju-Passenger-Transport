@@ -1,6 +1,7 @@
 import styled from '@emotion/styled'
 import { Fragment } from 'react'
 import { Navigate } from 'react-router'
+import logoUrl from '@/assets/logo.svg'
 import { LoginCard } from '@/components/domain/LoginCard'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { HOME_BY_ROLE } from '@/hooks/useSession'
@@ -176,7 +177,7 @@ export function LandingPage() {
     <Page>
       <Hero>
         <Eyebrow>
-          <Icon name="bus" size={16} />
+          <img src={logoUrl} alt="" width={20} height={20} />
           버스 정비 부품 재고 관리 서비스
         </Eyebrow>
         <Title>

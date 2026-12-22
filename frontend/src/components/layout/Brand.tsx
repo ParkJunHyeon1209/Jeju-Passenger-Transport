@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { Link } from 'react-router'
-import { Icon } from '@/components/ui/Icon'
+import logoUrl from '@/assets/logo.svg'
 
 const Wrap = styled(Link)`
   display: inline-flex;
@@ -9,16 +9,10 @@ const Wrap = styled(Link)`
   min-width: 0;
 `
 
-const Mark = styled.span<{ $inverse: boolean }>`
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+const Mark = styled.img`
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  border-radius: 10px;
-  background: ${({ theme, $inverse }) => ($inverse ? '#fff' : theme.colors.primary)};
-  color: ${({ theme, $inverse }) => ($inverse ? theme.colors.primary : '#fff')};
 `
 
 const Text = styled.span<{ $inverse: boolean }>`
@@ -41,7 +35,7 @@ const Text = styled.span<{ $inverse: boolean }>`
   }
 `
 
-/** mark=false면 버스 로고 없이 글자만(정비원 상단 띠) */
+/** mark=false면 로고 없이 글자만 */
 export function Brand({
   to = '/',
   inverse = false,
@@ -56,9 +50,7 @@ export function Brand({
   return (
     <Wrap to={to} aria-label="제주여객자동차 정비 부품 재고 관리 첫 화면">
       {mark && (
-        <Mark $inverse={inverse}>
-          <Icon name="bus" size={20} />
-        </Mark>
+        <Mark src={logoUrl} alt="" />
       )}
       <Text $inverse={inverse}>
         <strong>제주여객자동차</strong>
