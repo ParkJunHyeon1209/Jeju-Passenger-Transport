@@ -314,11 +314,12 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 
 | 구분 | 내용 |
 |---|---|
-| 화면 | `/admin/stock`, 품목별 입출고 내역 `/admin/stock/:partId` |
+| 화면 | `/admin/stock`, 품목별 입출고 내역 `/admin/stock/:partId`, 재고 수정 이력 `/admin/stock/adjustments` |
 | 입력 | `vehicleId`(선택: 그 차량에 맞는 코드만) |
 | 처리 | `stock_view`로 계산([7.3](#73-재고-공식)) |
 | 출력 | 표준코드·품명·부품종류·기초·확정 입고·확정 출고·재고 조정·현재고·안전재고·상태. 엑셀(`GET /stock/excel`) |
 | 품목별 입출고 내역 | `GET /stock/{partId}/history`(기간·50건 페이지). 줄의 `unitPrice`는 서류에 적힌 단가, `vatIncluded`는 그 단가에 부가세가 들어 있는지(영수증), `amountWithVat`는 부가세 포함 금액. 합계 `inAmount`는 부가세를 뺀 금액, `inAmountWithVat`는 포함 금액 |
+| 재고 수정 이력 | `GET /stock/adjustments`(기간·검색·50건 페이지). 재고 조정을 모든 품목에서 모아 최근 것부터. 전·후 재고는 고칠 때 `stock_adjustments`에 남긴 값이라 나중에 승인을 취소해도 바뀌지 않음 |
 | 완료 기준 | 화면의 현재고 = 기초 + 확정 입고 − 확정 출고 / 차량을 고르면 그 차량에 맞는 코드만 보인다 |
 
 ### F-12 대시보드 · 누락 경고

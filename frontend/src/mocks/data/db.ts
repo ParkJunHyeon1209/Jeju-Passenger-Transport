@@ -223,7 +223,15 @@ export const parts: PartRecord[] = PART_ROWS.map(
 )
 
 /** 재고 조정(백엔드 stock_adjustments) */
-export const stockAdjustments: { partId: number; quantity: number; reason: string; adjustedBy: string; adjustedAt: string }[] = []
+export const stockAdjustments: {
+  partId: number
+  quantity: number
+  before: number
+  after: number
+  reason: string
+  adjustedBy: string
+  adjustedAt: string
+}[] = []
 
 export const partByCode = (code: string) => parts.find((p) => p.partCode === code)
 export const partById = (id: number) => parts.find((p) => p.partId === id)

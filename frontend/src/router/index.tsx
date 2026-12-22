@@ -10,6 +10,7 @@ import { MechanicsPage } from '@/pages/admin/MechanicsPage'
 import { ReviewDetailPage } from '@/pages/admin/ReviewDetailPage'
 import { ReviewListPage } from '@/pages/admin/ReviewListPage'
 import { SettingsPage } from '@/pages/admin/SettingsPage'
+import { StockAdjustmentsPage } from '@/pages/admin/StockAdjustmentsPage'
 import { StockHistoryPage } from '@/pages/admin/StockHistoryPage'
 import { StockPage } from '@/pages/admin/StockPage'
 import { LandingPage } from '@/pages/LandingPage'
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
       { path: 'review', element: <ReviewListPage />, handle: WIDE },
       { path: 'review/:id', element: <ReviewDetailPage />, handle: WIDE },
       { path: 'stock', element: <StockPage />, handle: WIDE },
+      { path: 'stock/adjustments', element: <StockAdjustmentsPage />, handle: WIDE },
       { path: 'stock/:partId', element: <StockHistoryPage />, handle: WIDE },
       { path: 'mechanics', element: <MechanicsPage />, handle: WIDE },
       { path: 'books', element: <BooksPage />, handle: WIDE },
