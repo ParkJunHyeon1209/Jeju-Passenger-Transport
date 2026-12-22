@@ -92,6 +92,10 @@ const Grow = styled.div`
 const SearchBox = styled.div`
   flex: 0 1 480px;
   min-width: 240px;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    flex: 1 1 100%;
+  }
 `
 
 /** 입고·출고 칩 앞 색 점. 차트·목록의 입고·출고 표시와 같은 색 */
@@ -216,11 +220,11 @@ export function ReviewListPage() {
                   <tr>
                     <th scope="col">문서번호</th>
                     <th scope="col">구분</th>
-                    <th scope="col">서류</th>
+                    <th scope="col" className="col-wide">서류</th>
                     <th scope="col">거래처 / 차량</th>
-                    <th scope="col">등록자</th>
+                    <th scope="col" className="col-wide">등록자</th>
                     <th scope="col">등록 시각</th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num col-wide">
                       줄
                     </th>
                     <th scope="col">상태</th>
@@ -235,20 +239,28 @@ export function ReviewListPage() {
                       onClick={() => navigate(`/admin/review/${d.id}`)}
                       onKeyDown={(e) => e.key === 'Enter' && navigate(`/admin/review/${d.id}`)}
                     >
-                      <td className="code">{d.docNo}</td>
+                      <td>
+                        <span className="code">{d.docNo}</span>
+                        <span className="narrow-sub">
+                          {d.docType} · {d.itemCount}줄
+                        </span>
+                      </td>
                       <td>
                         <DirectionLabel direction={d.direction} />
                       </td>
-                      <td>{d.docType}</td>
+                      <td className="col-wide">{d.docType}</td>
                       <td>
                         <Who>
                           {d.direction === 'IN' ? (d.vendorName ?? '거래처 미확인') : (d.plateNo ?? '차량 미확인')}
                           {d.direction === 'OUT' && d.vehicleLabel && <small>{d.vehicleLabel}</small>}
                         </Who>
                       </td>
-                      <td>{d.registeredBy}</td>
-                      <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
-                      <td className="num">{d.itemCount}</td>
+                      <td className="col-wide">{d.registeredBy}</td>
+                      <td className="muted nowrap">
+                        {formatDateTime(d.registeredAt)}
+                        <span className="narrow-sub">{d.registeredBy}</span>
+                      </td>
+                      <td className="num col-wide">{d.itemCount}</td>
                       <td>
                         {/* 상태 탭 하나를 보고 있으면 문서 상태는 탭과 같으므로 숨기고, 판독 중·실패 같은 예외만 표시 */}
                         {d.readStatus !== 'DONE' ? (

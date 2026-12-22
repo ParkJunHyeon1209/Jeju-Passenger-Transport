@@ -74,3 +74,24 @@ export const Toolbar = styled.div`
   flex-wrap: wrap;
   margin-bottom: 16px;
 `
+
+/** Toolbar 안 검색칸: 남는 폭을 모두 씀. 좁은 화면에서는 버튼에 밀려 좁아지지 않게 한 줄을 혼자 씀 */
+export const ToolbarSearch = styled.div`
+  flex: 1;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    flex-basis: 100%;
+  }
+`
+
+/** Toolbar 안 기간 단추 묶음. 좁은 화면에서는 한 줄을 혼자 써서 시작일·종료일이 아랫줄에 나란히 놓임 */
+export const ToolbarPresets = styled.div`
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-right: auto;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    flex-basis: 100%;
+  }
+`

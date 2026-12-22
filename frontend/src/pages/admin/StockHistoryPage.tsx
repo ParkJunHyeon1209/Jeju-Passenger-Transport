@@ -7,7 +7,7 @@ import { StockAdjustDialog } from '@/components/domain/StockAdjustDialog'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
-import { Input, Label, Toolbar } from '@/components/ui/Field'
+import { Input, Label, Toolbar, ToolbarPresets } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -77,13 +77,6 @@ const Stats = styled.dl<{ $card?: boolean }>`
     ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textMuted};
   }
-`
-
-const Presets = styled.div`
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-right: auto;
 `
 
 const Qty = styled.span<{ $in: boolean }>`
@@ -220,7 +213,7 @@ export function StockHistoryPage() {
         />
         <CardBody>
           <Toolbar>
-            <Presets>
+            <ToolbarPresets>
               {PERIOD_PRESETS.map((p) => {
                 const presetFrom = monthsAgo(p.months)
                 const active = from === presetFrom && to === today
@@ -236,7 +229,7 @@ export function StockHistoryPage() {
                   </Button>
                 )
               })}
-            </Presets>
+            </ToolbarPresets>
             <Label>
               시작일
               <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ from: e.target.value })} />
@@ -309,7 +302,7 @@ export function StockHistoryPage() {
                           <th scope="col">구분</th>
                           <th scope="col">문서번호</th>
                           <th scope="col">거래처 / 차량</th>
-                          <th scope="col">서류 일자</th>
+                          <th scope="col" className="col-wide">서류 일자</th>
                           <th scope="col" className="num">
                             수량
                           </th>
@@ -328,9 +321,10 @@ export function StockHistoryPage() {
                               <tr key={`adjust-${m.approvedAt}-${i}`}>
                                 <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
                                 <td>조정</td>
-                                <td colSpan={3}>
+                                <td colSpan={2}>
                                   {m.reason} <span className="muted">· {m.adjustedBy}</span>
                                 </td>
+                                <td className="col-wide" />
                                 <td className="num">
                                   <AdjustQty value={m.quantity} />
                                 </td>
@@ -353,9 +347,12 @@ export function StockHistoryPage() {
                               <td>
                                 <DirectionLabel direction={m.direction} />
                               </td>
-                              <td className="code">{m.docNo}</td>
+                              <td>
+                                <span className="code">{m.docNo}</span>
+                                {m.docDate && <span className="narrow-sub">서류 {m.docDate}</span>}
+                              </td>
                               <td>{(isIn ? m.vendorName : m.plateNo) ?? '-'}</td>
-                              <td className="muted">{m.docDate ?? '-'}</td>
+                              <td className="muted col-wide">{m.docDate ?? '-'}</td>
                               <td className="num">
                                 <Qty $in={isIn}>
                                   {isIn ? '+' : '−'}

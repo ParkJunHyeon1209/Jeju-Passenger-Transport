@@ -32,7 +32,7 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
   if (user.id === myId || !user.active) return null
   const canSignIn = !user.locked && user.passwordSet && !user.passwordTemporary
   return (
-    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
       {user.locked && (
         <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
           잠금 해제

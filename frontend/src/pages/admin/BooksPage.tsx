@@ -141,7 +141,7 @@ const Two = styled.div`
   gap: 16px;
 
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `
 
@@ -153,7 +153,7 @@ const Split = styled.div`
   align-items: start;
 
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `
 
@@ -604,7 +604,7 @@ export function BooksPage() {
           ) : (
             <Card>
               <CardBody>
-                <EmptyState>왼쪽에서 차량을 고르면 그 차량의 정비 기록이 나옵니다.</EmptyState>
+                <EmptyState>목록에서 차량을 고르면 그 차량의 정비 기록이 나옵니다.</EmptyState>
               </CardBody>
             </Card>
           )}
@@ -675,7 +675,7 @@ function SummaryTab({ data }: { data: SettlementData }) {
                   <caption className="sr-only">표준코드별 입출고</caption>
                   <thead>
                     <tr>
-                      <th scope="col">표준코드</th>
+                      <th scope="col" className="col-wide">표준코드</th>
                       <th scope="col">품명</th>
                       <th scope="col" className="num">
                         시작
@@ -702,8 +702,11 @@ function SummaryTab({ data }: { data: SettlementData }) {
                   <tbody>
                     {data.rows.map((r) => (
                       <tr key={r.partCode}>
-                        <td className="code">{r.partCode}</td>
-                        <td>{r.partName}</td>
+                        <td className="code col-wide">{r.partCode}</td>
+                        <td>
+                          {r.partName}
+                          <span className="narrow-sub">{r.partCode}</span>
+                        </td>
                         <td className="num muted">{formatNumber(r.startQty)}</td>
                         <td className="num">{formatNumber(r.inQty)}</td>
                         <td className="num">{formatNumber(r.outQty)}</td>

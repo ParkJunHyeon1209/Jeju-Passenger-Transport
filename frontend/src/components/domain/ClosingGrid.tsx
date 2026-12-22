@@ -58,6 +58,13 @@ const CountCell = styled.td<{ $tone: ClosingTone }>`
   && {
     text-align: center;
     vertical-align: middle;
+
+    /* 좁은 화면에서도 7일이 한눈에 들어오게 */
+    ${({ theme }) => theme.breakpoints.tablet} {
+      padding-left: 4px;
+      padding-right: 4px;
+    }
+
     white-space: nowrap;
     background: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.bg : 'transparent')};
     color: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.fg : theme.colors.textBody)};
