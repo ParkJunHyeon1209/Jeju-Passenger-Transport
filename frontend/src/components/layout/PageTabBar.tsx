@@ -276,7 +276,7 @@ export function PageTabBar({ tabs, activeKey }: { tabs: PageTab[]; activeKey: st
               aria-label={`${activeTab.title} 탭을 ${IN_PANE ? '왼쪽으로 옮기기' : splitting ? '오른쪽으로 옮기기' : '오른쪽에 나란히 보기'}`}
               onClick={() => moveToOther(activeTab)}
             >
-              <Icon name="columns" size={18} />
+              <Icon name={IN_PANE ? 'columnLeft' : 'columnRight'} size={18} />
             </Close>
             <Close
               type="button"
