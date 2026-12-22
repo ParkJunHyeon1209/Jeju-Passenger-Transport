@@ -4,7 +4,7 @@ import { useLoginMutation, useLogoutMutation, type LoginResult } from '@/api/que
 import { useAuthStore } from '@/stores/useAuthStore'
 import type { Role, User } from '@/types/domain'
 
-export const HOME_BY_ROLE: Record<Role, string> = { MECHANIC: '/mechanic', ADMIN: '/admin' }
+export const HOME_BY_ROLE: Record<Role, string> = { MECHANIC: '/mechanic', ADMIN: '/admin', SERVER_ADMIN: '/admin' }
 
 /**
  * 시연용 계정. 백엔드 개발 DB의 가상 계정(backend/src/main/resources/seed/users.csv)과 같은 이메일이고,
@@ -13,6 +13,7 @@ export const HOME_BY_ROLE: Record<Role, string> = { MECHANIC: '/mechanic', ADMIN
 export const DEMO_ACCOUNTS: Record<Role, { email: string; label: string }> = {
   MECHANIC: { email: 'mech.a@example.com', label: '정비원 mech.a(주간)' },
   ADMIN: { email: 'admin.b@example.com', label: '관리팀 admin.b' },
+  SERVER_ADMIN: { email: 'admin.a@example.com', label: '서버 관리자 admin.a' },
 }
 
 export function useSession() {

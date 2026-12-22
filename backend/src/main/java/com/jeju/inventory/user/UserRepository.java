@@ -1,6 +1,7 @@
 package com.jeju.inventory.user;
 
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,9 +21,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where u.id = :id")
     Optional<User> findForLoginById(Long id);
 
-    boolean existsByRole(Role role);
+    boolean existsByRoleIn(Collection<Role> roles);
 
-    List<User> findByServerAdminTrue();
+    List<User> findByRole(Role role);
 
     List<User> findByRoleAndActiveTrueAndShiftTypeNotNullOrderByIdAsc(Role role);
 

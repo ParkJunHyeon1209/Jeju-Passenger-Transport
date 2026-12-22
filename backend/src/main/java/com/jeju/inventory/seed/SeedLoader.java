@@ -153,7 +153,6 @@ public class SeedLoader implements ApplicationRunner {
                 continue;
             }
             userRepository.save(new User(r.get("name"), r.get("email"), Role.valueOf(r.get("role")),
-                    Boolean.parseBoolean(r.get("server_admin")),
                     r.get("shift_type") == null ? null : ShiftType.valueOf(r.get("shift_type"))));
         }
         log.info("초기 데이터를 넣었습니다: 차종 {}, 차량 {}, 거래처 {}, 부품종류 {}, 부품 {}, 별칭 {}",

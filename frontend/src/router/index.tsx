@@ -2,7 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { MechanicLayout } from '@/components/layout/MechanicLayout'
 import { PublicLayout } from '@/components/layout/PublicLayout'
-import { RequireRole } from '@/components/layout/RequireRole'
+import { RequireRole, ServerAdminOnly } from '@/components/layout/RequireRole'
 import { BooksPage, SettlementRedirect } from '@/pages/admin/BooksPage'
 import { DashboardPage } from '@/pages/admin/DashboardPage'
 import { DbPage } from '@/pages/admin/DbPage'
@@ -41,7 +41,7 @@ export const router = createBrowserRouter([
     // 정비원 모바일 화면(M-01~M-07)
     path: 'mechanic',
     element: (
-      <RequireRole role="MECHANIC">
+      <RequireRole roles={['MECHANIC']}>
         <MechanicLayout />
       </RequireRole>
     ),
@@ -58,7 +58,7 @@ export const router = createBrowserRouter([
     // 관리팀 PC 화면(A-01~A-16)
     path: 'admin',
     element: (
-      <RequireRole role="ADMIN">
+      <RequireRole roles={['ADMIN', 'SERVER_ADMIN']}>
         <AdminLayout />
       </RequireRole>
     ),
@@ -74,7 +74,7 @@ export const router = createBrowserRouter([
       { path: 'settlement', element: <SettlementRedirect /> },
       { path: 'db', element: <DbPage />, handle: WIDE },
       { path: 'import', element: <Navigate to="/admin/db?tab=import" replace /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { path: 'settings', element: <ServerAdminOnly><SettingsPage /></ServerAdminOnly> },
     ],
   },
 ])

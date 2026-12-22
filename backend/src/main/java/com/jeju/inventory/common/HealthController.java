@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 서버 상태 점검(A-16 일부). 서버 관리 담당만 본다. 비밀값(API 키)은 있는지 여부만 알려 준다.
+ * 서버 상태 점검(A-16 일부). 서버 관리자만 본다. 비밀값(API 키)은 있는지 여부만 알려 준다.
  */
 @RestController
 @RequiredArgsConstructor
@@ -32,8 +32,8 @@ public class HealthController {
 
     @GetMapping("/api/system/health")
     public Health health(@AuthenticationPrincipal LoginUser me) {
-        if (!me.serverAdmin()) {
-            throw ApiException.forbidden("서버 관리 담당만 볼 수 있습니다.");
+        if (!me.isServerAdmin()) {
+            throw ApiException.forbidden("서버 관리자만 볼 수 있습니다.");
         }
         boolean db;
         try {

@@ -24,13 +24,12 @@ export const toUserResponse = (u: User): UserResponse => ({
   name: u.name,
   email: u.email,
   role: u.role,
-  serverAdmin: u.isServerAdmin,
   shiftType: u.shiftType,
   active: true,
   locked: false,
   passwordSet: true,
   passwordTemporary: false,
-  otpRegistered: u.role === 'ADMIN',
+  otpRegistered: u.role !== 'MECHANIC',
 })
 
 export const toStockRow = (p: PartRecord): StockRow => ({
@@ -45,6 +44,7 @@ export const toStockRow = (p: PartRecord): StockRow => ({
   opening: p.opening,
   confirmedIn: p.confirmedIn,
   confirmedOut: p.confirmedOut,
+  adjusted: p.adjusted,
   onHand: p.onHand,
   status: p.status,
   statusLabel: p.status === 'NEGATIVE' ? '음수' : p.status === 'SHORTAGE' ? '부족' : '정상',

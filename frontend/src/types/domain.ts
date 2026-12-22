@@ -3,7 +3,8 @@
  * 서버 응답 모양(백엔드 record)은 `@/api/dto`에 있고, `@/api/adapters`가 이 타입으로 바꿈.
  */
 
-export type Role = 'MECHANIC' | 'ADMIN'
+export type Role = 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN'
+export const ROLE_LABEL: Record<Role, string> = { MECHANIC: '정비원', ADMIN: '관리팀', SERVER_ADMIN: '서버 관리자' }
 export type ShiftType = 'DAY' | 'NIGHT'
 export type Direction = 'IN' | 'OUT'
 
@@ -16,7 +17,14 @@ export interface User {
   email: string
   role: Role
   shiftType: ShiftType | null
-  isServerAdmin: boolean
+}
+
+/** 사용자 목록의 한 사람: 로그인 상태까지 */
+export interface UserAccount extends User {
+  active: boolean
+  locked: boolean
+  passwordSet: boolean
+  passwordTemporary: boolean
 }
 
 /* ---------- 재고 ---------- */
@@ -37,6 +45,8 @@ export interface StockItem {
   opening: number
   confirmedIn: number
   confirmedOut: number
+  /** 재고 조정 합계(줄었으면 음수) */
+  adjusted: number
   onHand: number
   safetyStock: number
   status: StockStatus
@@ -44,8 +54,22 @@ export interface StockItem {
   active: boolean
 }
 
-/** 품목 입출고 내역 한 줄. balance는 이 문서까지 반영한 재고 */
-export interface StockMovement {
+/** 품목 입출고 내역 한 줄. balance는 이 줄까지 반영한 재고 */
+export type StockMovement = DocumentMovement | StockAdjustment
+
+/** 재고 조정(서버 관리자가 수량을 고친 줄). 서류가 없음 */
+export interface StockAdjustment {
+  direction: null
+  /** 조정한 시각 */
+  approvedAt: string
+  /** 더하거나 뺀 수량(줄었으면 음수) */
+  quantity: number
+  reason: string
+  adjustedBy: string
+  balance: number
+}
+
+export interface DocumentMovement {
   documentId: number
   docNo: string
   direction: Direction
@@ -71,6 +95,8 @@ export interface StockHistory {
   endBalance: number
   inQuantity: number
   outQuantity: number
+  /** 기간 안 재고 조정 합계(줄었으면 음수) */
+  adjustedQuantity: number
   /** 부가세 포함 총액 */
   inAmount: number
   totalCount: number
@@ -388,9 +414,24 @@ export interface SettingItem {
   type: string
   /** 비우면 쓰는 코드 기본값 */
   defaultValue: string
-  /** AI 연결 설정: 서버 관리 담당만 바꿀 수 있음 */
-  serverAdminOnly: boolean
+  /** 설정 화면 왼쪽 분류 */
+  group: SettingGroup
+  /** 기본값과 다른 값을 쓰는 중 */
+  changed: boolean
 }
+
+/** 백엔드 SettingKey.Group */
+export type SettingGroup = 'REVIEW' | 'SHIFT' | 'READING' | 'PHOTO' | 'LOGIN' | 'AI'
+
+/** 운영 설정 분류. 이 순서대로 보임 */
+export const SETTING_GROUPS: { value: SettingGroup; label: string }[] = [
+  { value: 'REVIEW', label: '검토·재고 기준' },
+  { value: 'SHIFT', label: '근무조·마감' },
+  { value: 'READING', label: '서류 판독' },
+  { value: 'PHOTO', label: '사진·재촬영' },
+  { value: 'LOGIN', label: '로그인·보관' },
+  { value: 'AI', label: 'AI 연결' },
+]
 
 /** 줄을 따로 잡아 펼쳐 보여야 하는 긴 값(판독 결과 JSON, AI 프롬프트) */
 export const isLongSetting = (s: Pick<SettingItem, 'type'>) => s.type === 'JSON' || s.type === 'TEXT'
@@ -410,6 +451,8 @@ export interface SettlementRow {
   startQty: number
   inQty: number
   outQty: number
+  /** 기간 안 재고 조정 합계(줄었으면 음수) */
+  adjustedQty: number
   endQty: number
   /** 부가세 포함 총액 */
   inAmount: number

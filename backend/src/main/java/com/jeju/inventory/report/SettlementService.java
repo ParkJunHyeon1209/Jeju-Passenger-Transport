@@ -28,9 +28,9 @@ public class SettlementService {
     private final JdbcClient jdbc;
     private final DocumentAmounts amounts;
 
-    /** inAmount: 부가세를 뺀 금액. */
+    /** adjusted: 기간 재고 조정 합계(줄었으면 음수). 서류가 없어 조정한 날로 센다. inAmount: 부가세를 뺀 금액. */
     public record PartRow(Long partId, String code, String name, String kindName, String unit, BigDecimal start,
-                          BigDecimal in, BigDecimal out, BigDecimal end, BigDecimal inAmount) {
+                          BigDecimal in, BigDecimal out, BigDecimal adjusted, BigDecimal end, BigDecimal inAmount) {
     }
 
     /** amount: 부가세를 뺀 금액, amountWithVat: 부가세 포함 금액. */
@@ -74,13 +74,23 @@ public class SettlementService {
                             WHERE d.status = 'CONFIRMED' AND di.not_part = false
                               AND di.part_id IS NOT NULL AND di.quantity IS NOT NULL
                             GROUP BY di.part_id
+                        ), adj AS (
+                            SELECT part_id, SUM(quantity) FILTER (WHERE day < :from) AS before,
+                                   SUM(quantity) FILTER (WHERE day BETWEEN :from AND :to) AS during
+                            FROM (SELECT part_id, quantity,
+                                         CAST((adjusted_at AT TIME ZONE 'Asia/Seoul') AS date) AS day
+                                  FROM stock_adjustments) a
+                            GROUP BY part_id
                         )
                         SELECT p.id, p.code, p.name, k.name AS kind_name, p.unit,
-                               p.opening_stock + COALESCE(mv.in_before, 0) - COALESCE(mv.out_before, 0) AS start_qty,
+                               p.opening_stock + COALESCE(mv.in_before, 0) - COALESCE(mv.out_before, 0)
+                                   + COALESCE(adj.before, 0) AS start_qty,
                                COALESCE(mv.qty_in, 0) AS qty_in, COALESCE(mv.qty_out, 0) AS qty_out,
+                               COALESCE(adj.during, 0) AS adjusted,
                                COALESCE(mv.in_amount, 0) AS in_amount
                         FROM parts p JOIN part_kinds k ON k.id = p.part_kind_id
                                      LEFT JOIN mv ON mv.part_id = p.id
+                                     LEFT JOIN adj ON adj.part_id = p.id
                         ORDER BY p.code
                         """.formatted(DAY, DocumentAmounts.AMOUNTS))
                 .param("from", from).param("to", to).param("vatIncludedNames", vatIncludedNames)
@@ -88,9 +98,10 @@ public class SettlementService {
                     BigDecimal start = rs.getBigDecimal("start_qty");
                     BigDecimal in = rs.getBigDecimal("qty_in");
                     BigDecimal out = rs.getBigDecimal("qty_out");
+                    BigDecimal adjusted = rs.getBigDecimal("adjusted");
                     return new PartRow(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
-                            rs.getString("kind_name"), rs.getString("unit"), start, in, out,
-                            start.add(in).subtract(out), rs.getBigDecimal("in_amount"));
+                            rs.getString("kind_name"), rs.getString("unit"), start, in, out, adjusted,
+                            start.add(in).subtract(out).add(adjusted), rs.getBigDecimal("in_amount"));
                 }).list();
 
         List<VendorRow> byVendor = jdbc.sql("""

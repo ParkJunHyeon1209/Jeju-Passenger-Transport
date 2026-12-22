@@ -28,6 +28,7 @@ import {
   SAMPLE_PHOTOS,
   settings,
   users,
+  stockAdjustments,
   stockStatus,
   vatAmounts,
   vehicleTypes,
@@ -49,6 +50,8 @@ const me = () => currentUserId ?? 1
 
 /** 백엔드 오류 본문 {code, message} */
 const fail = (status: number, code: string, message: string) => HttpResponse.json({ code, message }, { status })
+const isServerAdmin = () => users.find((u) => u.id === me())?.role === 'SERVER_ADMIN'
+const serverAdminRequired = () => fail(403, 'FORBIDDEN', '이 기능을 쓸 권한이 없습니다.')
 const stale = () => fail(409, 'STALE_VERSION', '다른 사람이 먼저 이 문서를 고쳤습니다. 화면을 새로고침해 주세요.')
 
 const today = () => toYmd(new Date())
@@ -183,6 +186,7 @@ function settle(from: string, to: string): Settlement {
         start: 0,
         in: 0,
         out: 0,
+        adjusted: 0,
         end: part.onHand,
         inAmount: 0,
       }
@@ -347,7 +351,8 @@ function week(): WeekRow[] {
 /* ---------- 재고 ---------- */
 
 /** 입고는 +, 출고는 − */
-const signed = (e: { direction: Direction; quantity: number }) => (e.direction === 'IN' ? e.quantity : -e.quantity)
+/** 재고에 더해지는 수량. 재고 조정(direction 없음)은 부호가 이미 붙어 있음 */
+const signed = (e: { direction: Direction | null; quantity: number }) => (e.direction === 'OUT' ? -e.quantity : e.quantity)
 
 const lowStocks = () =>
   parts
@@ -942,9 +947,9 @@ export const handlers = [
     const vehicleId = Number(new URL(request.url).searchParams.get('vehicleId') ?? 0)
     const vehicle = vehicles.find((v) => v.id === vehicleId)
     const list = (vehicle ? parts.filter((p) => partFitsVehicle(p, vehicle)) : parts).map(toStockRow)
-    const header = ['표준코드', '품명', '부품종류', '단위', '기초재고', '입고', '출고', '현재고', '안전재고', '상태', '사용']
+    const header = ['표준코드', '품명', '부품종류', '단위', '기초재고', '입고', '출고', '조정', '현재고', '안전재고', '상태', '사용']
     const rows = list.map((r) => [
-      r.code, r.name, r.kindName, r.unit, r.opening, r.confirmedIn, r.confirmedOut, r.onHand, r.safetyStock, r.statusLabel, r.active ? '사용' : '중지',
+      r.code, r.name, r.kindName, r.unit, r.opening, r.confirmedIn, r.confirmedOut, r.adjusted, r.onHand, r.safetyStock, r.statusLabel, r.active ? '사용' : '중지',
     ])
     const fileName = `재고현황_${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })}.csv`
     return new HttpResponse(toCsv([header, ...rows]), {
@@ -955,7 +960,33 @@ export const handlers = [
     })
   }),
 
-  // ※ 백엔드에 아직 없는 API(프론트가 정한 형식). 승인된 문서의 그 코드 줄만, 기간은 승인일 기준
+  http.post(`${API}/stock/:partId/adjustments`, async ({ params, request }) => {
+    await delay(250)
+    const user = users.find((u) => u.id === me())
+    if (user?.role !== 'SERVER_ADMIN') return fail(403, 'FORBIDDEN', '이 기능을 쓸 권한이 없습니다.')
+    const part = partById(Number(params.partId))
+    if (!part) return fail(404, 'NOT_FOUND', '표준코드를 찾을 수 없습니다.')
+    const body = (await request.json()) as { onHand: number; expectedOnHand: number; reason: string }
+    if (body.onHand < 0) return fail(400, 'NEGATIVE_VALUE', '수량은 0 이상으로 입력하세요.')
+    if (!body.reason?.trim()) return fail(400, 'REASON_REQUIRED', '재고를 수정하는 사유를 입력하세요.')
+    if (body.expectedOnHand !== part.onHand)
+      return fail(409, 'STOCK_CHANGED', `그사이 재고가 ${part.onHand}(으)로 바뀌었습니다. 새 재고를 확인한 뒤 다시 시도하세요.`)
+    const quantity = body.onHand - part.onHand
+    if (quantity === 0) return fail(400, 'SAME_QUANTITY', '지금 재고와 같은 수량입니다.')
+    stockAdjustments.push({
+      partId: part.partId,
+      quantity,
+      reason: body.reason.trim(),
+      adjustedBy: user.name,
+      adjustedAt: new Date().toISOString(),
+    })
+    part.adjusted += quantity
+    part.onHand = body.onHand
+    part.status = stockStatus(part.onHand, part.safetyStock)
+    return HttpResponse.json(toStockRow(part))
+  }),
+
+  // 승인된 문서의 그 코드 줄과 재고 조정, 기간은 승인일·조정일 기준
   http.get(`${API}/stock/:partId/history`, async ({ params, request }) => {
     await delay(250)
     const part = partById(Number(params.partId))
@@ -967,7 +998,7 @@ export const handlers = [
     const size = Math.min(Math.max(1, Number(q.get('size') ?? 50)), 200)
 
     // 전체 이력(최신순). 각 줄의 잔량은 현재고에서 거꾸로 계산(누적 입출고가 확정 문서와 같으므로 맨 아래는 기초재고)
-    const all = docs
+    const fromDocs = docs
       .filter((d) => d.status === 'CONFIRMED' && d.approvedAt)
       .flatMap((d) =>
         d.items
@@ -988,13 +1019,33 @@ export const handlers = [
               d.direction === 'IN' && i.unitPrice != null
                 ? vatAmounts(i.quantity! * i.unitPrice, d.vatIncluded).withVat
                 : null,
+            reason: null,
+            adjustedBy: null,
           })),
       )
-      .sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))
+    const fromAdjustments = stockAdjustments
+      .filter((a) => a.partId === part.partId)
+      .map((a) => ({
+        documentId: null,
+        docNo: null,
+        direction: null,
+        docDate: null,
+        approvedAt: a.adjustedAt,
+        day: toYmd(new Date(a.adjustedAt)),
+        vendorName: null,
+        plateNo: null,
+        quantity: a.quantity,
+        unitPrice: null,
+        vatIncluded: false,
+        amountWithVat: null,
+        reason: a.reason,
+        adjustedBy: a.adjustedBy,
+      }))
+    const all = [...fromAdjustments, ...fromDocs].sort((a, b) => b.approvedAt.localeCompare(a.approvedAt))
     let balance = part.onHand
     const withBalance = all.map((e) => {
       const row = { ...e, balanceAfter: balance }
-      balance -= e.direction === 'IN' ? e.quantity : -e.quantity
+      balance -= signed(e)
       return row
     })
 
@@ -1002,6 +1053,7 @@ export const handlers = [
     const after = withBalance.filter((e) => e.day > to)
     const endBalance = after.length ? after.at(-1)!.balanceAfter - signed(after.at(-1)!) : part.onHand
     const inQuantity = inRange.filter((e) => e.direction === 'IN').reduce((s, e) => s + e.quantity, 0)
+    const adjustedQuantity = inRange.filter((e) => e.direction === null).reduce((s, e) => s + e.quantity, 0)
     const outQuantity = inRange.filter((e) => e.direction === 'OUT').reduce((s, e) => s + e.quantity, 0)
     return HttpResponse.json({
       partId: part.partId,
@@ -1010,10 +1062,11 @@ export const handlers = [
       unit: part.unit,
       from,
       to,
-      startBalance: endBalance - inQuantity + outQuantity,
+      startBalance: endBalance - inQuantity + outQuantity - adjustedQuantity,
       endBalance,
       inQuantity,
       outQuantity,
+      adjustedQuantity,
       inAmount: inRange.reduce((s, e) => s + vatAmounts((e.unitPrice ?? 0) * e.quantity, e.vatIncluded).supply, 0),
       inAmountWithVat: inRange.reduce((s, e) => s + (e.amountWithVat ?? 0), 0),
       totalCount: inRange.length,
@@ -1297,6 +1350,7 @@ export const handlers = [
       opening,
       confirmedIn: 0,
       confirmedOut: 0,
+      adjusted: 0,
       onHand: opening,
       safetyStock: safety,
       status: stockStatus(opening, safety),
@@ -1381,13 +1435,13 @@ export const handlers = [
     const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number }
     // 안 보내면 기초재고는 그대로(백엔드와 같음)
     const opening = body.openingStock ?? found.opening
-    if (opening !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0))
-      return fail(409, 'OPENING_LOCKED', '확정된 입출고가 있는 부품은 기초재고를 바꿀 수 없습니다.')
+    if (opening !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0 || stockAdjustments.some((a) => a.partId === found.partId)))
+      return fail(409, 'OPENING_LOCKED', '확정된 입출고나 재고 조정이 있는 부품은 기초재고를 바꿀 수 없습니다.')
     if (body.name?.trim()) found.partName = body.name.trim()
     if (body.unit?.trim()) found.unit = body.unit.trim()
     found.safetyStock = body.safetyStock
     found.opening = opening
-    found.onHand = found.opening + found.confirmedIn - found.confirmedOut
+    found.onHand = found.opening + found.confirmedIn - found.confirmedOut + found.adjusted
     found.status = stockStatus(found.onHand, found.safetyStock)
     return HttpResponse.json({ id: found.partId })
   }),
@@ -1469,24 +1523,33 @@ export const handlers = [
       })),
     ),
   ),
-  http.get(`${API}/settings`, () => HttpResponse.json(settings)),
-  http.get(`${API}/users`, () => HttpResponse.json(users.map(toUserResponse))),
+  http.get(`${API}/settings`, () => (isServerAdmin() ? HttpResponse.json(settings) : serverAdminRequired())),
+  // 관리팀은 정비원별 현황에 필요한 정비원만 봄
+  http.get(`${API}/users`, () =>
+    HttpResponse.json(users.filter((u) => isServerAdmin() || u.role === 'MECHANIC').map(toUserResponse)),
+  ),
 
   /* ---------- 설정 화면: 사용자 등록, 설정값 바꾸기 (백엔드 UserAdminController·SettingService와 같은 검사) ---------- */
 
   http.post(`${API}/users`, async ({ request }) => {
     await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
     const body = (await request.json()) as {
       name: string
       email: string
-      role: 'MECHANIC' | 'ADMIN' | null
-      serverAdmin: boolean
+      role: 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN' | null
       shiftType: 'DAY' | 'NIGHT' | null
     }
     const name = body.name?.trim()
     const email = body.email?.trim().toLowerCase()
     if (!name || !email || !/^[^\s@]+@[^\s@]+$/.test(email) || !body.role)
       return fail(400, 'INVALID_INPUT', '이름, 올바른 이메일, 역할을 입력하세요.')
+    if (body.role === 'SERVER_ADMIN')
+      return fail(
+        400,
+        'SERVER_ADMIN_NOT_READY',
+        '서버 관리자는 비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다. 관리팀으로 먼저 등록하세요.',
+      )
     if (users.some((u) => u.email === email)) return fail(409, 'EMAIL_EXISTS', '이미 등록된 이메일입니다.')
     const user = {
       id: Math.max(0, ...users.map((u) => u.id)) + 1,
@@ -1494,18 +1557,37 @@ export const handlers = [
       email,
       role: body.role,
       shiftType: body.role === 'MECHANIC' ? body.shiftType : null,
-      isServerAdmin: body.serverAdmin,
     }
     users.push(user)
     return HttpResponse.json(toUserResponse(user))
   }),
 
+  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음
+  http.post(`${API}/auth/password/temporary/:id`, async () => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    return HttpResponse.json({
+      temporaryPassword: 'kmwt-5827-hpqd',
+      expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+    })
+  }),
+  http.put(`${API}/users/:id`, async ({ params, request }) => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    const user = users.find((u) => u.id === Number(params.id))
+    if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    const { role } = (await request.json()) as { role: typeof user.role }
+    // 서버 관리자는 1명: 새로 정하면 앞사람은 관리팀이 됨
+    if (role === 'SERVER_ADMIN') for (const u of users) if (u.role === 'SERVER_ADMIN') u.role = 'ADMIN'
+    user.role = role
+    return HttpResponse.json(toUserResponse(user))
+  }),
+
   http.put(`${API}/settings/:key`, async ({ params, request }) => {
     await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
     const found = settings.find((s) => s.key === params.key)
     if (!found) return fail(404, 'NOT_FOUND', '설정 항목을 찾을 수 없습니다.')
-    if (found.serverAdminOnly && !users.find((u) => u.id === me())?.isServerAdmin)
-      return fail(403, 'FORBIDDEN', 'AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.')
     const value = ((await request.json()) as { value: string | null }).value?.trim() ?? ''
     const invalid = () => fail(400, 'INVALID_SETTING', `${found.key} 값의 형식이 올바르지 않습니다(${found.type}).`)
     if (value) {

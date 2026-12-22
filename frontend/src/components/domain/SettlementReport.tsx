@@ -194,6 +194,8 @@ const MONEY_HEAD = (
 export function SettlementReport({ from, to, data, vehicle }: Props) {
   const inQty = data.rows.reduce((s, r) => s + r.inQty, 0)
   const outQty = data.rows.reduce((s, r) => s + r.outQty, 0)
+  /** 재고 조정이 있는 기간에만 조정 열을 보임(시작 + 입고 − 출고 + 조정 = 끝) */
+  const hasAdjusted = data.rows.some((r) => r.adjustedQty !== 0)
 
   return createPortal(
     <div className="settlement-report">
@@ -314,6 +316,7 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                     <th className="num">시작</th>
                     <th className="num">입고</th>
                     <th className="num">출고</th>
+                    {hasAdjusted && <th className="num">조정</th>}
                     <th className="num">끝</th>
                     <th className="num">입고 공급가액(부가세 별도)</th>
                   </tr>
@@ -326,6 +329,7 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                       <td className="num">{formatNumber(r.startQty)}</td>
                       <td className="num">{formatNumber(r.inQty)}</td>
                       <td className="num">{formatNumber(r.outQty)}</td>
+                      {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
                       <td className="num">{formatNumber(r.endQty)}</td>
                       <td className="num">{formatWon(r.inSupply)}</td>
                     </tr>
@@ -336,6 +340,7 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                     <td colSpan={3}>합계</td>
                     <td className="num">{formatNumber(inQty)}</td>
                     <td className="num">{formatNumber(outQty)}</td>
+                    {hasAdjusted && <td />}
                     <td />
                     <td className="num">{formatWon(data.totalInSupply)}</td>
                   </tr>

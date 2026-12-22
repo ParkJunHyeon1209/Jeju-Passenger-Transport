@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 관리팀이 다른 사람의 로그인을 도와주는 주소. 이름·역할 같은 사용자 정보는 /api/users에 있다. */
+/** 다른 사람의 로그인을 도와주는 주소. 서버 관리자만 쓴다(SecurityConfig). 이름·역할 같은 사용자 정보는 /api/users에 있다. */
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -20,7 +20,7 @@ public class AuthAdminController {
     private final LoginService loginService;
     private final LoginHistoryService history;
 
-    /** 잠긴 계정 풀기. 관리팀이 본인인지 확인한 뒤 누른다. */
+    /** 잠긴 계정 풀기. 서버 관리자가 본인인지 확인한 뒤 누른다. */
     @PostMapping("/unlock/{userId}")
     public UserResponse unlock(@PathVariable Long userId, @AuthenticationPrincipal LoginUser me) {
         return UserResponse.of(loginService.unlock(userId, me));
@@ -33,7 +33,7 @@ public class AuthAdminController {
         return loginService.issueTemporaryPassword(userId, me);
     }
 
-    /** 휴대폰을 잃어버린 다른 관리팀의 인증 앱 풀기. */
+    /** 휴대폰을 잃어버린 관리팀의 인증 앱 풀기. */
     @PostMapping("/otp/reset/{userId}")
     public UserResponse resetOtp(@PathVariable Long userId, @AuthenticationPrincipal LoginUser me) {
         return UserResponse.of(loginService.resetOtp(userId, me));

@@ -33,7 +33,7 @@ const byStatus = (a: StockItem, b: StockItem) =>
   (a.status === 'NORMAL' ? 0 : a.onHand - a.safetyStock - (b.onHand - b.safetyStock)) ||
   a.partCode.localeCompare(b.partCode)
 
-/** A-07 재고 현황. 현재고 = 기초 + 확정 입고 − 확정 출고 */
+/** A-07 재고 현황. 현재고 = 기초 + 확정 입고 − 확정 출고 + 재고 조정 */
 export function StockPage() {
   const [params, setParams] = useSearchParams()
   const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'ALL') as View

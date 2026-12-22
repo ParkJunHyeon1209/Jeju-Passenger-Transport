@@ -21,3 +21,18 @@ export function Move({ value, isIn }: { value: number; isIn: boolean }) {
     </MoveQty>
   )
 }
+
+const Adjusted = styled.span`
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.text};
+`
+
+/** 재고 조정 수량. 입고·출고와 섞이지 않게 색 없이 부호만 붙임 */
+export function AdjustQty({ value }: { value: number }) {
+  return (
+    <Adjusted>
+      {value < 0 ? '−' : '+'}
+      {formatNumber(Math.abs(value))}
+    </Adjusted>
+  )
+}

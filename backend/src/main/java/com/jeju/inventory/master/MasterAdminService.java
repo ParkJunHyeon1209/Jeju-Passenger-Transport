@@ -159,7 +159,7 @@ public class MasterAdminService {
     }
 
     /**
-     * 부품 정보 바꾸기. 기초재고는 확정 입출고가 하나도 없을 때만 바꾼다(R-32: 운영 중 기초재고를 바꾸면 과거 재고가 달라짐).
+     * 부품 정보 바꾸기. 기초재고는 확정 입출고와 재고 조정이 하나도 없을 때만 바꾼다(R-32: 운영 중 기초재고를 바꾸면 과거 재고가 달라짐).
      */
     @Transactional
     public PartView updatePart(LoginUser me, Long id, PartInput in) {
@@ -184,9 +184,11 @@ public class MasterAdminService {
             Long moved = jdbc.sql("""
                             SELECT COUNT(*) FROM document_items di JOIN documents d ON d.id = di.document_id
                             WHERE di.part_id = :id AND d.status = 'CONFIRMED' AND di.not_part = false
-                            """).param("id", id).query(Long.class).single();
+                            """).param("id", id).query(Long.class).single()
+                    + jdbc.sql("SELECT COUNT(*) FROM stock_adjustments WHERE part_id = :id")
+                            .param("id", id).query(Long.class).single();
             if (moved > 0) {
-                throw ApiException.conflict("OPENING_LOCKED", "확정된 입출고가 있는 부품은 기초재고를 바꿀 수 없습니다.");
+                throw ApiException.conflict("OPENING_LOCKED", "확정된 입출고나 재고 조정이 있는 부품은 기초재고를 바꿀 수 없습니다.");
             }
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
                     .field("openingStock", part.getOpeningStock(), in.openingStock()).by(me.id()).save();

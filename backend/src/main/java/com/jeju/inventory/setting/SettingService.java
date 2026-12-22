@@ -76,7 +76,7 @@ public class SettingService implements ApplicationRunner {
     }
 
     public record SettingView(String key, String value, String defaultValue, SettingKey.Type type,
-                              boolean serverAdminOnly, String description, Long updatedBy, Instant updatedAt) {
+                              SettingKey.Group group, String description, Long updatedBy, Instant updatedAt) {
     }
 
     @Transactional(readOnly = true)
@@ -84,7 +84,7 @@ public class SettingService implements ApplicationRunner {
         return Arrays.stream(SettingKey.values()).map(key -> {
             Setting s = repository.findById(key.key()).orElse(null);
             return new SettingView(key.key(), s == null ? key.defaultValue() : s.getValue(), key.defaultValue(),
-                    key.type(), key.serverAdminOnly(), key.description(),
+                    key.type(), key.group(), key.description(),
                     s == null ? null : s.getUpdatedBy(), s == null ? null : s.getUpdatedAt());
         }).toList();
     }
@@ -95,9 +95,6 @@ public class SettingService implements ApplicationRunner {
         SettingKey key = SettingKey.fromKey(rawKey);
         if (key == null) {
             throw ApiException.notFound("설정 항목");
-        }
-        if (key.serverAdminOnly() && !user.serverAdmin()) {
-            throw ApiException.forbidden("AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.");
         }
         String normalized = value == null ? "" : value.trim();
         validate(key, normalized);

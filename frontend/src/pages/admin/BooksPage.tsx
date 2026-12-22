@@ -640,6 +640,8 @@ export function SettlementRedirect() {
 function SummaryTab({ data }: { data: SettlementData }) {
   const inQty = data.rows.reduce((s, r) => s + r.inQty, 0)
   const outQty = data.rows.reduce((s, r) => s + r.outQty, 0)
+  /** 재고 조정이 있는 기간에만 조정 열을 보임(시작 + 입고 − 출고 + 조정 = 끝) */
+  const hasAdjusted = data.rows.some((r) => r.adjustedQty !== 0)
   return (
     <>
       <Tiles>
@@ -684,6 +686,11 @@ function SummaryTab({ data }: { data: SettlementData }) {
                       <th scope="col" className="num">
                         출고
                       </th>
+                      {hasAdjusted && (
+                        <th scope="col" className="num">
+                          조정
+                        </th>
+                      )}
                       <th scope="col" className="num">
                         끝
                       </th>
@@ -700,6 +707,7 @@ function SummaryTab({ data }: { data: SettlementData }) {
                         <td className="num muted">{formatNumber(r.startQty)}</td>
                         <td className="num">{formatNumber(r.inQty)}</td>
                         <td className="num">{formatNumber(r.outQty)}</td>
+                        {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
                         <td className="num">
                           <b>{formatNumber(r.endQty)}</b>
                         </td>

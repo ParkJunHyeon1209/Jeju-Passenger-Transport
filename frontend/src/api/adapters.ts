@@ -7,10 +7,12 @@
  * 그 값이 없는 예전 응답일 때만 공급가액에 10%를 더함.
  */
 import { supplyTotal, withVat } from '@/lib/money'
-import { DOCUMENT_WARNING_CODES, isLongSetting, POWERTRAIN_LABEL } from '@/types/domain'
+import { DOCUMENT_WARNING_CODES, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
+  UserAccount,
   Alias,
   StockHistory,
+  StockMovement,
   ClosingDay,
   ClosingResult,
   CurrentShift,
@@ -31,7 +33,9 @@ import type {
   Vendor,
 } from '@/types/domain'
 import type {
+  UserResponse,
   StockHistoryDto,
+  StockHistoryEntryDto,
   AdminDocumentDetail,
   AdminItemView,
   AliasView,
@@ -70,7 +74,14 @@ export const toUser = (u: MeResponse): User => ({
   email: u.email,
   role: u.role,
   shiftType: u.shiftType,
-  isServerAdmin: u.serverAdmin,
+})
+
+export const toUserAccount = (u: UserResponse): UserAccount => ({
+  ...toUser(u),
+  active: u.active,
+  locked: u.locked,
+  passwordSet: u.passwordSet,
+  passwordTemporary: u.passwordTemporary,
 })
 
 /* ---------- 재고 ---------- */
@@ -84,11 +95,37 @@ export const toStockItem = (s: StockRow): StockItem => ({
   opening: s.opening,
   confirmedIn: s.confirmedIn,
   confirmedOut: s.confirmedOut,
+  adjusted: s.adjusted,
   onHand: s.onHand,
   safetyStock: s.safetyStock,
   status: s.status,
   active: s.active,
 })
+
+function toStockMovement(e: StockHistoryEntryDto): StockMovement {
+  const common = { approvedAt: e.approvedAt, quantity: e.quantity, balance: e.balanceAfter }
+  if (e.direction == null || e.documentId == null)
+    return { ...common, direction: null, reason: e.reason ?? '', adjustedBy: e.adjustedBy ?? '' }
+  return {
+    ...common,
+    documentId: e.documentId,
+    docNo: e.docNo ?? '',
+    direction: e.direction,
+    docDate: e.docDate,
+    vendorName: e.vendorName,
+    plateNo: e.plateNo,
+    amount:
+      e.direction !== 'IN'
+        ? null
+        : e.amountWithVat != null
+          ? e.amountWithVat
+          : e.unitPrice == null
+            ? null
+            : e.vatIncluded
+              ? e.quantity * e.unitPrice
+              : toTotal(e.quantity * e.unitPrice),
+  }
+}
 
 /** 품목 입출고 내역 한 페이지 */
 export const toStockHistory = (h: StockHistoryDto): StockHistory => ({
@@ -102,31 +139,12 @@ export const toStockHistory = (h: StockHistoryDto): StockHistory => ({
   endBalance: h.endBalance,
   inQuantity: h.inQuantity,
   outQuantity: h.outQuantity,
+  adjustedQuantity: h.adjustedQuantity,
   inAmount: totalOf(h.inAmountWithVat, h.inAmount) ?? 0,
   totalCount: h.totalCount,
   page: h.page,
   size: h.size,
-  movements: h.entries.map((e) => ({
-    documentId: e.documentId,
-    docNo: e.docNo,
-    direction: e.direction,
-    docDate: e.docDate,
-    approvedAt: e.approvedAt,
-    vendorName: e.vendorName,
-    plateNo: e.plateNo,
-    quantity: e.quantity,
-    amount:
-      e.direction !== 'IN'
-        ? null
-        : e.amountWithVat != null
-          ? e.amountWithVat
-          : e.unitPrice == null
-            ? null
-            : e.vatIncluded
-              ? e.quantity * e.unitPrice
-              : toTotal(e.quantity * e.unitPrice),
-    balance: e.balanceAfter,
-  })),
+  movements: h.entries.map(toStockMovement),
 })
 
 /* ---------- 문서 ---------- */
@@ -402,6 +420,7 @@ export const toSettlement = (s: Settlement): SettlementData => ({
     startQty: p.start,
     inQty: p.in,
     outQty: p.out,
+    adjustedQty: p.adjusted,
     endQty: p.end,
     inAmount: withVat(p.inAmount),
     inSupply: p.inAmount,
@@ -475,20 +494,17 @@ export const toPartKind = (k: PartKindView): PartKind => ({ id: k.id, name: k.na
 export const toPart = (p: PartView): Part => ({ id: p.id, code: p.code, name: p.name, kindName: p.kindName })
 
 export const toSetting = (s: SettingView): SettingItem => {
-  const long = isLongSetting(s)
+  // 서버 설명은 "이름. 자세한 설명" 모양. 첫 문장만 이름으로 씀
+  const end = s.description.indexOf('. ')
   return {
     key: s.key,
-    label: s.description,
+    label: end < 0 ? s.description : s.description.slice(0, end),
     value: s.value,
     type: s.type,
     defaultValue: s.defaultValue,
-    serverAdminOnly: s.serverAdminOnly,
-    // 긴 값(JSON·프롬프트)은 기본값을 그대로 적으면 화면을 덮으므로 바뀌었는지만 표시
-    description:
-      s.value === s.defaultValue
-        ? `${s.key} · 기본값`
-        : long
-          ? `${s.key} · 기본값에서 바뀜`
-          : `${s.key} · 기본값 ${s.defaultValue}`,
+    group: s.group,
+    description: end < 0 ? '' : s.description.slice(end + 2),
+    // 비어 있으면 서버가 기본값을 씀
+    changed: s.value !== '' && s.value !== s.defaultValue,
   }
 }

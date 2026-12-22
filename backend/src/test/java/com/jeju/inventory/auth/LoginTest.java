@@ -62,13 +62,15 @@ class LoginTest {
     @AfterEach
     void resetClock() {
         clock.reset();
+        // 서버 관리자는 한 명이어야 하므로 시험에서 만든 사람은 되돌린다
+        jdbc.sql("UPDATE users SET role = 'ADMIN' WHERE role = 'SERVER_ADMIN' AND email LIKE 'login-test-%'").update();
     }
 
     // ───────────── 들어가지는 길 ─────────────
 
     @Test
     void 정비원은_임시_비밀번호를_바꾼_뒤_비밀번호만으로_들어온다() throws Exception {
-        Admin admin = admin();
+        Admin admin = admin(Role.SERVER_ADMIN);
         User mech = user(Role.MECHANIC);
         String temp = issueTemp(admin, mech);
 
@@ -128,8 +130,8 @@ class LoginTest {
     // ───────────── 잠금 ─────────────
 
     @Test
-    void 다섯_번_틀리면_잠기고_시간이_지나도_관리팀이_풀어야_들어온다() throws Exception {
-        Admin admin = admin();
+    void 다섯_번_틀리면_잠기고_시간이_지나도_서버_관리자가_풀어야_들어온다() throws Exception {
+        Admin admin = admin(Role.SERVER_ADMIN);
         User mech = ready(Role.MECHANIC);
         for (int i = 1; i <= 4; i++) {
             assertThat(login(mech, "wrong-" + i, 401).get("code").asText()).isEqualTo("LOGIN_FAILED");
@@ -207,8 +209,8 @@ class LoginTest {
     }
 
     @Test
-    void 다른_관리팀의_인증_앱을_풀면_다음_로그인에서_다시_등록한다() throws Exception {
-        Admin admin = admin();
+    void 서버_관리자가_관리팀의_인증_앱을_풀면_다음_로그인에서_다시_등록한다() throws Exception {
+        Admin admin = admin(Role.SERVER_ADMIN);
         Admin other = admin();
         MockHttpSession session = loginAdmin(admin);
         call(session, "/api/auth/otp/reset/" + other.user.getId(), Map.of(), 200);
@@ -226,7 +228,7 @@ class LoginTest {
         assertThat(call(new MockHttpSession(), "login",
                 Map.of("email", "nobody@example.com", "password", PASSWORD), 401).get("code").asText())
                 .isEqualTo("EMAIL_NOT_REGISTERED");
-        Admin admin = admin();
+        Admin admin = admin(Role.SERVER_ADMIN);
         User mech = ready(Role.MECHANIC);
         mvc.perform(put("/api/users/" + mech.getId() + "/active").session(loginAdmin(admin)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}")).andExpect(status().isOk());
@@ -249,7 +251,7 @@ class LoginTest {
     @Test
     void 임시_비밀번호는_72시간이_지나면_쓸_수_없다() throws Exception {
         User mech = user(Role.MECHANIC);
-        String temp = issueTemp(admin(), mech);
+        String temp = issueTemp(admin(Role.SERVER_ADMIN), mech);
         clock.advance(Duration.ofHours(73));
         assertThat(login(mech, temp, 401).get("code").asText()).isEqualTo("TEMP_PASSWORD_EXPIRED");
     }
@@ -257,7 +259,7 @@ class LoginTest {
     @Test
     void 쉽게_맞힐_수_있는_비밀번호는_정할_수_없다() throws Exception {
         User mech = user(Role.MECHANIC);
-        String temp = issueTemp(admin(), mech);
+        String temp = issueTemp(admin(Role.SERVER_ADMIN), mech);
         MockHttpSession session = new MockHttpSession();
         call(session, "login", Map.of("email", mech.getEmail(), "password", temp), 200);
         String id = mech.getEmail().substring(0, mech.getEmail().indexOf('@'));
@@ -281,7 +283,7 @@ class LoginTest {
     @Test
     void 비밀번호와_코드_원문은_DB와_목록_응답_어디에도_남지_않는다() throws Exception {
         User mech = user(Role.MECHANIC);
-        Admin admin = admin();
+        Admin admin = admin(Role.SERVER_ADMIN); // 사용자 목록 전체를 보는 사람
         String temp = issueTemp(admin, mech);
         String usersText = String.join("\n", jdbc.sql("SELECT u::text FROM users u").query(String.class).list());
         String auditText = String.join("\n", jdbc.sql("SELECT a::text FROM audit_logs a").query(String.class).list());
@@ -309,7 +311,7 @@ class LoginTest {
     }
 
     private User user(Role role) {
-        return users.save(new User("로그인 시험", "login-test-" + SEQ.incrementAndGet() + "@example.com", role, false, null));
+        return users.save(new User("로그인 시험", "login-test-" + SEQ.incrementAndGet() + "@example.com", role, null));
     }
 
     /** 비밀번호를 이미 정한 사용자. */
@@ -323,7 +325,11 @@ class LoginTest {
     }
 
     private Admin admin() throws Exception {
-        User user = ready(Role.ADMIN);
+        return admin(Role.ADMIN);
+    }
+
+    private Admin admin(Role role) throws Exception {
+        User user = ready(role);
         MockHttpSession session = new MockHttpSession();
         assertThat(call(session, "login", credentials(user), 200).get("next").asText()).isEqualTo("OTP_SETUP");
         return registerOtp(session, user);

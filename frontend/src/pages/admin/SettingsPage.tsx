@@ -1,216 +1,178 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
+import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserCreateDialog } from '@/components/domain/SettingsDialogs'
+import { HandOverDialog, TemporaryPasswordDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
-import { Loading } from '@/components/ui/States'
+import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
+import { Tabs } from '@/components/ui/Tabs'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { isLongSetting, SHIFT_LABEL, type SettingItem } from '@/types/domain'
+import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/types/domain'
 
-const Grid = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+type Tab = 'users' | 'system'
 
-  ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
-  }
-`
+type AccountAction = 'unlock' | 'password' | 'handOver'
 
-const SettingList = styled.dl`
-  margin: 0;
-
-  div {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    align-items: start;
-    gap: 2px 12px;
-    padding: 12px 0;
-    border-top: 1px solid ${({ theme }) => theme.colors.border};
-  }
-
-  div:first-of-type {
-    border-top: none;
-    padding-top: 0;
-  }
-
-  dt {
-    font-weight: 600;
-  }
-
-  dd {
-    margin: 0;
-    max-width: 240px;
-    font-weight: 700;
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-
-  small {
-    grid-column: 1 / -1;
-    ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textMuted};
-  }
-
-  /* 긴 값(판독 결과 JSON, AI 프롬프트): 이름·키 아래에 전체 폭으로 펼침 */
-  div.long {
-    grid-template-columns: 1fr auto;
-  }
-
-  div.long dd {
-    order: 3;
-    max-width: none;
-    margin-top: 6px;
-    text-align: left;
-  }
-`
-
-const LongValue = styled.pre`
-  margin: 0;
-  max-height: 220px;
-  overflow: auto;
-  padding: 10px 12px;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius.sm};
-  background: ${({ theme }) => theme.colors.surface};
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  ${({ theme }) => theme.typography.caption}
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-`
-
-/** JSON이면 들여쓰기해 읽기 쉽게, 아니면(프롬프트 등) 그대로 */
-function prettyValue(value: string, type: string) {
-  if (type !== 'JSON') return value
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2)
-  } catch {
-    return value
-  }
+/** 로그인할 수 있는 상태인지. 문제가 없으면 배지 없이 글자만 */
+function AccountStatus({ user }: { user: UserAccount }) {
+  if (!user.active) return <Badge>사용 중지</Badge>
+  if (user.locked) return <Badge tone="danger">잠김</Badge>
+  if (!user.passwordSet) return <Badge tone="warning">비밀번호 없음</Badge>
+  if (user.passwordTemporary) return <Badge tone="info">임시 비밀번호</Badge>
+  return <span className="muted">정상</span>
 }
 
-/** A-14 사용자, A-15 설정값 */
-export function SettingsPage() {
+/** 계정 관리 버튼. 자기 계정은 여기서 다루지 않음(비밀번호 분실은 복구 코드로 해결) */
+function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
+  const myId = useAuthStore((s) => s.user?.id)
+  if (user.id === myId || !user.active) return null
+  const canSignIn = !user.locked && user.passwordSet && !user.passwordTemporary
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
+      {user.locked && (
+        <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
+          잠금 해제
+        </Button>
+      )}
+      {user.role === 'ADMIN' && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!canSignIn}
+          title={canSignIn ? undefined : '비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다.'}
+          aria-label={`${user.name}에게 서버 관리자 넘기기`}
+          onClick={() => onAction('handOver')}
+        >
+          관리자 넘기기
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" aria-label={`${user.name} 임시 비밀번호 발급`} onClick={() => onAction('password')}>
+        임시 비밀번호
+      </Button>
+    </div>
+  )
+}
+
+const ACCOUNT_DIALOG = { unlock: UnlockDialog, password: TemporaryPasswordDialog, handOver: HandOverDialog }
+
+/** A-14 사용자 */
+function UsersCard() {
   const users = useUsersQuery()
+  const [adding, setAdding] = useState(false)
+  const [target, setTarget] = useState<{ action: AccountAction; user: UserAccount } | null>(null)
+  const AccountDialog = target && ACCOUNT_DIALOG[target.action]
+
+  return (
+    <Card>
+      <CardHeader
+        title="사용자"
+        actions={
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
+            사용자 추가
+          </Button>
+        }
+      />
+      <CardBody>
+        {users.isPending ? (
+          <Loading />
+        ) : users.error ? (
+          <ErrorState error={users.error} onRetry={() => users.refetch()} />
+        ) : (
+          <TableWrap>
+            <Table>
+              <caption className="sr-only">사용자</caption>
+              <thead>
+                <tr>
+                  <th scope="col">이름</th>
+                  <th scope="col">역할</th>
+                  <th scope="col">계정 상태</th>
+                  <th scope="col">
+                    <span className="sr-only">계정 관리</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.data.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <b>{u.name}</b>
+                      <div className="muted">{u.email}</div>
+                    </td>
+                    <td>
+                      {u.role === 'SERVER_ADMIN' ? (
+                        <Badge tone="warning" icon="settings">
+                          {ROLE_LABEL[u.role]}
+                        </Badge>
+                      ) : (
+                        ROLE_LABEL[u.role]
+                      )}
+                      {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
+                    </td>
+                    <td>
+                      <AccountStatus user={u} />
+                    </td>
+                    <td>
+                      <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </CardBody>
+      {adding && <UserCreateDialog onClose={() => setAdding(false)} />}
+      {AccountDialog && <AccountDialog user={target.user} onClose={() => setTarget(null)} />}
+    </Card>
+  )
+}
+
+/** A-15 운영 설정 */
+function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (group: string) => void }) {
   const settings = useSettingsQuery()
-  const isServerAdmin = useAuthStore((s) => s.user?.isServerAdmin ?? false)
-  const [addingUser, setAddingUser] = useState(false)
   const [editing, setEditing] = useState<SettingItem | null>(null)
 
-  /** 줄 끝 수정 버튼. AI 연결 설정은 서버 관리 담당만 바꿀 수 있음 */
-  const editButton = (s: SettingItem) => {
-    const locked = s.serverAdminOnly && !isServerAdmin
-    return (
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="edit"
-        onClick={() => setEditing(s)}
-        disabled={locked}
-        title={locked ? 'AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.' : undefined}
-        aria-label={`${s.label} 수정`}
-      >
-        수정
-      </Button>
-    )
-  }
+  if (settings.isPending) return <Loading />
+  if (settings.error) return <ErrorState error={settings.error} onRetry={() => settings.refetch()} />
+  return (
+    <>
+      <SettingsBrowser settings={settings.data} selected={group} onSelect={onGroup} onEdit={setEditing} />
+      {editing && <SettingEditDialog setting={editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+/** 설정(서버 관리자 전용): 사용자, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+export function SettingsPage() {
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
 
   return (
     <>
       <PageHeader title="설정" />
-      <Grid>
-        <Card>
-          <CardHeader
-            title="사용자"
-            actions={
-              <Button size="sm" variant="primary" icon="plus" onClick={() => setAddingUser(true)}>
-                사용자 추가
-              </Button>
-            }
-          />
-          <CardBody>
-            {users.isPending ? (
-              <Loading />
-            ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">사용자</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">이름</th>
-                      <th scope="col">역할</th>
-                      <th scope="col">근무</th>
-                      <th scope="col">이메일</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.data?.map((u) => (
-                      <tr key={u.id}>
-                        <td>
-                          <b>{u.name}</b>
-                        </td>
-                        <td>
-                          {u.role === 'ADMIN' ? '관리팀' : '정비원'}
-                          {u.isServerAdmin && (
-                            <>
-                              {' '}
-                              <Badge tone="warning" icon="settings">
-                                서버 관리
-                              </Badge>
-                            </>
-                          )}
-                        </td>
-                        <td className="muted">{u.shiftType ? SHIFT_LABEL[u.shiftType] : '-'}</td>
-                        <td className="muted">{u.email}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader title="운영 설정" />
-          <CardBody>
-            {settings.isPending ? (
-              <Loading />
-            ) : (
-              <SettingList>
-                {settings.data?.map((s) =>
-                  isLongSetting(s) ? (
-                    <div key={s.key} className="long">
-                      <dt>{s.label}</dt>
-                      {editButton(s)}
-                      <small>{s.description}</small>
-                      <dd>
-                        <LongValue tabIndex={0} aria-label={`${s.label} 값`}>
-                          {prettyValue(s.value, s.type)}
-                        </LongValue>
-                      </dd>
-                    </div>
-                  ) : (
-                    <div key={s.key}>
-                      <dt>{s.label}</dt>
-                      <dd>{s.value || '-'}</dd>
-                      {editButton(s)}
-                      <small>{s.description}</small>
-                    </div>
-                  ),
-                )}
-              </SettingList>
-            )}
-          </CardBody>
-        </Card>
-      </Grid>
-      {addingUser && <UserCreateDialog onClose={() => setAddingUser(false)} />}
-      {editing && <SettingEditDialog setting={editing} onClose={() => setEditing(null)} />}
+      <div style={{ marginBottom: 16 }}>
+        <Tabs<Tab>
+          label="설정"
+          value={tab}
+          onChange={(v) => setParams({ tab: v }, { replace: true })}
+          items={[
+            { value: 'users', label: '사용자' },
+            { value: 'system', label: '운영 설정' },
+          ]}
+        />
+      </div>
+      {tab === 'users' ? (
+        <UsersCard />
+      ) : (
+        <SystemSettings
+          group={params.get('group')}
+          onGroup={(group) => setParams({ tab: 'system', group }, { replace: true })}
+        />
+      )}
     </>
   )
 }

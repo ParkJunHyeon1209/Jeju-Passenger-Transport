@@ -3,6 +3,7 @@ import { Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { Button, LinkButton } from '@/components/ui/Button'
 import { HOME_BY_ROLE, useSession } from '@/hooks/useSession'
 import { Brand } from './Brand'
+import { ROLE_LABEL } from '@/types/domain'
 
 const Shell = styled.div`
   min-height: 100vh;
@@ -80,7 +81,7 @@ export function PublicLayout() {
               {user ? (
                 <>
                   <Who>
-                    {user.name} 님 · {user.role === 'ADMIN' ? '관리팀' : '정비팀'}
+                    {user.name} 님 · {user.role === 'MECHANIC' ? '정비팀' : ROLE_LABEL[user.role]}
                   </Who>
                   <LinkButton to={HOME_BY_ROLE[user.role]} size="sm">
                     내 화면

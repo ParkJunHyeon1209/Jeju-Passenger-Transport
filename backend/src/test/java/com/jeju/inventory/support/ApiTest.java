@@ -63,7 +63,7 @@ public abstract class ApiTest {
 
     protected User user(Role role) {
         return users.save(new User("시험 " + SEQ.incrementAndGet(), "api-test-" + getClass().getSimpleName().toLowerCase()
-                + "-" + SEQ.get() + "@example.com", role, false, role == Role.MECHANIC ? ShiftType.DAY : null));
+                + "-" + SEQ.get() + "@example.com", role, role == Role.MECHANIC ? ShiftType.DAY : null));
     }
 
     protected MockHttpSession login(User user) throws Exception {
@@ -79,6 +79,11 @@ public abstract class ApiTest {
 
     protected MockHttpSession admin() throws Exception {
         return login(user(Role.ADMIN));
+    }
+
+    /** 가상 데이터의 서버 관리자(admin.a). 한 명뿐이라 새로 만들지 않는다. */
+    protected MockHttpSession serverAdmin() throws Exception {
+        return login(users.findByEmail("admin.a@example.com").orElseThrow());
     }
 
     protected MockHttpSession mechanic() throws Exception {
