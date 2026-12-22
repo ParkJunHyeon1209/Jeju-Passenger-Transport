@@ -205,17 +205,13 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
   const [name, setName] = useState(row.partName)
   const [unit, setUnit] = useState(row.unit)
   const [safety, setSafety] = useState(String(row.safetyStock))
-  const [opening, setOpening] = useState(String(row.opening))
-  const moved = row.confirmedIn > 0 || row.confirmedOut > 0
 
   const build = (): MasterUpdate | string => {
     const safetyStock = toNumber(safety)
-    const openingStock = toNumber(opening)
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!unit.trim()) return '단위를 입력해 주세요.'
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
-    if (!(openingStock >= 0)) return '기초재고는 0 이상 숫자로 입력해 주세요.'
-    return { type: 'parts', id: row.partId, name: name.trim(), unit: unit.trim(), safetyStock, openingStock }
+    return { type: 'parts', id: row.partId, name: name.trim(), unit: unit.trim(), safetyStock }
   }
 
   return (
@@ -233,21 +229,10 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
         <Field label="단위">
           <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
         </Field>
-        <Field label="기초재고">
-          <Input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={opening}
-            onChange={(e) => setOpening(e.target.value)}
-            disabled={moved}
-          />
-        </Field>
         <Field label="안전재고">
           <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
         </Field>
       </Grid2>
-      {moved && <Hint>확정된 입출고가 있는 부품이라 기초재고는 바꿀 수 없습니다.</Hint>}
     </Form>
   )
 }
@@ -537,7 +522,6 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [typeIds, setTypeIds] = useState<number[]>([])
   const [yearFrom, setYearFrom] = useState('')
   const [yearTo, setYearTo] = useState('')
-  const [opening, setOpening] = useState('0')
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
   const needsTypes = scope === 'TYPE' || scope === 'TYPE_YEAR'
@@ -571,10 +555,8 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         if (y != null && (!Number.isInteger(y) || y < 1990 || y > maxYear)) return `연식은 1990~${maxYear} 사이로 입력해 주세요.`
       if (from != null && to != null && from > to) return '연식 시작이 끝보다 늦습니다.'
     }
-    const openingStock = toNumber(opening)
     const safetyStock = toNumber(safety)
     const lastPrice = toOptional(price)
-    if (!(openingStock >= 0)) return '기초재고는 0 이상 숫자로 입력해 주세요.'
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
     if (lastPrice != null && !(lastPrice >= 0)) return '기준단가는 0 이상 숫자로 입력해 주세요.'
     return {
@@ -589,7 +571,6 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       vehicleTypeIds: needsTypes ? typeIds : [],
       unit: unit.trim(),
       safetyStock,
-      openingStock,
       lastPrice,
     }
   }
@@ -675,9 +656,6 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         </Grid2>
       )}
       <Grid2>
-        <Field label="기초재고">
-          <Input type="number" min={0} inputMode="numeric" value={opening} onChange={(e) => setOpening(e.target.value)} />
-        </Field>
         <Field label="안전재고">
           <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
         </Field>

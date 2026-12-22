@@ -648,7 +648,7 @@ export function useUpdateSettingMutation() {
 /** 기준 정보 한 줄 수정. 백엔드 PUT /master/{type}/{id} (항목마다 바꿀 수 있는 칸이 다름) */
 export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
-  | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number; openingStock: number }
+  | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; id: number; name: string }
 
@@ -689,7 +689,6 @@ export type MasterCreate =
       vehicleTypeIds: number[]
       unit: string
       safetyStock: number
-      openingStock: number
       lastPrice: number | null
     }
   | { type: 'vehicles'; plateNo: string; vehicleTypeId: number; modelYear: number }

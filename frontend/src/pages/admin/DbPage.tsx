@@ -199,9 +199,6 @@ export function DbPage() {
                         <th scope="col">부품종류</th>
                         <th scope="col">단위</th>
                         <th scope="col" className="num">
-                          기초재고
-                        </th>
-                        <th scope="col" className="num">
                           안전재고
                         </th>
                         <th scope="col">상태</th>
@@ -217,7 +214,6 @@ export function DbPage() {
                           <td>{p.partName}</td>
                           <td>{p.partKind}</td>
                           <td className="muted">{p.unit}</td>
-                          <td className="num">{formatNumber(p.opening)}</td>
                           <td className="num">{formatNumber(p.safetyStock)}</td>
                           <td>
                             <Active active={p.active} />
