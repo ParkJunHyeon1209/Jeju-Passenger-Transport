@@ -242,8 +242,14 @@ class MasterAndFileTest extends ApiTest {
         MockHttpSession admin = admin();
         long failed = register(mechanic(), "IN");
         jdbc.sql("UPDATE documents SET read_status = 'FAILED' WHERE id = :id").param("id", failed).update();
-        long unknown = register(mechanic(), "OUT");
+        MockHttpSession mech = mechanic();
+        long unknown = register(mech, "OUT");
+        // 차량만 지우면 줄은 차량으로 정한 코드 그대로라, 앞선 테스트가 별칭을 배워 두면 승인할 수 있는 서류가 되어
+        // 확인 목록에서 빠진다(공용소모품 출고, #76). 실제처럼 차량 없이 코드를 다시 정해 차량 미확인 줄을 만든다
+        call(post("/api/documents/mine/" + unknown + "/confirm"), mech, Map.of(), 200);
         jdbc.sql("UPDATE documents SET vehicle_id = NULL WHERE id = :id").param("id", unknown).update();
+        long version = read(admin, "/api/documents/" + unknown).get("version").asLong();
+        call(post("/api/documents/" + unknown + "/reresolve"), admin, Map.of("version", version), 200);
         Map<Long, String> reasons = new HashMap<>();
         read(admin, "/api/report/warnings").get("documents")
                 .forEach(d -> reasons.put(d.at("/document/id").asLong(), d.get("reason").asText()));
