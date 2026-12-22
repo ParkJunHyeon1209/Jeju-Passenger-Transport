@@ -41,19 +41,6 @@ export function useSession() {
     return result
   }
 
-  /**
-   * 첫 화면의 정비팀·관리팀 버튼: 이미 그 역할로 로그인했으면 바로 이동하고 true를 돌려줌.
-   * 아니면 false를 돌려주고, 화면(LandingPage)이 ‘로그인 후 이용해주세요’ 창을 띄움.
-   */
-  const enterAs = (role: Role): boolean => {
-    if (user?.role !== role) return false
-    navigate(HOME_BY_ROLE[role])
-    return true
-  }
-
-  /** 안내 창의 ‘확인’: 로그인 화면으로 보내고, 로그인하면 고른 화면으로 돌아옴 */
-  const goLogin = (role: Role) => navigate(`/login?next=${encodeURIComponent(HOME_BY_ROLE[role])}`)
-
   const signOut = async () => {
     await logout.mutateAsync().catch(() => undefined)
     // 지우면 보호된 화면(RequireRole)이 첫 화면으로 보냄
@@ -61,5 +48,5 @@ export function useSession() {
     client.clear()
   }
 
-  return { user, signIn, finish, enterAs, goLogin, signOut, signingIn: login.isPending }
+  return { user, signIn, finish, signOut, signingIn: login.isPending }
 }
