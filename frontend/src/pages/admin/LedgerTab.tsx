@@ -7,6 +7,7 @@ import { AdjustQty } from "@/components/domain/Move";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { Segmented } from "@/components/ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
 import { Table, TableWrap } from "@/components/ui/Table";
 import { formatNumber, formatWon } from "@/lib/format";
@@ -100,8 +101,9 @@ const Filters = styled.div`
   }
 `;
 
-/** 표 안에서만 세로·가로 스크롤 → 머리줄·합계줄과 앞 4칸(품명까지)이 붙어 있음 */
+/** 표 안에서만 세로 스크롤 → 머리줄·합계줄이 붙어 있음. 칸 너비는 창이 아니라 이 상자의 폭을 봄(나란히 보기 포함) */
 const Scroll = styled.div`
+  container-type: inline-size;
   max-height: calc(100vh - 240px - ${({ theme }) => theme.layout.pageTabsHeight});
   min-height: 320px;
   overflow: auto;
@@ -113,236 +115,296 @@ const Scroll = styled.div`
   ${thinScrollbar}
 `;
 
-/** 대장 칸: 머리줄 이름, 너비, 정렬, 그리는 법. 앞 4칸(pin)은 가로로 넘겨도 고정(좁은 화면은 품명만). 고정 폭을 줄이려고 품번은 품명 뒤에 둠(인쇄·CSV는 현장 대장 순서) */
+/** 가로로 넘치지 않게 열을 셋으로 나눠 봄. 인쇄·CSV는 현장 대장의 모든 칸 */
+type View = "qty" | "price" | "use";
+
+const VIEW_LABEL: Record<View, string> = {
+  qty: "수량",
+  price: "금액",
+  use: "사용처",
+};
+
 interface Column {
   key: string;
   label: string;
-  width: number;
+  /** 표가 넓을 때 칸 너비(grid 값) */
+  width: string;
+  /** 표가 좁을 때 칸 너비. null이면 숨김 */
+  narrow: string | null;
   align?: "right" | "center";
   /** 칸 이름에 마우스를 올리면 나오는 설명 */
   hint?: string;
-  pin?: boolean;
-  /** 글이 넘치면 한 줄로 자르고 마우스를 올리면 전체 */
-  clip?: boolean;
-  /** 여러 줄로 감쌈(품명) */
+  /** 여러 줄로 감쌈 */
   wrap?: boolean;
   cell: (r: LedgerRow) => ReactNode;
-  /** 마우스를 올리면 나오는 칸 전체 글(잘리는 칸) */
+  /** 마우스를 올리면 나오는 글 */
   cellTitle?: (r: LedgerRow) => string | undefined;
 }
 
-const COLUMNS: Column[] = [
+/** 어느 보기에서나 왼쪽에 있는 칸 */
+const BASE_COLUMNS: Column[] = [
   {
     key: "seq",
     label: "순번",
-    width: 44,
+    width: "44px",
+    narrow: null,
     align: "center",
-    pin: true,
     cell: (r) => r.seq,
   },
-  { key: "day", label: "입고일자", width: 104, pin: true, cell: formatInDay },
   {
-    key: "vendor",
-    label: "업체명",
-    width: 120,
-    pin: true,
-    clip: true,
-    cell: (r) => r.vendorName || "-",
-    cellTitle: (r) => r.vendorName || undefined,
-  },
-  {
-    key: "name",
-    label: "품명",
-    width: 220,
-    pin: true,
+    key: "day",
+    label: "일자 · 업체",
+    hint: "입고일자와 업체명",
+    width: "116px",
+    narrow: "88px",
     wrap: true,
     cell: (r) => (
       <>
-        {r.name}
-        {r.rawName && <small>서류 이름: {r.rawName}</small>}
-        {r.partCode && <small>{r.partCode}</small>}
+        <span>{formatInDay(r)}</span>
+        {r.vendorName && <small>{r.vendorName}</small>}
       </>
     ),
   },
   {
-    key: "partNo",
-    label: "품번",
-    width: 132,
-    clip: true,
-    cell: (r) => r.partNo || "-",
-    cellTitle: (r) => r.partNo || undefined,
-  },
-  {
-    key: "input",
-    label: "적힌 단가",
-    width: 92,
-    align: "right",
-    hint: "서류에 적힌 단가 그대로",
-    cell: (r) => formatNumber(r.inputPrice),
-  },
-  {
-    key: "method",
-    label: "구분",
-    width: 96,
-    hint: "적힌 단가에 부가세가 들어 있는지",
-    cell: (r) => formatVatKind(r) || "-",
-  },
-  {
-    key: "supply",
-    label: "공급가",
-    width: 88,
-    align: "right",
-    hint: "부가세를 뺀 단가",
-    cell: (r) => formatNumber(r.supplyPrice),
-  },
-  {
-    key: "vat",
-    label: "부가세",
-    width: 76,
-    align: "right",
-    cell: (r) => formatNumber(r.vatPrice),
-  },
-  {
-    key: "withVat",
-    label: "포함 단가",
-    width: 92,
-    align: "right",
-    hint: "공급가 + 부가세. 입고액·재고액은 이 단가로 계산",
-    cell: (r) => formatNumber(r.priceWithVat),
-  },
-  {
-    key: "carried",
-    label: "이월",
-    width: 64,
-    align: "right",
-    hint: "기간이 시작될 때 이미 있던 수량",
-    cell: (r) => (r.carriedQty ? formatNumber(r.carriedQty) : ""),
-  },
-  {
-    key: "in",
-    label: "입고량",
-    width: 68,
-    align: "right",
-    cell: (r) => formatNumber(r.inQty),
-  },
-  {
-    key: "out",
-    label: "출고량",
-    width: 68,
-    align: "right",
-    cell: (r) => formatNumber(r.outQty),
-  },
-  {
-    key: "adjusted",
-    label: "조정",
-    width: 64,
-    align: "right",
-    hint: "서버 관리자가 실물에 맞춰 고친 수량. 줄인 수량은 먼저 들어온 것부터 뺌",
-    cell: (r) => (r.adjustedQty ? <AdjustQty value={r.adjustedQty} /> : ""),
-  },
-  {
-    key: "stock",
-    label: "재고량",
-    width: 68,
-    align: "right",
-    hint: "이월 + 입고량 − 출고량 + 조정",
-    cell: (r) => <b>{formatNumber(r.stockQty)}</b>,
-  },
-  {
-    key: "inAmount",
-    label: "입고액",
-    width: 104,
-    align: "right",
-    hint: "포함 단가 × 입고",
-    cell: (r) => formatNumber(r.inAmount),
-  },
-  {
-    key: "stockAmount",
-    label: "재고액",
-    width: 104,
-    align: "right",
-    hint: "포함 단가 × 남은 재고",
-    cell: (r) => formatNumber(r.stockAmount),
-  },
-  {
-    key: "plates",
-    label: "차량번호",
-    width: 150,
-    clip: true,
-    cell: (r) => formatPlates(r.uses, true),
-    cellTitle: (r) => formatPlates(r.uses) || undefined,
-  },
-  {
-    key: "days",
-    label: "사용일자",
-    width: 130,
-    clip: true,
-    cell: (r) => formatUseDays(r.uses),
-    cellTitle: (r) => formatUseDays(r.uses) || undefined,
-  },
-  {
-    key: "source",
-    label: "입고 문서",
-    width: 124,
-    hint: "누르면 원본 입고 서류가 열립니다",
-    cell: (r) =>
-      r.documentId == null ? (
-        "-"
-      ) : (
-        <Link to={`/admin/review/${r.documentId}`} className="doc-no">
-          {r.docNo}
-        </Link>
-      ),
-  },
-  {
-    key: "outDocs",
-    label: "출고 문서",
-    width: 124,
+    key: "name",
+    label: "품명 · 품번",
+    width: "minmax(0, 1.6fr)",
+    narrow: "minmax(0, 1.3fr)",
     wrap: true,
-    hint: "이 줄에서 나간 출고 서류. 누르면 원본이 열립니다",
-    cell: (r) =>
-      r.uses.length === 0
-        ? "-"
-        : outDocuments(r.uses).map((d) => (
-            <Link key={d.id} to={`/admin/review/${d.id}`} className="doc-no">
-              {d.docNo}
-            </Link>
-          )),
+    cell: (r) => (
+      <>
+        <span>{r.name}</span>
+        {r.rawName && <small>서류 이름: {r.rawName}</small>}
+        {r.partNo && <small>품번 {r.partNo}</small>}
+        {r.partCode && <small className="code">{r.partCode}</small>}
+      </>
+    ),
   },
 ];
 
-const TEMPLATE = COLUMNS.map((c) => `${c.width}px`).join(" ");
-/** 고정 칸의 왼쪽 위치(앞 칸 너비 합) */
-const PIN_LEFT = COLUMNS.map((_, i) =>
-  COLUMNS.slice(0, i).reduce((sum, c) => sum + c.width, 0),
-);
-const LAST_PIN = COLUMNS.findLastIndex((c) => c.pin);
+const OUT_COLUMN: Column = {
+  key: "out",
+  label: "출고량",
+  width: "64px",
+  narrow: "50px",
+  align: "right",
+  cell: (r) => formatNumber(r.outQty),
+};
 
-/** div 격자 표. 줄마다 같은 칸 너비(TEMPLATE)라 칸이 세로로 맞음 */
-const Grid = styled.div`
-  width: max-content;
-  min-width: 100%;
+/** 수량 보기는 칸이 적어, 남는 폭을 품명과 나눠 숫자가 오른쪽에 몰리지 않게 함 */
+const QTY_WIDTH = "minmax(72px, 0.4fr)";
+
+const VIEW_COLUMNS: Record<View, Column[]> = {
+  qty: [
+    {
+      key: "carried",
+      label: "이월",
+      width: QTY_WIDTH,
+      narrow: "42px",
+      align: "right",
+      hint: "기간이 시작될 때 이미 있던 수량",
+      cell: (r) => (r.carriedQty ? formatNumber(r.carriedQty) : ""),
+    },
+    {
+      key: "in",
+      label: "입고량",
+      width: QTY_WIDTH,
+      narrow: "50px",
+      align: "right",
+      cell: (r) => formatNumber(r.inQty),
+    },
+    { ...OUT_COLUMN, width: QTY_WIDTH },
+    {
+      key: "adjusted",
+      label: "조정",
+      width: QTY_WIDTH,
+      narrow: "42px",
+      align: "right",
+      hint: "서버 관리자가 실물에 맞춰 고친 수량. 줄인 수량은 먼저 들어온 것부터 뺌",
+      cell: (r) => (r.adjustedQty ? <AdjustQty value={r.adjustedQty} /> : ""),
+    },
+    {
+      key: "stock",
+      label: "재고량",
+      width: QTY_WIDTH,
+      narrow: "50px",
+      align: "right",
+      hint: "이월 + 입고량 − 출고량 + 조정",
+      cell: (r) => <b>{formatNumber(r.stockQty)}</b>,
+    },
+  ],
+  price: [
+    {
+      key: "input",
+      label: "적힌 단가",
+      width: "104px",
+      narrow: "76px",
+      align: "right",
+      hint: "서류에 적힌 단가 그대로. 아래는 그 단가에 부가세가 들어 있는지",
+      wrap: true,
+      cell: (r) => (
+        <>
+          <span>{formatNumber(r.inputPrice)}</span>
+          {r.vatIncluded != null && <small>{formatVatKind(r)}</small>}
+        </>
+      ),
+    },
+    {
+      key: "supply",
+      label: "공급가",
+      width: "92px",
+      narrow: "90px",
+      align: "right",
+      hint: "부가세를 뺀 단가",
+      wrap: true,
+      cell: (r) => (
+        <>
+          <span>{formatNumber(r.supplyPrice)}</span>
+          {r.vatPrice != null && (
+            <small className="narrow-only">
+              부가세 {formatNumber(r.vatPrice)}
+            </small>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "vat",
+      label: "부가세",
+      width: "80px",
+      // 좁으면 공급가 아래에 적음
+      narrow: null,
+      align: "right",
+      cell: (r) => formatNumber(r.vatPrice),
+    },
+    {
+      key: "withVat",
+      label: "포함 단가",
+      width: "92px",
+      narrow: "70px",
+      align: "right",
+      hint: "공급가 + 부가세. 입고액·재고액은 이 단가로 계산",
+      cell: (r) => <b>{formatNumber(r.priceWithVat)}</b>,
+    },
+    {
+      key: "inAmount",
+      label: "입고액",
+      width: "104px",
+      narrow: "84px",
+      align: "right",
+      hint: "포함 단가 × 입고",
+      cell: (r) => formatNumber(r.inAmount),
+    },
+    {
+      key: "stockAmount",
+      label: "재고액",
+      width: "104px",
+      narrow: "84px",
+      align: "right",
+      hint: "포함 단가 × 남은 재고",
+      cell: (r) => formatNumber(r.stockAmount),
+    },
+  ],
+  use: [
+    OUT_COLUMN,
+    {
+      key: "plates",
+      label: "차량번호",
+      width: "minmax(0, 1fr)",
+      narrow: "minmax(0, 1fr)",
+      wrap: true,
+      hint: "여러 대에 나갔으면 괄호 안에 대마다 나간 수량",
+      cell: (r) => <span>{formatPlates(r.uses, true) || "-"}</span>,
+      cellTitle: (r) => formatPlates(r.uses) || undefined,
+    },
+    {
+      key: "days",
+      label: "사용일자",
+      width: "minmax(0, 1fr)",
+      narrow: "minmax(0, 0.8fr)",
+      wrap: true,
+      cell: (r) => <span>{formatUseDays(r.uses) || "-"}</span>,
+    },
+    {
+      key: "source",
+      label: "입고 문서",
+      width: "118px",
+      narrow: "104px",
+      wrap: true,
+      hint: "누르면 원본 입고 서류가 열립니다",
+      cell: (r) =>
+        r.documentId == null ? (
+          "-"
+        ) : (
+          <Link to={`/admin/review/${r.documentId}`}>{r.docNo}</Link>
+        ),
+    },
+    {
+      key: "outDocs",
+      label: "출고 문서",
+      width: "118px",
+      narrow: "104px",
+      wrap: true,
+      hint: "이 줄에서 나간 출고 서류. 누르면 원본이 열립니다",
+      cell: (r) =>
+        r.uses.length === 0
+          ? "-"
+          : outDocuments(r.uses).map((d) => (
+              <Link key={d.id} to={`/admin/review/${d.id}`}>
+                {d.docNo}
+              </Link>
+            )),
+    },
+  ],
+};
+
+const WIDE_QUERY = "@container (min-width: 880px)";
+
+/** div 격자 표. 줄마다 같은 칸 너비라 칸이 세로로 맞음 */
+const Grid = styled.div<{ $columns: Column[] }>`
+  /* 이보다 좁은 나란히 보기에서는 글자가 겹치지 않게 옆으로 밈 */
+  min-width: 540px;
   ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.text};
-`;
 
-const Row = styled.div`
-  display: grid;
-  grid-template-columns: ${TEMPLATE};
+  .row {
+    display: grid;
+    grid-template-columns: ${({ $columns }) =>
+      $columns.flatMap((c) => c.narrow ?? []).join(" ")};
+  }
 
-  &.head {
+  .wide-only {
+    display: none;
+  }
+
+  ${WIDE_QUERY} {
+    .row {
+      grid-template-columns: ${({ $columns }) =>
+        $columns.map((c) => c.width).join(" ")};
+    }
+
+    .wide-only {
+      display: flex;
+    }
+
+    .narrow-only {
+      display: none;
+    }
+  }
+
+  .head {
     position: sticky;
     top: 0;
     z-index: 2;
   }
 
-  &.foot {
+  .foot {
     position: sticky;
     bottom: 0;
     z-index: 2;
   }
 
-  &.body:hover > div {
+  .body:hover > div {
     background: ${({ theme }) => theme.colors.canvas};
   }
 `;
@@ -351,11 +413,19 @@ const Cell = styled.div`
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 8px 6px;
   border-bottom: 1px solid ${({ theme }) => theme.colors.border};
   border-right: 1px solid ${({ theme }) => theme.colors.border};
   background: #fff;
   white-space: nowrap;
+
+  ${WIDE_QUERY} {
+    padding: 8px 10px;
+  }
+
+  &:last-of-type {
+    border-right: none;
+  }
 
   &.right {
     justify-content: flex-end;
@@ -366,35 +436,6 @@ const Cell = styled.div`
     justify-content: center;
   }
 
-  &.pin {
-    position: sticky;
-    z-index: 1;
-  }
-
-  /* 좁은 화면(나란히 보기 등)에서 앞 4칸을 다 고정하면 나머지 칸이 안 보여서 품명만 고정 */
-  &.pin:not(.pin-edge) {
-    ${({ theme }) => theme.breakpoints.mobile} {
-      position: static;
-    }
-  }
-
-  /* 마지막 고정 칸 오른쪽에 굵은 선(넘긴 칸과 구분) */
-  &.pin-edge {
-    box-shadow: 2px 0 0 ${({ theme }) => theme.colors.border};
-
-    ${({ theme }) => theme.breakpoints.mobile} {
-      /* 앞 칸이 고정되지 않으니 맨 왼쪽에 붙임(칸마다 준 style의 left를 덮음) */
-      left: 0 !important;
-    }
-  }
-
-  /* 넘치는 글은 한 줄로 자름(차량번호·사용일자 등) */
-  .ellipsis {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   &.wrap {
     flex-direction: column;
     align-items: flex-start;
@@ -402,10 +443,24 @@ const Cell = styled.div`
     white-space: normal;
     word-break: keep-all;
 
+    /* 칸보다 긴 낱말만 중간에서 끊음 */
+    > * {
+      max-width: 100%;
+    }
+
     small {
       ${({ theme }) => theme.typography.caption}
+      color: ${({ theme }) => theme.colors.textMuted};
+    }
+
+    small.code {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
+  }
+
+  &.wrap.right {
+    align-items: flex-end;
+    text-align: right;
   }
 
   /* 열 이름은 진한 회색, 부품 제목 줄은 옅은 남색으로 나눔 */
@@ -429,34 +484,20 @@ const Cell = styled.div`
     border-bottom: none;
   }
 
+  /* 문서번호(D261206-003)는 고정폭 숫자로 */
   a {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: nowrap;
     color: ${({ theme }) => theme.colors.primary};
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-
-  /* 문서번호(D261206-003)는 고정폭 숫자로 */
-  a.doc-no {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
 `;
 
-function cellClass(c: Column, i: number) {
-  return [
-    c.align,
-    c.pin && "pin",
-    i === LAST_PIN && "pin-edge",
-    c.wrap && "wrap",
-  ]
+const cellClass = (c: Column) =>
+  [c.align, c.wrap && "wrap", c.narrow == null && "wide-only"]
     .filter(Boolean)
     .join(" ");
-}
-
-const pinStyle = (c: Column, i: number) =>
-  c.pin ? { left: PIN_LEFT[i] } : undefined;
 
 /** 합계 줄에 적을 칸(부품 합계·맨 아래 합계) */
 function totalCells(
@@ -539,6 +580,7 @@ export function LedgerTab({
 }: LedgerTabProps) {
   const [query, setQuery] = useState("");
   const [stockOnly, setStockOnly] = useState(false);
+  const [view, setView] = useState<View>("qty");
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -595,6 +637,7 @@ export function LedgerTab({
     .map((g) => ({ ...g, rows: g.rows.filter((r) => visible.has(r)) }))
     .filter((g) => g.rows.length > 0);
   const filtered = rows.length !== ledger.rows.length;
+  const columns = [...BASE_COLUMNS, ...VIEW_COLUMNS[view]];
   const footer: Record<string, ReactNode> = {
     day: filtered ? "찾은 결과 합계" : "합계",
     ...totalCells(sum),
@@ -661,6 +704,18 @@ export function LedgerTab({
       ) : (
         <div>
           <Filters>
+            <Segmented role="group" aria-label="대장 보기">
+              {(["qty", "price", "use"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                >
+                  {VIEW_LABEL[v]}
+                </button>
+              ))}
+            </Segmented>
             <Input
               type="search"
               aria-label="대장 찾기"
@@ -692,82 +747,75 @@ export function LedgerTab({
           ) : (
             <Scroll tabIndex={0}>
               <Grid
+                $columns={columns}
                 role="table"
-                aria-label={`입출고 대장 ${periodLabel}`}
+                aria-label={`입출고 대장 ${periodLabel} ${VIEW_LABEL[view]}`}
                 aria-rowcount={rows.length + groups.length + 2}
               >
-                <Row className="head" role="row">
-                  {COLUMNS.map((c, i) => (
+                <div className="row head" role="row">
+                  {columns.map((c) => (
                     <Cell
                       key={c.key}
                       role="columnheader"
-                      className={cellClass({ ...c, wrap: false }, i)}
-                      style={pinStyle(c, i)}
+                      className={cellClass(c)}
                       title={c.hint}
                     >
                       {c.label}
                     </Cell>
                   ))}
-                </Row>
+                </div>
                 {groups.map((g) => {
                   const cells: Record<string, ReactNode> = {
                     day: "부품 합계",
                     name: (
                       <>
-                        {g.name}
-                        <small>{g.codes || "표준코드 없음"}</small>
+                        <span>{g.name}</span>
+                        <small className="code">{g.codes || "표준코드 없음"}</small>
                       </>
                     ),
                     ...totalCells(g.total),
                   };
                   return (
                     <Fragment key={g.key}>
-                      <Row className="group" role="row">
-                        {COLUMNS.map((c, i) => (
+                      <div className="row group" role="row">
+                        {columns.map((c) => (
                           <Cell
                             key={c.key}
                             role="cell"
-                            className={cellClass(c, i)}
-                            style={pinStyle(c, i)}
+                            className={cellClass(c)}
                           >
                             {cells[c.key]}
                           </Cell>
                         ))}
-                      </Row>
+                      </div>
                       {g.rows.map((r) => (
-                        <Row key={r.key} className="body" role="row">
-                          {COLUMNS.map((c, i) => (
+                        <div key={r.key} className="row body" role="row">
+                          {columns.map((c) => (
                             <Cell
                               key={c.key}
                               role="cell"
-                              className={cellClass(c, i)}
-                              style={pinStyle(c, i)}
+                              className={cellClass(c)}
                               title={c.cellTitle?.(r)}
                             >
-                              {c.clip ? (
-                                <span className="ellipsis">{c.cell(r)}</span>
-                              ) : (
-                                c.cell(r)
-                              )}
+                              {c.cell(r)}
                             </Cell>
                           ))}
-                        </Row>
+                        </div>
                       ))}
                     </Fragment>
                   );
                 })}
-                <Row className="foot" role="row">
-                  {COLUMNS.map((c, i) => (
+                <div className="row foot" role="row">
+                  {columns.map((c) => (
                     <Cell
                       key={c.key}
                       role="cell"
-                      className={cellClass({ ...c, wrap: false }, i)}
-                      style={pinStyle(c, i)}
+                      className={cellClass(c)}
                     >
                       {footer[c.key]}
                     </Cell>
                   ))}
-                </Row>
+                </div>
               </Grid>
             </Scroll>
           )}
