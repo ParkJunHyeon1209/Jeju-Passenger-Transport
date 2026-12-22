@@ -57,6 +57,28 @@ const SortButton = styled.button<{ $active: boolean }>`
   }
 `
 
+/**
+ * growName: 표준품명 열이 남는 폭을 모두 가져가고, 나머지 열은 줄바꿈 없이 내용 폭만 씀.
+ * 자동 표 배치에서는 남는 폭이 모든 열에 나뉘어 숫자 열까지 넓어지므로 이렇게 막음
+ */
+const StockGrid = styled(Table)`
+  &.grow-name {
+    th:not(.name),
+    td:not(.name) {
+      white-space: nowrap;
+    }
+
+    th.name {
+      width: 100%;
+    }
+
+    /* 현재고·안전재고·부족 수량은 예전 폭(72~89px) 수준으로 고정해 화면이 줄어도 좁아지지 않게 */
+    th.num {
+      min-width: 88px;
+    }
+  }
+`
+
 /** 펼치기 표시(줄 맨 앞) */
 const Chevron = styled.td<{ $open: boolean }>`
   width: 28px;
@@ -102,6 +124,8 @@ interface StockTableProps {
   showUnit?: boolean
   /** 부품종류 열. 이미 종류로 묶인 곳(부품종류 탭)에서는 뺌 */
   showKind?: boolean
+  /** 남는 가로 폭을 표준품명 열에만 줌(대시보드). 다른 열은 내용 폭 그대로라 숫자 열 너비가 화면 폭에 따라 늘지 않음 */
+  growName?: boolean
 }
 
 export function StockTable({
@@ -113,6 +137,7 @@ export function StockTable({
   expandable = false,
   showUnit = true,
   showKind = true,
+  growName = false,
 }: StockTableProps) {
   const [sort, setSort] = useState<Sort>(null)
   const [open, setOpen] = useState<Set<number>>(() => new Set())
@@ -167,7 +192,7 @@ export function StockTable({
 
   return (
     <TableWrap>
-      <Table>
+      <StockGrid className={growName ? 'grow-name' : undefined}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
@@ -178,7 +203,9 @@ export function StockTable({
             )}
             <th scope="col">상태</th>
             {!detailed && <th scope="col">표준코드</th>}
-            <th scope="col">표준품명</th>
+            <th scope="col" className="name">
+              표준품명
+            </th>
             {!detailed && showKind && <th scope="col">부품종류</th>}
             {detailed && (
               <>
@@ -213,7 +240,7 @@ export function StockTable({
                   <StockStatusBadge status={s.status} />
                 </td>
                 {!detailed && <td className="code">{s.partCode}</td>}
-                <td>{s.partName}</td>
+                <td className="name">{s.partName}</td>
                 {!detailed && showKind && <td className="muted">{s.partKind}</td>}
                 {detailed && (
                   <>
@@ -258,7 +285,7 @@ export function StockTable({
             )
           })}
         </tbody>
-      </Table>
+      </StockGrid>
     </TableWrap>
   )
 }

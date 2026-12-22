@@ -44,9 +44,10 @@ const Summary = styled.div`
   }
 `;
 
+/** 오늘 할 일 55 : 정비원별 출고 등록 45 */
 const Top = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
   gap: 16px;
   margin-bottom: 16px;
 
@@ -377,6 +378,7 @@ export function DashboardPage() {
               caption="재고 부족·음수 품목"
               showGap
               showUnit={false}
+              growName
             />
           </CardBody>
         </Card>

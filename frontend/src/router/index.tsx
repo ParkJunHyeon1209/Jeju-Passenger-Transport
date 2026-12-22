@@ -22,6 +22,12 @@ import { MechanicStockPage } from '@/pages/mechanic/MechanicStockPage'
 import { RegisterPage } from '@/pages/mechanic/RegisterPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
+/**
+ * 여러 열·품목을 비교하는 관리팀 화면(대시보드·목록·표·장부)과 서류 사진을 보며 줄을 대조하는 검토 상세:
+ * 큰 모니터에서 본문 최대 폭 없이 좌우 32px 여백만 둠. 설정 화면은 1440px 그대로
+ */
+const WIDE = { wide: true }
+
 export const router = createBrowserRouter([
   {
     element: <PublicLayout />,
@@ -57,16 +63,16 @@ export const router = createBrowserRouter([
       </RequireRole>
     ),
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'review', element: <ReviewListPage /> },
-      { path: 'review/:id', element: <ReviewDetailPage /> },
-      { path: 'stock', element: <StockPage /> },
-      { path: 'stock/:partId', element: <StockHistoryPage /> },
-      { path: 'mechanics', element: <MechanicsPage /> },
-      { path: 'books', element: <BooksPage /> },
+      { index: true, element: <DashboardPage />, handle: WIDE },
+      { path: 'review', element: <ReviewListPage />, handle: WIDE },
+      { path: 'review/:id', element: <ReviewDetailPage />, handle: WIDE },
+      { path: 'stock', element: <StockPage />, handle: WIDE },
+      { path: 'stock/:partId', element: <StockHistoryPage />, handle: WIDE },
+      { path: 'mechanics', element: <MechanicsPage />, handle: WIDE },
+      { path: 'books', element: <BooksPage />, handle: WIDE },
       // 옛 주소(결산·증빙). 예전 링크·즐겨찾기가 장부로 오게, 탭·차량 같은 주소 값은 그대로 넘김
       { path: 'settlement', element: <SettlementRedirect /> },
-      { path: 'db', element: <DbPage /> },
+      { path: 'db', element: <DbPage />, handle: WIDE },
       { path: 'import', element: <Navigate to="/admin/db?tab=import" replace /> },
       { path: 'settings', element: <SettingsPage /> },
     ],
