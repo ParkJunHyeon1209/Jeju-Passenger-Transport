@@ -67,8 +67,8 @@ export function PublicLayout() {
   const { user, signOut } = useSession()
   const { pathname } = useLocation()
 
-  // 시작 화면(/)에는 헤더(로고·로그인 줄)를 두지 않음
-  const showHeader = pathname !== '/'
+  // 헤더(로고·로그인 줄)는 로그인 화면에만. 시작 화면(/)과 404 화면에는 두지 않음
+  const showHeader = pathname === '/login'
 
   return (
     <Shell>
