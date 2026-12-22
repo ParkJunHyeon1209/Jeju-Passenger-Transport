@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/ui/Icon'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
 import { adminTheme } from '@/styles/theme'
+import { ROLE_LABEL } from '@/types/domain'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
 /** 본문 최대 폭(여백 포함 1440px). 더 넓은 화면에서는 가운데 정렬. 입력·설정처럼 읽고 쓰는 화면용 */
@@ -363,14 +364,14 @@ function useCollapsedPreference() {
   return [collapsed, toggle] as const
 }
 
-const MENU: { to: string; label: string; icon: IconName; end?: boolean; countKey?: 'review' }[] = [
+const MENU: { to: string; label: string; icon: IconName; end?: boolean; countKey?: 'review'; serverAdminOnly?: boolean }[] = [
   { to: '/admin', label: '대시보드', icon: 'chart', end: true },
   { to: '/admin/review', label: '검토', icon: 'clipboard', countKey: 'review' },
   { to: '/admin/stock', label: '재고 현황', icon: 'package' },
   { to: '/admin/mechanics', label: '정비원별 현황', icon: 'users' },
   { to: '/admin/books', label: '장부', icon: 'book' },
   { to: '/admin/db', label: 'DB 관리', icon: 'database' },
-  { to: '/admin/settings', label: '설정', icon: 'settings' },
+  { to: '/admin/settings', label: '설정', icon: 'settings', serverAdminOnly: true },
 ]
 
 interface TipState {
@@ -436,7 +437,7 @@ export function AdminLayout() {
             <span className="label">제주여객자동차</span>
           </BrandLink>
           <Nav aria-label="관리팀 메뉴">
-            {MENU.map((m) => (
+            {MENU.filter((m) => !m.serverAdminOnly || user?.role === 'SERVER_ADMIN').map((m) => (
               <Item
                 key={m.to}
                 to={m.to}
@@ -472,10 +473,10 @@ export function AdminLayout() {
               <Icon name="chevronsLeft" size={19} />
               <span className="label">메뉴 접기</span>
             </CollapseButton>
-            <UserLine {...tipProps(user?.name ?? '', '관리팀')}>
+            <UserLine {...tipProps(user?.name ?? '', user ? ROLE_LABEL[user.role] : '')}>
               <Icon name="users" size={19} />
               <span className="label">
-                <strong>{user?.name}</strong> 관리팀{user?.isServerAdmin ? ' · 서버 관리' : ''}
+                <strong>{user?.name}</strong> {user && ROLE_LABEL[user.role]}
               </span>
             </UserLine>
             <FootButton type="button" onClick={signOut} {...tipProps('로그아웃')}>

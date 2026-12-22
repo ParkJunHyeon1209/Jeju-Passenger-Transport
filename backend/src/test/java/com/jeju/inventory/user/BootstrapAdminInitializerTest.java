@@ -27,9 +27,9 @@ class BootstrapAdminInitializerTest {
 
     @Test
     void 본인이_비밀번호를_정했으면_서버를_다시_켜도_그대로다() {
-        User admin = new User("관리자", "boss@example.com", Role.ADMIN, true, null);
+        User admin = new User("관리자", "boss@example.com", Role.SERVER_ADMIN, null);
         admin.changePassword("hash", Instant.now());
-        when(users.existsByRole(Role.ADMIN)).thenReturn(true);
+        when(users.existsByRoleIn(any())).thenReturn(true);
         when(users.findByEmail("boss@example.com")).thenReturn(Optional.of(admin));
         run("first-login-1");
         verify(users, never()).save(any());

@@ -84,6 +84,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUnknown(Exception e) {
         log.error("처리하지 못한 오류", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(new ErrorResponse("INTERNAL_ERROR", "서버 오류가 발생했습니다. 서버 관리 담당에게 알려 주세요."));
+                .body(new ErrorResponse("INTERNAL_ERROR", "서버 오류가 발생했습니다. 서버 관리자에게 알려 주세요."));
     }
 }

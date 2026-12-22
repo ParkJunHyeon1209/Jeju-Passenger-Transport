@@ -6,7 +6,7 @@ import { formatNumber } from '@/lib/format'
 import type { StockItem } from '@/types/domain'
 import { StockTable } from './StockTable'
 
-const Layout = styled.div`
+export const GroupLayout = styled.div`
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   gap: 20px;
@@ -18,7 +18,7 @@ const Layout = styled.div`
 `
 
 /** 왼쪽 묶음(부품종류·거래처) 목록. 장부 > 차량별 정비일지의 차량 목록과 같은 색. 길면 목록만 스크롤 */
-const KindList = styled.ul`
+export const KindList = styled.ul`
   margin: 0;
   padding: 4px;
   list-style: none;
@@ -34,7 +34,7 @@ const KindList = styled.ul`
   }
 `
 
-const KindButton = styled.button<{ $active: boolean }>`
+export const KindButton = styled.button<{ $active: boolean }>`
   display: flex;
   align-items: center;
   gap: 8px;
@@ -165,7 +165,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
   const current = pickGroup(groups, selected)!
 
   return (
-    <Layout>
+    <GroupLayout>
       <KindList aria-label={listLabel}>
         {groups.map((g) => (
           <li key={g.name}>
@@ -214,6 +214,6 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
           }
         />
       </section>
-    </Layout>
+    </GroupLayout>
   )
 }

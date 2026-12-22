@@ -76,11 +76,11 @@ public class AuthController {
                                   @NotBlank String newPassword) {
     }
 
-    public record MeResponse(Long id, String name, String email, Role role, boolean serverAdmin,
+    public record MeResponse(Long id, String name, String email, Role role,
                              ShiftType shiftType) {
 
         static MeResponse of(LoginUser user) {
-            return new MeResponse(user.id(), user.name(), user.email(), user.role(), user.serverAdmin(),
+            return new MeResponse(user.id(), user.name(), user.email(), user.role(),
                     user.shiftType());
         }
     }

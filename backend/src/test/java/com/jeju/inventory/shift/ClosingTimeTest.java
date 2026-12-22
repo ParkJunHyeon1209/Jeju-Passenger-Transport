@@ -130,7 +130,7 @@ class ClosingTimeTest extends ApiTest {
 
     private User night(String name) {
         return users.save(new User("야간 " + name, "closing-night-" + System.nanoTime() + "@example.com",
-                Role.MECHANIC, false, ShiftType.NIGHT));
+                Role.MECHANIC, ShiftType.NIGHT));
     }
 
     /** 0 = 지금 근무조, 1 = 바로 전 근무조. */

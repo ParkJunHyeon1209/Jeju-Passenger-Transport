@@ -1,5 +1,6 @@
 package com.jeju.inventory.stock;
 
+import com.jeju.inventory.auth.LoginUser;
 import com.jeju.inventory.common.TableFiles;
 import com.jeju.inventory.common.TimeConfig;
 import java.time.Clock;
@@ -8,8 +9,11 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -18,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StockController {
 
     private final StockQueryService stockQueryService;
+    private final StockAdjustService stockAdjustService;
     private final Clock clock;
 
     /** 재고 경고는 정비원도 본다(부족 부품 미리 알기). */
@@ -30,16 +35,25 @@ public class StockController {
     @GetMapping("/api/stock/excel")
     public ResponseEntity<byte[]> excel(@RequestParam(required = false) Long vehicleId) {
         List<List<Object>> rows = stockQueryService.list(vehicleId).stream().map(r -> List.<Object>of(r.code(),
-                r.name(), r.kindName(), r.unit(), r.opening(), r.confirmedIn(), r.confirmedOut(), r.onHand(),
+                r.name(), r.kindName(), r.unit(), r.opening(), r.confirmedIn(), r.confirmedOut(),
+                r.adjusted(), r.onHand(),
                 r.safetyStock(), r.statusLabel(), r.active() ? "사용" : "중지")).toList();
         return TableFiles.xlsxResponse("재고현황_" + LocalDate.ofInstant(clock.instant(), TimeConfig.KST) + ".xlsx",
                 TableFiles.xlsx(List.of(new TableFiles.SheetData("재고 현황", List.of("표준코드", "품명", "부품종류", "단위",
-                        "기초재고", "입고", "출고", "현재고", "안전재고", "상태", "사용"), rows))));
+                        "기초재고", "입고", "출고", "조정", "현재고", "안전재고", "상태", "사용"), rows))));
     }
 
     @GetMapping("/api/stock")
     public List<StockQueryService.StockRow> list(@RequestParam(required = false) Long vehicleId) {
         return stockQueryService.list(vehicleId);
+    }
+
+    /** 재고 수량 고치기(서버 관리자만). 차이만큼 재고 조정 한 줄이 쌓인다. */
+    @PostMapping("/api/stock/{partId}/adjustments")
+    public StockQueryService.StockRow adjust(@PathVariable Long partId,
+                                             @RequestBody StockAdjustService.AdjustRequest request,
+                                             @AuthenticationPrincipal LoginUser me) {
+        return stockAdjustService.adjust(me, partId, request);
     }
 
     /** 품목 하나의 입출고 내역. 기간은 승인일(한국 시간) 기준, page는 0부터. */

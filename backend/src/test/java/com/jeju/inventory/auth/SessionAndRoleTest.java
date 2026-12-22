@@ -124,7 +124,7 @@ class SessionAndRoleTest extends ApiTest {
         User mech = user(Role.MECHANIC);
         MockHttpSession session = login(mech);
         read(session, "/api/stock/alerts");
-        call(put("/api/users/" + mech.getId() + "/active"), admin(), Map.of("active", false), 200);
+        call(put("/api/users/" + mech.getId() + "/active"), serverAdmin(), Map.of("active", false), 200);
         assertThat(read(session, "/api/stock/alerts", 401).get("code").asText()).isEqualTo("SESSION_ENDED");
     }
 
@@ -185,7 +185,7 @@ class SessionAndRoleTest extends ApiTest {
         session = login(mech);
         call(post("/api/auth/logout"), session, Map.of(), 200);
 
-        var rows = read(admin(), "/api/auth/history");
+        var rows = read(serverAdmin(), "/api/auth/history");
         List<String> mine = new ArrayList<>();
         rows.forEach(r -> {
             if (r.get("userId").asLong() == mech.getId()) {
@@ -215,65 +215,102 @@ class SessionAndRoleTest extends ApiTest {
 
     @Test
     void 접속기록_보관_기간은_일년보다_짧게_둘_수_없다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         call(put("/api/settings/login.history_days"), admin, Map.of("value", "364"), 400);
         call(put("/api/settings/login.history_days"), admin, Map.of("value", "365"), 200);
     }
 
     @Test
     void 자기_역할은_스스로_내릴_수_없다() throws Exception {
-        User admin = user(Role.ADMIN);
+        User admin = users.findByEmail("admin.a@example.com").orElseThrow();
         MockHttpSession session = login(admin);
         assertThat(call(put("/api/users/" + admin.getId()), session, Map.of("name", admin.getName(), "email",
-                admin.getEmail(), "role", "MECHANIC", "serverAdmin", false, "shiftType", "DAY"), 400).get("code")
+                admin.getEmail(), "role", "MECHANIC", "shiftType", "DAY"), 400).get("code")
                 .asText()).isEqualTo("SELF_ROLE");
     }
 
     @Test
-    void 서버_관리_담당은_한_명이고_새로_정하면_앞사람은_풀린다() throws Exception {
+    void 서버_관리자는_한_명이고_새로_정하면_앞사람은_관리팀이_된다() throws Exception {
         User original = users.findByEmail("admin.a@example.com").orElseThrow();
         User next = user(Role.ADMIN);
+        login(next); // 비밀번호를 정한 사람에게만 넘길 수 있다
         try {
             MockHttpSession before = login(original);
             read(before, "/api/system/health");
-            // 담당이 다른 관리팀에게 직접 넘긴다
-            assertThat(designate(before, next, Role.ADMIN).get("serverAdmin").asBoolean()).isTrue();
+            // 서버 관리자가 다른 관리팀에게 직접 넘긴다
+            assertThat(designate(before, next).get("role").asText()).isEqualTo("SERVER_ADMIN");
             assertThat(serverAdmins()).containsExactly(next.getId());
-            assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE field = 'is_server_admin' AND before_value = 'true'"
-                    + " AND after_value = 'false' AND target_id = " + original.getId())).isPositive();
+            assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE field = 'role' AND before_value = 'SERVER_ADMIN'"
+                    + " AND after_value = 'ADMIN' AND target_id = " + original.getId())).isPositive();
 
-            // 넘긴 사람은 바로 로그아웃되고, 다시 들어오면 보통 관리팀이다
+            // 넘긴 사람은 바로 로그아웃되고, 다시 들어오면 관리팀이다
             read(before, "/api/users", 401);
             read(login(original), "/api/system/health", 403);
             read(login(original), "/api/users");
             read(login(next), "/api/system/health");
 
-            // 사용자를 새로 등록하면서 정해도 한 명이다
-            long created = call(post("/api/users"), admin(), Map.of("name", "새 담당", "email",
-                    "new-server-admin@example.com", "role", "ADMIN", "serverAdmin", true), 200).get("id").asLong();
-            assertThat(serverAdmins()).containsExactly(created);
+            // 아직 들어올 수 없는 사람에게는 넘기지 못한다. 넘기면 설정을 다룰 사람이 없어진다
+            assertThat(call(post("/api/users"), login(next), Map.of("name", "새 서버 관리자", "email",
+                    "new-server-admin@example.com", "role", "SERVER_ADMIN"), 400).get("code").asText())
+                    .isEqualTo("SERVER_ADMIN_NOT_READY");
+            User noPassword = user(Role.ADMIN);
+            assertThat(call(put("/api/users/" + noPassword.getId()), login(next), Map.of("name", noPassword.getName(),
+                    "email", noPassword.getEmail(), "role", "SERVER_ADMIN"), 400).get("code").asText())
+                    .isEqualTo("SERVER_ADMIN_NOT_READY");
+            assertThat(serverAdmins()).containsExactly(next.getId());
         } finally {
-            designate(admin(), original, Role.ADMIN); // 다른 시험은 admin.a가 담당이라고 본다
+            if (!serverAdmins().contains(original.getId())) {
+                designate(login(next), original);
+            }
+            // 다른 시험은 admin.a가 서버 관리자라고 본다
         }
         assertThat(serverAdmins()).containsExactly(original.getId());
     }
 
     @Test
-    void 정비원은_서버_관리_담당이_될_수_없고_지금_담당도_그대로다() throws Exception {
-        List<Long> before = serverAdmins();
-        User mechanic = user(Role.MECHANIC);
-        assertThat(designate(admin(), mechanic, Role.MECHANIC).get("serverAdmin").asBoolean()).isFalse();
-        assertThat(serverAdmins()).isEqualTo(before).doesNotContain(mechanic.getId());
+    void 서버_관리자는_관리팀_기능을_쓰고_정비원_화면_주소는_쓰지_않는다() throws Exception {
+        MockHttpSession session = serverAdmin();
+        for (String url : List.of("/api/users", "/api/documents", "/api/stock", "/api/report/dashboard")) {
+            read(session, url);
+        }
+        read(session, "/api/documents/mine", 403);
     }
 
-    private JsonNode designate(MockHttpSession session, User target, Role role)
-            throws Exception {
+    @Test
+    void 설정은_서버_관리자만_보고_관리팀은_정비원_목록과_정비원_계정_지원만_쓴다() throws Exception {
+        User mech = user(Role.MECHANIC);
+        User other = user(Role.ADMIN);
+        MockHttpSession admin = admin();
+        for (String url : List.of("/api/settings", "/api/auth/history", "/api/system/health")) {
+            read(admin, url, 403);
+            read(serverAdmin(), url);
+        }
+        call(put("/api/settings/price.tolerance_percent"), admin, Map.of("value", "30"), 403);
+        call(post("/api/users"), admin, Map.of("name", "가", "email", "x@example.com", "role", "MECHANIC"), 403);
+        call(put("/api/users/" + mech.getId()), admin, Map.of("name", "가", "email", mech.getEmail(), "role",
+                "MECHANIC"), 403);
+        call(put("/api/users/" + mech.getId() + "/active"), admin, Map.of("active", false), 403);
+        call(post("/api/auth/otp/reset/" + other.getId()), admin, Map.of(), 403);
+
+        read(admin, "/api/users").forEach(u -> assertThat(u.get("role").asText()).isEqualTo("MECHANIC"));
+        assertThat(read(serverAdmin(), "/api/users").findValuesAsText("role")).contains("ADMIN", "SERVER_ADMIN");
+
+        long serverAdminId = users.findByEmail("admin.a@example.com").orElseThrow().getId();
+        for (long target : List.of(other.getId(), serverAdminId)) {
+            call(post("/api/auth/password/temporary/" + target), admin, Map.of(), 403);
+            call(post("/api/auth/unlock/" + target), admin, Map.of(), 403);
+        }
+        call(post("/api/auth/password/temporary/" + mech.getId()), admin, Map.of(), 200);
+        call(post("/api/auth/password/temporary/" + other.getId()), serverAdmin(), Map.of(), 200);
+    }
+
+    private JsonNode designate(MockHttpSession session, User target) throws Exception {
         return call(put("/api/users/" + target.getId()), session, Map.of("name", target.getName(), "email",
-                target.getEmail(), "role", role.name(), "serverAdmin", true), 200);
+                target.getEmail(), "role", "SERVER_ADMIN"), 200);
     }
 
     private List<Long> serverAdmins() {
-        return jdbc.sql("SELECT id FROM users WHERE is_server_admin ORDER BY id").query(Long.class).list();
+        return jdbc.sql("SELECT id FROM users WHERE role = 'SERVER_ADMIN' ORDER BY id").query(Long.class).list();
     }
 
     private List<String> endpoints() {

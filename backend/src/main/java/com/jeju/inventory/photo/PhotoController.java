@@ -22,7 +22,7 @@ public class PhotoController {
     @GetMapping("/api/photos/{id}")
     public ResponseEntity<byte[]> get(@PathVariable Long id, @AuthenticationPrincipal LoginUser me) {
         Photo photo = photoRepository.findById(id).orElseThrow(() -> ApiException.notFound("사진"));
-        if (!me.isAdmin() && !photo.getUploadedBy().equals(me.id())) {
+        if (!me.isManager() && !photo.getUploadedBy().equals(me.id())) {
             throw ApiException.forbidden("본인이 올린 사진만 볼 수 있습니다.");
         }
         return ResponseEntity.ok()

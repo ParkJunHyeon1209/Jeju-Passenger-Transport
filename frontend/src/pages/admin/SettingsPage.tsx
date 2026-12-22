@@ -1,216 +1,121 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
+import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserCreateDialog } from '@/components/domain/SettingsDialogs'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
-import { Loading } from '@/components/ui/States'
+import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { useAuthStore } from '@/stores/useAuthStore'
-import { isLongSetting, SHIFT_LABEL, type SettingItem } from '@/types/domain'
+import { Tabs } from '@/components/ui/Tabs'
+import { ROLE_LABEL, SHIFT_LABEL, type SettingItem } from '@/types/domain'
 
-const Grid = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+type Tab = 'users' | 'system'
 
-  ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
-  }
-`
+/** A-14 사용자 */
+function UsersCard() {
+  const users = useUsersQuery()
+  const [adding, setAdding] = useState(false)
 
-const SettingList = styled.dl`
-  margin: 0;
-
-  div {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    align-items: start;
-    gap: 2px 12px;
-    padding: 12px 0;
-    border-top: 1px solid ${({ theme }) => theme.colors.border};
-  }
-
-  div:first-of-type {
-    border-top: none;
-    padding-top: 0;
-  }
-
-  dt {
-    font-weight: 600;
-  }
-
-  dd {
-    margin: 0;
-    max-width: 240px;
-    font-weight: 700;
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-
-  small {
-    grid-column: 1 / -1;
-    ${({ theme }) => theme.typography.caption}
-    color: ${({ theme }) => theme.colors.textMuted};
-  }
-
-  /* 긴 값(판독 결과 JSON, AI 프롬프트): 이름·키 아래에 전체 폭으로 펼침 */
-  div.long {
-    grid-template-columns: 1fr auto;
-  }
-
-  div.long dd {
-    order: 3;
-    max-width: none;
-    margin-top: 6px;
-    text-align: left;
-  }
-`
-
-const LongValue = styled.pre`
-  margin: 0;
-  max-height: 220px;
-  overflow: auto;
-  padding: 10px 12px;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius.sm};
-  background: ${({ theme }) => theme.colors.surface};
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  ${({ theme }) => theme.typography.caption}
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-`
-
-/** JSON이면 들여쓰기해 읽기 쉽게, 아니면(프롬프트 등) 그대로 */
-function prettyValue(value: string, type: string) {
-  if (type !== 'JSON') return value
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2)
-  } catch {
-    return value
-  }
+  return (
+    <Card>
+      <CardHeader
+        title="사용자"
+        actions={
+          <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
+            사용자 추가
+          </Button>
+        }
+      />
+      <CardBody>
+        {users.isPending ? (
+          <Loading />
+        ) : users.error ? (
+          <ErrorState error={users.error} onRetry={() => users.refetch()} />
+        ) : (
+          <TableWrap>
+            <Table>
+              <caption className="sr-only">사용자</caption>
+              <thead>
+                <tr>
+                  <th scope="col">이름</th>
+                  <th scope="col">역할</th>
+                  <th scope="col">근무</th>
+                  <th scope="col">이메일</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.data.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <b>{u.name}</b>
+                    </td>
+                    <td>
+                      {u.role === 'SERVER_ADMIN' ? (
+                        <Badge tone="warning" icon="settings">
+                          {ROLE_LABEL[u.role]}
+                        </Badge>
+                      ) : (
+                        ROLE_LABEL[u.role]
+                      )}
+                    </td>
+                    <td className="muted">{u.shiftType ? SHIFT_LABEL[u.shiftType] : '-'}</td>
+                    <td className="muted">{u.email}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </CardBody>
+      {adding && <UserCreateDialog onClose={() => setAdding(false)} />}
+    </Card>
+  )
 }
 
-/** A-14 사용자, A-15 설정값 */
-export function SettingsPage() {
-  const users = useUsersQuery()
+/** A-15 운영 설정 */
+function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (group: string) => void }) {
   const settings = useSettingsQuery()
-  const isServerAdmin = useAuthStore((s) => s.user?.isServerAdmin ?? false)
-  const [addingUser, setAddingUser] = useState(false)
   const [editing, setEditing] = useState<SettingItem | null>(null)
 
-  /** 줄 끝 수정 버튼. AI 연결 설정은 서버 관리 담당만 바꿀 수 있음 */
-  const editButton = (s: SettingItem) => {
-    const locked = s.serverAdminOnly && !isServerAdmin
-    return (
-      <Button
-        size="sm"
-        variant="ghost"
-        icon="edit"
-        onClick={() => setEditing(s)}
-        disabled={locked}
-        title={locked ? 'AI 연결 설정은 서버 관리 담당만 바꿀 수 있습니다.' : undefined}
-        aria-label={`${s.label} 수정`}
-      >
-        수정
-      </Button>
-    )
-  }
+  if (settings.isPending) return <Loading />
+  if (settings.error) return <ErrorState error={settings.error} onRetry={() => settings.refetch()} />
+  return (
+    <>
+      <SettingsBrowser settings={settings.data} selected={group} onSelect={onGroup} onEdit={setEditing} />
+      {editing && <SettingEditDialog setting={editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+/** 설정(서버 관리자 전용): 사용자, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+export function SettingsPage() {
+  const [params, setParams] = useSearchParams()
+  const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
 
   return (
     <>
       <PageHeader title="설정" />
-      <Grid>
-        <Card>
-          <CardHeader
-            title="사용자"
-            actions={
-              <Button size="sm" variant="primary" icon="plus" onClick={() => setAddingUser(true)}>
-                사용자 추가
-              </Button>
-            }
-          />
-          <CardBody>
-            {users.isPending ? (
-              <Loading />
-            ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">사용자</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">이름</th>
-                      <th scope="col">역할</th>
-                      <th scope="col">근무</th>
-                      <th scope="col">이메일</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {users.data?.map((u) => (
-                      <tr key={u.id}>
-                        <td>
-                          <b>{u.name}</b>
-                        </td>
-                        <td>
-                          {u.role === 'ADMIN' ? '관리팀' : '정비원'}
-                          {u.isServerAdmin && (
-                            <>
-                              {' '}
-                              <Badge tone="warning" icon="settings">
-                                서버 관리
-                              </Badge>
-                            </>
-                          )}
-                        </td>
-                        <td className="muted">{u.shiftType ? SHIFT_LABEL[u.shiftType] : '-'}</td>
-                        <td className="muted">{u.email}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
-            )}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader title="운영 설정" />
-          <CardBody>
-            {settings.isPending ? (
-              <Loading />
-            ) : (
-              <SettingList>
-                {settings.data?.map((s) =>
-                  isLongSetting(s) ? (
-                    <div key={s.key} className="long">
-                      <dt>{s.label}</dt>
-                      {editButton(s)}
-                      <small>{s.description}</small>
-                      <dd>
-                        <LongValue tabIndex={0} aria-label={`${s.label} 값`}>
-                          {prettyValue(s.value, s.type)}
-                        </LongValue>
-                      </dd>
-                    </div>
-                  ) : (
-                    <div key={s.key}>
-                      <dt>{s.label}</dt>
-                      <dd>{s.value || '-'}</dd>
-                      {editButton(s)}
-                      <small>{s.description}</small>
-                    </div>
-                  ),
-                )}
-              </SettingList>
-            )}
-          </CardBody>
-        </Card>
-      </Grid>
-      {addingUser && <UserCreateDialog onClose={() => setAddingUser(false)} />}
-      {editing && <SettingEditDialog setting={editing} onClose={() => setEditing(null)} />}
+      <div style={{ marginBottom: 16 }}>
+        <Tabs<Tab>
+          label="설정"
+          value={tab}
+          onChange={(v) => setParams({ tab: v }, { replace: true })}
+          items={[
+            { value: 'users', label: '사용자' },
+            { value: 'system', label: '운영 설정' },
+          ]}
+        />
+      </div>
+      {tab === 'users' ? (
+        <UsersCard />
+      ) : (
+        <SystemSettings
+          group={params.get('group')}
+          onGroup={(group) => setParams({ tab: 'system', group }, { replace: true })}
+        />
+      )}
     </>
   )
 }

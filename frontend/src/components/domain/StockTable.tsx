@@ -6,8 +6,10 @@ import { EmptyState } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatNumber } from '@/lib/format'
 import type { StockItem } from '@/types/domain'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { Move } from './Move'
 import { MovementRows } from './MovementRows'
+import { StockAdjustDialog } from './StockAdjustDialog'
 
 const Neg = styled.span`
   color: ${({ theme }) => theme.status.danger.fg};
@@ -27,6 +29,28 @@ const MoveHead = styled.span<{ $in: boolean }>`
     height: 8px;
     border-radius: 2px;
     background: ${({ theme, $in }) => ($in ? theme.chart.in : theme.chart.out)};
+  }
+`
+
+/** 현재고 숫자 옆 수정 버튼(서버 관리자만) */
+const AdjustButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: ${({ theme }) => theme.colors.textMuted};
+  vertical-align: middle;
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.primarySoft};
+    color: ${({ theme }) => theme.colors.primary};
   }
 `
 
@@ -112,7 +136,7 @@ const OpenRow = styled(ClickableRow)<{ $open: boolean }>`
 interface StockTableProps {
   rows: StockItem[]
   caption: string
-  /** 입고·출고 열까지 보여 주고, 열 제목을 눌러 정렬(재고 현황 A-07) */
+  /** 입고·출고 열까지 보여 주고, 열 제목을 눌러 정렬(재고 현황 A-07). 서버 관리자는 현재고도 고칠 수 있음 */
   detailed?: boolean
   /** 부족 수량 열(안전재고 - 현재고) */
   showGap?: boolean
@@ -141,6 +165,11 @@ export function StockTable({
 }: StockTableProps) {
   const [sort, setSort] = useState<Sort>(null)
   const [open, setOpen] = useState<Set<number>>(() => new Set())
+
+  const [adjustingId, setAdjustingId] = useState<number | null>(null)
+  const canAdjust = useAuthStore((s) => s.user?.role === 'SERVER_ADMIN') && detailed
+  // 다시 불러온 재고가 창에 바로 보이도록 줄 전체가 아니라 id만 기억함
+  const adjusting = rows.find((r) => r.partId === adjustingId)
 
   const sorted = useMemo(() => {
     if (!sort) return rows
@@ -191,101 +220,118 @@ export function StockTable({
   const trailing = 2 + (showKind ? 1 : 0) + (showGap ? 1 : 0) + (showUnit ? 1 : 0)
 
   return (
-    <TableWrap>
-      <StockGrid className={growName ? 'grow-name' : undefined}>
-        <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
-            {canExpand && (
-              <th scope="col">
-                <span className="sr-only">펼치기</span>
+    <>
+      <TableWrap>
+        <StockGrid className={growName ? 'grow-name' : undefined}>
+          <caption className="sr-only">{caption}</caption>
+          <thead>
+            <tr>
+              {canExpand && (
+                <th scope="col">
+                  <span className="sr-only">펼치기</span>
+                </th>
+              )}
+              <th scope="col">상태</th>
+              {!detailed && <th scope="col">표준코드</th>}
+              <th scope="col" className="name">
+                표준품명
               </th>
-            )}
-            <th scope="col">상태</th>
-            {!detailed && <th scope="col">표준코드</th>}
-            <th scope="col" className="name">
-              표준품명
-            </th>
-            {!detailed && showKind && <th scope="col">부품종류</th>}
-            {detailed && (
-              <>
-                {numHead('confirmedIn', <MoveHead $in>입고</MoveHead>)}
-                {numHead('confirmedOut', <MoveHead $in={false}>출고</MoveHead>)}
-              </>
-            )}
-            {numHead('onHand', '현재고')}
-            {numHead('safetyStock', '안전재고')}
-            {showGap && (
-              <th scope="col" className="num">
-                부족 수량
-              </th>
-            )}
-            {detailed && showKind && <th scope="col">부품종류</th>}
-            {showUnit && <th scope="col">단위</th>}
-            {detailed && <th scope="col">표준코드</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((s) => {
-            const isOpen = canExpand && open.has(s.partId)
-            const activate = canExpand ? () => toggleOpen(s.partId) : onSelect ? () => onSelect(s) : undefined
-            const cells = (
-              <>
-                {canExpand && (
-                  <Chevron className="chevron" $open={isOpen}>
-                    <Icon name="chevronDown" size={16} />
-                  </Chevron>
-                )}
-                <td>
-                  <StockStatusBadge status={s.status} />
-                </td>
-                {!detailed && <td className="code">{s.partCode}</td>}
-                <td className="name">{s.partName}</td>
-                {!detailed && showKind && <td className="muted">{s.partKind}</td>}
-                {detailed && (
-                  <>
-                    <td className="num">
-                      <Move value={s.confirmedIn} isIn />
-                    </td>
-                    <td className="num">
-                      <Move value={s.confirmedOut} isIn={false} />
-                    </td>
-                  </>
-                )}
-                <td className="num">
-                  {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
-                </td>
-                <td className="num muted">{formatNumber(s.safetyStock)}</td>
-                {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
-                {detailed && showKind && <td>{s.partKind}</td>}
-                {showUnit && <td className="muted">{s.unit}</td>}
-                {detailed && <td className="code">{s.partCode}</td>}
-              </>
-            )
-            if (!activate) return <tr key={s.partCode}>{cells}</tr>
-            return (
-              <Fragment key={s.partCode}>
-                <OpenRow
-                  $open={isOpen}
-                  tabIndex={0}
-                  aria-expanded={canExpand ? isOpen : undefined}
-                  aria-label={canExpand ? `${s.partName} 최근 입출고 ${isOpen ? '접기' : '펼치기'}` : `${s.partName} 입출고 내역 보기`}
-                  onClick={activate}
-                  onKeyDown={(e: React.KeyboardEvent) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      activate()
-                    }
-                  }}
-                >
-                  {cells}
-                </OpenRow>
-                {isOpen && <MovementRows partId={s.partId} trailing={trailing} />}
-              </Fragment>
-            )
-          })}
-        </tbody>
-      </StockGrid>
-    </TableWrap>
+              {!detailed && showKind && <th scope="col">부품종류</th>}
+              {detailed && (
+                <>
+                  {numHead('confirmedIn', <MoveHead $in>입고</MoveHead>)}
+                  {numHead('confirmedOut', <MoveHead $in={false}>출고</MoveHead>)}
+                </>
+              )}
+              {numHead('onHand', '현재고')}
+              {numHead('safetyStock', '안전재고')}
+              {showGap && (
+                <th scope="col" className="num">
+                  부족 수량
+                </th>
+              )}
+              {detailed && showKind && <th scope="col">부품종류</th>}
+              {showUnit && <th scope="col">단위</th>}
+              {detailed && <th scope="col">표준코드</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.map((s) => {
+              const isOpen = canExpand && open.has(s.partId)
+              const activate = canExpand ? () => toggleOpen(s.partId) : onSelect ? () => onSelect(s) : undefined
+              const cells = (
+                <>
+                  {canExpand && (
+                    <Chevron className="chevron" $open={isOpen}>
+                      <Icon name="chevronDown" size={16} />
+                    </Chevron>
+                  )}
+                  <td>
+                    <StockStatusBadge status={s.status} />
+                  </td>
+                  {!detailed && <td className="code">{s.partCode}</td>}
+                  <td className="name">{s.partName}</td>
+                  {!detailed && showKind && <td className="muted">{s.partKind}</td>}
+                  {detailed && (
+                    <>
+                      <td className="num">
+                        <Move value={s.confirmedIn} isIn />
+                      </td>
+                      <td className="num">
+                        <Move value={s.confirmedOut} isIn={false} />
+                      </td>
+                    </>
+                  )}
+                  <td className="num">
+                    {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
+                    {canAdjust && (
+                      <AdjustButton
+                        type="button"
+                        title="재고 수량 수정"
+                        aria-label={`${s.partName} 재고 수량 수정`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setAdjustingId(s.partId)
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
+                        <Icon name="edit" size={16} />
+                      </AdjustButton>
+                    )}
+                  </td>
+                  <td className="num muted">{formatNumber(s.safetyStock)}</td>
+                  {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
+                  {detailed && showKind && <td>{s.partKind}</td>}
+                  {showUnit && <td className="muted">{s.unit}</td>}
+                  {detailed && <td className="code">{s.partCode}</td>}
+                </>
+              )
+              if (!activate) return <tr key={s.partCode}>{cells}</tr>
+              return (
+                <Fragment key={s.partCode}>
+                  <OpenRow
+                    $open={isOpen}
+                    tabIndex={0}
+                    aria-expanded={canExpand ? isOpen : undefined}
+                    aria-label={canExpand ? `${s.partName} 최근 입출고 ${isOpen ? '접기' : '펼치기'}` : `${s.partName} 입출고 내역 보기`}
+                    onClick={activate}
+                    onKeyDown={(e: React.KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        activate()
+                      }
+                    }}
+                  >
+                    {cells}
+                  </OpenRow>
+                  {isOpen && <MovementRows partId={s.partId} trailing={trailing} />}
+                </Fragment>
+              )
+            })}
+          </tbody>
+        </StockGrid>
+      </TableWrap>
+      {adjusting && <StockAdjustDialog stock={adjusting} onClose={() => setAdjustingId(null)} />}
+    </>
   )
 }

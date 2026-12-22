@@ -8,7 +8,6 @@ import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
-import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
 import java.nio.charset.StandardCharsets;
@@ -176,7 +175,7 @@ public class LoginService {
     public Result recover(String email, String recoveryCode, String newPassword) {
         User user = userRepository.findForLoginByEmail(User.normalizeEmail(email))
                 .filter(User::isActive)
-                .filter(u -> u.getRole() == Role.ADMIN)
+                .filter(u -> u.getRole().isManager())
                 .orElseThrow(LoginService::invalidRecoveryCode);
         RecoveryCode found = recoveryCodeRepository
                 .findByUserIdAndCodeHashAndUsedAtIsNull(user.getId(), hash(recoveryCode))
@@ -198,6 +197,7 @@ public class LoginService {
     /** 시간이 지나도 저절로 풀리지 않는다. 관리팀이 본인인지 확인한 뒤 누른다(안내서 65쪽). */
     public User unlock(Long targetId, LoginUser me) {
         User user = requireTarget(targetId);
+        requireCanHelp(user, me);
         if (!user.isLocked()) {
             throw ApiException.conflict("NOT_LOCKED", "잠긴 계정이 아닙니다.");
         }
@@ -211,6 +211,7 @@ public class LoginService {
     public TemporaryPassword issueTemporaryPassword(Long targetId, LoginUser me) {
         requireNotSelf(targetId, me);
         User user = requireTarget(targetId);
+        requireCanHelp(user, me);
         boolean wasLocked = user.isLocked();
         String password = newTemporaryPassword();
         int hours = setTemporaryPassword(user, password);
@@ -218,7 +219,7 @@ public class LoginService {
         return new TemporaryPassword(password, user.getTempPasswordExpiresAt());
     }
 
-    /** 관리팀이 여럿일 때 휴대폰을 잃어버린 다른 관리팀의 인증 앱을 푼다. 다음 로그인에서 다시 등록한다. */
+    /** 휴대폰을 잃어버린 관리팀의 인증 앱을 서버 관리자가 푼다(SecurityConfig). 다음 로그인에서 다시 등록한다. */
     public User resetOtp(Long targetId, LoginUser me) {
         requireNotSelf(targetId, me);
         User user = requireTarget(targetId);
@@ -247,7 +248,7 @@ public class LoginService {
 
     private Result afterPassword(User user) {
         // 개발 DB의 가상 계정은 휴대폰 주인이 없어 인증 앱만 생략한다. 운영은 꺼져 있어 관리팀은 아래로 내려간다
-        if (user.getRole() != Role.ADMIN || properties.auth().devLoginEnabled()) {
+        if (!user.getRole().isManager() || properties.auth().devLoginEnabled()) {
             user.clearLoginFailures();
             return new Result(LoginUser.from(user), LoginStep.DONE);
         }
@@ -322,6 +323,13 @@ public class LoginService {
     private static void requireOtpNotRegistered(User user) {
         if (user.isOtpRegistered()) {
             throw ApiException.conflict("OTP_ALREADY_REGISTERED", "이미 등록된 인증 앱이 있습니다. 다시 로그인해 주세요.");
+        }
+    }
+
+    /** 관리팀은 정비원만 돕는다. 서버 관리자의 비밀번호를 새로 발급해 그 계정으로 들어가는 길을 막는다. */
+    private static void requireCanHelp(User target, LoginUser me) {
+        if (target.getRole().isManager() && !me.isServerAdmin()) {
+            throw ApiException.forbidden("관리팀 계정은 서버 관리자만 도울 수 있습니다.");
         }
     }
 

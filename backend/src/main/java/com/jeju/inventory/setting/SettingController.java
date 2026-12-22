@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** A-15 설정 관리(관리팀만. AI 연결 설정은 서버 관리 담당만). */
+/** A-15 설정 관리(관리팀만. AI 연결 설정은 서버 관리자만). */
 @RestController
 @RequestMapping("/api/settings")
 @RequiredArgsConstructor

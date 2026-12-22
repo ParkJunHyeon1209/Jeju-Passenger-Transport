@@ -12,6 +12,7 @@ import doc06 from '../assets/doc06.jpg'
 import { toYmd } from '@/lib/format'
 import { supplyTotal, VAT_RATE, withVat } from '@/lib/money'
 import type {
+  SettingGroup,
   Alias,
   ClosingResult,
   CodeCandidate,
@@ -62,14 +63,14 @@ const pick = <T,>(items: readonly T[]) => items[Math.floor(rand() * items.length
 /* ---------- 사용자 ---------- */
 
 export const users: User[] = [
-  { id: 1, name: '고동현', email: 'mech.a@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 2, name: '강민수', email: 'mech.b@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 3, name: '부재원', email: 'mech.c@example.com', role: 'MECHANIC', shiftType: 'DAY', isServerAdmin: false },
-  { id: 4, name: '김태훈', email: 'mech.d@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 5, name: '문성호', email: 'mech.e@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 6, name: '양승철', email: 'mech.f@example.com', role: 'MECHANIC', shiftType: 'NIGHT', isServerAdmin: false },
-  { id: 7, name: '현은지', email: 'admin.b@example.com', role: 'ADMIN', shiftType: null, isServerAdmin: false },
-  { id: 8, name: '오상우', email: 'admin.a@example.com', role: 'ADMIN', shiftType: null, isServerAdmin: true },
+  { id: 1, name: '고동현', email: 'mech.a@example.com', role: 'MECHANIC', shiftType: 'DAY' },
+  { id: 2, name: '강민수', email: 'mech.b@example.com', role: 'MECHANIC', shiftType: 'DAY' },
+  { id: 3, name: '부재원', email: 'mech.c@example.com', role: 'MECHANIC', shiftType: 'DAY' },
+  { id: 4, name: '김태훈', email: 'mech.d@example.com', role: 'MECHANIC', shiftType: 'NIGHT' },
+  { id: 5, name: '문성호', email: 'mech.e@example.com', role: 'MECHANIC', shiftType: 'NIGHT' },
+  { id: 6, name: '양승철', email: 'mech.f@example.com', role: 'MECHANIC', shiftType: 'NIGHT' },
+  { id: 7, name: '현은지', email: 'admin.b@example.com', role: 'ADMIN', shiftType: null },
+  { id: 8, name: '오상우', email: 'admin.a@example.com', role: 'SERVER_ADMIN', shiftType: null },
 ]
 
 export const mechanics = users.filter((u) => u.role === 'MECHANIC')
@@ -211,6 +212,7 @@ export const parts: PartRecord[] = PART_ROWS.map(
       opening,
       confirmedIn,
       confirmedOut,
+      adjusted: 0,
       onHand,
       safetyStock,
       status: stockStatus(onHand, safetyStock),
@@ -219,6 +221,9 @@ export const parts: PartRecord[] = PART_ROWS.map(
     }
   },
 )
+
+/** 재고 조정(백엔드 stock_adjustments) */
+export const stockAdjustments: { partId: number; quantity: number; reason: string; adjustedBy: string; adjustedAt: string }[] = []
 
 export const partByCode = (code: string) => parts.find((p) => p.partCode === code)
 export const partById = (id: number) => parts.find((p) => p.partId === id)
@@ -241,7 +246,7 @@ export function applyToStock(code: string, direction: Direction, qty: number) {
   if (!part) return
   if (direction === 'IN') part.confirmedIn += qty
   else part.confirmedOut += qty
-  part.onHand = part.opening + part.confirmedIn - part.confirmedOut
+  part.onHand = part.opening + part.confirmedIn - part.confirmedOut + part.adjusted
   part.status = stockStatus(part.onHand, part.safetyStock)
 }
 
@@ -899,11 +904,11 @@ export const settings = [
     'JSON',
   ],
 ].map(([key, value, description, type = 'STRING']) => ({
+  group: (/^(shift|closing|mechanic)\./.test(key) ? 'SHIFT' : key.startsWith('reading.') ? 'READING' : 'REVIEW') as SettingGroup,
   key,
   value,
   defaultValue: value,
   type,
-  serverAdminOnly: false,
   description,
   updatedBy: null,
   updatedAt: null,

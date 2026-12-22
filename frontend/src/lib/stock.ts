@@ -1,7 +1,7 @@
 import { csvCell } from '@/lib/ledger'
 import { STOCK_STATUS_LABEL, type DocumentItem, type StockItem } from '@/types/domain'
 
-const HEADER = ['상태', '표준코드', '표준품명', '부품종류', '단위', '입고', '출고', '현재고', '안전재고', '부족 수량', '사용']
+const HEADER = ['상태', '표준코드', '표준품명', '부품종류', '단위', '입고', '출고', '조정', '현재고', '안전재고', '부족 수량', '사용']
 
 /**
  * 재고 현황 내보내기(A-07). 서버 엑셀은 차량 조건만 받아서, 탭에서 보고 있는 품목을 화면 순서 그대로 CSV(엑셀로 열림)로 만듦.
@@ -16,6 +16,7 @@ export function stockCsv(items: StockItem[]) {
     s.unit,
     s.confirmedIn,
     s.confirmedOut,
+    s.adjusted,
     s.onHand,
     s.safetyStock,
     Math.max(0, s.safetyStock - s.onHand),

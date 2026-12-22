@@ -4,10 +4,10 @@ import { useCreateUserMutation, useUpdateSettingMutation } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
+import { Input, Label, Textarea } from '@/components/ui/Field'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { isLongSetting, SHIFT_LABEL, type Role, type SettingItem, type ShiftType } from '@/types/domain'
+import { isLongSetting, ROLE_LABEL, SHIFT_LABEL, type Role, type SettingItem, type ShiftType } from '@/types/domain'
 
 const Form = styled.form`
   display: grid;
@@ -49,7 +49,7 @@ const prevent = (fn: () => void) => (e: FormEvent) => {
   fn()
 }
 
-const ROLE_LABEL: Record<Role, string> = { MECHANIC: '정비원', ADMIN: '관리팀' }
+/** 서버 관리자는 로그인할 수 있는 사람에게만 넘길 수 있어, 새 계정에서는 고를 수 없음 */
 const ROLES: Role[] = ['MECHANIC', 'ADMIN']
 const SHIFTS: ShiftType[] = ['DAY', 'NIGHT']
 
@@ -60,16 +60,14 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('MECHANIC')
   const [shift, setShift] = useState<ShiftType>('DAY')
-  const [serverAdmin, setServerAdmin] = useState(false)
 
   const submit = () => {
     const n = name.trim()
     const e = email.trim()
     if (!n) return toast('이름을 입력해 주세요.', 'danger')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return toast('이메일 형식이 올바르지 않습니다.', 'danger')
-    const isAdmin = role === 'ADMIN'
     create.mutate(
-      { name: n, email: e, role, shiftType: isAdmin ? null : shift, serverAdmin: isAdmin && serverAdmin },
+      { name: n, email: e, role, shiftType: role === 'MECHANIC' ? shift : null },
       {
         onSuccess: () => {
           toast(`${n} 님을 등록했습니다.`, 'success')
@@ -114,7 +112,7 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
         <Field label="이메일">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" required />
         </Field>
-        {role === 'MECHANIC' ? (
+        {role === 'MECHANIC' && (
           <Field label="근무">
             <Dropdown
               block
@@ -124,11 +122,6 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
               onChange={setShift}
             />
           </Field>
-        ) : (
-          <Checkbox>
-            <input type="checkbox" checked={serverAdmin} onChange={(e) => setServerAdmin(e.target.checked)} />
-            서버 관리 담당 (AI 연결 설정을 바꿀 수 있음)
-          </Checkbox>
         )}
         <Hint>
           등록한 이메일로만 로그인할 수 있습니다. 처음 로그인할 때 쓸 임시 비밀번호는 등록 뒤 따로 발급해 본인에게 직접
@@ -253,6 +246,7 @@ export function SettingEditDialog({ setting, onClose }: { setting: SettingItem; 
         <div>
           <b>{setting.label}</b>
           <Hint className="code">{setting.key}</Hint>
+          {setting.description && <Hint>{setting.description}</Hint>}
         </div>
         <Field label="값">{input}</Field>
         {setting.type === 'LIST' && <Hint>여러 개는 쉼표(,)로 구분합니다.</Hint>}

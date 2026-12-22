@@ -6,7 +6,7 @@ import { DirectionLabel } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { errorMessage, Spinner } from '@/components/ui/States'
 import { formatDateTime, formatNumber, toYmd } from '@/lib/format'
-import { Move } from './Move'
+import { AdjustQty, Move } from './Move'
 
 /** 재고 현황에서 줄을 펼쳤을 때 보여 줄 건수 */
 const RECENT = 5
@@ -80,7 +80,7 @@ interface MovementRowsProps {
   trailing: number
 }
 
-/** 품목 하나의 최근 입출고(승인된 문서, 최신순 5건)를 표의 하위 줄로 + 전체 내역 링크 */
+/** 품목 하나의 최근 입출고(승인된 문서와 재고 조정, 최신순 5건)를 표의 하위 줄로 + 전체 내역 링크 */
 export function MovementRows({ partId, trailing }: MovementRowsProps) {
   const [today] = useState(() => toYmd(new Date()))
   const { data, isPending, error } = useStockHistoryQuery(partId, {
@@ -95,13 +95,32 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
   ) : error || !data ? (
     errorMessage(error)
   ) : data.movements.length === 0 ? (
-    '아직 승인된 입출고가 없습니다.'
+    '아직 입출고가 없습니다.'
   ) : null
 
   const moves = message == null ? data!.movements : []
   return (
     <>
       {moves.map((m, i) => {
+        if (m.direction === null)
+          return (
+            <Sub key={`adjust-${m.approvedAt}-${i}`}>
+              <td />
+              <When>{formatDateTime(m.approvedAt)}</When>
+              <td colSpan={3}>
+                <What>
+                  재고 조정 <AdjustQty value={m.quantity} />
+                  <small>
+                    {m.reason} · {m.adjustedBy}
+                  </small>
+                </What>
+              </td>
+              <td className="num muted" title="이 조정까지 반영한 재고">
+                {formatNumber(m.balance)}
+              </td>
+              <td colSpan={trailing} />
+            </Sub>
+          )
         const isIn = m.direction === 'IN'
         return (
           <Sub key={`${m.documentId}-${i}`}>

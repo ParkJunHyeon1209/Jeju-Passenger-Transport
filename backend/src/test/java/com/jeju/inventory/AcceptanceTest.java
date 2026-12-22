@@ -341,7 +341,7 @@ class AcceptanceTest {
         mvc.perform(get("/api/documents").session(mech)).andExpect(status().isForbidden());
         MockHttpSession admin = login("admin.b@example.com");
         mvc.perform(get("/api/documents/mine").session(admin)).andExpect(status().isForbidden());
-        // 서버 상태 점검은 서버 관리 담당(admin.a)만
+        // 서버 상태 점검은 서버 관리자(admin.a)만
         mvc.perform(get("/api/system/health").session(admin)).andExpect(status().isForbidden());
         JsonNode health = body(mvc.perform(get("/api/system/health").session(login("admin.a@example.com"))));
         assertThat(health.get("database").asBoolean()).isTrue();

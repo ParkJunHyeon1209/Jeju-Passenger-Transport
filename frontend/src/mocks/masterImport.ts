@@ -214,7 +214,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
           changes,
           apply: () => {
             Object.assign(found, { partName: name, partKind: kind, unit, safetyStock: safety, opening, price: price ?? found.price })
-            found.onHand = found.opening + found.confirmedIn - found.confirmedOut
+            found.onHand = found.opening + found.confirmedIn - found.confirmedOut + found.adjusted
             found.status = stockStatus(found.onHand, found.safetyStock)
           },
         }
@@ -233,6 +233,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
             opening,
             confirmedIn: 0,
             confirmedOut: 0,
+            adjusted: 0,
             onHand: opening,
             safetyStock: safety,
             status: stockStatus(opening, safety),

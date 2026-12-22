@@ -2,6 +2,8 @@ import styled from '@emotion/styled'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useStockHistoryQuery, useStocksQuery } from '@/api/queries'
+import { AdjustQty } from '@/components/domain/Move'
+import { StockAdjustDialog } from '@/components/domain/StockAdjustDialog'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
@@ -10,6 +12,7 @@ import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { useAuthStore } from '@/stores/useAuthStore'
 
 const PAGE_SIZE = 50
 
@@ -124,6 +127,8 @@ const num = (n: number) => (n < 0 ? <Neg>{formatNumber(n)}</Neg> : formatNumber(
  */
 export function StockHistoryPage() {
   const partId = Number(useParams().partId)
+  const canAdjust = useAuthStore((s) => s.user?.role === 'SERVER_ADMIN')
+  const [adjusting, setAdjusting] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
   /** 재고 현황의 어느 탭에서 왔는지(부품종류 탭 등). 기간을 바꿔도 남도록 처음 값만 씀 */
@@ -166,12 +171,19 @@ export function StockHistoryPage() {
         <h1>
           {name ?? '품목'} 입출고 내역
           {stock && <StockStatusBadge status={stock.status} />}
+          {stock && canAdjust && (
+            <Button size="sm" icon="edit" onClick={() => setAdjusting(true)} style={{ marginLeft: 'auto' }}>
+              재고 수량 수정
+            </Button>
+          )}
         </h1>
         <p>
           <span className="code">{stock?.partCode ?? data?.code}</span>
-          {stock && ` · ${stock.partKind}`} · 관리팀이 승인한 문서만 승인일 기준으로 보여 줍니다.
+          {stock && ` · ${stock.partKind}`} · 승인된 문서와 재고 조정을 반영한 날 기준으로 보여 줍니다.
         </p>
       </Head>
+
+      {stock && adjusting && <StockAdjustDialog stock={stock} onClose={() => setAdjusting(false)} />}
 
       {stock && (
         <Stats $card aria-label="현재 재고">
@@ -199,6 +211,14 @@ export function StockHistoryPage() {
               {formatNumber(stock.confirmedIn)} / {formatNumber(stock.confirmedOut)}
             </dd>
           </div>
+          {stock.adjusted !== 0 && (
+            <div>
+              <dt>누적 조정</dt>
+              <dd>
+                <AdjustQty value={stock.adjusted} />
+              </dd>
+            </div>
+          )}
         </Stats>
       )}
 
@@ -265,6 +285,14 @@ export function StockHistoryPage() {
                     <Qty $in={false}>−{formatNumber(data.outQuantity)}</Qty>
                   </dd>
                 </div>
+                {data.adjustedQuantity !== 0 && (
+                  <div>
+                    <dt>기간 조정</dt>
+                    <dd>
+                      <AdjustQty value={data.adjustedQuantity} />
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>기간 끝 재고</dt>
                   <dd>{num(data.endBalance)}</dd>
@@ -276,7 +304,7 @@ export function StockHistoryPage() {
               </Stats>
 
               {data.totalCount === 0 ? (
-                <EmptyState>이 기간에 승인된 입출고가 없습니다.</EmptyState>
+                <EmptyState>이 기간에 입출고가 없습니다.</EmptyState>
               ) : (
                 <>
                   <TableWrap>
@@ -286,7 +314,7 @@ export function StockHistoryPage() {
                       </caption>
                       <thead>
                         <tr>
-                          <th scope="col">승인 일시</th>
+                          <th scope="col">반영 일시</th>
                           <th scope="col">구분</th>
                           <th scope="col">문서번호</th>
                           <th scope="col">거래처 / 차량</th>
@@ -304,6 +332,23 @@ export function StockHistoryPage() {
                       </thead>
                       <tbody>
                         {data.movements.map((m, i) => {
+                          if (m.direction === null)
+                            return (
+                              <tr key={`adjust-${m.approvedAt}-${i}`}>
+                                <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
+                                <td>조정</td>
+                                <td colSpan={3}>
+                                  {m.reason} <span className="muted">· {m.adjustedBy}</span>
+                                </td>
+                                <td className="num">
+                                  <AdjustQty value={m.quantity} />
+                                </td>
+                                <td className="num">-</td>
+                                <td className="num">
+                                  <b>{num(m.balance)}</b>
+                                </td>
+                              </tr>
+                            )
                           const isIn = m.direction === 'IN'
                           const open = () => navigate(`/admin/review/${m.documentId}`)
                           return (

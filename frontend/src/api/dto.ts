@@ -29,7 +29,6 @@ export interface MeResponse {
   name: string
   email: string
   role: Role
-  serverAdmin: boolean
   shiftType: ShiftType | null
 }
 
@@ -300,6 +299,7 @@ export interface StockRow {
   opening: number
   confirmedIn: number
   confirmedOut: number
+  adjusted: number
   onHand: number
   status: StockStatus
   statusLabel: string
@@ -308,15 +308,15 @@ export interface StockRow {
 
 /**
  * 품목별 입출고 내역 GET /api/stock/{partId}/history?from&to&page&size
- * ※ 백엔드에 아직 없음. 프론트가 정한 요청 형식(백엔드 담당자에게 추가 요청).
- * - 확정(승인)된 문서의 그 표준코드 줄만, 부품 아님 줄은 뺌. 기간은 승인일(KST) 기준
+ * - 확정(승인)된 문서의 그 표준코드 줄(부품 아님 줄은 뺌)과 재고 조정. 기간은 승인일·조정일(KST) 기준
+ * - 재고 조정 줄은 documentId·docNo·direction이 null이고 reason·adjustedBy가 있음. quantity는 줄었으면 음수
  * - 승인 시각 최신순, 서버에서 페이지를 나눔(page는 0부터, size 기본 50)
  * - balanceAfter: 그 줄까지 반영한 재고(기초재고부터 누적, SUM OVER로 계산)
  */
 export interface StockHistoryEntryDto {
-  documentId: number
-  docNo: string
-  direction: Direction
+  documentId: number | null
+  docNo: string | null
+  direction: Direction | null
   docDate: string | null
   /** 재고에 반영된 시각(승인 시각) */
   approvedAt: string
@@ -330,6 +330,8 @@ export interface StockHistoryEntryDto {
   /** 입고만, 이 줄의 부가세 포함 금액 */
   amountWithVat?: number | null
   balanceAfter: number
+  reason: string | null
+  adjustedBy: string | null
 }
 
 export interface StockHistoryDto {
@@ -346,6 +348,7 @@ export interface StockHistoryDto {
   /** 기간 안 입고·출고 합계(모든 페이지) */
   inQuantity: number
   outQuantity: number
+  adjustedQuantity: number
   /** 기간 안 입고 금액 합계, 공급가 */
   inAmount: number
   /** 기간 안 입고 금액 합계, 부가세 포함(PR #26) */
@@ -424,6 +427,7 @@ export interface Settlement {
     start: number
     in: number
     out: number
+    adjusted: number
     end: number
     /** 공급가액(부가세 제외) */
     inAmount: number
@@ -533,7 +537,7 @@ export interface SettingView {
   value: string
   defaultValue: string
   type: string
-  serverAdminOnly: boolean
+  group: 'REVIEW' | 'SHIFT' | 'READING' | 'PHOTO' | 'LOGIN' | 'AI'
   description: string
   updatedBy: number | null
   updatedAt: string | null

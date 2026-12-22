@@ -23,7 +23,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 
 /**
  * 권한 확인은 화면이 아니라 서버가 모든 API에서 한다(PRD 2장 나, 8장 보안).
- * 아래에 적지 않은 /api 주소는 모두 관리팀만 쓸 수 있다. 새 주소를 만들고 여기에 적는 것을 잊어도
+ * 아래에 적지 않은 /api 주소는 모두 관리팀(서버 관리자 포함)만 쓸 수 있다. 새 주소를 만들고 여기에 적는 것을 잊어도
  * 열리는 쪽이 아니라 막히는 쪽이 되게 하려는 것이다(BE-2).
  */
 @Configuration
@@ -69,7 +69,14 @@ public class SecurityConfig {
                         // 정비원: 본인 문서와 본인 근무조
                         .requestMatchers("/api/documents/mine", "/api/documents/mine/**", "/api/shift/mine",
                                 "/api/shift/mine/**").hasRole("MECHANIC")
-                        .requestMatchers("/api/**").hasRole("ADMIN")
+                        // 재고 수량 고치기는 서버 관리자만
+                        .requestMatchers(HttpMethod.POST, "/api/stock/*/adjustments").hasRole("SERVER_ADMIN")
+                        // 설정 화면(사용자·운영 설정)과 관리팀 계정 지원은 서버 관리자만. 정비원 목록 조회와
+                        // 정비원 잠금 해제·임시 비밀번호는 관리팀도 쓰며, 대상은 UserAdminController·LoginService가 가린다
+                        .requestMatchers(HttpMethod.GET, "/api/users").hasAnyRole("ADMIN", "SERVER_ADMIN")
+                        .requestMatchers("/api/users", "/api/users/**", "/api/settings", "/api/settings/**",
+                                "/api/auth/otp/reset/*", "/api/auth/history").hasRole("SERVER_ADMIN")
+                        .requestMatchers("/api/**").hasAnyRole("ADMIN", "SERVER_ADMIN")
                         // 화면 파일(HTML·JS·이미지). 화면과 서버를 한 주소로 배포할 때 쓴다
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
                         .anyRequest().denyAll())

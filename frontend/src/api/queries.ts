@@ -561,7 +561,7 @@ export interface StockHistoryParams {
   size: number
 }
 
-/** 품목 하나의 기간별 입출고 내역(승인된 문서만, 서버에서 페이지 나눔). ※ 백엔드 API 추가 요청 중 */
+/** 품목 하나의 기간별 입출고 내역(승인된 문서와 재고 조정, 서버에서 페이지 나눔) */
 export const useStockHistoryQuery = (partId: number, query: StockHistoryParams) =>
   useQuery({
     queryKey: keys.stockHistory(partId, query),
@@ -570,6 +570,27 @@ export const useStockHistoryQuery = (partId: number, query: StockHistoryParams) 
     // 페이지·기간을 바꾸는 동안 이전 표를 보여 줌(다른 품목 것은 안 씀)
     placeholderData: (prev) => (prev?.partId === partId ? prev : undefined),
   })
+
+/** 재고 수량 수정(서버 관리자만). expectedOnHand는 화면에 보이던 현재고로, 그사이 바뀌었으면 서버가 409로 막음 */
+export interface StockAdjust {
+  partId: number
+  onHand: number
+  expectedOnHand: number
+  reason: string
+}
+
+export function useAdjustStockMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ partId, ...body }: StockAdjust) => api.post<StockRow>(`/stock/${partId}/adjustments`, body),
+    // 실패해도(그사이 재고가 바뀜) 새 재고를 보여 주려고 다시 불러옴
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: ['stocks'] })
+      client.invalidateQueries({ queryKey: keys.dashboard })
+      client.invalidateQueries({ queryKey: ['settlement'] })
+    },
+  })
+}
 
 /** 부족·음수 재고(정비원도 볼 수 있음) */
 export const useStockAlertsQuery = (refetchInterval?: number) =>
@@ -621,7 +642,6 @@ export interface UserCreate {
   name: string
   email: string
   role: Role
-  serverAdmin: boolean
   shiftType: ShiftType | null
 }
 

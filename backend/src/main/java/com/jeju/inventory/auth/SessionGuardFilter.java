@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeju.inventory.common.GlobalExceptionHandler.ErrorResponse;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
-import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -61,7 +60,7 @@ public class SessionGuardFilter extends OncePerRequestFilter {
         }
         Instant now = Instant.now(clock);
         Instant lastUsed = (Instant) session.getAttribute(LAST_USED);
-        int limit = settings.getInt(me.role() == Role.ADMIN
+        int limit = settings.getInt(me.isManager()
                 ? SettingKey.LOGIN_IDLE_MINUTES_ADMIN : SettingKey.LOGIN_IDLE_MINUTES_MECHANIC);
         if (lastUsed != null && Duration.between(lastUsed, now).compareTo(Duration.ofMinutes(limit)) >= 0) {
             history.record(LoginEvent.IDLE_LOGOUT, me.id(), request);

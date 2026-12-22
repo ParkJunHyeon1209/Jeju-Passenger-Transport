@@ -2,6 +2,7 @@ package com.jeju.inventory.stock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.support.ApiTest;
@@ -152,7 +153,100 @@ class StockHistoryTest extends ApiTest {
         read(mechanic(), url(WIDE), 403); // 정비원은 부족·음수 재고만 본다
     }
 
+    // ───────────── 재고 조정 ─────────────
+
+    @Test
+    void 서버_관리자가_수량을_고치면_차이만큼_조정_한_줄이_쌓이고_현재고가_바뀐다() throws Exception {
+        approved("IN", 5, 1000, "2026-11-02T01:00:00Z");
+        JsonNode row = adjust(serverAdmin(), 12, 15, "실사 결과", 200);
+        assertThat(row.get("onHand").asInt()).isEqualTo(12).isEqualTo(onHand());
+        assertThat(row.get("adjusted").asInt()).isEqualTo(-3);
+        assertThat(row.get("confirmedIn").asInt()).isEqualTo(5); // 입고·출고 합계는 서류 그대로
+
+        JsonNode h = history(WIDE);
+        assertThat(h.get("totalCount").asInt()).isEqualTo(2);
+        assertThat(h.get("adjustedQuantity").asInt()).isEqualTo(-3);
+        assertThat(h.get("inQuantity").asInt()).isEqualTo(5);
+        assertThat(h.get("outQuantity").asInt()).isZero();
+        assertThat(h.get("endBalance").asInt()).isEqualTo(12);
+        JsonNode line = h.at("/entries/0");
+        assertThat(line.get("documentId").isNull()).isTrue();
+        assertThat(line.get("direction").isNull()).isTrue();
+        assertThat(line.get("quantity").asInt()).isEqualTo(-3);
+        assertThat(line.get("balanceAfter").asInt()).isEqualTo(12);
+        assertThat(line.get("reason").asText()).isEqualTo("실사 결과");
+        assertThat(line.get("adjustedBy").asText()).isEqualTo("관리팀 A");
+        assertThat(h.at("/entries/1/reason").isNull()).isTrue();
+
+        assertThat(count("""
+                SELECT COUNT(*) FROM audit_logs WHERE action = 'STOCK_ADJUST' AND target_id = %d AND field = 'onHand'
+                  AND before_value = '15' AND after_value = '12' AND reason = '실사 결과'""".formatted(partId))).isEqualTo(1);
+    }
+
+    @Test
+    void 조정은_그날부터만_반영되어_지난_재고와_결산이_그대로다() throws Exception {
+        adjust(serverAdmin(), 4, 10, "분실", 200);
+        jdbc.sql("UPDATE stock_adjustments SET adjusted_at = :at WHERE part_id = :id")
+                .param("at", Timestamp.from(Instant.parse("2026-11-09T15:00:00Z"))) // 한국 시간 11/10 00:00
+                .param("id", partId).update();
+
+        assertThat(history("?from=2026-11-01&to=2026-11-09").get("endBalance").asInt()).isEqualTo(10);
+        assertThat(history("?from=2026-11-10&to=2026-11-10").get("startBalance").asInt()).isEqualTo(10);
+        assertThat(history("?from=2026-11-10&to=2026-11-10").get("endBalance").asInt()).isEqualTo(4);
+        assertThat(history("?from=2026-11-11&to=2026-11-12").get("startBalance").asInt()).isEqualTo(4);
+
+        assertSettlement("2026-11-01", "2026-11-09", 10, 0, 10);
+        assertSettlement("2026-11-10", "2026-11-10", 10, -6, 4);
+        assertSettlement("2026-11-11", "2026-11-12", 4, 0, 4);
+    }
+
+    @Test
+    void 관리팀과_정비원은_수량을_고칠_수_없다() throws Exception {
+        adjust(admin, 12, 10, "실사", 403);
+        adjust(mechanic(), 12, 10, "실사", 403);
+        assertThat(onHand()).isEqualTo(10);
+    }
+
+    @Test
+    void 잘못된_수량과_빈_사유와_그사이_바뀐_재고는_저장하지_않는다() throws Exception {
+        MockHttpSession me = serverAdmin();
+        assertThat(adjust(me, -1, 10, "실사", 400).get("code").asText()).isEqualTo("NEGATIVE_VALUE");
+        assertThat(adjust(me, 1.234, 10, "실사", 400).get("code").asText()).isEqualTo("INVALID_INPUT");
+        assertThat(adjust(me, 12, 10, "  ", 400).get("code").asText()).isEqualTo("REASON_REQUIRED");
+        assertThat(adjust(me, 10, 10, "실사", 400).get("code").asText()).isEqualTo("SAME_QUANTITY");
+        assertThat(adjust(me, 12, 9, "실사", 409).get("code").asText()).isEqualTo("STOCK_CHANGED");
+        call(post("/api/stock/999999999/adjustments"), me,
+                Map.of("onHand", 1, "expectedOnHand", 0, "reason", "실사"), 404);
+        assertThat(count("SELECT COUNT(*) FROM stock_adjustments WHERE part_id = " + partId)).isZero();
+        assertThat(onHand()).isEqualTo(10);
+    }
+
+    @Test
+    void 조정한_부품은_기초재고를_바꿀_수_없다() throws Exception {
+        adjust(serverAdmin(), 12, 10, "실사", 200);
+        assertThat(call(put("/api/master/parts/" + partId), admin, Map.of("openingStock", 3), 409).get("code").asText())
+                .isEqualTo("OPENING_LOCKED");
+    }
+
     // ───────────── 도우미 ─────────────
+
+    private JsonNode adjust(MockHttpSession session, Number onHand, Number expected, String reason, int status)
+            throws Exception {
+        return call(post("/api/stock/" + partId + "/adjustments"), session,
+                Map.of("onHand", onHand, "expectedOnHand", expected, "reason", reason), status);
+    }
+
+    private void assertSettlement(String from, String to, int start, int adjusted, int end) throws Exception {
+        for (JsonNode row : read(admin, "/api/report/settlement?from=" + from + "&to=" + to).get("byPart")) {
+            if (row.get("partId").asLong() == partId) {
+                assertThat(row.get("start").asInt()).isEqualTo(start);
+                assertThat(row.get("adjusted").asInt()).isEqualTo(adjusted);
+                assertThat(row.get("end").asInt()).isEqualTo(end);
+                return;
+            }
+        }
+        throw new AssertionError("결산에 시험 부품이 없습니다.");
+    }
 
     private String url(String query) {
         return "/api/stock/" + partId + "/history" + query;

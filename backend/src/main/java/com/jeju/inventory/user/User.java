@@ -1,6 +1,5 @@
 package com.jeju.inventory.user;
 
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -31,9 +30,6 @@ public class User {
     @Enumerated(EnumType.STRING)
     private Role role;
 
-    @Column(name = "is_server_admin")
-    private boolean serverAdmin;
-
     @Enumerated(EnumType.STRING)
     private ShiftType shiftType;
 
@@ -61,11 +57,10 @@ public class User {
 
     private int sessionVersion;
 
-    public User(String name, String email, Role role, boolean serverAdmin, ShiftType shiftType) {
+    public User(String name, String email, Role role, ShiftType shiftType) {
         this.name = name;
         this.email = normalizeEmail(email);
         this.role = role;
-        this.serverAdmin = serverAdmin;
         this.shiftType = shiftType;
         this.active = true;
         this.createdAt = Instant.now();
@@ -88,13 +83,6 @@ public class User {
             endSessions();
         }
         this.role = role;
-    }
-
-    public void changeServerAdmin(boolean serverAdmin) {
-        if (this.serverAdmin != serverAdmin) {
-            endSessions();
-        }
-        this.serverAdmin = serverAdmin;
     }
 
     public void changeShiftType(ShiftType shiftType) {

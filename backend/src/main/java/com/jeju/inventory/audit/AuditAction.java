@@ -30,6 +30,7 @@ public enum AuditAction implements LabeledCode {
     ALIAS_ACTIVATE("별칭 복구"),
     PART_CREATE("부품 추가"),
     PART_UPDATE("부품 정보 변경"),
+    STOCK_ADJUST("재고 조정"),
     USER_CREATE("사용자 등록"),
     USER_UPDATE("사용자·권한 변경"),
     USER_LOCK("로그인 잠김"),
