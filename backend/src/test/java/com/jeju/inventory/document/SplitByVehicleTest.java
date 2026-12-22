@@ -167,10 +167,12 @@ class SplitByVehicleTest extends ApiTest {
         assertThat(count("""
                 SELECT COUNT(*) FROM document_items i JOIN documents d ON d.id = i.document_id
                 WHERE d.photo_id = %d AND i.quantity IS NULL""".formatted(photoOf(id)))).isEqualTo(5);
-        // 관리팀 화면에서도 그리스 서류는 부품종류가 보인다(차량 미확인이라 코드는 아직)
+        // 관리팀 화면에서도 그리스 서류는 부품종류가 보인다. 차량은 미확인이지만 그리스는 공통 부품이라
+        // 차량 없이도 코드가 정해진다(공용소모품 출고, #76)
         JsonNode grease = read(admin(), "/api/documents/" + docIdOf(id, "3013"));
         assertThat(grease.at("/items/0/kind/name").asText()).isEqualTo("그리스");
-        assertThat(grease.at("/items/0/mappingMethod").asText()).isEqualTo("VEHICLE_UNKNOWN");
+        assertThat(grease.at("/items/0/mappingMethod").asText()).isEqualTo("REGISTERED_MATCH");
+        assertThat(grease.at("/items/0/part/code").asText()).isNotEmpty();
     }
 
     // ───── 3. AI가 번호를 고쳐 써도 다른 차량에 섞이지 않는다 ─────
@@ -220,22 +222,39 @@ class SplitByVehicleTest extends ApiTest {
                 "25 | 미확인 | 후왕벨트(1), 전활대고무(2)");
     }
 
-    // ───── 6. 정비원 취소·확인은 같은 사진의 서류 모두 ─────
+    // ───── 6. 정비원 취소는 누른 차량 한 건만, 확인은 같은 사진의 서류 모두 ─────
 
     @Test
-    void 취소하면_같은_사진의_6건이_모두_취소되고_이력이_6줄_남는다() throws Exception {
+    void 취소하면_누른_차량_서류_1건만_취소되고_나머지_5건은_확인_대기로_남는다() throws Exception {
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT");
-        JsonNode doc = call(post("/api/documents/mine/" + id + "/cancel"), mech, Map.of("reason", "잘못 찍음"), 200);
+        long pressed = docIdOf(id, "3225");
+        JsonNode doc = call(post("/api/documents/mine/" + pressed + "/cancel"), mech, Map.of("reason", "잘못 읽음"), 200);
 
         assertThat(count("SELECT COUNT(*) FROM documents WHERE photo_id = %d AND status = 'MECHANIC_CANCELLED'"
-                .formatted(photoOf(id)))).isEqualTo(6);
+                .formatted(photoOf(id)))).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE photo_id = %d AND status = 'MECHANIC_PENDING'"
+                .formatted(photoOf(id)))).isEqualTo(5);
         assertThat(count("""
                 SELECT COUNT(*) FROM audit_logs a JOIN documents d ON d.id = a.document_id
-                WHERE d.photo_id = %d AND a.action = 'DOC_MECHANIC_CANCEL' AND a.reason = '잘못 찍음'"""
-                .formatted(photoOf(id)))).isEqualTo(6);
+                WHERE d.photo_id = %d AND a.action = 'DOC_MECHANIC_CANCEL' AND a.reason = '잘못 읽음'"""
+                .formatted(photoOf(id)))).isEqualTo(1);
         assertThat(doc.get("status").asText()).isEqualTo("MECHANIC_CANCELLED");
-        assertThat(doc.at("/samePhotoDocs/4/status").asText()).isEqualTo("MECHANIC_CANCELLED");
+        assertThat(doc.at("/samePhotoDocs/0/status").asText()).isEqualTo("MECHANIC_PENDING");
+    }
+
+    @Test
+    void 한_건을_취소한_뒤_확인하면_취소한_서류는_빼고_나머지_5건만_검토_대기로_넘어간다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        long cancelled = docIdOf(id, "3225");
+        call(post("/api/documents/mine/" + cancelled + "/cancel"), mech, Map.of(), 200);
+        call(post("/api/documents/mine/" + docIdOf(id, "3099") + "/confirm"), mech, Map.of(), 200);
+
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE photo_id = %d AND status = 'REVIEW_PENDING'"
+                .formatted(photoOf(id)))).isEqualTo(5);
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE id = %d AND status = 'MECHANIC_CANCELLED'"
+                .formatted(cancelled))).isEqualTo(1);
     }
 
     @Test

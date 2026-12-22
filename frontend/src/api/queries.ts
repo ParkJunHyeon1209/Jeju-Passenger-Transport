@@ -201,6 +201,24 @@ export const useMechanicConfirmMutation = (id: number) =>
 export const useMechanicCancelMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/cancel`, { reason: null }))
 
+/**
+ * 같은 사진에서 나온 다른 차량 서류처럼, 화면 주소와 다른 서류를 확인·취소할 때(id를 변수로 받음).
+ * 취소는 그 서류 한 건만, 확인은 같은 사진의 확인 대기 서류를 모두 함께 넘김(서버)
+ */
+export function useMechanicActionByIdMutation(action: 'confirm' | 'cancel') {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) =>
+      api
+        .post<MechanicDocumentView>(`/documents/mine/${id}/${action}`, action === 'cancel' ? { reason: null } : undefined)
+        .then(toMechanicDocument),
+    onSuccess: (doc) => {
+      client.setQueryData(keys.myDocument(doc.id), doc)
+      invalidateAfterDocumentChange(client)
+    },
+  })
+}
+
 /** 정비원 구분 변경(입고↔출고). 판독이 끝났으면 서버가 모든 줄을 처음부터 다시 정함(M-05) */
 export const useMechanicDirectionMutation = (id: number) =>
   useMyDocumentAction(id, (direction: Direction) =>

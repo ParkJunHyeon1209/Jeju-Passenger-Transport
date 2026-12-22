@@ -179,19 +179,17 @@ public class DocumentRegistrationService {
 
     /**
      * 정비원 취소: 잘못 찍은 사진 등. 문서는 지우지 않고 정비원 취소 상태로 남긴다(재고·마감 건수에서 빠짐).
-     * 같은 사진에서 나온 정비원 확인 대기 서류도 함께 취소한다(사진이 잘못이면 나뉜 서류도 모두 잘못이므로). 이력은 서류마다.
+     * 누른 서류 한 건만 취소한다. 같은 사진에서 차량마다 나뉜 서류(2026-12-21)라도 한 차량만 잘못 읽혔을 수 있으므로
+     * 다른 차량 서류는 그대로 둔다(2026-12-22). 정비원 화면은 취소한 뒤 남은 확인 대기 차량으로 넘어간다.
      */
     @Transactional
     public MechanicDocumentView cancel(LoginUser me, Long id, String reason) {
         Document doc = loadOwnPending(me, id);
-        Instant now = Instant.now(clock);
-        for (Document d : withSamePhotoPending(doc)) {
-            d.cancelByMechanic(now);
-            audit.entry(AuditAction.DOC_MECHANIC_CANCEL, AuditTarget.DOCUMENT, d.getId())
-                    .label(d.getDocNo()).document(d.getId())
-                    .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
-                    .reason(Texts.trimToNull(reason)).detail(togetherDetail(doc, d)).by(me.id()).save();
-        }
+        doc.cancelByMechanic(Instant.now(clock));
+        audit.entry(AuditAction.DOC_MECHANIC_CANCEL, AuditTarget.DOCUMENT, doc.getId())
+                .label(doc.getDocNo()).document(doc.getId())
+                .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
+                .reason(Texts.trimToNull(reason)).by(me.id()).save();
         return queryService.toMechanicView(doc);
     }
 
