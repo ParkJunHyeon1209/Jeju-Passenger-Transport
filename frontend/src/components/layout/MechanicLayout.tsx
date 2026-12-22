@@ -122,7 +122,7 @@ export function MechanicLayout() {
     <Backdrop>
       <Phone>
         <Top>
-          <Brand to="/mechanic" inverse compact mark={false} />
+          <Brand to="/mechanic" inverse compact />
           <Who>
             <span>
               {user?.name} · {shift ? SHIFT_LABEL[shift.shiftType] : ''}
