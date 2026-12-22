@@ -48,10 +48,15 @@ public class SettlementService {
                          boolean vatIncluded, Instant approvedAt) {
     }
 
+    /** 기간 안 재고 조정 한 건(입출고 대장). day: 조정한 날(Asia/Seoul), quantity: 줄었으면 음수. */
+    public record AdjustmentRow(Long id, LocalDate day, String partCode, String partName, String unit,
+                                BigDecimal quantity, String reason, String adjustedBy) {
+    }
+
     public record Settlement(LocalDate from, LocalDate to, String dateBasis, List<PartRow> byPart,
                              List<VendorRow> byVendor, List<VehicleRow> byVehicle, List<DocRow> documents,
                              BigDecimal totalInAmount, BigDecimal totalInAmountWithVat, int unconfirmedCount,
-                             List<DocRow> unconfirmed) {
+                             List<DocRow> unconfirmed, List<AdjustmentRow> adjustments) {
     }
 
     @Transactional(readOnly = true)
@@ -146,7 +151,23 @@ public class SettlementService {
                 .add(sumIncluded(documents, DocRow::amountWithVat));
         return new Settlement(from, to, "서류 일자(없으면 등록일)", byPart, byVendor, byVehicle, documents, totalIn,
                 totalWithVat,
-                unconfirmed.size(), unconfirmed);
+                unconfirmed.size(), unconfirmed, adjustments(from, to));
+    }
+
+    private List<AdjustmentRow> adjustments(LocalDate from, LocalDate to) {
+        return jdbc.sql("""
+                        SELECT a.id, CAST((a.adjusted_at AT TIME ZONE 'Asia/Seoul') AS date) AS day, p.code, p.name,
+                               p.unit, a.quantity, a.reason, u.name AS adjusted_by
+                        FROM stock_adjustments a JOIN parts p ON p.id = a.part_id
+                                                 JOIN users u ON u.id = a.adjusted_by
+                        WHERE CAST((a.adjusted_at AT TIME ZONE 'Asia/Seoul') AS date) BETWEEN :from AND :to
+                        ORDER BY a.adjusted_at, a.id
+                        """)
+                .param("from", from).param("to", to)
+                .query((rs, i) -> new AdjustmentRow(rs.getLong("id"), rs.getObject("day", LocalDate.class),
+                        rs.getString("code"), rs.getString("name"), rs.getString("unit"),
+                        rs.getBigDecimal("quantity"), rs.getString("reason"), rs.getString("adjusted_by")))
+                .list();
     }
 
     private List<DocRow> docs(String statusWhere, LocalDate from, LocalDate to) {

@@ -360,7 +360,7 @@ export function BooksPage() {
   /** 입출고 대장: 서버 엑셀에 대장 시트가 없어서 화면 계산 그대로 CSV(엑셀로 열림)로 내려받음 */
   const exportLedger = () => {
     if (!ledger.data) return
-    saveCsv(ledgerCsv(ledger.data.rows), `입출고대장_${from}_${to}.csv`, `${periodLabel} 입출고 대장을 내려받았습니다.`)
+    saveCsv(ledgerCsv(ledger.data), `입출고대장_${from}_${to}.csv`, `${periodLabel} 입출고 대장을 내려받았습니다.`)
   }
 
   /** 정비일지: 기간 안 모든 기록일(한 줄 = 출고 품목 한 줄) */
@@ -433,7 +433,7 @@ export function BooksPage() {
   }, [printing, from, to, plate, printVehicle, tab])
 
   // 차량을 고르지 않은 차량 탭, 내용이 없는 대장·일지는 인쇄할 것이 없음
-  const ledgerReady = !!ledger.data && ledger.data.rows.length > 0
+  const ledgerReady = !!ledger.data && (ledger.data.rows.length > 0 || ledger.data.adjustments.length > 0)
   const journalReady = !!journal && journal.length > 0
   const vehicleReady = !!vehicleJournal && vehicleJournal.length > 0
   const printable =
@@ -613,7 +613,7 @@ export function BooksPage() {
         <DocumentsTab documents={data.documents} periodLabel={periodLabel} />
       )}
 
-      {printing && tab === 'ledger' && ledger.data && <LedgerReport rows={ledger.data.rows} periodLabel={periodLabel} />}
+      {printing && tab === 'ledger' && ledger.data && <LedgerReport ledger={ledger.data} periodLabel={periodLabel} />}
       {printing && tab === 'daily' && journal && <JournalReport days={journal} />}
       {printing && printVehicle && vehicleJournal && (
         <VehicleJournalReport days={vehicleJournal} plateNo={plate} vehicle={vehicleInfo} periodLabel={periodLabel} />
@@ -766,7 +766,7 @@ function SummaryTab({ data }: { data: SettlementData }) {
 function useLedger(data: SettlementData | undefined) {
   const ids = useMemo(() => (data?.documents ?? []).map((d) => d.id), [data])
   const details = useDocumentDetailsQuery(ids)
-  const ledger = useMemo(() => (data && details.data ? buildLedger(data, details.data) : undefined), [data, details.data])
+  const ledger = useMemo(() => (data && (details.data || ids.length === 0) ? buildLedger(data, details.data ?? []) : undefined), [data, details.data, ids])
   return { data: ledger, details: details.data, isPending: ids.length > 0 && details.isPending, error: details.error }
 }
 

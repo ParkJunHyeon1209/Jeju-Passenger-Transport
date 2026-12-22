@@ -459,6 +459,17 @@ export interface Settlement {
   totalInAmountWithVat?: number
   unconfirmedCount: number
   unconfirmed: SettlementDocRow[]
+  /** 기간 안 재고 조정. 조정한 순서 */
+  adjustments: {
+    id: number
+    day: string
+    partCode: string
+    partName: string
+    unit: string
+    quantity: number
+    reason: string
+    adjustedBy: string
+  }[]
 }
 
 export interface SettlementDocRow {
