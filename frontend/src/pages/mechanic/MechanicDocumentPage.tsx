@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams } from 'react-router'
 import {
   fetchOpenRejectedOriginal,
+  useMechanicActionByIdMutation,
   useMechanicCancelMutation,
   useMechanicConfirmMutation,
   useMechanicDirectionMutation,
@@ -457,6 +458,9 @@ export function MechanicDocumentPage() {
   const withdraw = useWithdrawMutation(id)
   const reread = useMechanicRereadMutation(id)
   const changeDirection = useMechanicDirectionMutation(id)
+  // 차량이 여러 대일 때: 보고 있는 차량(다른 서류일 수 있음)을 취소하고, 남은 차량이 모두 확인됐으면 확인을 보냄
+  const cancelById = useMechanicActionByIdMutation('cancel')
+  const confirmById = useMechanicActionByIdMutation('confirm')
   const [dialog, setDialog] = useState<'cancel' | 'withdraw' | 'photo' | null>(null)
   const remaining = useRemaining(doc?.mechanicDeadlineAt ?? null)
   const confirming = doc?.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING'
@@ -537,6 +541,42 @@ export function MechanicDocumentPage() {
     goTo(next >= 0 ? next : slides.findIndex((s) => s.id === left[0].id))
   }
 
+  // 차량이 여러 대일 때 '취소': 보고 있는 차량 한 대만 취소하고, 가장 가까운 확인 안 한 차량으로 넘어감
+  const onCancelVehicle = async () => {
+    if (!current) return
+    const plate = current.plateNo ?? '차량 미확인'
+    const left = pendingSlides.filter((s) => s.id !== current.id)
+    try {
+      await cancelById.mutateAsync(current.id)
+      setDialog(null)
+      if (left.length === 0) {
+        clear()
+        toast(`${plate} 차량을 취소했습니다. 확인할 차량이 더 없어요.`, 'warning')
+        navigate('/mechanic', { replace: true })
+        return
+      }
+      const unchecked = left.filter((s) => !checked.includes(s.id))
+      if (unchecked.length === 0) {
+        // 남은 차량을 모두 확인함으로 표시해 뒀으면 바로 관리팀으로 넘김
+        await confirmById.mutateAsync(left[0].id)
+        clear()
+        toast(`${plate} 차량을 빼고 ${left.length}대를 확인했습니다. 관리팀 검토로 넘어갔습니다.`)
+        navigate('/mechanic', { replace: true })
+        return
+      }
+      const at = slides.findIndex((s) => s.id === current.id)
+      const pos = (s: VehicleSlide) => slides.findIndex((x) => x.id === s.id)
+      // 거리가 같으면 뒤쪽 차량 먼저(넘겨 가며 보던 방향)
+      const nearest = [...unchecked].sort(
+        (a, b) => Math.abs(pos(a) - at) - Math.abs(pos(b) - at) || pos(b) - pos(a),
+      )[0]
+      toast(`${plate} 차량을 취소했어요. 남은 차량 ${left.length}대`, 'warning')
+      navigate(`/mechanic/documents/${nearest.id}`, { replace: true })
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+    }
+  }
+
   const onCancel = async () => {
     try {
       await cancel.mutateAsync(undefined)
@@ -591,7 +631,29 @@ export function MechanicDocumentPage() {
   const dialogs = (
     <>
       <Dialog
-        open={dialog === 'cancel'}
+        open={dialog === 'cancel' && multi}
+        title={`이 차량(${current?.plateNo ?? '차량 미확인'})만 취소할까요?`}
+        onClose={() => setDialog(null)}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDialog(null)}>
+              닫기
+            </Button>
+            <Button
+              variant="danger"
+              loading={cancelById.isPending || confirmById.isPending}
+              onClick={onCancelVehicle}
+            >
+              이 차량 취소
+            </Button>
+          </>
+        }
+      >
+        이 차량의 문서만 취소되어 재고에 반영되지 않습니다. 같은 사진의 다른 차량은 그대로 남고, 취소한 뒤 확인하지
+        않은 가장 가까운 차량으로 넘어갑니다.
+      </Dialog>
+      <Dialog
+        open={dialog === 'cancel' && !multi}
         title="이 문서를 취소하고 다시 찍을까요?"
         onClose={() => setDialog(null)}
         footer={
@@ -609,12 +671,6 @@ export function MechanicDocumentPage() {
         }
       >
         이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
-        {multi && pendingSlides.length > 1 && (
-          <>
-            {' '}
-            같은 사진에서 나온 <b>차량 {pendingSlides.length}대</b>의 문서가 모두 취소됩니다.
-          </>
-        )}
         <br />
         사진은 괜찮은데 잘못 읽었다면 <b>재판독</b>으로 같은 사진을 다시 읽을 수 있습니다.
       </Dialog>
@@ -844,11 +900,16 @@ export function MechanicDocumentPage() {
         <>
           <Guide>
             차량마다 부품·수량이 서류와 같으면 <b>확인</b>을 눌러 주세요. 모든 차량을 확인하면 관리팀으로 넘어가요.
-            한 번에 넘기려면 <b>모두 확인</b>, 다르면 <b>취소</b> 후 다시 찍어 주세요.
+            한 번에 넘기려면 <b>모두 확인</b>, 잘못 읽은 차량은 <b>이 차량 취소</b>를 눌러 주세요.
           </Guide>
           <ActionBar>
-            <Button size="lg" variant="danger" disabled={confirm.isPending} onClick={() => setDialog('cancel')}>
-              취소 · 다시 찍기
+            <Button
+              size="lg"
+              variant="danger"
+              disabled={confirm.isPending || current?.status !== 'MECHANIC_PENDING'}
+              onClick={() => setDialog('cancel')}
+            >
+              이 차량 취소
             </Button>
             <Button
               size="lg"
