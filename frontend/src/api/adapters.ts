@@ -9,6 +9,7 @@
 import { supplyTotal, withVat } from '@/lib/money'
 import { DOCUMENT_WARNING_CODES, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
+  UserAccount,
   Alias,
   StockHistory,
   StockMovement,
@@ -32,6 +33,7 @@ import type {
   Vendor,
 } from '@/types/domain'
 import type {
+  UserResponse,
   StockHistoryDto,
   StockHistoryEntryDto,
   AdminDocumentDetail,
@@ -72,6 +74,14 @@ export const toUser = (u: MeResponse): User => ({
   email: u.email,
   role: u.role,
   shiftType: u.shiftType,
+})
+
+export const toUserAccount = (u: UserResponse): UserAccount => ({
+  ...toUser(u),
+  active: u.active,
+  locked: u.locked,
+  passwordSet: u.passwordSet,
+  passwordTemporary: u.passwordTemporary,
 })
 
 /* ---------- 재고 ---------- */

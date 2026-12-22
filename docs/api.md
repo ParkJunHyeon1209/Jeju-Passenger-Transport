@@ -108,8 +108,8 @@
 | 주소 | 설명 |
 |---|---|
 | `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지(서버 관리자만). 목록은 관리팀도 부를 수 있지만 정비원만 나옴. `role`은 `MECHANIC`·`ADMIN`·`SERVER_ADMIN`. 서버 관리자는 1명이라 새로 정하면 앞사람은 저절로 `ADMIN`이 됨. 로그인할 수 없는 사람(새 계정 포함)이면 `400 SERVER_ADMIN_NOT_READY` |
-| `POST /auth/password/temporary/{userId}` | 임시 비밀번호 발급(**한 번만** 보임, 잠금도 풀림). 관리팀은 정비원만 |
-| `POST /auth/unlock/{userId}` · `/auth/otp/reset/{userId}` | 잠금 풀기(관리팀은 정비원만) · 관리팀 인증 앱 초기화(서버 관리자만) |
+| `POST /auth/password/temporary/{userId}` | 임시 비밀번호 발급(**한 번만** 보임, 잠금도 풀림). 서버 관리자만 |
+| `POST /auth/unlock/{userId}` · `/auth/otp/reset/{userId}` | 잠금 풀기 · 관리팀 인증 앱 초기화(서버 관리자만) |
 | `GET /auth/history` | 접속기록(서버 관리자만) |
 | `GET /settings` · `PUT /settings/{key}` | 설정값 보기·바꾸기 `{value}`(서버 관리자만). `group`은 화면 분류 |
 | `GET /system/health` | 서버 상태(서버 관리자만). AI 주소·키는 설정 여부만 |

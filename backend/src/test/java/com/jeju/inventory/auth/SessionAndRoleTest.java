@@ -277,7 +277,7 @@ class SessionAndRoleTest extends ApiTest {
     }
 
     @Test
-    void 설정은_서버_관리자만_보고_관리팀은_정비원_목록과_정비원_계정_지원만_쓴다() throws Exception {
+    void 설정과_계정_지원은_서버_관리자만_쓰고_관리팀은_정비원_목록만_본다() throws Exception {
         User mech = user(Role.MECHANIC);
         User other = user(Role.ADMIN);
         MockHttpSession admin = admin();
@@ -296,11 +296,11 @@ class SessionAndRoleTest extends ApiTest {
         assertThat(read(serverAdmin(), "/api/users").findValuesAsText("role")).contains("ADMIN", "SERVER_ADMIN");
 
         long serverAdminId = users.findByEmail("admin.a@example.com").orElseThrow().getId();
-        for (long target : List.of(other.getId(), serverAdminId)) {
+        for (long target : List.of(mech.getId(), other.getId(), serverAdminId)) {
             call(post("/api/auth/password/temporary/" + target), admin, Map.of(), 403);
             call(post("/api/auth/unlock/" + target), admin, Map.of(), 403);
         }
-        call(post("/api/auth/password/temporary/" + mech.getId()), admin, Map.of(), 200);
+        call(post("/api/auth/password/temporary/" + mech.getId()), serverAdmin(), Map.of(), 200);
         call(post("/api/auth/password/temporary/" + other.getId()), serverAdmin(), Map.of(), 200);
     }
 

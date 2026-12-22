@@ -124,8 +124,8 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
           </Field>
         )}
         <Hint>
-          등록한 이메일로만 로그인할 수 있습니다. 처음 로그인할 때 쓸 임시 비밀번호는 등록 뒤 따로 발급해 본인에게 직접
-          알려 주세요.
+          등록한 이메일로만 로그인할 수 있습니다. 처음 로그인할 때 쓸 임시 비밀번호는 등록 뒤 사용자 목록에서
+          발급해 본인에게 직접 알려 주세요.
         </Hint>
       </Form>
     </Dialog>

@@ -51,6 +51,11 @@ export interface UserResponse extends MeResponse {
   otpRegistered: boolean
 }
 
+export interface TemporaryPasswordResponse {
+  temporaryPassword: string
+  expiresAt: string
+}
+
 /* ---------- 문서 (document/DocumentViews) ---------- */
 
 export type RejectResolution = 'RESHOT' | 'WITHDRAWN'

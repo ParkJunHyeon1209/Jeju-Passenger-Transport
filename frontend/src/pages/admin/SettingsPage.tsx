@@ -3,20 +3,68 @@ import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserCreateDialog } from '@/components/domain/SettingsDialogs'
+import { HandOverDialog, TemporaryPasswordDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { ROLE_LABEL, SHIFT_LABEL, type SettingItem } from '@/types/domain'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/types/domain'
 
 type Tab = 'users' | 'system'
+
+type AccountAction = 'unlock' | 'password' | 'handOver'
+
+/** 로그인할 수 있는 상태인지. 문제가 없으면 배지 없이 글자만 */
+function AccountStatus({ user }: { user: UserAccount }) {
+  if (!user.active) return <Badge>사용 중지</Badge>
+  if (user.locked) return <Badge tone="danger">잠김</Badge>
+  if (!user.passwordSet) return <Badge tone="warning">비밀번호 없음</Badge>
+  if (user.passwordTemporary) return <Badge tone="info">임시 비밀번호</Badge>
+  return <span className="muted">정상</span>
+}
+
+/** 계정 관리 버튼. 자기 계정은 여기서 다루지 않음(비밀번호 분실은 복구 코드로 해결) */
+function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
+  const myId = useAuthStore((s) => s.user?.id)
+  if (user.id === myId || !user.active) return null
+  const canSignIn = !user.locked && user.passwordSet && !user.passwordTemporary
+  return (
+    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
+      {user.locked && (
+        <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
+          잠금 해제
+        </Button>
+      )}
+      {user.role === 'ADMIN' && (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!canSignIn}
+          title={canSignIn ? undefined : '비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다.'}
+          aria-label={`${user.name}에게 서버 관리자 넘기기`}
+          onClick={() => onAction('handOver')}
+        >
+          관리자 넘기기
+        </Button>
+      )}
+      <Button size="sm" variant="ghost" aria-label={`${user.name} 임시 비밀번호 발급`} onClick={() => onAction('password')}>
+        임시 비밀번호
+      </Button>
+    </div>
+  )
+}
+
+const ACCOUNT_DIALOG = { unlock: UnlockDialog, password: TemporaryPasswordDialog, handOver: HandOverDialog }
 
 /** A-14 사용자 */
 function UsersCard() {
   const users = useUsersQuery()
   const [adding, setAdding] = useState(false)
+  const [target, setTarget] = useState<{ action: AccountAction; user: UserAccount } | null>(null)
+  const AccountDialog = target && ACCOUNT_DIALOG[target.action]
 
   return (
     <Card>
@@ -41,8 +89,10 @@ function UsersCard() {
                 <tr>
                   <th scope="col">이름</th>
                   <th scope="col">역할</th>
-                  <th scope="col">근무</th>
-                  <th scope="col">이메일</th>
+                  <th scope="col">계정 상태</th>
+                  <th scope="col">
+                    <span className="sr-only">계정 관리</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -50,6 +100,7 @@ function UsersCard() {
                   <tr key={u.id}>
                     <td>
                       <b>{u.name}</b>
+                      <div className="muted">{u.email}</div>
                     </td>
                     <td>
                       {u.role === 'SERVER_ADMIN' ? (
@@ -59,9 +110,14 @@ function UsersCard() {
                       ) : (
                         ROLE_LABEL[u.role]
                       )}
+                      {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
                     </td>
-                    <td className="muted">{u.shiftType ? SHIFT_LABEL[u.shiftType] : '-'}</td>
-                    <td className="muted">{u.email}</td>
+                    <td>
+                      <AccountStatus user={u} />
+                    </td>
+                    <td>
+                      <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -70,6 +126,7 @@ function UsersCard() {
         )}
       </CardBody>
       {adding && <UserCreateDialog onClose={() => setAdding(false)} />}
+      {AccountDialog && <AccountDialog user={target.user} onClose={() => setTarget(null)} />}
     </Card>
   )
 }

@@ -19,6 +19,14 @@ export interface User {
   shiftType: ShiftType | null
 }
 
+/** 사용자 목록의 한 사람: 로그인 상태까지 */
+export interface UserAccount extends User {
+  active: boolean
+  locked: boolean
+  passwordSet: boolean
+  passwordTemporary: boolean
+}
+
 /* ---------- 재고 ---------- */
 
 export type StockStatus = 'NORMAL' | 'SHORTAGE' | 'NEGATIVE'

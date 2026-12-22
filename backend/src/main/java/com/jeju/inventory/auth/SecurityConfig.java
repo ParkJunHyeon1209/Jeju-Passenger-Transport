@@ -71,11 +71,12 @@ public class SecurityConfig {
                                 "/api/shift/mine/**").hasRole("MECHANIC")
                         // 재고 수량 고치기는 서버 관리자만
                         .requestMatchers(HttpMethod.POST, "/api/stock/*/adjustments").hasRole("SERVER_ADMIN")
-                        // 설정 화면(사용자·운영 설정)과 관리팀 계정 지원은 서버 관리자만. 정비원 목록 조회와
-                        // 정비원 잠금 해제·임시 비밀번호는 관리팀도 쓰며, 대상은 UserAdminController·LoginService가 가린다
+                        // 설정 화면(사용자·운영 설정)과 계정 지원은 서버 관리자만. 사용자 목록 조회만 관리팀도 쓰며
+                        // (정비원별 현황), 정비원만 나가도록 UserAdminController가 거른다
                         .requestMatchers(HttpMethod.GET, "/api/users").hasAnyRole("ADMIN", "SERVER_ADMIN")
                         .requestMatchers("/api/users", "/api/users/**", "/api/settings", "/api/settings/**",
-                                "/api/auth/otp/reset/*", "/api/auth/history").hasRole("SERVER_ADMIN")
+                                "/api/auth/unlock/*", "/api/auth/password/temporary/*", "/api/auth/otp/reset/*",
+                                "/api/auth/history").hasRole("SERVER_ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "SERVER_ADMIN")
                         // 화면 파일(HTML·JS·이미지). 화면과 서버를 한 주소로 배포할 때 쓴다
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()

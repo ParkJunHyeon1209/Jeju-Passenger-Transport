@@ -3,7 +3,7 @@
  * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
  */
 import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { ClosingResult, Direction, DocStatus, Powertrain, Role, ShiftType, User } from '@/types/domain'
+import type { ClosingResult, Direction, DocStatus, Powertrain, Role, ShiftType, User, UserAccount } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
 import { api, download } from './client'
@@ -22,6 +22,7 @@ import {
   toStockItem,
   toStockHistory,
   toUser,
+  toUserAccount,
   toVehicle,
   toVehicleType,
   toVendor,
@@ -50,6 +51,7 @@ import type {
   ImportResult,
   MasterCsvType,
   SuggestResult,
+  TemporaryPasswordResponse,
   UserResponse,
   VehicleView,
   VehicleTypeView,
@@ -635,7 +637,7 @@ export const useVehicleTypesQuery = () =>
   useMaster<VehicleTypeView, ReturnType<typeof toVehicleType>>('vehicle-types', '/master/vehicle-types', toVehicleType)
 export const useSettingsQuery = () =>
   useMaster<SettingView, ReturnType<typeof toSetting>>('settings', '/settings', toSetting)
-export const useUsersQuery = () => useMaster<UserResponse, User>('users', '/users', toUser)
+export const useUsersQuery = () => useMaster<UserResponse, UserAccount>('users', '/users', toUserAccount)
 
 /** 사용자 등록. 백엔드 POST /users. 정비원이 아니면 근무는 서버가 비움 */
 export interface UserCreate {
@@ -650,6 +652,34 @@ export function useCreateUserMutation() {
   return useMutation({
     mutationFn: (body: UserCreate) => api.post<UserResponse>('/users', body),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 잠긴 계정 풀기. 백엔드 POST /auth/unlock/{userId} */
+export function useUnlockUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: number) => api.post<UserResponse>(`/auth/unlock/${userId}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 임시 비밀번호 발급. 응답에 한 번만 나옴. 백엔드 POST /auth/password/temporary/{userId} */
+export function useIssueTemporaryPasswordMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    // 화면이 닫히면 값도 바로 지움
+    gcTime: 0,
+    mutationFn: (userId: number) => api.post<TemporaryPasswordResponse>(`/auth/password/temporary/${userId}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 서버 관리자 넘기기. 성공하면 내 로그인이 끝나므로 목록을 다시 부르지 않음. 백엔드 PUT /users/{id} */
+export function useHandOverServerAdminMutation() {
+  return useMutation({
+    mutationFn: (user: User) =>
+      api.put<UserResponse>(`/users/${user.id}`, { name: user.name, email: user.email, role: 'SERVER_ADMIN', shiftType: null }),
   })
 }
 

@@ -29,7 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 로그인 규칙(BE-1). 비밀번호 + 관리팀만 인증 앱, 여러 번 틀리면 잠금, 관리팀이 풀기, 임시 비밀번호, 복구 코드.
+ * 로그인 규칙(BE-1). 비밀번호 + 관리팀만 인증 앱, 여러 번 틀리면 잠금, 서버 관리자가 풀기, 임시 비밀번호, 복구 코드.
  *
  * <p>틀린 횟수와 잠금은 요청이 거절되어도 남아야 하므로 ApiException에서는 되돌리지 않는다(noRollbackFor).
  * 여러 요청이 한꺼번에 와도 횟수를 빠뜨리지 않게 사용자 줄을 잠그고 읽는다(findForLogin…).</p>
@@ -41,7 +41,7 @@ public class LoginService {
 
     private static final String ISSUER = "제주여객 부품재고";
     private static final int RECOVERY_CODE_COUNT = 10;
-    /** 헷갈리는 글자(0·O, 1·l·I)를 뺀 글자. 관리팀이 말이나 종이로 전달하기 때문. */
+    /** 헷갈리는 글자(0·O, 1·l·I)를 뺀 글자. 서버 관리자가 말이나 종이로 전달하기 때문. */
     private static final String TEMP_PASSWORD_LETTERS = "abcdefghjkmnpqrstuvwxyz";
     private static final String TEMP_PASSWORD_DIGITS = "23456789";
 
@@ -75,20 +75,20 @@ public class LoginService {
         User user = userRepository.findForLoginByEmail(User.normalizeEmail(email))
                 .filter(User::isActive)
                 .orElseThrow(() -> unauthorized("EMAIL_NOT_REGISTERED",
-                        "등록되지 않았거나 사용 중지된 이메일입니다. 관리팀에 등록을 요청하세요."));
+                        "등록되지 않았거나 사용 중지된 이메일입니다. 서버 관리자에게 등록을 요청하세요."));
         if (Texts.isBlank(password)) {
             throw ApiException.badRequest("INVALID_INPUT", "비밀번호를 넣어 주세요.");
         }
         requireNotLocked(user);
         if (user.getPasswordHash() == null) {
-            throw unauthorized("PASSWORD_NOT_SET", "아직 비밀번호가 없습니다. 관리팀에 임시 비밀번호를 요청하세요.");
+            throw unauthorized("PASSWORD_NOT_SET", "아직 비밀번호가 없습니다. 서버 관리자에게 임시 비밀번호를 요청하세요.");
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
             throw failed(user, "LOGIN_FAILED", "비밀번호가 맞지 않습니다.");
         }
         if (user.isPasswordTemporary()) {
             if (!now().isBefore(user.getTempPasswordExpiresAt())) {
-                throw unauthorized("TEMP_PASSWORD_EXPIRED", "임시 비밀번호의 사용 기간이 지났습니다. 관리팀에 다시 요청하세요.");
+                throw unauthorized("TEMP_PASSWORD_EXPIRED", "임시 비밀번호의 사용 기간이 지났습니다. 서버 관리자에게 다시 요청하세요.");
             }
             return new Result(LoginUser.from(user), LoginStep.PASSWORD_CHANGE);
         }
@@ -192,12 +192,11 @@ public class LoginService {
         return new Result(LoginUser.from(user), LoginStep.OTP_SETUP);
     }
 
-    // ───────────── 관리팀이 하는 일(A-14) ─────────────
+    // ───────────── 서버 관리자가 하는 일(A-14). 권한은 SecurityConfig ─────────────
 
-    /** 시간이 지나도 저절로 풀리지 않는다. 관리팀이 본인인지 확인한 뒤 누른다(안내서 65쪽). */
+    /** 시간이 지나도 저절로 풀리지 않는다. 서버 관리자가 본인인지 확인한 뒤 누른다(안내서 65쪽). */
     public User unlock(Long targetId, LoginUser me) {
         User user = requireTarget(targetId);
-        requireCanHelp(user, me);
         if (!user.isLocked()) {
             throw ApiException.conflict("NOT_LOCKED", "잠긴 계정이 아닙니다.");
         }
@@ -211,7 +210,6 @@ public class LoginService {
     public TemporaryPassword issueTemporaryPassword(Long targetId, LoginUser me) {
         requireNotSelf(targetId, me);
         User user = requireTarget(targetId);
-        requireCanHelp(user, me);
         boolean wasLocked = user.isLocked();
         String password = newTemporaryPassword();
         int hours = setTemporaryPassword(user, password);
@@ -219,7 +217,7 @@ public class LoginService {
         return new TemporaryPassword(password, user.getTempPasswordExpiresAt());
     }
 
-    /** 휴대폰을 잃어버린 관리팀의 인증 앱을 서버 관리자가 푼다(SecurityConfig). 다음 로그인에서 다시 등록한다. */
+    /** 휴대폰을 잃어버린 관리팀의 인증 앱을 서버 관리자가 푼다. 다음 로그인에서 다시 등록한다. */
     public User resetOtp(Long targetId, LoginUser me) {
         requireNotSelf(targetId, me);
         User user = requireTarget(targetId);
@@ -326,13 +324,6 @@ public class LoginService {
         }
     }
 
-    /** 관리팀은 정비원만 돕는다. 서버 관리자의 비밀번호를 새로 발급해 그 계정으로 들어가는 길을 막는다. */
-    private static void requireCanHelp(User target, LoginUser me) {
-        if (target.getRole().isManager() && !me.isServerAdmin()) {
-            throw ApiException.forbidden("관리팀 계정은 서버 관리자만 도울 수 있습니다.");
-        }
-    }
-
     private static void requireNotSelf(Long targetId, LoginUser me) {
         if (targetId.equals(me.id())) {
             throw ApiException.badRequest("SELF_NOT_ALLOWED", "자기 계정은 복구 코드로 다시 설정해 주세요.");
@@ -360,7 +351,7 @@ public class LoginService {
 
     private static ApiException locked() {
         return new ApiException(HttpStatus.LOCKED, "ACCOUNT_LOCKED",
-                "여러 번 틀려 잠긴 계정입니다. 관리팀에 해제를 요청하세요. 관리팀은 복구 코드로 풀 수 있습니다.");
+                "여러 번 틀려 잠긴 계정입니다. 서버 관리자에게 해제를 요청하세요. 관리팀은 복구 코드로 풀 수 있습니다.");
     }
 
     private static ApiException invalidRecoveryCode() {

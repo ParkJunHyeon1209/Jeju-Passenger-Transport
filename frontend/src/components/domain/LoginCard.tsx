@@ -344,7 +344,7 @@ export function LoginCard({ next = "", className }: LoginCardProps) {
     >
       <div>
         <h1>{team ? `${team} 로그인` : "로그인"}</h1>
-        <p>관리팀이 등록한 이메일로만 로그인할 수 있습니다.</p>
+        <p>서버 관리자가 등록한 이메일로만 로그인할 수 있습니다.</p>
       </div>
 
       <Label>

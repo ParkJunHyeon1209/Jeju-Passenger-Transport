@@ -1562,6 +1562,27 @@ export const handlers = [
     return HttpResponse.json(toUserResponse(user))
   }),
 
+  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음
+  http.post(`${API}/auth/password/temporary/:id`, async () => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    return HttpResponse.json({
+      temporaryPassword: 'kmwt-5827-hpqd',
+      expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+    })
+  }),
+  http.put(`${API}/users/:id`, async ({ params, request }) => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    const user = users.find((u) => u.id === Number(params.id))
+    if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    const { role } = (await request.json()) as { role: typeof user.role }
+    // 서버 관리자는 1명: 새로 정하면 앞사람은 관리팀이 됨
+    if (role === 'SERVER_ADMIN') for (const u of users) if (u.role === 'SERVER_ADMIN') u.role = 'ADMIN'
+    user.role = role
+    return HttpResponse.json(toUserResponse(user))
+  }),
+
   http.put(`${API}/settings/:key`, async ({ params, request }) => {
     await delay(300)
     if (!isServerAdmin()) return serverAdminRequired()

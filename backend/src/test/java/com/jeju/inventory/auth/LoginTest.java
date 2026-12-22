@@ -70,7 +70,7 @@ class LoginTest {
 
     @Test
     void 정비원은_임시_비밀번호를_바꾼_뒤_비밀번호만으로_들어온다() throws Exception {
-        Admin admin = admin();
+        Admin admin = admin(Role.SERVER_ADMIN);
         User mech = user(Role.MECHANIC);
         String temp = issueTemp(admin, mech);
 
@@ -130,8 +130,8 @@ class LoginTest {
     // ───────────── 잠금 ─────────────
 
     @Test
-    void 다섯_번_틀리면_잠기고_시간이_지나도_관리팀이_풀어야_들어온다() throws Exception {
-        Admin admin = admin();
+    void 다섯_번_틀리면_잠기고_시간이_지나도_서버_관리자가_풀어야_들어온다() throws Exception {
+        Admin admin = admin(Role.SERVER_ADMIN);
         User mech = ready(Role.MECHANIC);
         for (int i = 1; i <= 4; i++) {
             assertThat(login(mech, "wrong-" + i, 401).get("code").asText()).isEqualTo("LOGIN_FAILED");
@@ -251,7 +251,7 @@ class LoginTest {
     @Test
     void 임시_비밀번호는_72시간이_지나면_쓸_수_없다() throws Exception {
         User mech = user(Role.MECHANIC);
-        String temp = issueTemp(admin(), mech);
+        String temp = issueTemp(admin(Role.SERVER_ADMIN), mech);
         clock.advance(Duration.ofHours(73));
         assertThat(login(mech, temp, 401).get("code").asText()).isEqualTo("TEMP_PASSWORD_EXPIRED");
     }
@@ -259,7 +259,7 @@ class LoginTest {
     @Test
     void 쉽게_맞힐_수_있는_비밀번호는_정할_수_없다() throws Exception {
         User mech = user(Role.MECHANIC);
-        String temp = issueTemp(admin(), mech);
+        String temp = issueTemp(admin(Role.SERVER_ADMIN), mech);
         MockHttpSession session = new MockHttpSession();
         call(session, "login", Map.of("email", mech.getEmail(), "password", temp), 200);
         String id = mech.getEmail().substring(0, mech.getEmail().indexOf('@'));
