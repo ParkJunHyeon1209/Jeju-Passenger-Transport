@@ -8,8 +8,8 @@ import { useSession } from '@/hooks/useSession'
 import { adminTheme } from '@/styles/theme'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
-/** 본문 최대 폭. 넓은 화면에서는 가운데 정렬 */
-const CONTENT_MAX = 1320
+/** 본문 최대 폭(여백 포함 1440px). 더 넓은 화면에서는 가운데 정렬 */
+const CONTENT_MAX = 1440
 /** 접은 메뉴 폭: 아이콘만 남김 */
 const SIDEBAR_COLLAPSED = '72px'
 /** 메뉴 접기·펼치기 움직임: 처음엔 빠르게, 끝에선 부드럽게 멈춤 */
