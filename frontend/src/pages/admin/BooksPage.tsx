@@ -43,6 +43,11 @@ const StickyBar = styled.div`
   flex-direction: column;
   gap: 12px;
 
+  /* 좁은 나란히 보기에서 탭을 옆으로 밀지 않고 아랫줄로 넘김 */
+  [role='tablist'] {
+    flex-wrap: wrap;
+  }
+
   @media print {
     display: none;
   }
@@ -135,13 +140,19 @@ const Tile = styled.div`
   }
 `
 
+/** 카드 두 장을 나란히. 표가 들어갈 폭이 모자라면 위아래로 쌓음 */
 const Two = styled.div`
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 16px;
 
-  ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: minmax(0, 1fr);
+  > * {
+    flex: 1 1 min(100%, 320px);
+    min-width: 0;
+  }
+
+  > :first-of-type {
+    flex: 1.6 1 min(100%, 520px);
   }
 `
 
@@ -675,8 +686,7 @@ function SummaryTab({ data }: { data: SettlementData }) {
                   <caption className="sr-only">표준코드별 입출고</caption>
                   <thead>
                     <tr>
-                      <th scope="col" className="col-wide">표준코드</th>
-                      <th scope="col">품명</th>
+                      <th scope="col">품명 / 표준코드</th>
                       <th scope="col" className="num">
                         시작
                       </th>
@@ -702,10 +712,9 @@ function SummaryTab({ data }: { data: SettlementData }) {
                   <tbody>
                     {data.rows.map((r) => (
                       <tr key={r.partCode}>
-                        <td className="code col-wide">{r.partCode}</td>
                         <td>
                           {r.partName}
-                          <span className="narrow-sub">{r.partCode}</span>
+                          <div className="muted">{r.partCode}</div>
                         </td>
                         <td className="num muted">{formatNumber(r.startQty)}</td>
                         <td className="num">{formatNumber(r.inQty)}</td>

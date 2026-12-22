@@ -72,9 +72,14 @@ const KindSwitch = styled.div`
 `
 
 /** 문서번호·일자·구분·거래처·차량번호·공급가액·부가세·입고 금액 */
-const COLS = '124px 104px 64px minmax(160px, 1fr) 112px 120px 104px 128px'
+const COLS = '124px 96px 52px minmax(120px, 1fr) 100px 104px 92px 112px'
+/** 좁을 때: 차량번호는 거래처 칸에, 공급가액·부가세는 입고 금액 아래에 적음 */
+const NARROW_COLS = '124px 96px 52px minmax(0, 1fr) 136px'
+/** 아주 좁을 때(메뉴를 편 좁은 창, 좁은 나란히 보기): 일자·구분도 문서번호 아래에 적음 */
+const TIGHT_COLS = '116px minmax(0, 1fr) 132px'
 
 const Scroll = styled.div`
+  container-type: inline-size;
   max-height: calc(100vh - 240px - ${({ theme }) => theme.layout.pageTabsHeight});
   min-height: 320px;
   overflow: auto;
@@ -86,7 +91,6 @@ const Scroll = styled.div`
 `
 
 const Grid = styled.div`
-  min-width: 900px;
   ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.text};
 
@@ -110,19 +114,10 @@ const Grid = styled.div`
     border-right: 0;
   }
 
-  /* 좁은 화면은 옆으로 밀어 보므로 어느 문서인지 알 수 있게 문서번호 칸을 왼쪽에 고정 */
-  ${({ theme }) => theme.breakpoints.tablet} {
-    .row > div:first-of-type {
-      position: sticky;
-      left: 0;
-      z-index: 1;
-    }
-  }
-
   .head {
     position: sticky;
     top: 0;
-    z-index: 2;
+    z-index: 1;
   }
 
   .head > div {
@@ -134,7 +129,7 @@ const Grid = styled.div`
   .foot {
     position: sticky;
     bottom: 0;
-    z-index: 2;
+    z-index: 1;
   }
 
   .foot > div {
@@ -163,6 +158,64 @@ const Grid = styled.div`
     text-overflow: ellipsis;
   }
 
+  .foot > .label {
+    grid-column: 1 / 6;
+  }
+
+  .row > .amount {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .narrow-only,
+  .tight-only {
+    display: none;
+  }
+
+  small {
+    ${({ theme }) => theme.typography.caption}
+    font-weight: 400;
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+
+  /* 창이 아니라 이 표의 폭을 봄(나란히 보기 포함) */
+  @container (max-width: 819px) {
+    .row {
+      grid-template-columns: ${NARROW_COLS};
+    }
+
+    .row > .wide-only {
+      display: none;
+    }
+
+    .narrow-only {
+      display: inline;
+    }
+
+    .foot > .label {
+      grid-column: 1 / 5;
+    }
+  }
+
+  @container (max-width: 519px) {
+    .row {
+      grid-template-columns: ${TIGHT_COLS};
+    }
+
+    .row > .roomy-only {
+      display: none;
+    }
+
+    .tight-only {
+      display: block;
+    }
+
+    .foot > .label {
+      grid-column: 1 / 3;
+    }
+  }
+
   a {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     color: ${({ theme }) => theme.colors.primary};
@@ -170,6 +223,16 @@ const Grid = styled.div`
     text-underline-offset: 3px;
   }
 `
+
+/** 좁을 때 입고 금액 아래에 적는 공급가액·부가세 */
+function AmountParts({ supply, vat }: { supply: number | null; vat: number | null }) {
+  return (
+    <>
+      {supply != null && <small className="narrow-only">공급가액 {formatNumber(supply)}</small>}
+      {vat != null && <small className="narrow-only">부가세 {formatNumber(vat)}</small>}
+    </>
+  )
+}
 
 interface DocumentsTabProps {
   documents: SettlementDocument[]
@@ -243,16 +306,22 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
             <div role="columnheader" title="누르면 원본 서류가 열립니다">
               문서번호
             </div>
-            <div role="columnheader">일자</div>
-            <div role="columnheader" className="center">
+            <div role="columnheader" className="roomy-only">
+              일자
+            </div>
+            <div role="columnheader" className="center roomy-only">
               구분
             </div>
-            <div role="columnheader">거래처</div>
-            <div role="columnheader">차량번호</div>
-            <div role="columnheader" className="right" title="부가세 별도 금액">
+            <div role="columnheader">
+              거래처<span className="narrow-only">&nbsp;/ 차량번호</span>
+            </div>
+            <div role="columnheader" className="wide-only">
+              차량번호
+            </div>
+            <div role="columnheader" className="right wide-only" title="부가세 별도 금액">
               공급가액
             </div>
-            <div role="columnheader" className="right">
+            <div role="columnheader" className="right wide-only">
               부가세
             </div>
             <div role="columnheader" className="right" title="부가세 포함 총액">
@@ -270,41 +339,58 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
             rows.map((d) => (
               <div key={d.id} className="row body" role="row">
                 <div role="cell">
-                  <Link to={`/admin/review/${d.id}`}>{d.docNo}</Link>
+                  <div>
+                    <Link to={`/admin/review/${d.id}`}>{d.docNo}</Link>
+                    <small className="tight-only">
+                      {d.day} {d.direction === 'IN' ? '입고' : '출고'}
+                    </small>
+                  </div>
                 </div>
-                <div role="cell">{d.day}</div>
-                <div role="cell" className="center">
+                <div role="cell" className="roomy-only">
+                  {d.day}
+                </div>
+                <div role="cell" className="center roomy-only">
                   {d.direction === 'IN' ? '입고' : '출고'}
                 </div>
                 <div role="cell" title={d.vendorName ?? undefined}>
-                  <span className="ellipsis">{d.vendorName}</span>
+                  <span className="ellipsis">
+                    {d.vendorName}
+                    <span className="narrow-only">
+                      {d.vendorName && d.plateNo && ' / '}
+                      {d.plateNo}
+                    </span>
+                  </span>
                 </div>
-                <div role="cell">{d.plateNo}</div>
-                <div role="cell" className="right">
+                <div role="cell" className="wide-only">
+                  {d.plateNo}
+                </div>
+                <div role="cell" className="right wide-only">
                   {money(d.supply)}
                 </div>
-                <div role="cell" className="right">
+                <div role="cell" className="right wide-only">
                   {money(vatOf(d))}
                 </div>
-                <div role="cell" className="right">
+                <div role="cell" className="right amount">
                   {money(d.amount)}
+                  <AmountParts supply={d.supply} vat={vatOf(d)} />
                 </div>
               </div>
             ))
           )}
 
           <div className="row foot" role="row">
-            <div role="cell" style={{ gridColumn: '1 / 6' }}>
+            <div role="cell" className="label">
               {filtered ? '찾은 결과 합계' : '합계'}
             </div>
-            <div role="cell" className="right">
+            <div role="cell" className="right wide-only">
               {formatNumber(sum.supply)}
             </div>
-            <div role="cell" className="right">
+            <div role="cell" className="right wide-only">
               {formatNumber(sum.vat)}
             </div>
-            <div role="cell" className="right">
+            <div role="cell" className="right amount">
               {formatNumber(sum.amount)}
+              <AmountParts supply={sum.supply} vat={sum.vat} />
             </div>
           </div>
         </Grid>
