@@ -100,7 +100,7 @@ const Filters = styled.div`
   }
 `;
 
-/** 표 안에서만 세로·가로 스크롤 → 머리줄·합계줄과 앞 3칸이 붙어 있음 */
+/** 표 안에서만 세로·가로 스크롤 → 머리줄·합계줄과 앞 4칸(품명까지)이 붙어 있음 */
 const Scroll = styled.div`
   max-height: calc(100vh - 240px);
   min-height: 320px;
@@ -113,7 +113,7 @@ const Scroll = styled.div`
   ${thinScrollbar}
 `;
 
-/** 대장 칸: 머리줄 이름, 너비, 정렬, 그리는 법. 앞 3칸(pin)은 가로로 넘겨도 고정 */
+/** 대장 칸: 머리줄 이름, 너비, 정렬, 그리는 법. 앞 4칸(pin)은 가로로 넘겨도 고정. 고정 폭을 줄이려고 품번은 품명 뒤에 둠(인쇄·CSV는 현장 대장 순서) */
 interface Column {
   key: string;
   label: string;
@@ -151,17 +151,10 @@ const COLUMNS: Column[] = [
     cellTitle: (r) => r.vendorName || undefined,
   },
   {
-    key: "partNo",
-    label: "품번",
-    width: 132,
-    clip: true,
-    cell: (r) => r.partNo || "-",
-    cellTitle: (r) => r.partNo || undefined,
-  },
-  {
     key: "name",
     label: "품명",
-    width: 240,
+    width: 220,
+    pin: true,
     wrap: true,
     cell: (r) => (
       <>
@@ -170,6 +163,14 @@ const COLUMNS: Column[] = [
         {r.partCode && <small>{r.partCode}</small>}
       </>
     ),
+  },
+  {
+    key: "partNo",
+    label: "품번",
+    width: 132,
+    clip: true,
+    cell: (r) => r.partNo || "-",
+    cellTitle: (r) => r.partNo || undefined,
   },
   {
     key: "input",
@@ -373,6 +374,11 @@ const Cell = styled.div`
   /* 마지막 고정 칸 오른쪽에 굵은 선(넘긴 칸과 구분) */
   &.pin-edge {
     box-shadow: 2px 0 0 ${({ theme }) => theme.colors.border};
+
+    /* 좁은 화면에서는 품명까지 고정하면 나머지 칸이 안 보여서 풀어 둠 */
+    ${({ theme }) => theme.breakpoints.mobile} {
+      position: static;
+    }
   }
 
   /* 넘치는 글은 한 줄로 자름(차량번호·사용일자 등) */
