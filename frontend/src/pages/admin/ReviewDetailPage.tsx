@@ -46,6 +46,7 @@ import { toast } from "@/components/ui/Toast";
 import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
 import { negativeAfterOut, type NegativeStock } from "@/lib/stock";
+import { usePageTab } from "@/hooks/usePageTab";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { supplyTotal, vatOf, withVat } from "@/lib/money";
 import {
@@ -1751,6 +1752,13 @@ export function ReviewDetailPage() {
   const [zoom, setZoom] = useState(1);
   const [rotate, setRotate] = useState(0);
   const audit = useDocumentAuditQuery(id, dialog === "audit");
+  usePageTab({
+    title: doc?.docNo,
+    dirty:
+      headerDraft != null ||
+      newLines.length > 0 ||
+      (doc?.items.some((i) => isDirty(i, drafts[i.id])) ?? false),
+  });
 
   if (isPending) return <Loading />;
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />;

@@ -13,6 +13,7 @@ import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
 import { monthsAgo, PERIOD_PRESETS } from '@/lib/period'
+import { usePageTab } from '@/hooks/usePageTab'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 const PAGE_SIZE = 50
@@ -145,6 +146,7 @@ export function StockHistoryPage() {
   const setPage = (p: number) => setParams({ from, to, ...(p > 0 && { page: String(p) }) })
 
   const name = stock?.partName ?? data?.name
+  usePageTab({ title: name && `${name} 입출고` })
   const lastPage = data ? Math.max(0, Math.ceil(data.totalCount / data.size) - 1) : 0
   const first = data && data.totalCount > 0 ? data.page * data.size + 1 : 0
   const last = data ? Math.min(data.totalCount, (data.page + 1) * data.size) : 0

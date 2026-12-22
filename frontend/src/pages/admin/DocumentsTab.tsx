@@ -75,7 +75,7 @@ const KindSwitch = styled.div`
 const COLS = '124px 104px 64px minmax(160px, 1fr) 112px 120px 104px 128px'
 
 const Scroll = styled.div`
-  max-height: calc(100vh - 240px);
+  max-height: calc(100vh - 240px - ${({ theme }) => theme.layout.pageTabsHeight});
   min-height: 320px;
   overflow: auto;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};

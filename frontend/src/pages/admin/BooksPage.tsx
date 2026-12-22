@@ -32,7 +32,7 @@ import { POWERTRAIN_LABEL, type SettlementData, type Vehicle } from '@/types/dom
  */
 const StickyBar = styled.div`
   position: sticky;
-  top: 0;
+  top: ${({ theme }) => theme.layout.pageTabsHeight};
   z-index: 5;
   margin: 0 0 24px;
   padding: 12px 16px 16px;
@@ -159,14 +159,14 @@ const Split = styled.div`
 
 const VehicleList = styled.div`
   position: sticky;
-  top: 132px;
+  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
   display: flex;
   flex-direction: column;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   border-radius: ${({ theme }) => theme.radius.md};
   background: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
-  max-height: calc(100vh - 160px);
+  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow: hidden;
 
   .search {

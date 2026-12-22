@@ -28,11 +28,11 @@ const Split = styled.div`
 
 const DayList = styled.ul`
   position: sticky;
-  top: 132px;
+  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
   margin: 0;
   padding: 4px;
   list-style: none;
-  max-height: calc(100vh - 160px);
+  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow-y: auto;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   box-shadow: ${({ theme }) => theme.shadow.card};

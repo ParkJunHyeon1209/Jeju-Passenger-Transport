@@ -1,0 +1,58 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { STORAGE } from '@/lib/pageWindow'
+import { useAuthStore } from '@/stores/useAuthStore'
+
+export interface PageTab {
+  /** lib/adminMenu의 PageInfo.key */
+  key: string
+  group: string
+  title: string
+  /** 그 탭에서 마지막으로 보던 주소(기간·검색 포함). 탭을 다시 누르면 여기로 감 */
+  url: string
+  /** 화면을 열 때 넘긴 값(돌아갈 곳 등). 새로고침 뒤 다시 열 때도 그대로 넘김 */
+  state?: unknown
+}
+
+interface PageTabsState {
+  tabs: PageTab[]
+  /** 저장하지 않은 내용이 있는 탭. 새로고침하면 그 내용도 사라지므로 저장하지 않음 */
+  dirty: Record<string, boolean>
+  /** 없으면 맨 뒤에 열고, 있으면 마지막 주소만 바꿈 */
+  open: (tab: PageTab) => void
+  close: (key: string) => void
+  setTitle: (key: string, title: string) => void
+  setDirty: (key: string, dirty: boolean) => void
+  reset: () => void
+}
+
+/** 관리팀 화면 위쪽에 열어 둔 탭. 브라우저 탭마다, 나란히 보기의 좌우마다 따로, 새로고침해도 유지 */
+export const usePageTabsStore = create<PageTabsState>()(
+  persist(
+    (set) => ({
+      tabs: [],
+      dirty: {},
+      open: (tab) =>
+        set((s) => ({
+          tabs: s.tabs.some((t) => t.key === tab.key)
+            ? s.tabs.map((t) => (t.key === tab.key ? { ...t, url: tab.url, state: tab.state } : t))
+            : [...s.tabs, tab],
+        })),
+      close: (key) =>
+        set((s) => ({ tabs: s.tabs.filter((t) => t.key !== key), dirty: { ...s.dirty, [key]: false } })),
+      setTitle: (key, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, title } : t)) })),
+      setDirty: (key, dirty) => set((s) => ({ dirty: { ...s.dirty, [key]: dirty } })),
+      reset: () => set({ tabs: [], dirty: {} }),
+    }),
+    {
+      name: STORAGE.tabs,
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (s) => ({ tabs: s.tabs }),
+    },
+  ),
+)
+
+// 로그아웃하거나 다른 사람이 로그인하면 앞사람이 열어 둔 탭을 지움
+useAuthStore.subscribe((now, before) => {
+  if (now.user?.id !== before.user?.id) usePageTabsStore.getState().reset()
+})
