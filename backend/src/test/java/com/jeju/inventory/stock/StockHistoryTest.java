@@ -198,6 +198,16 @@ class StockHistoryTest extends ApiTest {
         assertSettlement("2026-11-01", "2026-11-09", 10, 0, 10);
         assertSettlement("2026-11-10", "2026-11-10", 10, -6, 4);
         assertSettlement("2026-11-11", "2026-11-12", 4, 0, 4);
+
+        // 입출고 대장에 적을 조정 내역도 같은 날짜 기준이다
+        assertThat(settlementAdjustments("2026-11-01", "2026-11-09")).isEmpty();
+        assertThat(settlementAdjustments("2026-11-11", "2026-11-12")).isEmpty();
+        List<JsonNode> rows = settlementAdjustments("2026-11-10", "2026-11-10");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0).get("day").asText()).isEqualTo("2026-11-10");
+        assertThat(rows.get(0).get("quantity").asInt()).isEqualTo(-6);
+        assertThat(rows.get(0).get("reason").asText()).isEqualTo("분실");
+        assertThat(rows.get(0).get("adjustedBy").asText()).isEqualTo("관리팀 A");
     }
 
     @Test
@@ -234,6 +244,17 @@ class StockHistoryTest extends ApiTest {
             throws Exception {
         return call(post("/api/stock/" + partId + "/adjustments"), session,
                 Map.of("onHand", onHand, "expectedOnHand", expected, "reason", reason), status);
+    }
+
+    private List<JsonNode> settlementAdjustments(String from, String to) throws Exception {
+        String code = jdbc.sql("SELECT code FROM parts WHERE id = :id").param("id", partId).query(String.class).single();
+        List<JsonNode> rows = new ArrayList<>();
+        read(admin, "/api/report/settlement?from=" + from + "&to=" + to).get("adjustments").forEach(row -> {
+            if (row.get("partCode").asText().equals(code)) {
+                rows.add(row);
+            }
+        });
+        return rows;
     }
 
     private void assertSettlement(String from, String to, int start, int adjusted, int end) throws Exception {

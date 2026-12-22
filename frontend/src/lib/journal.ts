@@ -5,7 +5,7 @@ import type { ClosingResult, DocumentDetail, MechanicClosingRow, SettlementData 
  * 정비일지(현장 "자동차 정비일지" 하루 1장 양식).
  * 하루 = 그날(서류 일자, 없으면 등록일) 승인된 출고 문서. 차량별로 묶고, 한 줄 = 출고 품목 한 줄.
  * - 담당자: 출고 문서를 등록한 정비원
- * - 구입처: 대장 선입선출로 그 출고가 나간 입고의 거래처(기간 시작 재고면 "이전 재고")
+ * - 구입처: 대장 선입선출로 그 출고가 나간 입고의 거래처(기간 시작 재고면 "이전 재고", 조정으로 늘린 재고면 "재고 조정")
  * - 근무자·휴무자: 근무조 마감 결과(대시보드의 최근 7일만 있음). 그 밖의 날은 등록한 정비원만 근무자로 봄
  */
 
@@ -43,7 +43,7 @@ const WORKED: ClosingResult[] = ['REGISTERED_ALL', 'NO_USAGE', 'ADMIN_CONFIRMED'
 /** 구입처 글자: 거래처 하나면 그 이름, 여럿이면 "가(2), 나(1)" */
 export function formatSource(sources: OutSource[] | undefined) {
   if (!sources || sources.length === 0) return ''
-  const label = (s: OutSource) => (s.kind === 'OPENING' ? '이전 재고' : s.kind === 'NONE' ? '재고 없음' : (s.vendor ?? '거래처 미상'))
+  const label = (s: OutSource) => (s.kind === 'OPENING' ? '이전 재고' : s.kind === 'ADJUSTED' ? '재고 조정' : s.kind === 'NONE' ? '재고 없음' : (s.vendor ?? '거래처 미상'))
   if (sources.length === 1) return label(sources[0])
   return sources.map((s) => `${label(s)}(${s.quantity})`).join(', ')
 }

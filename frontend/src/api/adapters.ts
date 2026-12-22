@@ -451,6 +451,7 @@ export const toSettlement = (s: Settlement): SettlementData => ({
   totalInAmount: totalOf(s.totalInAmountWithVat, s.totalInAmount) ?? 0,
   totalInSupply: s.totalInAmount,
   unapprovedCount: s.unconfirmedCount,
+  adjustments: s.adjustments,
 })
 
 /* ---------- 기준 정보 ---------- */

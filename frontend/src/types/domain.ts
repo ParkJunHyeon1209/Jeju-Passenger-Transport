@@ -502,4 +502,19 @@ export interface SettlementData {
   /** 입고 공급가액(부가세 별도) 합계 */
   totalInSupply: number
   unapprovedCount: number
+  /** 기간 안 재고 조정. 조정한 순서 */
+  adjustments: SettlementAdjustment[]
+}
+
+/** 재고 조정 한 건 */
+export interface SettlementAdjustment {
+  id: number
+  day: string
+  partCode: string
+  partName: string
+  unit: string
+  /** 줄었으면 음수 */
+  quantity: number
+  reason: string
+  adjustedBy: string
 }

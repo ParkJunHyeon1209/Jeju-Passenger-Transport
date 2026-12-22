@@ -208,10 +208,14 @@ function settle(from: string, to: string): Settlement {
           .reduce((s, i) => s + (d.direction === 'IN' ? i.quantity! : -i.quantity!), 0),
       0,
     )
+  const adjustedRows = stockAdjustments.map((a) => ({ ...a, day: toYmd(new Date(a.adjustedAt)) }))
+  const adjustedSum = (partId: number, test: (day: string) => boolean) =>
+    adjustedRows.filter((a) => a.partId === partId && test(a.day)).reduce((sum, a) => sum + a.quantity, 0)
   const partRows = [...byPart.values()]
     .map((r) => {
-      const end = r.end - movedAfter(r.code)
-      return { ...r, start: end - r.in + r.out, end }
+      const end = r.end - movedAfter(r.code) - adjustedSum(r.partId, (day) => day > to)
+      const adjusted = adjustedSum(r.partId, (day) => day >= from && day <= to)
+      return { ...r, start: end - r.in + r.out - adjusted, adjusted, end }
     })
     .sort((a, b) => a.code.localeCompare(b.code))
 
@@ -280,6 +284,21 @@ function settle(from: string, to: string): Settlement {
     totalInAmountWithVat: inDocs.reduce((sum, d) => sum + vatAmounts(d.amount ?? 0, d.vatIncluded).withVat, 0),
     unconfirmedCount: unconfirmed.length,
     unconfirmed: unconfirmed.map(docRow),
+    adjustments: adjustedRows
+      .map((a, i) => {
+        const part = partById(a.partId)!
+        return {
+          id: i + 1,
+          day: a.day,
+          partCode: part.partCode,
+          partName: part.partName,
+          unit: part.unit,
+          quantity: a.quantity,
+          reason: a.reason,
+          adjustedBy: a.adjustedBy,
+        }
+      })
+      .filter((a) => a.day >= from && a.day <= to),
   }
   return data
 }
