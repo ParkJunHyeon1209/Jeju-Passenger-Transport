@@ -74,7 +74,11 @@ public final class CodeResolver {
             }
             // 출고는 고정코드라도 차량 조건을 확인한다(예: 디젤용 배터리 표기가 전기버스 정비일지에 나오면 관리팀 확인)
             if (in.vehicle() == null) {
-                return ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
+                // 공통 부품(엔진세척제·가스켓 본드·그리스 등)은 어느 차량에나 맞아 차량 없이도 코드가 정해진다.
+                // 회사 대장도 공용소모품은 차량번호 없이 출고한다(비고 "공용소모품" 66줄, 2026-12-21)
+                return fixedPart.scope() == PartScope.ALL
+                        ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, fixedPart.id())
+                        : ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
             }
             return fixedPart.fits(in.vehicle())
                     ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, fixedPart.id())
@@ -90,7 +94,8 @@ public final class CodeResolver {
      * <ul>
      *   <li>입고: 코드가 하나면 자동 연결, 여러 개면 후보 선택 필요(명세서에는 차종이 없으므로 관리팀이 고름)</li>
      *   <li>출고: 차량 조건에 맞는 코드가 하나면 자동 연결. 단일 코드라도 차량 조건을 확인한다.
-     *       공통·단일이면 등록 표기 일치, 차량 조건으로 골랐으면 등록 표기 + 차종. 맞는 코드가 없으면 차종 코드 없음</li>
+     *       공통·단일이면 등록 표기 일치, 차량 조건으로 골랐으면 등록 표기 + 차종. 맞는 코드가 없으면 차종 코드 없음.
+     *       차량을 모르면 차량 미확인이지만, 공통 코드 하나뿐인 부품종류는 차량 없이 등록 표기 일치</li>
      * </ul>
      */
     public ResolveResult selectCodeForKind(long kindId, Direction direction, VehicleInfo vehicle) {
@@ -103,7 +108,11 @@ public final class CodeResolver {
         }
 
         if (vehicle == null) {
-            return ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
+            // 부품종류의 코드가 공통 하나뿐이면 차량을 몰라도 그 코드다(공용소모품 출고, 2026-12-21).
+            // 코드가 여럿이면 차량을 알아야 고를 수 있으므로 지금처럼 차량 미확인
+            return codes.size() == 1 && codes.get(0).scope() == PartScope.ALL
+                    ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, codes.get(0).id())
+                    : ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
         }
         List<PartInfo> fitting = codes.stream().filter(p -> p.fits(vehicle)).toList();
         if (fitting.size() == 1) {

@@ -66,7 +66,8 @@ public class SettlementExcel {
                         v.amountWithVat().subtract(v.amount()), v.amountWithVat()))
                 .toList()));
         sheets.add(new SheetData("차량별", List.of("차량번호", "차종", "문서 수", "품목 줄 수", "수량 합계"),
-                s.byVehicle().stream().map(v -> row(v.plateNo(), v.typeName(), v.documentCount(), v.lineCount(),
+                s.byVehicle().stream().map(v -> row(v.plateNo() == null ? "(차량 없음)" : v.plateNo(), v.typeName(),
+                        v.documentCount(), v.lineCount(),
                         v.quantity())).toList()));
         sheets.add(documents(from, to, photoBaseUrl));
         sheets.add(items(from, to));

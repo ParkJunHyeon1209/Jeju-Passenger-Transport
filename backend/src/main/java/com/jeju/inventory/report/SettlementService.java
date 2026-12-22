@@ -114,14 +114,15 @@ public class SettlementService {
                         SELECT ve.id, ve.plate_no, vt.name AS type_name, COUNT(DISTINCT d.id) AS docs,
                                COUNT(di.id) FILTER (WHERE di.not_part = false) AS lines,
                                COALESCE(SUM(di.quantity) FILTER (WHERE di.not_part = false), 0) AS qty
-                        FROM documents d JOIN vehicles ve ON ve.id = d.vehicle_id
-                                         JOIN vehicle_types vt ON vt.id = ve.vehicle_type_id
+                        FROM documents d LEFT JOIN vehicles ve ON ve.id = d.vehicle_id
+                                         LEFT JOIN vehicle_types vt ON vt.id = ve.vehicle_type_id
                                          LEFT JOIN document_items di ON di.document_id = d.id
                         WHERE d.status = 'CONFIRMED' AND d.direction = 'OUT' AND %s BETWEEN :from AND :to
                         GROUP BY ve.id, ve.plate_no, vt.name ORDER BY ve.plate_no
                         """.formatted(DAY))
                 .param("from", from).param("to", to)
-                .query((rs, i) -> new VehicleRow(rs.getLong("id"), rs.getString("plate_no"),
+                // 차량 없이 승인된 공용소모품 출고도 빠지지 않게 차량 없는 행(차량 id·번호 null) 하나로 모은다(2026-12-21)
+                .query((rs, i) -> new VehicleRow((Long) rs.getObject("id"), rs.getString("plate_no"),
                         rs.getString("type_name"), rs.getInt("docs"), rs.getInt("lines"), rs.getBigDecimal("qty")))
                 .list();
 
