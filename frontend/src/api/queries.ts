@@ -2,13 +2,14 @@
  * 화면이 쓰는 API 훅. 주소·요청 모양은 백엔드(docs/api.md) 그대로이고,
  * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
  */
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import type { ClosingResult, Direction, DocStatus, Powertrain, Role, ShiftType, User, UserAccount } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
 import { api, download } from './client'
 import {
   toAlias,
+  toCheckReasonCounts,
   toCurrentShift,
   toDashboard,
   toDocumentDetail,
@@ -606,6 +607,25 @@ const fetchDashboard = () => api.get<Dashboard>('/report/dashboard').then(toDash
 
 export const useDashboardQuery = () =>
   useQuery({ queryKey: keys.dashboard, queryFn: fetchDashboard, refetchInterval: REFETCH_INTERVAL.dashboard })
+
+/**
+ * 검토 대기 문서가 막힌 까닭별 개수. 모아 주는 API가 없어 막힌 문서의 상세를 읽어 셈.
+ * 문서 수만큼 요청하므로 따로 자동 갱신하지 않고, 대시보드의 막힌 문서 수(blocked)가 바뀔 때만 다시 셈
+ */
+export const useCheckReasonsQuery = (blocked: number) =>
+  useQuery({
+    queryKey: ['documents', 'check-reasons', blocked] as const,
+    queryFn: async () => {
+      const list = await api.get<DocumentSummaryDto[]>('/documents', { query: { status: ['REVIEW_PENDING'], limit: 500 } })
+      const details = await Promise.all(
+        list.filter((d) => !d.canApprove).map((d) => api.get<AdminDocumentDetail>(`/documents/${d.id}`)),
+      )
+      return { documents: details.length, reasons: toCheckReasonCounts(details) }
+    },
+    enabled: blocked > 0,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  })
 
 /** 정비원별 최근 7일 마감 현황(대시보드 응답의 week) */
 export const useMechanicClosingsQuery = () =>

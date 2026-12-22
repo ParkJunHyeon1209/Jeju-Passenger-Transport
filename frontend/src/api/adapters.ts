@@ -14,6 +14,7 @@ import type {
   StockHistory,
   StockMovement,
   ClosingDay,
+  CheckReasonCount,
   ClosingResult,
   CurrentShift,
   DashboardData,
@@ -397,18 +398,31 @@ export function toDashboard(d: Dashboard): DashboardData {
       in: d.today.registeredIn,
       out: d.today.registeredOut,
     },
-    todayReviewed: d.today.approved + d.today.rejected,
-    todayInAmount: totalOf(d.today.inAmountWithVat, d.today.inAmount) ?? 0,
+    todayApproved: d.today.approved,
     reviewPending: { total: d.reviewPending, blocked: d.reviewBlocked, approvable: d.reviewApprovable },
     readFailed: d.readFailed,
     unclosedShifts: d.unclosedShifts,
     lowStock: { total: d.stockNegative + d.stockShortage, negative: d.stockNegative },
-    mechanicOutbound7d: closings
-      .map((row) => ({ name: row.mechanic, count: row.days.reduce((sum, day) => sum + day.outCount, 0) }))
-      .sort((a, b) => b.count - a.count),
     mechanicClosings: closings,
     lowStocks: d.stockAlerts.map(toStockItem),
   }
+}
+
+/** 문서 상세들에서 승인을 막는 확인 항목을 까닭별로 셈(많은 순). 부품 아님 줄은 빼고, 줄과 겹치는 문서 항목은 줄에서만 셈 */
+export function toCheckReasonCounts(docs: AdminDocumentDetail[]): CheckReasonCount[] {
+  const counts = new Map<string, CheckReasonCount>()
+  const add = (check: { code: string; label: string }) => {
+    const found = counts.get(check.code)
+    if (found) found.count += 1
+    else counts.set(check.code, { code: check.code, label: check.label, count: 1 })
+  }
+  for (const doc of docs) {
+    const lineChecks = doc.items.filter((i) => !i.notPart).flatMap((i) => i.checks.filter((c) => c.blocking))
+    const lineCodes = new Set(lineChecks.map((c) => c.code))
+    lineChecks.forEach(add)
+    doc.checks.filter((c) => c.blocking && !lineCodes.has(c.code)).forEach(add)
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count)
 }
 
 /* ---------- 결산 ---------- */

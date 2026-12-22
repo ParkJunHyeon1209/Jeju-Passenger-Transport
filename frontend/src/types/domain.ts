@@ -323,20 +323,25 @@ export interface CurrentShift {
 
 export interface DashboardData {
   todayRegistered: { total: number; in: number; out: number }
-  /** 오늘 승인·반려한 문서 수 */
-  todayReviewed: number
-  /** 오늘 승인한 입고 금액(부가세 포함) */
-  todayInAmount: number
+  /** 오늘 승인한 문서 수 */
+  todayApproved: number
   reviewPending: { total: number; blocked: number; approvable: number }
   /** 판독에 실패한 열린 문서 수 */
   readFailed: number
   /** 기한이 지났는데 마감하지 않은 근무조 수(마감 확인 시작일부터) */
   unclosedShifts: number
   lowStock: { total: number; negative: number }
-  mechanicOutbound7d: { name: string; count: number }[]
   /** 정비원별 최근 7일 마감 현황 */
   mechanicClosings: MechanicClosingRow[]
   lowStocks: StockItem[]
+}
+
+/** 검토 대기 문서가 승인되지 못하는 까닭 하나(대시보드 도넛) */
+export interface CheckReasonCount {
+  /** 서버 확인 항목 코드(CheckCode) */
+  code: string
+  label: string
+  count: number
 }
 
 /* ---------- 정비원별 현황 ---------- */
