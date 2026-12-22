@@ -1,12 +1,34 @@
-import { ThemeProvider } from '@emotion/react'
+import { css, ThemeProvider, type Theme } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration, useMatches } from 'react-router'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
+import { Link, ScrollRestoration, useLocation, useMatches, useNavigate } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
-import { Icon, type IconName } from '@/components/ui/Icon'
+import { PageTabBar } from '@/components/layout/PageTabBar'
+import { PageTabOutlet } from '@/components/layout/PageTabOutlet'
+import { SplitPane } from '@/components/layout/SplitPane'
+import { TabDropZone } from '@/components/layout/TabDropZone'
+import { Icon } from '@/components/ui/Icon'
+import { SCROLL_GUARD, useScrollGuard } from '@/hooks/useScrollGuard'
+import { IN_PANE, listenToOther, sendToOther, type PaneMessage } from '@/lib/pageWindow'
+import { useAuthStore } from '@/stores/useAuthStore'
+import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
-import { adminTheme } from '@/styles/theme'
+import { ADMIN_MENU, pageOf, type MenuGroup } from '@/lib/adminMenu'
+import { usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
+import { adminTheme, themeForWidth } from '@/styles/theme'
 import { ROLE_LABEL } from '@/types/domain'
 
 /** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
@@ -37,6 +59,23 @@ const Shell = styled.div`
     grid-template-columns: ${SIDEBAR_COLLAPSED} minmax(0, 1fr);
   }
 
+  /* 나란히 보기: 메뉴 | 왼쪽 | 경계선 | 오른쪽. 경계선을 끌 때 늦게 따라오지 않게 움직임을 끔 */
+  &.is-split {
+    grid-template-columns:
+      ${({ theme }) => theme.layout.sidebarWidth} calc((100% - ${({ theme }) => theme.layout.sidebarWidth} - 7px) * var(--split)) 7px minmax(0, 1fr);
+    transition: none;
+  }
+
+  &.is-split.is-collapsed {
+    grid-template-columns:
+      ${SIDEBAR_COLLAPSED} calc((100% - ${SIDEBAR_COLLAPSED} - 7px) * var(--split)) 7px minmax(0, 1fr);
+  }
+
+  /* 나란히 보기의 오른쪽 화면 안: 메뉴 없이 본문만 */
+  &.is-pane {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
@@ -45,6 +84,8 @@ const Shell = styled.div`
 const Sidebar = styled.aside`
   position: sticky;
   top: 0;
+  /* 접은 메뉴에서 옆으로 펼치는 목록이 본문 위 탭 띠(10)보다 앞에 오게 */
+  z-index: 20;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -115,16 +156,36 @@ const BrandLink = styled(Link)`
   }
 `
 
+/** 목록을 펼쳐 화면 높이를 넘으면 메뉴만 스크롤 */
 const Nav = styled.nav`
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin-bottom: 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* 아래에 메뉴가 더 있는 것을 알 수 있게 얇은 막대를 보임. 줄 폭이 줄지 않게 오른쪽 여백에 둠 */
+  margin-right: -10px;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+  }
 `
 
-const Item = styled(NavLink)`
+/** 메뉴 한 줄. 대시보드는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼 */
+const itemStyle = ({ theme }: { theme: Theme }) => css`
   ${rowBase}
-  border-radius: ${({ theme }) => theme.radius.sm};
-  ${({ theme }) => theme.typography.body}
+  border-radius: ${theme.radius.sm};
+  ${theme.typography.body}
   color: rgba(255, 255, 255, 0.72);
   transition:
     background-color 150ms ease,
@@ -136,9 +197,122 @@ const Item = styled(NavLink)`
   }
 
   &.active {
+    background: ${theme.colors.navActiveBg};
+    color: ${theme.colors.accent};
+    font-weight: 700;
+  }
+
+  /* 아래 목록이 펼쳐져 있으면 바탕은 고른 줄에만 */
+  &.is-open {
+    background: transparent;
+  }
+`
+
+const ItemLink = styled(Link)`
+  ${itemStyle}
+`
+
+const ItemButton = styled.button`
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  ${itemStyle}
+
+  &:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: -2px;
+  }
+
+  .chevron {
+    margin-left: auto;
+    margin-right: 12px;
+    transition: transform 150ms ease;
+  }
+
+  .count ~ .chevron {
+    margin-left: 0;
+  }
+
+  &[aria-expanded='true'] .chevron {
+    transform: rotate(180deg);
+  }
+`
+
+const Group = styled.div`
+  position: relative;
+  flex-shrink: 0;
+`
+
+/** 메뉴 아래 목록: 페이지 안 탭으로 바로 감. 글자 줄을 메뉴 이름에 맞춤 */
+const SubList = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0 6px;
+
+  a {
+    display: block;
+    height: 34px;
+    padding: 0 12px 0 45px;
+    border-radius: ${({ theme }) => theme.radius.sm};
+    ${({ theme }) => theme.typography.bodySub}
+    line-height: 34px;
+    white-space: nowrap;
+    color: rgba(255, 255, 255, 0.72);
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  a:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+  }
+
+  a:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: -2px;
+  }
+
+  a.active {
     background: ${({ theme }) => theme.colors.navActiveBg};
     color: ${({ theme }) => theme.colors.accent};
     font-weight: 700;
+  }
+`
+
+/**
+ * 접은 메뉴에서 아이콘에 마우스를 올리거나 키보드로 옮기면 옆에 뜨는 목록.
+ * 아이콘과 목록 사이를 지날 때 닫히지 않게, 빈틈(왼쪽 여백)까지 이 상자에 넣음
+ */
+const Flyout = styled.div`
+  position: fixed;
+  left: 60px;
+  padding-left: 20px;
+
+  & > div {
+    min-width: 184px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: ${({ theme }) => theme.radius.md};
+    background: ${({ theme }) => theme.colors.primary};
+    box-shadow: ${({ theme }) => theme.shadow.raised};
+  }
+
+  strong {
+    display: block;
+    padding: 4px 12px 6px;
+    ${({ theme }) => theme.typography.bodyStrong}
+    color: ${({ theme }) => theme.colors.sidebarText};
+  }
+
+  ul {
+    padding: 0;
+  }
+
+  a {
+    padding: 0 12px;
   }
 `
 
@@ -291,6 +465,7 @@ const Tip = styled.div`
 `
 
 const Content = styled.div`
+  position: relative;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -364,15 +539,30 @@ function useCollapsedPreference() {
   return [collapsed, toggle] as const
 }
 
-const MENU: { to: string; label: string; icon: IconName; end?: boolean; countKey?: 'review'; serverAdminOnly?: boolean }[] = [
-  { to: '/admin', label: '대시보드', icon: 'chart', end: true },
-  { to: '/admin/review', label: '검토', icon: 'clipboard', countKey: 'review' },
-  { to: '/admin/stock', label: '재고 현황', icon: 'package' },
-  { to: '/admin/mechanics', label: '정비원별 현황', icon: 'users' },
-  { to: '/admin/books', label: '장부', icon: 'book' },
-  { to: '/admin/db', label: 'DB 관리', icon: 'database' },
-  { to: '/admin/settings', label: '설정', icon: 'settings', serverAdminOnly: true },
-]
+const OPEN_GROUPS_KEY = 'jeju.admin.openMenus'
+
+/** 펼쳐 둔 메뉴(MenuGroup.to). 새로고침해도 유지 */
+function useOpenGroups() {
+  const [groups, setGroups] = useState<string[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]')
+      return Array.isArray(saved) ? saved.filter((v) => typeof v === 'string') : []
+    } catch {
+      return []
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(groups))
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 동작 */
+    }
+  }, [groups])
+  const setOpen = useCallback((group: string, open: boolean) => {
+    setGroups((prev) => (prev.includes(group) === open ? prev : open ? [...prev, group] : prev.filter((g) => g !== group)))
+  }, [])
+  return [groups, setOpen] as const
+}
 
 interface TipState {
   text: string
@@ -411,13 +601,186 @@ function useSidebarTip(enabled: boolean) {
   return { tip: { ...tip, visible: tip.visible && enabled }, show, hide }
 }
 
+/** 접은 메뉴에서 마우스가 벗어난 뒤 옆 목록을 닫기까지 기다리는 시간(ms) */
+const FLYOUT_HIDE_DELAY = 160
+
+/** 옆 목록이 화면 아래로 넘치지 않게 위치를 정할 때 쓰는 어림 높이: 제목·여백 + 줄 수 */
+const flyoutHeight = (rows: number) => 52 + rows * 36
+
+/** 지금 주소의 탭과 열어 둔 탭들. 들어온 화면은 탭으로 엶 */
+function usePages() {
+  const user = useAuthStore((s) => s.user)
+  const location = useLocation()
+  const page = pageOf(location.pathname, location.search)
+  const menu = ADMIN_MENU.filter((m) => !m.serverAdminOnly || user?.role === 'SERVER_ADMIN')
+  // 서버 관리자를 넘겨주면 볼 수 없게 된 화면의 탭도 숨김
+  const tabs = usePageTabsStore((s) => s.tabs).filter((t) => menu.some((m) => m.to === t.group))
+  const allowed = page !== null && menu.some((m) => m.to === page.group)
+  const activeKey = allowed ? page.key : null
+  const activeGroup = allowed ? page.group : null
+
+  // 들어온 화면을 탭으로 열고, 그 안에서 바뀐 기간·검색 주소를 탭에 기억함
+  const openTab = usePageTabsStore((s) => s.open)
+  const { pathname, search, state } = location
+  useLayoutEffect(() => {
+    const info = pageOf(pathname, search)
+    if (activeKey && info) openTab({ ...info, url: pathname + search, state })
+  }, [activeKey, pathname, search, state, openTab])
+
+  return { menu, tabs, activeKey, activeGroup }
+}
+
+/** 탭 띠와 본문. 왼쪽(전체) 화면과 나란히 보기의 오른쪽 화면이 같이 씀 */
+function PageArea({ tabs, activeKey }: { tabs: PageTab[]; activeKey: string | null }) {
+  const wide = useWideContent()
+  const splitting = useSplitStore((s) => s.url !== null) && !IN_PANE
+  const ref = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(Infinity)
+  useScrollGuard()
+
+  useLayoutEffect(() => {
+    if (!splitting) return
+    const measure = () => setWidth(ref.current!.offsetWidth)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(ref.current!)
+    return () => observer.disconnect()
+  }, [splitting])
+
+  // 폭이 1px 바뀔 때마다 모든 화면을 다시 그리지 않게, 배치가 바뀌는 폭을 넘을 때만 테마를 바꿈
+  const step = !splitting ? Infinity : ([767, 960, 1023].find((w) => width <= w) ?? Infinity)
+  const contentTheme = useMemo(() => themeForWidth(step), [step])
+
+  return (
+    <ThemeProvider theme={contentTheme}>
+      <Content ref={ref}>
+        <PageTabBar tabs={tabs} activeKey={activeKey} />
+        <Main className={wide ? 'is-wide' : undefined}>
+          <PageTabOutlet activeKey={activeKey} />
+          {/* 탭마다 주소가 달라, 주소별로 기억하면 탭을 옮겨도 보던 높이로 돌아감 */}
+          <ScrollRestoration getKey={(l) => l.pathname + l.search} />
+        </Main>
+        <TabDropZone />
+      </Content>
+    </ThemeProvider>
+  )
+}
+
 export function AdminLayout() {
+  return <ThemeProvider theme={adminTheme}>{IN_PANE ? <PaneLayout /> : <FullLayout />}</ThemeProvider>
+}
+
+/** 나란히 보기의 오른쪽 화면(iframe 안). 메뉴는 왼쪽에만 있음 */
+function PaneLayout() {
+  const { tabs, activeKey } = usePages()
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => sendToOther({ type: 'at', url: pathname + search }), [pathname, search])
+  const onMessage = useEffectEvent((m: PaneMessage) => {
+    if (m.type === 'open') navigate(m.tab.url, { state: m.tab.state })
+  })
+  useEffect(() => listenToOther((m) => onMessage(m)), [])
+
+  return (
+    <Shell className="is-pane">
+      <PageArea tabs={tabs} activeKey={activeKey} />
+    </Shell>
+  )
+}
+
+function FullLayout() {
   const { user, signOut } = useSession()
   const { data } = useDashboardQuery()
   const narrow = useNarrow()
-  const wide = useWideContent()
   const [collapsedPref, toggleCollapsed] = useCollapsedPreference()
   const collapsed = narrow || collapsedPref
+  const { menu, tabs, activeKey, activeGroup } = usePages()
+
+  // 나란히 보기의 오른쪽 화면이 보내는 말
+  const navigate = useNavigate()
+  const split = useSplitStore()
+  const splitting = split.url !== null
+  const openTab = usePageTabsStore((s) => s.open)
+  const clearUser = useAuthStore((s) => s.clear)
+  const onMessage = useEffectEvent((m: PaneMessage) => {
+    if (m.type === 'open') navigate(m.tab.url, { state: m.tab.state })
+    if (m.type === 'at') split.setUrl(m.url)
+    if (m.type === 'close') {
+      m.tabs.forEach(openTab)
+      split.end()
+    }
+    if (m.type === 'signedOut') clearUser()
+  })
+  useEffect(() => listenToOther((m) => onMessage(m)), [])
+
+  /** 이미 열린 탭이면 보던 주소(기간·검색)로, 아니면 기본 주소로 */
+  const linkTo = (key: string) => {
+    const tab = tabs.find((t) => t.key === key)
+    return { to: tab?.url ?? key, state: tab?.state }
+  }
+
+  // 메뉴 목록은 여러 개를 함께 펼쳐 둘 수 있음. 다른 메뉴로 옮기면 그 메뉴도 펼치고, 펼쳐 둔 것은 그대로 둠
+  const [openGroups, setGroupOpen] = useOpenGroups()
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  if (openedFor !== activeGroup) {
+    setOpenedFor(activeGroup)
+    if (activeGroup) setGroupOpen(activeGroup, true)
+  }
+
+  // 펼친 목록이 길어 메뉴가 스크롤될 때, 고른 줄이 보이게
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+  }, [activeKey])
+
+  /** 접은 메뉴에서 옆에 뜬 목록 */
+  const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null)
+  const flyoutTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(flyoutTimer.current), [])
+  const openFlyout = (m: MenuGroup) => (e: { currentTarget: HTMLElement }) => {
+    window.clearTimeout(flyoutTimer.current)
+    const top = e.currentTarget.getBoundingClientRect().top
+    const height = flyoutHeight(m.children?.length ?? 0)
+    setFlyout({ group: m.to, top: Math.max(8, Math.min(top, window.innerHeight - height - 8)) })
+  }
+  const flyoutProps = (m: MenuGroup) => {
+    if (!collapsed || !m.children) return {}
+    const open = openFlyout(m)
+    return {
+      onMouseEnter: open,
+      onFocus: open,
+      // 목록으로 옮겨 가다 잠깐 벗어나도 닫히지 않게 조금 기다림
+      onMouseLeave: () => {
+        window.clearTimeout(flyoutTimer.current)
+        flyoutTimer.current = window.setTimeout(() => setFlyout(null), FLYOUT_HIDE_DELAY)
+      },
+      onBlur: (e: FocusEvent<HTMLElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFlyout(null)
+      },
+      onKeyDown: (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setFlyout(null)
+      },
+    }
+  }
+
+  const subList = (m: MenuGroup) => (
+    <SubList aria-label={`${m.label} 목록`}>
+      {m.children?.map((c) => (
+        <li key={c.to}>
+          <Link
+            {...linkTo(c.to)}
+            className={c.to === activeKey ? 'active' : undefined}
+            aria-current={c.to === activeKey ? 'page' : undefined}
+            onClick={() => setFlyout(null)}
+          >
+            {c.label}
+          </Link>
+        </li>
+      ))}
+    </SubList>
+  )
+
   const reviewTotal = data?.reviewPending.total ?? 0
   const { tip, show, hide } = useSidebarTip(collapsed)
   /** 이름표를 띄우는 줄에 붙이는 이벤트: 마우스와 키보드 둘 다 */
@@ -429,77 +792,105 @@ export function AdminLayout() {
   })
 
   return (
-    <ThemeProvider theme={adminTheme}>
-      <Shell className={collapsed ? 'is-collapsed' : undefined}>
-        <Sidebar id="admin-sidebar">
-          <BrandLink to="/admin" aria-label="제주여객자동차 관리팀 대시보드">
-            <img src={logoUrl} alt="" />
-            <span className="label">제주여객자동차</span>
-          </BrandLink>
-          <Nav aria-label="관리팀 메뉴">
-            {MENU.filter((m) => !m.serverAdminOnly || user?.role === 'SERVER_ADMIN').map((m) => (
-              <Item
-                key={m.to}
-                to={m.to}
-                end={m.end}
-                {...tipProps(m.label, m.countKey === 'review' && reviewTotal > 0 ? `대기 ${reviewTotal}건` : undefined)}
-              >
-                <Icon name={m.icon} size={19} />
-                <span className="label">{m.label}</span>
-                {m.countKey === 'review' && data && reviewTotal > 0 && (
-                  <>
-                    <Count
-                      className="count"
-                      title={`검토 대기 ${reviewTotal}건 (확인 필요 ${data.reviewPending.blocked}건 · 승인 가능 ${reviewTotal - data.reviewPending.blocked}건)`}
-                      aria-label={`검토 대기 ${reviewTotal}건, 이 중 확인 필요 ${data.reviewPending.blocked}건`}
-                    >
-                      {reviewTotal}
-                    </Count>
-                    <CountDot aria-hidden="true" />
-                  </>
+    <Shell
+      className={[collapsed && 'is-collapsed', splitting && 'is-split'].filter(Boolean).join(' ') || undefined}
+      style={splitting ? ({ '--split': split.ratio } as CSSProperties) : undefined}
+    >
+      <Sidebar id="admin-sidebar" {...SCROLL_GUARD}>
+        <BrandLink to="/admin" aria-label="제주여객자동차 관리팀 대시보드">
+          <img src={logoUrl} alt="" />
+          <span className="label">제주여객자동차</span>
+        </BrandLink>
+        <Nav ref={navRef} aria-label="관리팀 메뉴">
+          {menu.map((m) => {
+            const active = m.to === activeGroup
+            const open = !collapsed && !!m.children && openGroups.includes(m.to)
+            return (
+              <Group key={m.to} {...flyoutProps(m)}>
+                {m.children ? (
+                  <ItemButton
+                    type="button"
+                    className={[active && 'active', open && 'is-open'].filter(Boolean).join(' ') || undefined}
+                    aria-expanded={open || (collapsed && flyout?.group === m.to)}
+                    onClick={(e) => (collapsed ? openFlyout(m)(e) : setGroupOpen(m.to, !open))}
+                  >
+                    <Icon name={m.icon} size={19} />
+                    <span className="label">{m.label}</span>
+                    {m.countKey === 'review' && data && reviewTotal > 0 && (
+                      <>
+                        <Count
+                          className="count"
+                          title={`검토 대기 ${reviewTotal}건 (확인 필요 ${data.reviewPending.blocked}건 · 승인 가능 ${reviewTotal - data.reviewPending.blocked}건)`}
+                          aria-label={`검토 대기 ${reviewTotal}건, 이 중 확인 필요 ${data.reviewPending.blocked}건`}
+                        >
+                          {reviewTotal}
+                        </Count>
+                        <CountDot aria-hidden="true" />
+                      </>
+                    )}
+                    {!collapsed && <Icon name="chevronDown" size={16} className="chevron" />}
+                  </ItemButton>
+                ) : (
+                  <ItemLink
+                    {...linkTo(m.to)}
+                    className={active ? 'active' : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    {...tipProps(m.label)}
+                  >
+                    <Icon name={m.icon} size={19} />
+                    <span className="label">{m.label}</span>
+                  </ItemLink>
                 )}
-              </Item>
-            ))}
-          </Nav>
-          <SidebarFoot>
-            <CollapseButton
-              type="button"
-              onClick={toggleCollapsed}
-              aria-controls="admin-sidebar"
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
-              {...tipProps('메뉴 펼치기')}
-            >
-              <Icon name="chevronsLeft" size={19} />
-              <span className="label">메뉴 접기</span>
-            </CollapseButton>
-            <UserLine {...tipProps(user?.name ?? '', user ? ROLE_LABEL[user.role] : '')}>
-              <Icon name="users" size={19} />
-              <span className="label">
-                <strong>{user?.name}</strong> {user && ROLE_LABEL[user.role]}
-              </span>
-            </UserLine>
-            <FootButton type="button" onClick={signOut} {...tipProps('로그아웃')}>
-              <Icon name="logout" size={19} />
-              <span className="label">로그아웃</span>
-            </FootButton>
-          </SidebarFoot>
-        </Sidebar>
-        <Tip
-          aria-hidden="true"
-          className={[tip.visible && 'is-visible', tip.gliding && 'is-gliding'].filter(Boolean).join(' ') || undefined}
-          style={{ top: tip.y }}
-        >
-          {tip.text}
-          {tip.sub && <span className="sub">{tip.sub}</span>}
-        </Tip>
-        <Content>
-          <Main className={wide ? 'is-wide' : undefined}>
-            <Outlet />
-            <ScrollRestoration />
-          </Main>
-        </Content>
-      </Shell>
-    </ThemeProvider>
+                {open && subList(m)}
+                {collapsed && flyout?.group === m.to && (
+                  <Flyout data-menu-flyout style={{ top: flyout.top }}>
+                    <div>
+                      <strong>
+                        {m.label}
+                        {m.countKey === 'review' && reviewTotal > 0 && ` · 대기 ${reviewTotal}건`}
+                      </strong>
+                      {subList(m)}
+                    </div>
+                  </Flyout>
+                )}
+              </Group>
+            )
+          })}
+        </Nav>
+        <SidebarFoot>
+          <CollapseButton
+            type="button"
+            onClick={toggleCollapsed}
+            aria-controls="admin-sidebar"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? '메뉴 펼치기' : '메뉴 접기'}
+            {...tipProps('메뉴 펼치기')}
+          >
+            <Icon name="chevronsLeft" size={19} />
+            <span className="label">메뉴 접기</span>
+          </CollapseButton>
+          <UserLine {...tipProps(user?.name ?? '', user ? ROLE_LABEL[user.role] : '')}>
+            <Icon name="users" size={19} />
+            <span className="label">
+              <strong>{user?.name}</strong> {user && ROLE_LABEL[user.role]}
+            </span>
+          </UserLine>
+          <FootButton type="button" onClick={signOut} {...tipProps('로그아웃')}>
+            <Icon name="logout" size={19} />
+            <span className="label">로그아웃</span>
+          </FootButton>
+        </SidebarFoot>
+      </Sidebar>
+      <Tip
+        aria-hidden="true"
+        className={[tip.visible && 'is-visible', tip.gliding && 'is-gliding'].filter(Boolean).join(' ') || undefined}
+        style={{ top: tip.y }}
+      >
+        {tip.text}
+        {tip.sub && <span className="sub">{tip.sub}</span>}
+      </Tip>
+      <PageArea tabs={tabs} activeKey={activeKey} />
+      {splitting && <SplitPane />}
+    </Shell>
   )
 }

@@ -155,12 +155,16 @@ export const theme = {
   breakpoints: {
     mobile: '@media (max-width: 767px)',
     tablet: '@media (max-width: 1023px)',
+    /** 왼쪽 목록 + 오른쪽 표를 위아래로 쌓는 폭 */
+    stack: '@media (max-width: 960px)',
   },
   layout: {
     maxWidth: '1200px',
     headerHeight: '64px',
     sidebarWidth: '232px',
     mobileWidth: '480px',
+    /** 관리팀 본문 위 열린 탭 띠 높이. 본문에서 위에 붙는 것(sticky)은 이만큼 내려서 붙임 */
+    pageTabsHeight: '44px',
   },
   radius: {
     sm: '6px',
@@ -181,4 +185,18 @@ export const adminTheme: AppTheme = {
   ...theme,
   typography: toTypography(ADMIN_TYPE_SCALE),
   typeScale: ADMIN_TYPE_SCALE,
+}
+
+/**
+ * 나란히 보기의 왼쪽 본문용 테마. @media는 창 전체 폭만 보므로, 본문이 좁아지면 좁은 화면 배치를 늘 켬.
+ * 오른쪽 화면은 iframe이라 @media가 자기 폭을 봐서 필요 없음
+ */
+export function themeForWidth(width: number): AppTheme {
+  const { mobile, tablet, stack } = adminTheme.breakpoints
+  const breakpoints: Record<keyof AppTheme['breakpoints'], string> = {
+    mobile: width <= 767 ? '@media all' : mobile,
+    tablet: width <= 1023 ? '@media all' : tablet,
+    stack: width <= 960 ? '@media all' : stack,
+  }
+  return { ...adminTheme, breakpoints: breakpoints as AppTheme['breakpoints'] }
 }

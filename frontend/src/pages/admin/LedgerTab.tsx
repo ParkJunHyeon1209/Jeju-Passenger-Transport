@@ -102,7 +102,7 @@ const Filters = styled.div`
 
 /** 표 안에서만 세로·가로 스크롤 → 머리줄·합계줄과 앞 4칸(품명까지)이 붙어 있음 */
 const Scroll = styled.div`
-  max-height: calc(100vh - 240px);
+  max-height: calc(100vh - 240px - ${({ theme }) => theme.layout.pageTabsHeight});
   min-height: 320px;
   overflow: auto;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
@@ -113,7 +113,7 @@ const Scroll = styled.div`
   ${thinScrollbar}
 `;
 
-/** 대장 칸: 머리줄 이름, 너비, 정렬, 그리는 법. 앞 4칸(pin)은 가로로 넘겨도 고정. 고정 폭을 줄이려고 품번은 품명 뒤에 둠(인쇄·CSV는 현장 대장 순서) */
+/** 대장 칸: 머리줄 이름, 너비, 정렬, 그리는 법. 앞 4칸(pin)은 가로로 넘겨도 고정(좁은 화면은 품명만). 고정 폭을 줄이려고 품번은 품명 뒤에 둠(인쇄·CSV는 현장 대장 순서) */
 interface Column {
   key: string;
   label: string;
@@ -371,13 +371,20 @@ const Cell = styled.div`
     z-index: 1;
   }
 
+  /* 좁은 화면(나란히 보기 등)에서 앞 4칸을 다 고정하면 나머지 칸이 안 보여서 품명만 고정 */
+  &.pin:not(.pin-edge) {
+    ${({ theme }) => theme.breakpoints.mobile} {
+      position: static;
+    }
+  }
+
   /* 마지막 고정 칸 오른쪽에 굵은 선(넘긴 칸과 구분) */
   &.pin-edge {
     box-shadow: 2px 0 0 ${({ theme }) => theme.colors.border};
 
-    /* 좁은 화면에서는 품명까지 고정하면 나머지 칸이 안 보여서 풀어 둠 */
     ${({ theme }) => theme.breakpoints.mobile} {
-      position: static;
+      /* 앞 칸이 고정되지 않으니 맨 왼쪽에 붙임(칸마다 준 style의 left를 덮음) */
+      left: 0 !important;
     }
   }
 

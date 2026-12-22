@@ -223,6 +223,7 @@ const Title = styled.h2`
 | 관리팀 본문 최대 폭 | 1200px | `layout.maxWidth` |
 | 관리팀 왼쪽 메뉴 폭 | 232px | `layout.sidebarWidth` |
 | 관리팀 위쪽 막대 | 64px | `layout.headerHeight` |
+| 관리팀 열린 탭 띠 | 44px | `layout.pageTabsHeight` |
 | 정비원 화면 최대 폭 | 480px | `layout.mobileWidth` |
 | 정비원 헤더 / 탭바 | 56px / 64px | |
 | 정비원 누를 수 있는 곳 | 48px 이상 (목록 줄 56px) | |
@@ -284,7 +285,9 @@ const Title = styled.h2`
 | --- | --- |
 | 차트 툴팁 | 2 |
 | 관리팀 위쪽 막대 | 5 |
-| 정비원 헤더 · 탭바 | 10 |
+| 정비원 헤더 · 탭바, 관리팀 열린 탭 띠 | 10 |
+| 나란히 보기 경계선 · 탭 놓는 자리 표시 | 11 · 12 |
+| 관리팀 왼쪽 메뉴(접었을 때 옆 목록) | 20 |
 | 대화상자 | 100 |
 | 드롭다운 목록 | 150 |
 | 짧은 안내(Toast) | 200 |
@@ -315,12 +318,14 @@ const Title = styled.h2`
 </details>
 
 <details>
-<summary><b>틀</b> 8개 · 화면을 감싸는 구조</summary>
+<summary><b>틀</b> 10개 · 화면을 감싸는 구조</summary>
 
 | 부품 | 하는 일 | 파일 |
 | --- | --- | --- |
 | **정비원 틀** `MechanicLayout` | 파랑 헤더 + 아래 탭바(홈 · 등록 내역 · 근무조 마감 · 부족 재고) | `components/layout/MechanicLayout.tsx` |
 | **관리팀 틀** `AdminLayout` | 바인더 남색 GNB + 위쪽 막대 + 본문 | `components/layout/AdminLayout.tsx` |
+| **열린 탭 띠** `PageTabBar` · `PageTabOutlet` | 열어 둔 화면을 본문 위 탭으로 보여 주고, 닫을 때까지 입력하던 값을 남겨 둠. 메뉴 · 탭 이름은 `lib/adminMenu.ts` | `components/layout/PageTabBar.tsx` |
+| **나란히 보기** `SplitPane` · `TabDropZone` | 탭을 오른쪽 화면이나 새 창으로 떼어 냄. 오른쪽은 같은 앱을 iframe으로 띄운 것이라, 배포 서버가 `X-Frame-Options: DENY`를 보내면 안 됨(`SAMEORIGIN`) | `components/layout/SplitPane.tsx` |
 | **공개 틀** `PublicLayout` | 첫 화면 · 로그인 화면 | `components/layout/PublicLayout.tsx` |
 | **로고** `Brand` | 서비스 이름과 버스 심볼 | `components/layout/Brand.tsx` |
 | **카드** `Card` · `CardHeader` · `CardBody` | 관리팀 화면의 기본 구역 | `components/ui/Card.tsx` |

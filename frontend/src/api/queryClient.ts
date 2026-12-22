@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
 import { ApiError } from './client'
 
 /** 자동 갱신 주기(ms). PRD 부록 A R-22 제안값이며 팀 결정에 따라 조정 */
@@ -13,7 +13,11 @@ export const REFETCH_INTERVAL = {
   mechanicConfirm: 10_000,
 } as const
 
+/** 나란히 보기의 반대쪽 화면, 새 창으로 떼어 낸 화면에 저장 소식을 알림 */
+const saved = new BroadcastChannel('jeju-saved')
+
 export const queryClient = new QueryClient({
+  mutationCache: new MutationCache({ onSuccess: () => saved.postMessage(null) }),
   defaultOptions: {
     queries: {
       staleTime: 5_000,
@@ -31,3 +35,6 @@ export const queryClient = new QueryClient({
     },
   },
 })
+
+// 다른 화면에서 저장하면 여기서 보고 있는 내용도 다시 불러옴
+saved.onmessage = () => void queryClient.invalidateQueries()
