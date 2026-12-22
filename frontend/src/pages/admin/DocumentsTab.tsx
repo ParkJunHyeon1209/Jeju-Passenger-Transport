@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Card, CardBody } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
+import { Segmented } from '@/components/ui/Segmented'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
 import { sortDocs, vatOf } from '@/lib/documents'
@@ -32,42 +33,6 @@ const Filters = styled.div`
     margin-left: auto;
     ${({ theme }) => theme.typography.bodySub}
     color: ${({ theme }) => theme.colors.textMuted};
-  }
-`
-
-/** 전체·입고·출고 고르기 */
-const KindSwitch = styled.div`
-  display: inline-flex;
-  padding: 3px;
-  border-radius: ${({ theme }) => theme.radius.md};
-  /* 흰 묶음, 고른 버튼만 파란 바탕 */
-  background: #fff;
-  border: 1px solid ${({ theme }) => theme.status.neutral.border};
-
-  button {
-    padding: 6px 12px;
-    border: 0;
-    border-radius: ${({ theme }) => theme.radius.sm};
-    background: transparent;
-    ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textBody};
-    cursor: pointer;
-
-    span {
-      margin-left: 6px;
-      font-variant-numeric: tabular-nums;
-      color: ${({ theme }) => theme.colors.textMuted};
-    }
-  }
-
-  button[aria-pressed='true'] {
-    background: ${({ theme }) => theme.colors.primarySoft};
-    font-weight: 700;
-    color: ${({ theme }) => theme.colors.primary};
-
-    span {
-      color: inherit;
-    }
   }
 `
 
@@ -282,14 +247,14 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
   return (
     <>
       <Filters>
-        <KindSwitch role="group" aria-label="문서 구분">
+        <Segmented role="group" aria-label="문서 구분">
           {(['ALL', 'IN', 'OUT'] as const).map((k) => (
             <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
               {KIND_LABEL[k]}
               <span>{formatNumber(counts[k])}</span>
             </button>
           ))}
-        </KindSwitch>
+        </Segmented>
         <Input
           type="search"
           placeholder="문서번호·거래처·차량번호 찾기"
