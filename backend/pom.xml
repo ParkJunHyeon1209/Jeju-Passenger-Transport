@@ -139,4 +139,24 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!-- 배포용(staging·운영): 화면 빌드 결과(frontend/dist)를 jar 안 static/으로 넣어 화면과 API를 한 주소로 내준다.
+             로그인 쿠키(CSRF 포함)를 화면이 읽어야 해서 주소가 하나여야 한다. 평소 개발 빌드에는 넣지 않는다.
+             쓰는 법: frontend에서 npm run build 후 ./mvnw -Pbundle-frontend package -->
+        <profile>
+            <id>bundle-frontend</id>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/main/resources</directory>
+                    </resource>
+                    <resource>
+                        <directory>../frontend/dist</directory>
+                        <targetPath>static</targetPath>
+                    </resource>
+                </resources>
+            </build>
+        </profile>
+    </profiles>
 </project>
