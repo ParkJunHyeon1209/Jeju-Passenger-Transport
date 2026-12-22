@@ -150,6 +150,37 @@ class CodeResolverTest {
     }
 
     @Test
+    void 출고_차량을_몰라도_공통_코드_하나뿐인_부품종류는_그_코드다() {
+        // 공용소모품(그리스 등)은 회사 대장에서도 차량번호 없이 출고한다(2026-12-21)
+        assertThat(resolver.resolve(out("구리스", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, GREASE, 202L));
+    }
+
+    @Test
+    void 출고_차량을_모를_때_공통_코드가_있어도_코드가_여럿이면_차량_미확인() {
+        MasterSnapshot mixed = new MasterSnapshot(master.allKinds(),
+                List.of(part(202, "OIL-ALL-001", GREASE, PartScope.ALL, null, null, null, Set.of()),
+                        part(203, "OIL-D1-009", GREASE, PartScope.TYPE, null, null, null, Set.of(6L))),
+                List.of(alias(24, "구리스", GREASE, null, null, true)), List.of());
+        assertThat(new CodeResolver(mixed).resolve(out("구리스", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.VEHICLE_UNKNOWN, GREASE, null));
+    }
+
+    @Test
+    void 출고_고정코드가_공통이면_차량_없이_그_코드이고_차량별_고정코드는_차량_미확인() {
+        MasterSnapshot withFixed = new MasterSnapshot(master.allKinds(),
+                List.of(part(202, "OIL-ALL-001", GREASE, PartScope.ALL, null, null, null, Set.of()),
+                        part(103, "BRK-E2-001", PAD_FR, PartScope.TYPE, null, null, null, Set.of(2L, 4L))),
+                List.of(alias(1, "엔진세척제", GREASE, 202L, null, true),
+                        alias(2, "E2패드", PAD_FR, 103L, null, true)), List.of());
+        CodeResolver r = new CodeResolver(withFixed);
+        assertThat(r.resolve(out("엔진세척제", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, GREASE, 202L));
+        assertThat(r.resolve(out("E2패드", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.VEHICLE_UNKNOWN, PAD_FR, null));
+    }
+
+    @Test
     void 출고_단일_코드도_차량_조건을_본다_전기버스에_엔진오일은_차종_코드_없음() {
         assertThat(resolver.resolve(out("E/OIL", D1_2017)))
                 .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, ENGINE_OIL, 201L));

@@ -127,8 +127,10 @@ public class DashboardService {
             CheckReason reason = switch (d.readStatus()) {
                 case WAITING, READING -> CheckReason.NOT_READ;
                 case FAILED -> CheckReason.READ_FAILED;
+                // 차량 없는 출고라도 줄이 모두 공통 부품으로 정해져 승인할 수 있으면 공용소모품 출고라 확인할 것이 없다(2026-12-21)
                 case DONE -> d.itemCount() == 0 ? CheckReason.NO_ITEMS
-                        : d.direction() == Direction.OUT && d.plateNo() == null ? CheckReason.VEHICLE_UNKNOWN : null;
+                        : d.direction() == Direction.OUT && d.plateNo() == null && !d.canApprove()
+                        ? CheckReason.VEHICLE_UNKNOWN : null;
             };
             if (reason != null) {
                 result.add(new CheckDocument(reason, reason.label(), d));
