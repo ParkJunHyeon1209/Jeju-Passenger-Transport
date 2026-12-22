@@ -135,13 +135,18 @@ const Info = styled.dl`
 `
 
 /** 묶음 칸(차량번호 또는 날짜)·담당자·정비내역·수량·구입처·품번·문서번호. 첫 칸 너비만 다름 */
-const cols = (first: number) => `${first}px 96px minmax(150px, 1.2fr) 56px minmax(120px, 1fr) minmax(120px, 1fr) 124px`
+const cols = (first: number) => `${first}px 88px minmax(130px, 1.2fr) 52px minmax(96px, 1fr) minmax(96px, 1fr) 124px`
+/** 좁을 때: 구입처·품번 칸을 빼고 정비내역 아래 작은 글자로 옮김 */
+const narrowCols = (first: number) => `${first}px 76px minmax(0, 1fr) 48px 124px`
+/** 아주 좁을 때: 담당자도 첫 칸 아래로 옮김 */
+const TIGHT_COLS = '76px minmax(0, 1fr) 40px 116px'
 
 /**
  * 정비내역 격자(div). 묶음(일자별은 차량, 차량별은 날짜) 하나 = .group 하나.
  * 묶음 안에서 첫 칸·담당자·문서번호 칸은 줄 수만큼 세로로 합쳐 가운데에 둠
  */
-const Lines = styled.div<{ $cols: string }>`
+const Lines = styled.div<{ $first: number }>`
+  container-type: inline-size;
   border-top: 1px solid ${({ theme }) => theme.colors.borderStrong};
   border-left: 1px solid ${({ theme }) => theme.colors.border};
   ${({ theme }) => theme.typography.bodySub}
@@ -151,8 +156,68 @@ const Lines = styled.div<{ $cols: string }>`
   .head,
   .group {
     display: grid;
-    grid-template-columns: ${({ $cols }) => $cols};
-    min-width: 752px;
+    grid-template-columns: ${({ $first }) => cols($first)};
+  }
+
+  .name {
+    grid-column: 3;
+  }
+
+  .qty {
+    grid-column: 4;
+  }
+
+  .narrow-sub,
+  .tight-sub {
+    display: none;
+    ${({ theme }) => theme.typography.caption}
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+
+  /* 창이 아니라 이 표의 폭을 봄(나란히 보기 포함) */
+  @container (max-width: 719px) {
+    .head,
+    .group {
+      grid-template-columns: ${({ $first }) => narrowCols($first)};
+    }
+
+    .head > .wide-only,
+    .group .wide-only[role='cell'] {
+      display: none;
+    }
+
+    .narrow-sub {
+      display: block;
+    }
+  }
+
+  @container (max-width: 479px) {
+    .head,
+    .group {
+      grid-template-columns: ${TIGHT_COLS};
+    }
+
+    .head > .roomy-only,
+    .group .roomy-only[role='cell'] {
+      display: none;
+    }
+
+    .head > div,
+    .group [role='cell'] {
+      padding: 8px 6px;
+    }
+
+    .name {
+      grid-column: 2;
+    }
+
+    .qty {
+      grid-column: 3;
+    }
+
+    .tight-sub {
+      display: block;
+    }
   }
 
   /* 줄(row)은 화면 낭독기용 묶음일 뿐, 칸은 묶음 격자에 바로 놓임 */
@@ -427,20 +492,26 @@ interface LineGroup {
 
 function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; firstWidth: number; groups: LineGroup[] }) {
   return (
-    <Lines $cols={cols(firstWidth)} role="table" aria-label="정비내역 및 사용부품">
+    <Lines $first={firstWidth} role="table" aria-label="정비내역 및 사용부품">
       <div className="row head" role="row">
         <div role="columnheader" className="center">
           {firstLabel}
         </div>
-        <div role="columnheader" className="center">
+        <div role="columnheader" className="center roomy-only">
           담당자
         </div>
-        <div role="columnheader">정비내역 및 사용부품</div>
-        <div role="columnheader" className="num">
+        <div role="columnheader" className="name">
+          정비내역 및 사용부품
+        </div>
+        <div role="columnheader" className="num qty">
           수량
         </div>
-        <div role="columnheader">구입처</div>
-        <div role="columnheader">품번</div>
+        <div role="columnheader" className="wide-only">
+          구입처
+        </div>
+        <div role="columnheader" className="wide-only">
+          품번
+        </div>
         <div role="columnheader" className="center" title="누르면 원본 서류가 열립니다">
           문서번호
         </div>
@@ -456,31 +527,42 @@ function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; 
                   <>
                     <div role="cell" className="plate center" style={{ ...merged, gridColumn: 1 }} title={g.firstTitle}>
                       {g.first}
+                      <small className="tight-sub">{g.mechanics.join(', ')}</small>
                     </div>
-                    <div role="cell" className="center" style={{ ...merged, gridColumn: 2 }}>
+                    <div role="cell" className="center roomy-only" style={{ ...merged, gridColumn: 2 }}>
                       {g.mechanics.join(', ')}
                     </div>
                   </>
                 )}
-                <div role="cell" style={{ gridRow: i + 1, gridColumn: 3 }}>
-                  {l ? l.name : '품목 없음'}
+                <div role="cell" className="name" style={{ gridRow: i + 1 }}>
+                  <div>
+                    {l ? l.name : '품목 없음'}
+                    {(l?.source || l?.partNo) && (
+                      <small className="narrow-sub">{[l.source, l.partNo].filter(Boolean).join(' · ')}</small>
+                    )}
+                  </div>
                 </div>
-                <div role="cell" className="num" style={{ gridRow: i + 1, gridColumn: 4 }}>
+                <div role="cell" className="num qty" style={{ gridRow: i + 1 }}>
                   {l?.quantity != null ? formatNumber(l.quantity) : ''}
                 </div>
-                <div role="cell" style={{ gridRow: i + 1, gridColumn: 5 }} title={l?.source || undefined}>
+                <div
+                  role="cell"
+                  className="wide-only"
+                  style={{ gridRow: i + 1, gridColumn: 5 }}
+                  title={l?.source || undefined}
+                >
                   <span className="ellipsis">{l?.source}</span>
                 </div>
                 <div
                   role="cell"
-                  className="code"
+                  className="code wide-only"
                   style={{ gridRow: i + 1, gridColumn: 6 }}
                   title={l?.partCode ?? undefined}
                 >
                   <span className="ellipsis">{l?.partNo}</span>
                 </div>
                 {i === 0 && (
-                  <div role="cell" className="source" style={{ ...merged, gridColumn: 7 }}>
+                  <div role="cell" className="source" style={{ ...merged, gridColumn: '-2 / -1' }}>
                     {g.documents.map((d) => (
                       <Link key={d.id} to={`/admin/review/${d.id}`}>
                         {d.docNo}
