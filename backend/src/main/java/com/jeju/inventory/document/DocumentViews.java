@@ -59,12 +59,13 @@ public final class DocumentViews {
      * @param vehicle  연결된 차량. 없으면 null(차량 미확인)
      */
     public record SamePhotoDoc(Long id, String docNo, DocumentStatus status, String rawPlate, VehicleView vehicle,
-                               List<MechanicItemView> items) {
+                               List<MechanicItemView> items, IdName reshotAs) {
     }
 
     /**
      * @param retakeReason  사진 상태 때문에 판독이 다시 찍으라고 한 문장(V4). 판독 실패(readError)와 다르다. 없으면 null
      * @param samePhotoDocs 같은 사진에서 나온 다른 서류(차량마다 나뉜 서류). 없으면 빈 목록
+     * @param reshotAs      이 서류를 다시 찍어 생긴 새 서류(반려·취소한 차량 다시 찍기). 없으면 null
      */
     public record MechanicDocumentView(Long id, String docNo, Direction direction, DocumentStatus status,
                                        ReadStatus readStatus, String readError, String retakeReason,
@@ -73,7 +74,8 @@ public final class DocumentViews {
                                        LocalDate shiftDate, Instant registeredAt, Instant mechanicDeadlineAt,
                                        boolean autoForwarded, boolean directionMismatch, Long photoId,
                                        List<MechanicItemView> items, RejectView reject, IdName reshootOf,
-                                       long version, VehicleView vehicle, List<SamePhotoDoc> samePhotoDocs) {
+                                       long version, VehicleView vehicle, List<SamePhotoDoc> samePhotoDocs,
+                                       IdName reshotAs) {
     }
 
     /**

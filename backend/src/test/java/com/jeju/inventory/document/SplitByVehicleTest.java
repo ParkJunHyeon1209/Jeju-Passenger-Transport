@@ -278,6 +278,47 @@ class SplitByVehicleTest extends ApiTest {
                 .formatted(photoOf(id), pressed))).isEqualTo(5);
     }
 
+    @Test
+    void 취소한_차량만_같은_종이를_다시_찍으면_그_차량_서류_1건만_새로_생기고_두_번은_못_찍는다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        long cancelled = docIdOf(id, "3225");
+        call(post("/api/documents/mine/" + cancelled + "/cancel"), mech, Map.of(), 200);
+
+        var request = multipart("/api/documents/mine/" + cancelled + "/reshoot")
+                .file(new MockMultipartFile("photo", "doc.jpg", "image/jpeg", jpeg()));
+        long fresh = json.readTree(mvc.perform(request.session(mech).with(csrf())).andReturn().getResponse()
+                .getContentAsString(StandardCharsets.UTF_8)).get("id").asLong();
+        readingJobRunner.runPendingNow();
+
+        // 같은 종이를 통째로 찍어도 남은 5대는 이미 있으므로 버리고 취소한 차량만 새 서류가 된다
+        assertThat(rowsOfPhoto(fresh)).containsExactly("3225 | 미확인 | 후왕벨트(2)");
+        assertThat(count("SELECT COUNT(*) FROM documents WHERE reshoot_of = %d".formatted(cancelled))).isEqualTo(1);
+        assertThat(read(mech, "/api/documents/mine")).hasSize(7); // 처음 6건 + 다시 찍은 1건
+        // 취소한 서류는 취소 그대로, 정비원 화면에 다시 찍은 새 서류가 이어져 보인다
+        JsonNode original = read(mech, "/api/documents/mine/" + cancelled);
+        assertThat(original.get("status").asText()).isEqualTo("MECHANIC_CANCELLED");
+        assertThat(original.at("/reshotAs/id").asLong()).isEqualTo(fresh);
+        assertThat(read(mech, "/api/documents/mine/" + id).at("/samePhotoDocs/1/reshotAs/id").asLong())
+                .isEqualTo(fresh);
+
+        // 한 번 다시 찍은 차량은 또 다시 찍지 못한다
+        var again = multipart("/api/documents/mine/" + cancelled + "/reshoot")
+                .file(new MockMultipartFile("photo", "doc.jpg", "image/jpeg", jpeg()));
+        assertThat(mvc.perform(again.session(mech).with(csrf())).andReturn().getResponse().getStatus())
+                .isEqualTo(409);
+    }
+
+    @Test
+    void 확인_대기인_차량_서류는_다시_찍기_대상이_아니다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        var request = multipart("/api/documents/mine/" + docIdOf(id, "3225") + "/reshoot")
+                .file(new MockMultipartFile("photo", "doc.jpg", "image/jpeg", jpeg()));
+        assertThat(mvc.perform(request.session(mech).with(csrf())).andReturn().getResponse().getStatus())
+                .isEqualTo(409);
+    }
+
     // ───── 7. 한 건만 반려 → 같은 종이를 통째로 다시 찍기 ─────
 
     @Test

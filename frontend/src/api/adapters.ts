@@ -314,7 +314,9 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
       plateNo: s.vehicle?.plateNo ?? s.rawPlate,
       vehicleLabel: vehicleLabelOf(s.vehicle),
       items: s.items.map(toMechanicItem),
+      reshotAs: s.reshotAs ? { id: s.reshotAs.id, docNo: s.reshotAs.name } : null,
     })),
+    reshotAs: d.reshotAs ? { id: d.reshotAs.id, docNo: d.reshotAs.name } : null,
   }
 }
 

@@ -252,6 +252,8 @@ export interface DocumentDetail extends DocumentSummary {
   rawDocDate: string | null
   /** 같은 사진에서 나온 다른 서류(출고 한 장에 차량이 여러 대면 차량마다 나뉨, 정비원 화면). 없으면 빈 목록 */
   samePhotoDocs?: SamePhotoDocument[]
+  /** 이 서류를 다시 찍어 생긴 새 서류(반려·취소한 차량 다시 찍기, 정비원 화면). 없으면 null */
+  reshotAs?: { id: number; docNo: string } | null
 }
 
 /** 같은 사진에서 나온 다른 차량의 서류(정비원 판독 결과 확인에서 차량마다 넘겨 봄) */
@@ -264,6 +266,8 @@ export interface SamePhotoDocument {
   plateNo: string | null
   vehicleLabel: string | null
   items: DocumentItem[]
+  /** 이 서류를 다시 찍어 생긴 새 서류(취소한 차량 다시 찍기). 없으면 null */
+  reshotAs?: { id: number; docNo: string } | null
 }
 
 /* ---------- 근무조 마감 ---------- */

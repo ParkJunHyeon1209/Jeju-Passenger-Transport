@@ -12,7 +12,7 @@ import {
   useWithdrawMutation,
 } from '@/api/queries'
 import { DirectionLabel } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, LinkButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
@@ -368,6 +368,22 @@ const Slide = styled.section`
   scroll-snap-align: start;
 `
 
+/** 취소한 차량 슬라이드: 안내 + 이 차량 다시 찍기 */
+const ReshootVehicle = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: ${({ theme }) => theme.status.warning.bg};
+
+  p {
+    margin: 0;
+    ${({ theme }) => theme.typography.bodySub}
+    color: ${({ theme }) => theme.status.warning.fg};
+  }
+`
+
 /** 차량 카드 오른쪽 위: 확인함 · 관리팀 검토 중 등 */
 const SlideBadge = styled.em<{ $tone: 'success' | 'muted' }>`
   float: right;
@@ -398,7 +414,7 @@ function useRemaining(deadline: string | null) {
 /** 출고 차량 한 대(이 서류 또는 같은 사진에서 나온 다른 서류) */
 type VehicleSlide = Pick<
   SamePhotoDocument,
-  'id' | 'docNo' | 'status' | 'rawPlate' | 'vehicleId' | 'plateNo' | 'vehicleLabel' | 'items'
+  'id' | 'docNo' | 'status' | 'rawPlate' | 'vehicleId' | 'plateNo' | 'vehicleLabel' | 'items' | 'reshotAs'
 >
 
 /** 이 서류 + 같은 사진에서 나온 다른 서류를 서류 번호 순(사진에 적힌 차량 순서)으로 */
@@ -550,9 +566,10 @@ export function MechanicDocumentPage() {
       await cancelById.mutateAsync(current.id)
       setDialog(null)
       if (left.length === 0) {
+        // 확인할 차량이 더 없으면 취소한 차량에 머물러 바로 다시 찍을 수 있게 함
         clear()
-        toast(`${plate} 차량을 취소했습니다. 확인할 차량이 더 없어요.`, 'warning')
-        navigate('/mechanic', { replace: true })
+        toast(`${plate} 차량을 취소했습니다. 이 차량만 다시 찍을 수 있어요.`, 'warning')
+        navigate(`/mechanic/documents/${current.id}`, { replace: true })
         return
       }
       const unchecked = left.filter((s) => !checked.includes(s.id))
@@ -650,7 +667,7 @@ export function MechanicDocumentPage() {
         }
       >
         이 차량의 문서만 취소되어 재고에 반영되지 않습니다. 같은 사진의 다른 차량은 그대로 남고, 취소한 뒤 확인하지
-        않은 가장 가까운 차량으로 넘어갑니다.
+        않은 가장 가까운 차량으로 넘어갑니다. 취소한 차량은 나중에 <b>그 차량만 다시 찍을</b> 수 있어요.
       </Dialog>
       <Dialog
         open={dialog === 'cancel' && !multi}
@@ -884,6 +901,32 @@ export function MechanicDocumentPage() {
                       }
                     />
                     <ItemList items={s.items} isIn={false} />
+                    {/* 확인 중에는 다시 찍기 버튼이 아래 버튼줄에 있음(스크롤하지 않아도 보이게) */}
+                    {s.status === 'MECHANIC_CANCELLED' &&
+                      (s.reshotAs ? (
+                        !confirming && (
+                          <LinkButton to={`/mechanic/documents/${s.reshotAs.id}`} size="lg" icon="chevronRight" block>
+                            다시 찍은 문서 보기 · {s.reshotAs.docNo}
+                          </LinkButton>
+                        )
+                      ) : (
+                        <ReshootVehicle>
+                          <p>
+                            취소한 차량이에요. 같은 종이를 통째로 찍어도 <b>이 차량만</b> 새로 등록돼요.
+                          </p>
+                          {!confirming && (
+                            <Button
+                              size="lg"
+                              variant="primary"
+                              icon="camera"
+                              block
+                              onClick={() => navigate(`/mechanic/register/OUT?reshoot=${s.id}`)}
+                            >
+                              이 차량 다시 찍기
+                            </Button>
+                          )}
+                        </ReshootVehicle>
+                      ))}
                   </Slide>
                 ))}
               </Track>
@@ -903,24 +946,51 @@ export function MechanicDocumentPage() {
             한 번에 넘기려면 <b>모두 확인</b>, 잘못 읽은 차량은 <b>이 차량 취소</b>를 눌러 주세요.
           </Guide>
           <ActionBar>
-            <Button
-              size="lg"
-              variant="danger"
-              disabled={confirm.isPending || current?.status !== 'MECHANIC_PENDING'}
-              onClick={() => setDialog('cancel')}
-            >
-              이 차량 취소
-            </Button>
-            <Button
-              size="lg"
-              variant="primary"
-              icon="check"
-              loading={confirm.isPending}
-              disabled={currentChecked || current?.status !== 'MECHANIC_PENDING'}
-              onClick={onConfirmVehicle}
-            >
-              {currentChecked ? '확인함' : '확인'}
-            </Button>
+            {current?.status === 'MECHANIC_CANCELLED' ? (
+              // 취소한 차량을 보는 중: 쓸 수 없는 취소·확인 대신 다시 찍기
+              current.reshotAs ? (
+                <LinkButton
+                  className="all"
+                  to={`/mechanic/documents/${current.reshotAs.id}`}
+                  size="lg"
+                  icon="chevronRight"
+                  block
+                >
+                  다시 찍은 문서 보기 · {current.reshotAs.docNo}
+                </LinkButton>
+              ) : (
+                <Button
+                  className="all"
+                  size="lg"
+                  variant="primary"
+                  icon="camera"
+                  onClick={() => navigate(`/mechanic/register/OUT?reshoot=${current.id}`)}
+                >
+                  이 차량 다시 찍기
+                </Button>
+              )
+            ) : (
+              <>
+                <Button
+                  size="lg"
+                  variant="danger"
+                  disabled={confirm.isPending || current?.status !== 'MECHANIC_PENDING'}
+                  onClick={() => setDialog('cancel')}
+                >
+                  이 차량 취소
+                </Button>
+                <Button
+                  size="lg"
+                  variant="primary"
+                  icon="check"
+                  loading={confirm.isPending}
+                  disabled={currentChecked || current?.status !== 'MECHANIC_PENDING'}
+                  onClick={onConfirmVehicle}
+                >
+                  {currentChecked ? '확인함' : '확인'}
+                </Button>
+              </>
+            )}
             <Button
               className="all"
               size="lg"

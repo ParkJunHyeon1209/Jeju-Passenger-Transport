@@ -133,6 +133,8 @@ export interface MechanicDocumentView {
   vehicle?: VehicleRef | null
   /** 같은 사진에서 나온 다른 서류(출고 한 장에 차량이 여러 대면 차량마다 나뉨). 없으면 빈 목록 */
   samePhotoDocs?: SamePhotoDocDto[]
+  /** 이 서류를 다시 찍어 생긴 새 서류(반려·취소한 차량 다시 찍기). 없으면 null */
+  reshotAs?: IdName | null
 }
 
 export interface SamePhotoDocDto {
@@ -142,6 +144,8 @@ export interface SamePhotoDocDto {
   rawPlate: string | null
   vehicle: VehicleRef | null
   items: MechanicItemView[]
+  /** 이 서류를 다시 찍어 생긴 새 서류(취소한 차량 다시 찍기). 없으면 null */
+  reshotAs?: IdName | null
 }
 
 export interface DocumentSummaryDto {

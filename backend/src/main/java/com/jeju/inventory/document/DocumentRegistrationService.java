@@ -77,10 +77,20 @@ public class DocumentRegistrationService {
      * 반려 문서 또는 판독이 다시 찍으라고 한 문서를 다시 촬영(M-08). 새 문서를 만들어 원래 문서와 잇는다.
      * 근무조 날짜는 원래 문서의 것을 물려받는다(부품을 쓴 날은 그대로이므로).
      * 다시 찍으라고 한 문서는 관리팀에 간 적이 없으므로 정비원 취소로 닫는다(반려 문서는 다시 촬영으로 기록).
+     * 차량마다 나뉜 서류 중 정비원이 취소한 차량도 다시 찍을 수 있다(2026-12-22). 같은 종이를 통째로 찍어도
+     * 판독이 같은 사진의 다른 차량은 버리고 그 차량만 새 서류로 만든다(DocumentReadApplier).
      */
     @Transactional
     public MechanicDocumentView reshoot(LoginUser me, Long id, MultipartFile file) {
-        Document original = loadOwnRetakeOrRejected(me, id);
+        Document original = documentRepository.findDetail(id).orElseThrow(() -> ApiException.notFound("문서"));
+        if (isReshootableCancelledVehicle(me, original)) {
+            Document doc = save(me, original.getDirection(), file, original);
+            audit.entry(AuditAction.DOC_RESHOOT, AuditTarget.DOCUMENT, original.getId())
+                    .label(original.getDocNo()).document(original.getId())
+                    .detail(Map.of("새_문서", doc.getDocNo(), "취소한_차량_다시_찍기", true)).by(me.id()).save();
+            return queryService.toMechanicView(doc);
+        }
+        original = loadOwnRetakeOrRejected(me, id);
         Document doc = save(me, original.getDirection(), file, original);
         if (original.isRetakeOpen()) {
             original.cancelByMechanic(Instant.now(clock));
@@ -268,6 +278,18 @@ public class DocumentRegistrationService {
         if (needs) {
             readingJobs.enqueue(doc.getId(), JobKind.RECOMMEND, userId);
         }
+    }
+
+    /**
+     * 정비원이 취소한, 차량마다 나뉜 출고 서류이고 아직 다시 찍지 않았는지.
+     * 나뉘지 않은 서류는 취소하면 촬영 화면에서 새로 등록하므로 여기에 들지 않는다.
+     */
+    private boolean isReshootableCancelledVehicle(LoginUser me, Document doc) {
+        return doc.getRegisteredBy().getId().equals(me.id())
+                && doc.getStatus() == DocumentStatus.MECHANIC_CANCELLED
+                && doc.getDirection() == Direction.OUT
+                && !documentRepository.findByPhoto_IdAndIdNotOrderByIdAsc(doc.getPhoto().getId(), doc.getId()).isEmpty()
+                && documentRepository.findFirstByReshootOf_Id(doc.getId()).isEmpty();
     }
 
     private Document loadOwnRetakeOrRejected(LoginUser me, Long id) {

@@ -252,7 +252,14 @@ public class DocumentQueryService {
                 doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(), doc.getDocDate(),
                 doc.getShiftDate(), doc.getRegisteredAt(), doc.getMechanicDeadlineAt(), doc.isAutoForwarded(),
                 directionMismatch, doc.getPhoto().getId(), mechanicItems(doc, snapshot), rejectView(doc),
-                reshootOf(doc), doc.getVersion(), toVehicleView(doc.getVehicle()), samePhotoDocs(doc, snapshot));
+                reshootOf(doc), doc.getVersion(), toVehicleView(doc.getVehicle()), samePhotoDocs(doc, snapshot),
+                reshotAs(doc));
+    }
+
+    /** 이 서류를 다시 찍어 생긴 새 서류(반려 문서·취소한 차량 서류). 없으면 null */
+    private IdName reshotAs(Document doc) {
+        return documentRepository.findFirstByReshootOf_Id(doc.getId())
+                .map(d -> new IdName(d.getId(), d.getDocNo())).orElse(null);
     }
 
     private static List<MechanicItemView> mechanicItems(Document doc, MasterSnapshot snapshot) {
@@ -270,7 +277,7 @@ public class DocumentQueryService {
     private List<SamePhotoDoc> samePhotoDocs(Document doc, MasterSnapshot snapshot) {
         return documentRepository.findByPhoto_IdAndIdNotOrderByIdAsc(doc.getPhoto().getId(), doc.getId()).stream()
                 .map(d -> new SamePhotoDoc(d.getId(), d.getDocNo(), d.getStatus(), d.getRawPlate(),
-                        toVehicleView(d.getVehicle()), mechanicItems(d, snapshot))).toList();
+                        toVehicleView(d.getVehicle()), mechanicItems(d, snapshot), reshotAs(d))).toList();
     }
 
     private static VehicleView toVehicleView(Vehicle v) {
