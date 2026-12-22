@@ -8,6 +8,7 @@ import {
   useApproveMutation,
   useDocumentAuditQuery,
   useDocumentQuery,
+  useLatestStocksMutation,
   usePartKindsQuery,
   usePartsQuery,
   useRejectMutation,
@@ -34,6 +35,7 @@ import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
+import { Table, TableWrap } from "@/components/ui/Table";
 import {
   ErrorState,
   errorMessage,
@@ -43,6 +45,7 @@ import {
 import { toast } from "@/components/ui/Toast";
 import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
+import { negativeAfterOut, type NegativeStock } from "@/lib/stock";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { supplyTotal, vatOf, withVat } from "@/lib/money";
 import {
@@ -1216,6 +1219,12 @@ function LineDetail({
  * 줄 추가. 서류에는 있는데 AI가 빠뜨린 줄(판독 실패 문서 포함)을 직접 넣음.
  * 표준코드도 이 창에서 고름. 고르지 않으면 서버가 별칭·품번으로 찾은 결과를 그대로 씀.
  */
+/** 음수가 되는 승인 후 재고 */
+const NegativeCell = styled.td`
+  color: ${({ theme }) => theme.status.danger.fg};
+  font-weight: 700;
+`;
+
 const Warn = styled.p`
   display: flex;
   align-items: flex-start;
@@ -1696,6 +1705,7 @@ export function ReviewDetailPage() {
   const { data: parts } = usePartsQuery();
   const { data: kinds } = usePartKindsQuery();
   const approve = useApproveMutation(id);
+  const latestStocks = useLatestStocksMutation();
   const reject = useRejectMutation(id);
   const reread = useRereadMutation(id);
   const unapprove = useUnapproveMutation(id);
@@ -1730,8 +1740,10 @@ export function ReviewDetailPage() {
   } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const [dialog, setDialog] = useState<
-    "approve" | "cancel" | "reread" | "photo" | "audit" | null
+    "approve" | "negative" | "cancel" | "reread" | "photo" | "audit" | null
   >(null);
+  // 승인하면 재고가 음수가 되는 부품(경고 창에 보여 줌)
+  const [negatives, setNegatives] = useState<NegativeStock[]>([]);
   const [reason, setReason] = useState("");
   // 부품 아님·별칭 등록·AI 추천 승인은 [저장] 때 확인 창을 거침(시안 결정 12/14)
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -2165,6 +2177,31 @@ export function ReviewDetailPage() {
       setDialog(null);
       failed(e);
     }
+  };
+
+  /** 출고는 승인 직전에 지금 재고를 확인해, 음수가 되는 부품이 있으면 경고 창을 한 번 거침 */
+  const onApproveClick = async () => {
+    if (doc.direction === "OUT") {
+      try {
+        const found = negativeAfterOut(
+          doc.items,
+          await latestStocks.mutateAsync(),
+        );
+        if (found.length > 0) {
+          setNegatives(found);
+          setDialog("negative");
+          return;
+        }
+      } catch (e) {
+        // 재고를 확인하지 못한 채로는 승인하지 않음. 창은 그대로 두어 다시 누를 수 있게 함
+        toast(
+          `재고를 확인하지 못해 승인하지 않았습니다. ${errorMessage(e)}`,
+          "danger",
+        );
+        return;
+      }
+    }
+    await onApprove();
   };
 
   const onReread = async () => {
@@ -2836,9 +2873,10 @@ export function ReviewDetailPage() {
             ? "그래도 승인"
             : "승인"
         }
-        loading={approve.isPending}
-        onConfirm={onApprove}
-        onClose={() => setDialog(null)}
+        loading={latestStocks.isPending || approve.isPending}
+        onConfirm={onApproveClick}
+        // 재고를 확인하는 동안 닫으면 닫은 뒤에 승인될 수 있어 끝날 때까지 닫지 않음
+        onClose={() => !latestStocks.isPending && setDialog(null)}
       >
         {dialog === "approve" && unfitLines().length > 0 && (
           <Warn role="alert">
@@ -2855,6 +2893,54 @@ export function ReviewDetailPage() {
         {doc.items.filter((i) => !i.notPart).length}개 줄이{" "}
         {isIn ? "입고" : "출고"}로 재고에 반영됩니다. 승인한 문서는 고칠 수
         없고, 잘못 승인했다면 ‘승인 취소’(사유 필수) 후 다시 처리합니다.
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={dialog === "negative"}
+        title="승인하면 재고가 음수가 됩니다"
+        confirmLabel="그래도 승인"
+        confirmVariant="danger"
+        loading={approve.isPending}
+        onConfirm={onApprove}
+        onClose={() => setDialog(null)}
+      >
+        <Warn role="alert">
+          <Icon name="alert" size={15} />
+          <span>
+            부품 {negatives.length}개의 출고 수량이 현재고보다 많습니다. 수량과
+            표준코드가 맞는지, 아직 승인하지 않은 입고 서류가 있는지 확인해
+            주세요.
+          </span>
+        </Warn>
+        <TableWrap>
+          <Table>
+            <thead>
+              <tr>
+                <th>부품</th>
+                <th className="num">현재고</th>
+                <th className="num">출고</th>
+                <th className="num">승인 후</th>
+              </tr>
+            </thead>
+            <tbody>
+              {negatives.map((n) => (
+                <tr key={n.partId}>
+                  <td>
+                    <Raw>
+                      {n.partName}
+                      <small>{n.partCode}</small>
+                    </Raw>
+                  </td>
+                  <td className="num">{formatNumber(n.onHand)}</td>
+                  <td className="num">{formatNumber(n.outQuantity)}</td>
+                  <NegativeCell className="num">
+                    {formatNumber(n.after)} {n.unit}
+                  </NegativeCell>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </TableWrap>
       </ConfirmDialog>
 
       <ConfirmDialog
