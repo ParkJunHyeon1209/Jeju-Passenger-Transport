@@ -23,6 +23,7 @@ public class StockController {
 
     private final StockQueryService stockQueryService;
     private final StockAdjustService stockAdjustService;
+    private final StockAdjustmentQueryService stockAdjustmentQueryService;
     private final Clock clock;
 
     /** 재고 경고는 정비원도 본다(부족 부품 미리 알기). */
@@ -54,6 +55,16 @@ public class StockController {
                                              @RequestBody StockAdjustService.AdjustRequest request,
                                              @AuthenticationPrincipal LoginUser me) {
         return stockAdjustService.adjust(me, partId, request);
+    }
+
+    /** 재고 수정 이력(모든 품목, 최근 것부터). 기간은 조정일(한국 시간) 기준, page는 0부터. */
+    @GetMapping("/api/stock/adjustments")
+    public StockAdjustmentQueryService.AdjustmentPage adjustments(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        return stockAdjustmentQueryService.find(from, to, keyword, page, size);
     }
 
     /** 품목 하나의 입출고 내역. 기간은 승인일(한국 시간) 기준, page는 0부터. */

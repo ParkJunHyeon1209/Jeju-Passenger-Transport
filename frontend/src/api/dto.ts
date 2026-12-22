@@ -364,6 +364,33 @@ export interface StockHistoryDto {
   entries: StockHistoryEntryDto[]
 }
 
+/** 재고 수정 이력(모든 품목) GET /api/stock/adjustments?from&to&keyword&page&size. 최근 것부터 */
+export interface StockAdjustmentPage {
+  from: string
+  to: string
+  /** 조건에 맞는 전체 건수 */
+  totalCount: number
+  page: number
+  size: number
+  entries: StockAdjustmentEntry[]
+}
+
+export interface StockAdjustmentEntry {
+  id: number
+  partId: number
+  partCode: string
+  partName: string
+  unit: string
+  adjustedAt: string
+  /** 고칠 때의 전·후 재고 그대로. 알 수 없는 옛 기록만 null */
+  before: number | null
+  after: number | null
+  /** 줄었으면 음수 */
+  quantity: number
+  reason: string
+  adjustedBy: string
+}
+
 /* ---------- 기준 정보 파일 가져오기 (master/csv/{type}) ---------- */
 
 export type MasterCsvType = 'vehicles' | 'vendors' | 'parts' | 'aliases'

@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 재고 조정(서버 관리자만, SecurityConfig). 받은 현재고를 저장하지 않고 지금 재고와의 차이를 한 줄 쌓는다.
  * 조정한 시각부터만 재고가 달라지므로 지난 재고와 결산은 바뀌지 않는다.
+ * 고칠 때의 전·후 재고도 이력용으로 함께 남긴다(재고 계산에는 쓰지 않음).
  */
 @Service
 @RequiredArgsConstructor
@@ -67,9 +68,11 @@ public class StockAdjustService {
         }
         String reason = request.reason().trim();
         jdbc.sql("""
-                        INSERT INTO stock_adjustments (part_id, quantity, reason, adjusted_by, adjusted_at)
-                        VALUES (:partId, :quantity, :reason, :by, :at)""")
-                .param("partId", partId).param("quantity", quantity).param("reason", reason)
+                        INSERT INTO stock_adjustments (part_id, quantity, before_on_hand, after_on_hand, reason,
+                                                       adjusted_by, adjusted_at)
+                        VALUES (:partId, :quantity, :before, :after, :reason, :by, :at)""")
+                .param("partId", partId).param("quantity", quantity)
+                .param("before", before).param("after", request.onHand()).param("reason", reason)
                 .param("by", me.id()).param("at", Timestamp.from(Instant.now(clock))).update();
         audit.entry(AuditAction.STOCK_ADJUST, AuditTarget.PART, partId).label(code)
                 .field("onHand", before, request.onHand()).reason(reason).by(me.id()).save();

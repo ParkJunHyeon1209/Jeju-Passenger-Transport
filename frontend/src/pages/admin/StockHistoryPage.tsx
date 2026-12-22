@@ -12,24 +12,10 @@ import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { monthsAgo, PERIOD_PRESETS } from '@/lib/period'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 const PAGE_SIZE = 50
-
-/** 빠른 기간 선택(개월) */
-const PRESETS = [
-  { months: 1, label: '최근 1개월' },
-  { months: 3, label: '최근 3개월' },
-  { months: 6, label: '최근 6개월' },
-  { months: 12, label: '최근 1년' },
-]
-
-const monthsAgo = (months: number) => {
-  const d = new Date()
-  d.setMonth(d.getMonth() - months)
-  d.setDate(d.getDate() + 1)
-  return toYmd(d)
-}
 
 const Back = styled(Link)`
   display: inline-flex;
@@ -131,8 +117,11 @@ export function StockHistoryPage() {
   const [adjusting, setAdjusting] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  /** 재고 현황의 어느 탭에서 왔는지(부품종류 탭 등). 기간을 바꿔도 남도록 처음 값만 씀 */
-  const [backTo] = useState(() => (location.state as { from?: string } | null)?.from ?? '/admin/stock')
+  /** 어디서 왔는지(재고 현황의 부품종류 탭, 재고 수정 이력 등). 기간을 바꿔도 남도록 처음 값만 씀 */
+  const [back] = useState(() => {
+    const state = location.state as { from?: string; label?: string } | null
+    return { to: state?.from ?? '/admin/stock', label: state?.label ?? '재고 현황' }
+  })
   const [params, setParams] = useSearchParams()
   // 화면을 연 날 기준(다시 그릴 때마다 바뀌지 않게)
   const [today] = useState(() => toYmd(new Date()))
@@ -162,9 +151,9 @@ export function StockHistoryPage() {
 
   return (
     <>
-      <Back to={backTo}>
+      <Back to={back.to}>
         <Icon name="chevronLeft" size={18} />
-        재고 현황
+        {back.label}
       </Back>
 
       <Head>
@@ -230,7 +219,7 @@ export function StockHistoryPage() {
         <CardBody>
           <Toolbar>
             <Presets>
-              {PRESETS.map((p) => {
+              {PERIOD_PRESETS.map((p) => {
                 const presetFrom = monthsAgo(p.months)
                 const active = from === presetFrom && to === today
                 return (

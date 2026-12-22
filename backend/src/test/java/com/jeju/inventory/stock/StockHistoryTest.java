@@ -1,11 +1,14 @@
 package com.jeju.inventory.stock;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.support.ApiTest;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -14,6 +17,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** 품목별 입출고 내역(A-07). 시험마다 새 부품(기초재고 10)을 만들어 다른 시험의 승인 문서와 섞이지 않게 한다. */
 class StockHistoryTest extends ApiTest {
@@ -238,7 +242,78 @@ class StockHistoryTest extends ApiTest {
                 .isEqualTo("OPENING_LOCKED");
     }
 
+    // ───────────── 재고 수정 이력(모든 품목) ─────────────
+
+    @Test
+    void 수정_이력에는_고칠_때의_전후_재고가_남고_나중에_승인을_취소해도_그대로다() throws Exception {
+        long in = approved("IN", 5, 1000, "2026-11-02T01:00:00Z");
+        adjust(serverAdmin(), 12, 15, "실사 결과", 200);
+        adjust(serverAdmin(), 12.5, 12, "다시 셈", 200);
+        JsonNode doc = read(admin, "/api/documents/" + in);
+        call(post("/api/documents/" + in + "/unapprove"), admin,
+                Map.of("version", doc.get("version").asLong(), "reason", "수량 확인"), 200);
+
+        JsonNode found = adjustments(WIDE + "&keyword=" + code.toLowerCase());
+        assertThat(found.get("totalCount").asInt()).isEqualTo(2);
+        JsonNode latest = found.at("/entries/0");
+        assertThat(latest.get("before").asDouble()).isEqualTo(12);
+        assertThat(latest.get("after").asDouble()).isEqualTo(12.5);
+        assertThat(latest.get("quantity").asDouble()).isEqualTo(0.5);
+        JsonNode first = found.at("/entries/1");
+        assertThat(first.get("partId").asLong()).isEqualTo(partId);
+        assertThat(first.get("partCode").asText()).isEqualTo(code);
+        assertThat(first.get("before").asInt()).isEqualTo(15);
+        assertThat(first.get("after").asInt()).isEqualTo(12);
+        assertThat(first.get("quantity").asInt()).isEqualTo(-3);
+        assertThat(first.get("reason").asText()).isEqualTo("실사 결과");
+        assertThat(first.get("adjustedBy").asText()).isEqualTo("관리팀 A");
+    }
+
+    @Test
+    void 수정_이력은_한국_시간_조정일로_자르고_사유로_찾고_페이지를_나눈다() throws Exception {
+        String reason = "100%_확인 " + code;
+        adjust(serverAdmin(), 4, 10, reason, 200);
+        adjust(serverAdmin(), 6, 4, "다른 사유", 200);
+        jdbc.sql("UPDATE stock_adjustments SET adjusted_at = :at WHERE part_id = :id")
+                .param("at", Timestamp.from(Instant.parse("2026-11-09T15:00:00Z"))) // 한국 시간 11/10 00:00
+                .param("id", partId).update();
+
+        String byCode = "&keyword=" + code;
+        assertThat(adjustments("?from=2026-11-01&to=2026-11-09" + byCode).get("entries")).isEmpty();
+        assertThat(adjustments("?from=2026-11-11&to=2026-11-12" + byCode).get("entries")).isEmpty();
+        assertThat(adjustments("?from=2026-11-10&to=2026-11-10" + byCode).get("totalCount").asInt()).isEqualTo(2);
+
+        JsonNode second = adjustments("?from=2026-11-10&to=2026-11-10&page=1&size=1" + byCode);
+        assertThat(second.get("totalCount").asInt()).isEqualTo(2);
+        assertThat(second.get("entries")).hasSize(1);
+        assertThat(second.at("/entries/0/reason").asText()).isEqualTo(reason);
+
+        JsonNode byReason = read(admin, get("/api/stock/adjustments").param("from", "2026-11-10")
+                .param("to", "2026-11-10").param("keyword", reason));
+        assertThat(byReason.get("totalCount").asInt()).isEqualTo(1);
+        JsonNode wildcard = read(admin, get("/api/stock/adjustments").param("from", "2026-11-10")
+                .param("to", "2026-11-10").param("keyword", "1%확인 " + code));
+        assertThat(wildcard.get("totalCount").asInt()).isZero(); // %는 글자 그대로 찾는다
+    }
+
+    @Test
+    void 수정_이력은_관리팀만_보고_거꾸로_된_기간은_이유를_알려_준다() throws Exception {
+        read(mechanic(), "/api/stock/adjustments" + WIDE, 403);
+        read(serverAdmin(), "/api/stock/adjustments" + WIDE, 200);
+        assertThat(read(admin, "/api/stock/adjustments?from=2026-11-03&to=2026-11-02", 400).get("code").asText())
+                .isEqualTo("INVALID_PERIOD");
+    }
+
     // ───────────── 도우미 ─────────────
+
+    private JsonNode adjustments(String query) throws Exception {
+        return read(admin, "/api/stock/adjustments" + query);
+    }
+
+    private JsonNode read(MockHttpSession session, MockHttpServletRequestBuilder request) throws Exception {
+        return json.readTree(mvc.perform(request.session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
 
     private JsonNode adjust(MockHttpSession session, Number onHand, Number expected, String reason, int status)
             throws Exception {

@@ -10,7 +10,7 @@ import {
 } from '@/api/queries'
 import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/components/domain/GroupedStockTable'
 import { StockTable } from '@/components/domain/StockTable'
-import { Button } from '@/components/ui/Button'
+import { Button, LinkButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
@@ -203,9 +203,14 @@ export function StockPage() {
       <PageHeader
         title="재고 현황"
         actions={
-          <Button icon="download" onClick={exportStock} disabled={source.isPending}>
-            내보내기
-          </Button>
+          <>
+            <LinkButton icon="clock" to="/admin/stock/adjustments">
+              수정 이력
+            </LinkButton>
+            <Button icon="download" onClick={exportStock} disabled={source.isPending}>
+              내보내기
+            </Button>
+          </>
         }
       />
       <Tabs label="재고 보기" value={view} onChange={setView} items={tabs} />

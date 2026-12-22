@@ -3,7 +3,16 @@
  * 응답은 adapters.ts로 화면 타입으로 바꿔서 돌려줌. 목업(MSW)도 같은 주소·모양으로 응답함.
  */
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import type { ClosingResult, Direction, DocStatus, Powertrain, Role, ShiftType, User, UserAccount } from '@/types/domain'
+import type {
+  ClosingResult,
+  Direction,
+  DocStatus,
+  Powertrain,
+  Role,
+  ShiftType,
+  User,
+  UserAccount,
+} from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
 import { api, download } from './client'
@@ -48,6 +57,7 @@ import type {
   ShiftStatusView,
   StockRow,
   StockHistoryDto,
+  StockAdjustmentPage,
   FilePreview,
   ImportResult,
   MasterCsvType,
@@ -72,6 +82,7 @@ export const keys = {
   dashboard: ['dashboard'] as const,
   mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
     ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from] as const,
+  stockAdjustments: (query: StockAdjustmentsParams) => ['stocks', 'adjustments', query] as const,
   settlement: (from: string, to: string) => ['settlement', from, to] as const,
   master: (name: string) => ['master', name] as const,
 }
@@ -575,6 +586,19 @@ export const useStockHistoryQuery = (partId: number, query: StockHistoryParams) 
   })
 
 /** 재고 수량 수정(서버 관리자만). expectedOnHand는 화면에 보이던 현재고로, 그사이 바뀌었으면 서버가 409로 막음 */
+export interface StockAdjustmentsParams extends StockHistoryParams {
+  /** 표준코드·품명·사유·수정한 사람. 비우면 전체 */
+  keyword: string
+}
+
+/** 재고 수정 이력(모든 품목, 최근 것부터. 검색·페이지는 서버에서) */
+export const useStockAdjustmentsQuery = (query: StockAdjustmentsParams) =>
+  useQuery({
+    queryKey: keys.stockAdjustments(query),
+    queryFn: () => api.get<StockAdjustmentPage>('/stock/adjustments', { query: { ...query } }),
+    placeholderData: keepPreviousData,
+  })
+
 export interface StockAdjust {
   partId: number
   onHand: number

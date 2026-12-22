@@ -995,6 +995,8 @@ export const handlers = [
     stockAdjustments.push({
       partId: part.partId,
       quantity,
+      before: part.onHand,
+      after: body.onHand,
       reason: body.reason.trim(),
       adjustedBy: user.name,
       adjustedAt: new Date().toISOString(),
@@ -1003,6 +1005,39 @@ export const handlers = [
     part.onHand = body.onHand
     part.status = stockStatus(part.onHand, part.safetyStock)
     return HttpResponse.json(toStockRow(part))
+  }),
+
+  // 재고 수정 이력(모든 품목, 최근 것부터)
+  http.get(`${API}/stock/adjustments`, async ({ request }) => {
+    await delay(250)
+    const q = new URL(request.url).searchParams
+    const from = q.get('from') ?? '0000-01-01'
+    const to = q.get('to') ?? '9999-12-31'
+    const keyword = (q.get('keyword') ?? '').trim().toLowerCase()
+    const page = Math.max(0, Number(q.get('page') ?? 0))
+    const size = Math.min(Math.max(1, Number(q.get('size') ?? 50)), 200)
+    const found = stockAdjustments
+      .map((a, i) => {
+        const part = partById(a.partId)!
+        return { ...a, id: i + 1, partCode: part.partCode, partName: part.partName, unit: part.unit }
+      })
+      .filter((a) => {
+        const day = toYmd(new Date(a.adjustedAt))
+        return (
+          day >= from &&
+          day <= to &&
+          [a.partCode, a.partName, a.reason, a.adjustedBy].some((v) => v.toLowerCase().includes(keyword))
+        )
+      })
+      .reverse()
+    return HttpResponse.json({
+      from,
+      to,
+      totalCount: found.length,
+      page,
+      size,
+      entries: found.slice(page * size, (page + 1) * size),
+    })
   }),
 
   // 승인된 문서의 그 코드 줄과 재고 조정, 기간은 승인일·조정일 기준
