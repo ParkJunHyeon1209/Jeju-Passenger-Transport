@@ -33,6 +33,9 @@ const byStatus = (a: StockItem, b: StockItem) =>
   (a.status === 'NORMAL' ? 0 : a.onHand - a.safetyStock - (b.onHand - b.safetyStock)) ||
   a.partCode.localeCompare(b.partCode)
 
+/** 차량번호·거래처 이름 비교용. "12가 3456"처럼 띄어 써도 찾게 공백을 없앰 */
+const squash = (v: string) => v.replace(/\s+/g, '').toLowerCase()
+
 /** A-07 재고 현황. 현재고 = 기초 + 확정 입고 − 확정 출고 + 재고 조정 */
 export function StockPage() {
   const [params, setParams] = useSearchParams()
@@ -100,8 +103,20 @@ export function StockPage() {
       .sort(byStatus)
   }, [view, all, low, keyword])
 
-  /** 부품종류·거래처별 탭의 왼쪽 묶음. 검색어로 거른 품목만 넣음 */
+  /**
+   * 부품종류·거래처별·차량별 탭의 왼쪽 묶음. 검색어로 거른 품목만 넣음.
+   * 단, 차량번호·거래처 이름이 검색어와 맞는 묶음이 하나라도 있으면 그 묶음만, 품목은 모두 보여줌
+   */
   const groups = useMemo<StockGroup[]>(() => {
+    const q = squash(keyword)
+    const search = (list: { name: string; sub?: string; ids: Set<number> }[]): StockGroup[] => {
+      const named = q ? list.filter((g) => squash(g.name).includes(q)) : []
+      const items = named.length > 0 ? [...all].sort(byStatus) : rows
+      return (named.length > 0 ? named : list).map(({ ids, ...g }) => ({
+        ...g,
+        items: items.filter((p) => ids.has(p.partId)),
+      }))
+    }
     if (view === 'KIND') {
       const map = new Map<string, StockItem[]>()
       for (const r of rows) {
@@ -113,22 +128,23 @@ export function StockPage() {
     if (view === 'VEHICLE') {
       const fits = vehicleFits.data
       if (!fits) return []
-      return activeVehicles.map((v) => {
-        const ids = fits.get(v.id) ?? new Set<number>()
-        return {
+      return search(
+        activeVehicles.map((v) => ({
           name: v.plateNo,
           sub: `${v.vehicleType} · ${POWERTRAIN_LABEL[v.powertrain]} · ${v.modelYear}`,
-          items: rows.filter((p) => ids.has(p.partId)),
-        }
-      })
+          ids: fits.get(v.id) ?? new Set<number>(),
+        })),
+      )
     }
     if (view === 'VENDOR') {
-      return [...vendorParts.entries()].map(([name, ids]) => ({ name, items: rows.filter((p) => ids.has(p.partId)) }))
+      return search([...vendorParts.entries()].map(([name, ids]) => ({ name, ids })))
     }
     return []
-  }, [view, rows, vendorParts, vehicleFits.data, activeVehicles])
+  }, [view, keyword, all, rows, vendorParts, vehicleFits.data, activeVehicles])
 
   const setView = (v: View) => setParams(v === 'ALL' ? {} : { view: v })
+
+  const searchLabel = `${view === 'VEHICLE' ? '차량번호·' : view === 'VENDOR' ? '거래처·' : ''}코드·품명·부품종류 검색`
 
   /** 부족·음수는 전체 바로 오른쪽. 빨간 개수로 확인이 필요함을 알림 */
   const tabs: TabItem<View>[] = [
@@ -193,10 +209,10 @@ export function StockPage() {
             <div style={{ flex: 1 }}>
               <Input
                 type="search"
-                placeholder="코드·품명·부품종류 검색"
+                placeholder={searchLabel}
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                aria-label="부품 검색"
+                aria-label={searchLabel}
               />
             </div>
           </Toolbar>
