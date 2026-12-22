@@ -16,6 +16,7 @@ import com.jeju.inventory.document.DocumentViews.MechanicDocumentView;
 import com.jeju.inventory.document.DocumentViews.MechanicItemView;
 import com.jeju.inventory.document.DocumentViews.PartRef;
 import com.jeju.inventory.document.DocumentViews.RejectView;
+import com.jeju.inventory.document.DocumentViews.SamePhotoDoc;
 import com.jeju.inventory.document.DocumentViews.VehicleView;
 import com.jeju.inventory.master.Vehicle;
 import com.jeju.inventory.resolve.MasterSnapshot;
@@ -250,15 +251,26 @@ public class DocumentQueryService {
                 doc.getVendor() == null ? null : doc.getVendor().getName(), doc.getRawPlate(),
                 doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(), doc.getDocDate(),
                 doc.getShiftDate(), doc.getRegisteredAt(), doc.getMechanicDeadlineAt(), doc.isAutoForwarded(),
-                directionMismatch, doc.getPhoto().getId(),
-                doc.getItems().stream().map(i -> {
-                    var part = snapshot.part(i.getPartId());
-                    return new MechanicItemView(i.getId(), i.getLineNo(), i.getRawName(), i.getRawPartNo(),
-                            i.getQuantity(), i.getUnitPrice(), i.getMappingMethod(),
-                            !i.isNotPart() && i.getMappingMethod() != null && i.getMappingMethod().needsCheck(),
-                            i.isNotPart(), snapshot.kind(i.getPartKindId()).map(MasterSnapshot.KindInfo::name)
-                            .orElse(null), part.map(p -> p.code()).orElse(null), part.map(p -> p.name()).orElse(null));
-                }).toList(), rejectView(doc), reshootOf(doc), doc.getVersion(), toVehicleView(doc.getVehicle()));
+                directionMismatch, doc.getPhoto().getId(), mechanicItems(doc, snapshot), rejectView(doc),
+                reshootOf(doc), doc.getVersion(), toVehicleView(doc.getVehicle()), samePhotoDocs(doc, snapshot));
+    }
+
+    private static List<MechanicItemView> mechanicItems(Document doc, MasterSnapshot snapshot) {
+        return doc.getItems().stream().map(i -> {
+            var part = snapshot.part(i.getPartId());
+            return new MechanicItemView(i.getId(), i.getLineNo(), i.getRawName(), i.getRawPartNo(),
+                    i.getQuantity(), i.getUnitPrice(), i.getMappingMethod(),
+                    !i.isNotPart() && i.getMappingMethod() != null && i.getMappingMethod().needsCheck(),
+                    i.isNotPart(), snapshot.kind(i.getPartKindId()).map(MasterSnapshot.KindInfo::name)
+                    .orElse(null), part.map(p -> p.code()).orElse(null), part.map(p -> p.name()).orElse(null));
+        }).toList();
+    }
+
+    /** 같은 사진에서 나온 다른 서류(차량마다 나뉜 서류, 2026-12-21). 정비원이 첫 서류만 보고 모두를 확인하지 않게 함께 준다 */
+    private List<SamePhotoDoc> samePhotoDocs(Document doc, MasterSnapshot snapshot) {
+        return documentRepository.findByPhoto_IdAndIdNotOrderByIdAsc(doc.getPhoto().getId(), doc.getId()).stream()
+                .map(d -> new SamePhotoDoc(d.getId(), d.getDocNo(), d.getStatus(), d.getRawPlate(),
+                        toVehicleView(d.getVehicle()), mechanicItems(d, snapshot))).toList();
     }
 
     private static VehicleView toVehicleView(Vehicle v) {

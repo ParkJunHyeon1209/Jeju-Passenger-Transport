@@ -29,8 +29,9 @@ public class ReadingResultParser {
                 if (name == null) {
                     continue;
                 }
+                String written = textOf(item, "차량번호");
                 lines.add(new ReadResult.Line(name, textOf(item, "품번"), numberOf(item, "수량"),
-                        numberOf(item, "단가"), numberOf(item, "금액")));
+                        numberOf(item, "단가"), numberOf(item, "금액"), plateOf(written), written != null));
             }
         }
         return new ReadResult(textOf(root, "문서종류"), textOf(root, "거래처"), textOf(root, "차량번호"),
@@ -74,6 +75,14 @@ public class ReadingResultParser {
             return null;
         }
         return Texts.trimToNull(v.asText());
+    }
+
+    /**
+     * 품목 줄의 차량번호. 정비원은 "3225: 후왕벨트", "3013.그리스"처럼 번호 뒤에 ":" "."을 붙여 적어서,
+     * 끝의 ":" "."만 떼고 비교·저장한다(같은 차량이 "3225"와 "3225:"로 두 서류가 되지 않게). 다른 글자는 고치지 않는다(30% 그대로)
+     */
+    public static String plateOf(String written) {
+        return written == null ? null : Texts.trimToNull(written.replaceAll("[:.\\s]+$", ""));
     }
 
     /** 숫자 또는 "48,000" 같은 글자 숫자를 받는다. 읽을 수 없으면 null(수량 누락·단가 누락으로 표시됨). */

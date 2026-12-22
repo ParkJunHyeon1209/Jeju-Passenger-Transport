@@ -26,14 +26,24 @@ public record ReadResult(String docType, String vendor, String plate, String raw
     public enum Outcome { SUCCESS, PARTIAL, FAILED }
 
     /**
-     * @param amount 줄 금액(수량×단가) 칸에 적힌 숫자. 단가 칸 없이 금액만 적힌 영수증에서 단가를 계산하는 데만 쓰고
-     *               문서에는 저장하지 않는다(UnitPriceFromAmount, 2026-12-18)
+     * @param amount     줄 금액(수량×단가) 칸에 적힌 숫자. 단가 칸 없이 금액만 적힌 영수증에서 단가를 계산하는 데만 쓰고
+     *                   문서에는 저장하지 않는다(UnitPriceFromAmount, 2026-12-18)
+     * @param rawPlate   그 줄에 적힌 차량번호 글자(끝의 ":" "."은 뗌). 적히지 않았거나 OCR에 없어 믿을 수 없으면 null.
+     *                   정비일지·메모 한 장에 차량이 여러 대라 차량마다 서류를 나누는 데 쓴다(DocumentReadApplier, 2026-12-21)
+     * @param newVehicle 그 줄에 차량번호가 적혀 있었는지. rawPlate가 null이어도 true면 "알아볼 수 없는 번호"라
+     *                   윗줄 차량을 따라가지 않고 새 "차량 미확인" 서류가 된다(30%: 처럼 잘못 읽힌 번호)
      */
-    public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {
+    public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount,
+                       String rawPlate, boolean newVehicle) {
 
         /** 금액 칸이 없는 결과(시뮬레이션 예시·시드 문서) */
         public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
             this(rawName, rawPartNo, quantity, unitPrice, null);
+        }
+
+        /** 줄마다 차량번호가 없는 결과(입고 서류, 차량이 한 대인 출고 서류) */
+        public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {
+            this(rawName, rawPartNo, quantity, unitPrice, amount, null, false);
         }
     }
 

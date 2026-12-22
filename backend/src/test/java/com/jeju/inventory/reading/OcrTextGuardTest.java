@@ -92,6 +92,37 @@ class OcrTextGuardTest {
         assertThat(OcrTextGuard.apply(failed, OCR).result().outcome()).isEqualTo(ReadResult.Outcome.FAILED);
     }
 
+    // ───── 품목 줄의 차량번호(2026-12-21) ─────
+
+    @Test
+    void 품목의_차량번호는_OCR에_그대로_있으면_두고_비슷한_번호로_되돌리지_않는다() {
+        List<OcrResult.Line> memo = lines("모터 103899", "30%: 에야드로이 assy 교환", "3099: 파워워 6통");
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result(null, plated("에야드로이 assy", "3097"),
+                plated("파워워", "3099"), plated("에야드로이 assy", "30%")), memo);
+        // 3097은 OCR에 없다: 가장 비슷한 3099로 되돌리면 다른 차량의 부품이 되므로 비우고, 번호가 적혔다는 사실은 남긴다
+        assertThat(g.result().lines().get(0).rawPlate()).isNull();
+        assertThat(g.result().lines().get(0).newVehicle()).isTrue();
+        assertThat(g.changes()).containsExactly(java.util.Map.of("칸", "1줄 차량번호", "AI", "3097",
+                "처리", "OCR에 없는 번호라 차량 미확인"));
+        assertThat(g.result().lines().get(1).rawPlate()).isEqualTo("3099");
+        assertThat(g.result().lines().get(2).rawPlate()).isEqualTo("30%"); // 이상하게 읽힌 번호도 OCR 글자면 그대로
+    }
+
+    @Test
+    void 앞뒤에_숫자가_이어진_자리는_그_번호가_아니다() {
+        // "모터 103899" 안의 99는 99호 차가 아니다
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result(null, plated("모터", "99")), lines("모터 103899"));
+        assertThat(g.result().lines().get(0).rawPlate()).isNull();
+        // 숫자가 아닌 글자와 붙은 번호는 그 번호다(3013.그리스, 3225:)
+        g = OcrTextGuard.apply(result(null, plated("그리스", "3013")), lines("3013.그리스"));
+        assertThat(g.result().lines().get(0).rawPlate()).isEqualTo("3013");
+        assertThat(g.changes()).isEmpty();
+    }
+
+    private static ReadResult.Line plated(String name, String plate) {
+        return new ReadResult.Line(name, null, null, null, null, plate, true);
+    }
+
     private static ReadResult result(String vendor, ReadResult.Line... lines) {
         return new ReadResult("거래명세서", vendor, null, null, ReadResult.Outcome.SUCCESS, null, List.of(lines), "{}",
                 null);

@@ -36,6 +36,13 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
 
     Optional<Document> findFirstByReshootOf_Id(Long rejectedId);
 
+    /**
+     * 같은 사진에서 나온 다른 서류(형제 서류, 상태와 상관없이). 한 장에 차량이 여러 대면 차량마다 서류가 생긴다(2026-12-21).
+     * 다시 읽기·다시 찍기에서 같은 부품이 두 번 등록되지 않게 하고, 정비원이 한꺼번에 확인·취소하는 데 쓴다
+     */
+    @EntityGraph(attributePaths = {"items", "vehicle", "vehicle.vehicleType"})
+    List<Document> findByPhoto_IdAndIdNotOrderByIdAsc(Long photoId, Long id);
+
     /** 처리하지 않은 반려 문서 수. 있으면 "출고 등록 다 했음"으로 마감할 수 없다(PRD 7장 마 4). */
     default long countOpenRejected(Long userId) {
         return countByRegisteredBy_IdAndStatusAndRejectResolutionIsNull(userId, DocumentStatus.REJECTED);

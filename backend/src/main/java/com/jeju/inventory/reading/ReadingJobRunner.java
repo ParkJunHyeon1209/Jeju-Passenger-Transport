@@ -105,10 +105,11 @@ public class ReadingJobRunner {
         DocumentReadApplier.Pending pending = applier.startRead(job.getDocumentId());
         byte[] image = engine.mode() == ReadMode.AI ? photoStorage.load(pending.storageKey()) : new byte[0];
         ReadResult result = engine.read(pending.direction(), image, pending.contentType());
-        boolean needsRecommend = applier.applyRead(job.getDocumentId(), result, job.getRequestedBy());
+        List<Long> needsRecommend = applier.applyRead(job.getDocumentId(), result, job.getRequestedBy());
         jobs.finish(job.getId(), safeJson(result.raw()));
-        if (needsRecommend) {
-            jobs.enqueue(job.getDocumentId(), JobKind.RECOMMEND, job.getRequestedBy());
+        // 사진 한 장에 차량이 여러 대면 차량마다 서류가 생겨(2026-12-21) 추천도 서류마다 따로 돌린다
+        for (Long documentId : needsRecommend) {
+            jobs.enqueue(documentId, JobKind.RECOMMEND, job.getRequestedBy());
         }
     }
 

@@ -15,8 +15,10 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -30,8 +32,9 @@ import org.springframework.web.client.RestClient;
  *
  * <p>판독 순서(2026-12-16): ① 사진 상태 판정(흐림·어두움·작은 사진, 계산) → ② 구글 Vision으로 글자 읽기
  * (입고·출고 모두, 2026-12-21. 그 전에는 입고를 PaddleOCR OCR 서버로 읽었다) →
- * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리거나 출고 서류에
- * 차량이 두 대 이상 적혀 있으면 읽지 않고 다시 찍게 한다. ④ 단가 칸 없이 금액만 적힌 줄은 금액÷수량(반올림)으로 단가를 채운다
+ * ③ AI(VLM)가 사진과 OCR 글자를 보고 칸만 나눔 → OCR 글자와 맞춰 봄(OcrTextGuard). ①·② 자신감에 걸리면 읽지 않고 다시 찍게 한다.
+ * 출고 서류에 차량이 두 대 이상 적혀 있으면 품목마다 차량번호를 받아 차량마다 서류로 나누고(2026-12-21),
+ * AI가 품목에 번호를 한 종류 이하로만 적었을 때만 ③ 뒤에 다시 찍게 한다. ④ 단가 칸 없이 금액만 적힌 줄은 금액÷수량(반올림)으로 단가를 채운다
  * (UnitPriceFromAmount, 2026-12-18). 구글이 실패하면(한도·인터넷·열쇠 문제) 판독 실패로 남겨 관리팀이 다시 판독한다.
  * 구글 열쇠(GOOGLE_VISION_API_KEY)가 없으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
@@ -81,17 +84,6 @@ public class OpenAiReadingEngine implements ReadingEngine {
                 log.put("판정", "글자 못 읽음");
                 return ReadResult.retake(settings.get(SettingKey.RETAKE_UNREADABLE), toJson(log));
             }
-            if (direction == Direction.OUT) {
-                // AI는 차량번호를 하나만 돌려주어 두 대라는 사실이 사라지므로, AI에 보내기 전에 OCR 줄에서 센다
-                List<String> plates = headerMatcher.vehiclesIn(
-                        ocrResult.lines().stream().map(OcrResult.Line::text).toList())
-                        .stream().map(Vehicle::getPlateNo).toList();
-                if (plates.size() > 1) {
-                    log.put("판정", "차량 두 대 이상");
-                    log.put("찾은_차량", plates);
-                    return ReadResult.retake(settings.get(SettingKey.RETAKE_SEVERAL_VEHICLES), toJson(log));
-                }
-            }
             prompt = settings.get(SettingKey.AI_OCR_READ_PROMPT) + "\n\nOCR 글자 줄:\n" + ocrText(ocrResult);
         }
 
@@ -108,6 +100,10 @@ public class OpenAiReadingEngine implements ReadingEngine {
                 log.put("OCR로_맞춘_칸", guarded.changes());
             }
             result = guarded.result();
+            String severalReason = severalVehiclesUnsplit(direction, ocrResult, result, log);
+            if (severalReason != null) {
+                return ReadResult.retake(severalReason, toJson(log));
+            }
         }
         // OCR 검사를 거친 금액으로 계산해야 AI가 쓴 숫자를 그대로 나누지 않는다(2026-12-18)
         UnitPriceFromAmount.Filled filled = UnitPriceFromAmount.apply(result);
@@ -117,6 +113,38 @@ public class OpenAiReadingEngine implements ReadingEngine {
         result = filled.result();
         return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
+    }
+
+    /**
+     * 출고 서류에 등록 차량이 두 대 이상 적혀 있는데 AI가 품목에 번호를 한 종류 이하로만 적었으면 다시 찍게 한다(그 문장을 돌려줌).
+     * 품목마다 차량번호를 받아 차량마다 서류를 나누게 되어(2026-12-21) 두 대라는 것만으로는 막지 않는다.
+     * 다만 AI가 번호를 빠뜨리면 여러 차량의 부품이 한 차량 서류에 몰리므로, 그때만 예전처럼 나눠 찍게 하는 안전장치다.
+     * 차량 수는 AI 말이 아니라 OCR 글자에서 센다(HeaderMatcher.vehiclesIn: 등록된 차량과 맞는 번호만).
+     */
+    private String severalVehiclesUnsplit(Direction direction, OcrResult ocrResult, ReadResult result,
+                                          Map<String, Object> log) {
+        if (direction != Direction.OUT) {
+            return null;
+        }
+        List<String> plates = headerMatcher.vehiclesIn(ocrResult.lines().stream().map(OcrResult.Line::text).toList())
+                .stream().map(Vehicle::getPlateNo).toList();
+        if (plates.size() < 2) {
+            return null;
+        }
+        // 번호가 적힌 줄의 종류. 알아볼 수 없어 비운 번호(null)도 한 종류로 센다
+        Set<String> written = new LinkedHashSet<>();
+        for (ReadResult.Line line : result.lines()) {
+            if (line.newVehicle()) {
+                written.add(line.rawPlate() == null ? "(알아볼 수 없는 번호)" : Texts.normalize(line.rawPlate()));
+            }
+        }
+        if (written.size() > 1) {
+            return null;
+        }
+        log.put("판정", "차량 두 대 이상");
+        log.put("찾은_차량", plates);
+        log.put("품목의_차량번호", List.copyOf(written));
+        return settings.get(SettingKey.RETAKE_SEVERAL_VEHICLES);
     }
 
     /**
