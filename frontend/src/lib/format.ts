@@ -15,6 +15,14 @@ export function formatWon(value: number | null | undefined) {
   return `${value.toLocaleString('ko-KR')}원`
 }
 
+/** 좁은 칸용 금액: 1.2억 · 3.2백만. 백만 원보다 작으면 원 단위 그대로 */
+export function formatWonShort(value: number | null | undefined) {
+  if (value == null) return '-'
+  if (value >= 100_000_000) return `${(value / 100_000_000).toFixed(1)}억`
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}백만`
+  return formatWon(value)
+}
+
 /** 12월 10일 (수) */
 export function formatDateLong(value: string | Date) {
   const d = typeof value === 'string' ? new Date(value) : value
