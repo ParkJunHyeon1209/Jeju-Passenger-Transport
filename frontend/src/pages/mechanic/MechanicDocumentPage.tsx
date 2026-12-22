@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
   fetchOpenRejectedOriginal,
@@ -17,9 +17,18 @@ import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
-import { DIRECTION_LABEL, READ_STATUS_LABEL, type DocumentDetail } from '@/types/domain'
+import {
+  DIRECTION_LABEL,
+  DOC_STATUS_LABEL,
+  READ_STATUS_LABEL,
+  type DocumentDetail,
+  type SamePhotoDocument,
+} from '@/types/domain'
 import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
 import { RetakeRequest } from './RetakeRequest'
+
+/** 차량 슬라이드 사이 간격(px). 넘긴 자리 계산에도 씀 */
+const SLIDE_GAP = 12
 
 const Steps = styled.ol`
   display: grid;
@@ -258,6 +267,119 @@ const ActionBar = styled.div`
   gap: 8px;
   padding: 12px 0 4px;
   background: ${({ theme }) => theme.colors.surface};
+
+  /* 차량이 여러 대일 때 '모두 확인'은 한 줄을 다 씀 */
+  & > .all {
+    grid-column: 1 / -1;
+  }
+`
+
+/** 차량 넘기기: 이전 · 차량 n / N + 점 · 다음 */
+const SlideNav = styled.div`
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  gap: 8px;
+`
+
+const NavButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+  background: #fff;
+  color: ${({ theme }) => theme.colors.text};
+  cursor: pointer;
+
+  &:disabled {
+    color: ${({ theme }) => theme.colors.textMuted};
+    background: ${({ theme }) => theme.colors.surface};
+    cursor: default;
+  }
+`
+
+const SlideCount = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  ${({ theme }) => theme.typography.body}
+  color: ${({ theme }) => theme.colors.textBody};
+
+  b {
+    color: ${({ theme }) => theme.colors.text};
+  }
+`
+
+const Dots = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+`
+
+/** 누르는 범위는 넉넉히, 보이는 점은 작게. 확인한 차량은 초록 */
+const Dot = styled.button<{ $active: boolean; $checked: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+
+  &::after {
+    content: '';
+    width: ${({ $active }) => ($active ? '18px' : '8px')};
+    height: 8px;
+    border-radius: 4px;
+    background: ${({ theme, $active, $checked }) =>
+      $checked ? theme.status.success.fg : $active ? theme.colors.primary : theme.colors.border};
+    transition: width 0.15s;
+  }
+`
+
+/** 차량마다 한 장씩 옆으로 넘기는 칸(손가락으로 밀거나 화살표·점으로 이동) */
+const Track = styled.div`
+  display: flex;
+  gap: ${SLIDE_GAP}px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+`
+
+const Slide = styled.section`
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  scroll-snap-align: start;
+`
+
+/** 차량 카드 오른쪽 위: 확인함 · 관리팀 검토 중 등 */
+const SlideBadge = styled.em<{ $tone: 'success' | 'muted' }>`
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  ${({ theme }) => theme.typography.caption}
+  font-weight: 700;
+  background: ${({ theme, $tone }) => ($tone === 'success' ? theme.status.success.bg : theme.colors.surface)};
+  color: ${({ theme, $tone }) => ($tone === 'success' ? theme.status.success.fg : theme.colors.textBody)};
 `
 
 /** 확인 기한까지 남은 시간(초). 1초마다 다시 셈 */
@@ -270,6 +392,50 @@ function useRemaining(deadline: string | null) {
   }, [deadline])
   if (!deadline) return null
   return Math.max(0, Math.ceil((new Date(deadline).getTime() - now) / 1000))
+}
+
+/** 출고 차량 한 대(이 서류 또는 같은 사진에서 나온 다른 서류) */
+type VehicleSlide = Pick<
+  SamePhotoDocument,
+  'id' | 'docNo' | 'status' | 'rawPlate' | 'vehicleId' | 'plateNo' | 'vehicleLabel' | 'items'
+>
+
+/** 이 서류 + 같은 사진에서 나온 다른 서류를 서류 번호 순(사진에 적힌 차량 순서)으로 */
+function vehicleSlides(doc: DocumentDetail | undefined): VehicleSlide[] {
+  if (!doc) return []
+  return [doc, ...(doc.samePhotoDocs ?? [])].sort((a, b) => a.id - b.id)
+}
+
+
+/**
+ * 차량별로 '확인'을 누른 서류 id. 서버의 정비원 확인은 같은 사진의 서류를 한꺼번에 넘기므로,
+ * 차량마다 누른 확인은 화면에만 두고 모든 차량을 확인하면 그때 서버로 보냄.
+ * 화면을 나갔다 와도 이어서 하도록 sessionStorage에 둠(같은 사진의 첫 서류 id로 묶음)
+ */
+function useCheckedVehicles(groupId: number | null) {
+  const key = groupId == null ? null : `mechanic.checkedVehicles.${groupId}`
+  const [checked, setChecked] = useState<number[]>([])
+  useEffect(() => {
+    if (!key) return
+    try {
+      setChecked(JSON.parse(sessionStorage.getItem(key) ?? '[]'))
+    } catch {
+      setChecked([])
+    }
+  }, [key])
+  const check = useCallback(
+    (id: number) =>
+      setChecked((prev) => {
+        const next = prev.includes(id) ? prev : [...prev, id]
+        if (key) sessionStorage.setItem(key, JSON.stringify(next))
+        return next
+      }),
+    [key],
+  )
+  const clear = useCallback(() => {
+    if (key) sessionStorage.removeItem(key)
+  }, [key])
+  return { checked, check, clear }
 }
 
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
@@ -295,6 +461,34 @@ export function MechanicDocumentPage() {
   const remaining = useRemaining(doc?.mechanicDeadlineAt ?? null)
   const confirming = doc?.readStatus === 'DONE' && doc.status === 'MECHANIC_PENDING'
 
+  // 출고 한 장에 차량이 여러 대면 차량마다 서류가 나뉨(같은 사진). 차량마다 옆으로 넘겨 봄
+  const slides = useMemo(() => vehicleSlides(doc), [doc])
+  const multi = doc?.direction === 'OUT' && doc.readStatus === 'DONE' && slides.length > 1
+  const { checked, check, clear } = useCheckedVehicles(multi ? slides[0].id : null)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [index, setIndex] = useState(0)
+  const slideCount = slides.length
+
+  const goTo = useCallback((i: number, smooth = true) => {
+    const track = trackRef.current
+    if (!track) return
+    track.scrollTo({ left: i * (track.clientWidth + SLIDE_GAP), behavior: smooth ? 'smooth' : 'auto' })
+    setIndex(i)
+  }, [])
+
+  // 처음 열 때 지금 서류의 차량부터 보여 줌(홈에서 둘째 차량 서류를 눌러도 그 차량부터)
+  useEffect(() => {
+    if (!multi) return
+    goTo(Math.max(0, slides.findIndex((s) => s.id === id)), false)
+    // 차량 수가 바뀔 때만(10초마다 다시 받아도 보던 자리를 지킴)
+  }, [multi, slideCount, id, goTo])
+
+  const onTrackScroll = () => {
+    const track = trackRef.current
+    if (!track) return
+    setIndex(Math.round(track.scrollLeft / (track.clientWidth + SLIDE_GAP)))
+  }
+
   // 기한이 지나면 서버가 관리팀 검토로 넘기므로 상태를 다시 받음
   useEffect(() => {
     if (confirming && remaining === 0) refetch()
@@ -307,14 +501,40 @@ export function MechanicDocumentPage() {
   const states = stepStates(doc)
   const isIn = doc.direction === 'IN'
 
+  /** 확인을 기다리는 차량(이미 관리팀에 넘어간 차량은 빠짐) */
+  const pendingSlides = slides.filter((s) => s.status === 'MECHANIC_PENDING')
+  const current = multi ? slides[Math.min(index, slides.length - 1)] : undefined
+  const currentChecked = current ? checked.includes(current.id) : false
+
+  // 서버로 보냄: 같은 사진의 확인 대기 서류(차량)가 모두 관리팀 검토로 넘어감
   const onConfirm = async () => {
     try {
       await confirm.mutateAsync(undefined)
-      toast('확인했습니다. 관리팀 검토로 넘어갔습니다.')
+      clear()
+      toast(
+        multi
+          ? `차량 ${pendingSlides.length}대를 확인했습니다. 관리팀 검토로 넘어갔습니다.`
+          : '확인했습니다. 관리팀 검토로 넘어갔습니다.',
+      )
       navigate('/mechanic', { replace: true })
     } catch (e) {
       toast(errorMessage(e), 'danger')
     }
+  }
+
+  // 차량이 여러 대일 때 '확인': 보고 있는 차량만 확인함으로 표시하고 다음 차량으로. 마지막 차량이면 서버로 보냄
+  const onConfirmVehicle = () => {
+    if (!current) return
+    const left = pendingSlides.filter((s) => s.id !== current.id && !checked.includes(s.id))
+    if (left.length === 0) {
+      check(current.id)
+      onConfirm()
+      return
+    }
+    check(current.id)
+    toast(`${current.plateNo ?? '차량 미확인'} 확인했어요. 남은 차량 ${left.length}대`)
+    const next = slides.findIndex((s, i) => i > index && left.some((l) => l.id === s.id))
+    goTo(next >= 0 ? next : slides.findIndex((s) => s.id === left[0].id))
   }
 
   const onCancel = async () => {
@@ -389,6 +609,12 @@ export function MechanicDocumentPage() {
         }
       >
         이 문서는 취소 상태가 되어 재고에 반영되지 않습니다. 촬영 화면으로 이동합니다.
+        {multi && pendingSlides.length > 1 && (
+          <>
+            {' '}
+            같은 사진에서 나온 <b>차량 {pendingSlides.length}대</b>의 문서가 모두 취소됩니다.
+          </>
+        )}
         <br />
         사진은 괜찮은데 잘못 읽었다면 <b>재판독</b>으로 같은 사진을 다시 읽을 수 있습니다.
       </Dialog>
@@ -507,7 +733,13 @@ export function MechanicDocumentPage() {
 
       {confirming && (
         <TimerBar $late={remaining === 0} role="status">
-          <span>{remaining === 0 ? '확인 시간이 지났어요' : 'AI가 읽었어요. 확인해 주세요'}</span>
+          <span>
+            {remaining === 0
+              ? '확인 시간이 지났어요'
+              : multi
+                ? `차량 ${slides.length}대를 읽었어요. 넘겨 가며 확인해 주세요`
+                : 'AI가 읽었어요. 확인해 주세요'}
+          </span>
           {remaining != null && <b>{remaining === 0 ? '관리팀으로' : `${mmss(remaining)} 남음`}</b>}
         </TimerBar>
       )}
@@ -543,43 +775,106 @@ export function MechanicDocumentPage() {
               <strong>{doc.vendorId ? doc.vendorName : '거래처 미확인'}</strong>
               <span>서류 일자 {doc.docDate ?? '-'}</span>
             </Subject>
+          ) : multi ? (
+            <>
+              <SlideNav>
+                <NavButton type="button" aria-label="이전 차량" disabled={index === 0} onClick={() => goTo(index - 1)}>
+                  <Icon name="chevronLeft" size={20} />
+                </NavButton>
+                <SlideCount>
+                  <span>
+                    <b>차량 {index + 1}</b> / {slides.length}대
+                    {confirming &&
+                      ` · 확인 ${pendingSlides.filter((s) => checked.includes(s.id)).length}/${pendingSlides.length}`}
+                  </span>
+                  <Dots role="tablist" aria-label="차량 고르기">
+                    {slides.map((s, i) => (
+                      <Dot
+                        key={s.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={i === index}
+                        aria-label={`차량 ${i + 1} ${s.plateNo ?? '차량 미확인'}${checked.includes(s.id) ? ' 확인함' : ''}`}
+                        $active={i === index}
+                        $checked={confirming && checked.includes(s.id)}
+                        onClick={() => goTo(i)}
+                      />
+                    ))}
+                  </Dots>
+                </SlideCount>
+                <NavButton
+                  type="button"
+                  aria-label="다음 차량"
+                  disabled={index >= slides.length - 1}
+                  onClick={() => goTo(index + 1)}
+                >
+                  <Icon name="chevronRight" size={20} />
+                </NavButton>
+              </SlideNav>
+              <Track ref={trackRef} onScroll={onTrackScroll} aria-label="차량별 부품">
+                {slides.map((s, i) => (
+                  <Slide key={s.id} aria-label={`차량 ${i + 1} / ${slides.length}`} aria-hidden={i !== index}>
+                    <VehicleCard
+                      slide={s}
+                      badge={
+                        s.status !== 'MECHANIC_PENDING' ? (
+                          <SlideBadge $tone="muted">{DOC_STATUS_LABEL[s.status]}</SlideBadge>
+                        ) : checked.includes(s.id) ? (
+                          <SlideBadge $tone="success">
+                            <Icon name="check" size={13} />
+                            확인함
+                          </SlideBadge>
+                        ) : null
+                      }
+                    />
+                    <ItemList items={s.items} isIn={false} />
+                  </Slide>
+                ))}
+              </Track>
+            </>
           ) : (
-            <Subject $unknown={!doc.vehicleId} aria-label="차량">
-              <p>
-                차량 · 서류에 적힌 번호 <b>‘{doc.rawPlate ?? '-'}’</b>
-              </p>
-              <strong>{doc.vehicleId ? doc.plateNo : '차량 미확인'}</strong>
-              <span>
-                {doc.vehicleId
-                  ? (doc.vehicleLabel ?? '-')
-                  : '등록된 차량과 맞지 않아요. 다르면 취소 후 다시 찍어 주세요.'}
-              </span>
-            </Subject>
+            <VehicleCard slide={doc} />
           )}
 
-          <Items aria-label="AI가 읽은 부품">
-            {doc.items.map((item) => (
-              <Item key={item.id}>
-                <div>
-                  <strong>{item.partName ?? item.partKind ?? item.rawName}</strong>
-                  <small>
-                    서류 표기: {item.rawName}
-                    {isIn && ` · 단가 ${formatWon(item.unitPrice)}`}
-                  </small>
-                </div>
-                <b>{item.quantity == null ? '수량 ?' : `${formatNumber(item.quantity)}`}</b>
-              </Item>
-            ))}
-            {doc.items.length === 0 && (
-              <Item>
-                <small>읽은 부품이 없습니다.</small>
-              </Item>
-            )}
-          </Items>
+          {!multi && <ItemList items={doc.items} isIn={isIn} />}
         </>
       )}
 
-      {confirming && (
+      {confirming && multi && (
+        <>
+          <Guide>
+            차량마다 부품·수량이 서류와 같으면 <b>확인</b>을 눌러 주세요. 모든 차량을 확인하면 관리팀으로 넘어가요.
+            한 번에 넘기려면 <b>모두 확인</b>, 다르면 <b>취소</b> 후 다시 찍어 주세요.
+          </Guide>
+          <ActionBar>
+            <Button size="lg" variant="danger" disabled={confirm.isPending} onClick={() => setDialog('cancel')}>
+              취소 · 다시 찍기
+            </Button>
+            <Button
+              size="lg"
+              variant="primary"
+              icon="check"
+              loading={confirm.isPending}
+              disabled={currentChecked || current?.status !== 'MECHANIC_PENDING'}
+              onClick={onConfirmVehicle}
+            >
+              {currentChecked ? '확인함' : '확인'}
+            </Button>
+            <Button
+              className="all"
+              size="lg"
+              variant="secondary"
+              icon="checkCircle"
+              loading={confirm.isPending}
+              onClick={onConfirm}
+            >
+              모두 확인 ({pendingSlides.length}대)
+            </Button>
+          </ActionBar>
+        </>
+      )}
+
+      {confirming && !multi && (
         <>
           <Guide>
             {isIn ? '거래처' : '차량'}·부품·수량이 서류와 같으면 <b>확인</b>, 다르면 <b>취소</b> 후 다시 찍어 주세요.
@@ -632,5 +927,46 @@ export function MechanicDocumentPage() {
 
       {dialogs}
     </Stack>
+  )
+}
+
+/** 출고 차량 카드: 서류에 적힌 번호 → 연결된 차량 */
+function VehicleCard({ slide, badge }: { slide: VehicleSlide; badge?: ReactNode }) {
+  return (
+    <Subject $unknown={!slide.vehicleId} aria-label="차량">
+      {badge}
+      <p>
+        차량 · 서류에 적힌 번호 <b>‘{slide.rawPlate ?? '-'}’</b>
+      </p>
+      <strong>{slide.vehicleId ? slide.plateNo : '차량 미확인'}</strong>
+      <span>
+        {slide.vehicleId ? (slide.vehicleLabel ?? '-') : '등록된 차량과 맞지 않아요. 다르면 취소 후 다시 찍어 주세요.'}
+      </span>
+    </Subject>
+  )
+}
+
+/** AI가 읽은 부품 목록 */
+function ItemList({ items, isIn }: { items: DocumentDetail['items']; isIn: boolean }) {
+  return (
+    <Items aria-label="AI가 읽은 부품">
+      {items.map((item) => (
+        <Item key={item.id}>
+          <div>
+            <strong>{item.partName ?? item.partKind ?? item.rawName}</strong>
+            <small>
+              서류 표기: {item.rawName}
+              {isIn && ` · 단가 ${formatWon(item.unitPrice)}`}
+            </small>
+          </div>
+          <b>{item.quantity == null ? '수량 ?' : `${formatNumber(item.quantity)}`}</b>
+        </Item>
+      ))}
+      {items.length === 0 && (
+        <Item>
+          <small>읽은 부품이 없습니다.</small>
+        </Item>
+      )}
+    </Items>
   )
 }

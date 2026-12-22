@@ -46,6 +46,7 @@ import type {
   Settlement,
   ShiftStatusView,
   StockRow,
+  VehicleRef,
   VehicleView,
   VehicleTypeView,
   VendorView,
@@ -270,9 +271,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     vendorName: d.vendorName ?? d.rawVendor,
     plateNo: d.plateNo ?? d.rawPlate,
     // 차종 · 연식 · 동력(M-06 차량 카드)
-    vehicleLabel: d.vehicle
-      ? `${d.vehicle.typeName} · ${d.vehicle.modelYear}년식 · ${POWERTRAIN_LABEL[d.vehicle.powertrain]}`
-      : null,
+    vehicleLabel: vehicleLabelOf(d.vehicle),
     docDate: d.docDate,
     registeredById: null,
     registeredBy: '',
@@ -306,8 +305,22 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
     rawDocDate: null,
+    samePhotoDocs: (d.samePhotoDocs ?? []).map((s) => ({
+      id: s.id,
+      docNo: s.docNo,
+      status: s.status,
+      rawPlate: s.rawPlate,
+      vehicleId: s.vehicle?.id ?? null,
+      plateNo: s.vehicle?.plateNo ?? s.rawPlate,
+      vehicleLabel: vehicleLabelOf(s.vehicle),
+      items: s.items.map(toMechanicItem),
+    })),
   }
 }
+
+/** 차종 · 연식 · 동력(M-06 차량 카드) */
+const vehicleLabelOf = (v: VehicleRef | null | undefined) =>
+  v ? `${v.typeName} · ${v.modelYear}년식 · ${POWERTRAIN_LABEL[v.powertrain]}` : null
 
 /* ---------- 근무조 ---------- */
 
