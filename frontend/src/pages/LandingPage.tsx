@@ -5,7 +5,19 @@ import { LoginRequiredDialog } from '@/components/domain/LoginRequiredDialog'
 import { useSession } from '@/hooks/useSession'
 import type { Role } from '@/types/domain'
 
+// 위·아래 여백을 같게: 화면이 남으면 위(파란 영역)와 아래(BottomSpace)가 똑같이 늘어남
+const Page = styled.div`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+`
+
 const Hero = styled.section`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   padding: 64px 24px 120px;
   background: linear-gradient(160deg, #0067b1 0%, #004f88 60%, #0f2a43 100%);
   color: #fff;
@@ -18,6 +30,7 @@ const Hero = styled.section`
 
 const Eyebrow = styled.p`
   display: inline-flex;
+  align-self: center;
   align-items: center;
   gap: 6px;
   margin: 0 0 16px;
@@ -52,6 +65,7 @@ const Choices = styled.div`
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 24px;
+  width: 100%;
   max-width: 920px;
   margin: -80px auto 0;
   padding: 0 24px;
@@ -151,15 +165,29 @@ const Go = styled.span`
 `
 
 const Flow = styled.section`
+  width: 100%;
   max-width: 920px;
-  margin: 56px auto 24px;
+  margin: 56px auto 0;
   padding: 0 24px;
+
+  ${({ theme }) => theme.breakpoints.mobile} {
+    padding: 0 16px;
+  }
 
   h2 {
     margin: 0 0 16px;
     ${({ theme }) => theme.typography.rowTitle}
     color: ${({ theme }) => theme.colors.textBody};
     text-align: center;
+  }
+`
+
+const BottomSpace = styled.div`
+  flex: 1;
+  padding-bottom: 64px;
+
+  ${({ theme }) => theme.breakpoints.mobile} {
+    padding-bottom: 40px;
   }
 `
 
@@ -176,25 +204,15 @@ const Steps = styled.ol`
 const Step = styled.li`
   flex: 1;
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 16px;
   border-radius: ${({ theme }) => theme.radius.md};
   background: #fff;
   border: 1px solid ${({ theme }) => theme.colors.border};
-
-  strong {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    ${({ theme }) => theme.typography.rowTitle}
-    color: ${({ theme }) => theme.colors.text};
-  }
-
-  span {
-    ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textBody};
-  }
+  ${({ theme }) => theme.typography.sectionTitle}
+  color: ${({ theme }) => theme.colors.text};
 `
 
 const Arrow = styled.li`
@@ -204,7 +222,10 @@ const Arrow = styled.li`
 
   ${({ theme }) => theme.breakpoints.mobile} {
     justify-content: center;
-    transform: rotate(90deg);
+
+    svg {
+      transform: rotate(90deg);
+    }
   }
 `
 
@@ -237,11 +258,11 @@ const CHOICES: {
   },
 ]
 
-const FLOW: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'camera', title: '사진 등록', text: '정비원이 서류를 찍어 올림' },
-  { icon: 'sparkle', title: 'AI 판독', text: '품목·수량·단가를 읽고 표준 코드에 연결' },
-  { icon: 'clipboard', title: '검토·승인', text: '관리팀이 확인이 필요한 줄을 고친 뒤 승인' },
-  { icon: 'package', title: '재고 반영', text: '승인한 문서만 재고에 들어감' },
+const FLOW: { icon: IconName; title: string }[] = [
+  { icon: 'camera', title: '사진 등록' },
+  { icon: 'sparkle', title: 'AI 판독' },
+  { icon: 'clipboard', title: '검토·승인' },
+  { icon: 'package', title: '재고 반영' },
 ]
 
 export function LandingPage() {
@@ -250,7 +271,7 @@ export function LandingPage() {
   const [pendingRole, setPendingRole] = useState<Role | null>(null)
 
   return (
-    <>
+    <Page>
       <Hero>
         <Eyebrow>
           <Icon name="bus" size={16} />
@@ -299,22 +320,20 @@ export function LandingPage() {
                 </Arrow>
               )}
               <Step>
-                <strong>
-                  <Icon name={step.icon} size={18} />
-                  {step.title}
-                </strong>
-                <span>{step.text}</span>
+                <Icon name={step.icon} size={22} />
+                {step.title}
               </Step>
             </Fragment>
           ))}
         </Steps>
       </Flow>
+      <BottomSpace />
 
       <LoginRequiredDialog
         open={pendingRole !== null}
         onConfirm={() => pendingRole && goLogin(pendingRole)}
         onClose={() => setPendingRole(null)}
       />
-    </>
+    </Page>
   )
 }
