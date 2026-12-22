@@ -110,10 +110,19 @@ const Grid = styled.div`
     border-right: 0;
   }
 
+  /* 좁은 화면은 옆으로 밀어 보므로 어느 문서인지 알 수 있게 문서번호 칸을 왼쪽에 고정 */
+  ${({ theme }) => theme.breakpoints.tablet} {
+    .row > div:first-of-type {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+  }
+
   .head {
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: 2;
   }
 
   .head > div {
@@ -125,7 +134,7 @@ const Grid = styled.div`
   .foot {
     position: sticky;
     bottom: 0;
-    z-index: 1;
+    z-index: 2;
   }
 
   .foot > div {

@@ -18,7 +18,7 @@ import {
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
-import { Input, Toolbar } from '@/components/ui/Field'
+import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -127,9 +127,9 @@ export function DbPage() {
         <Card style={{ marginTop: 16 }}>
           <CardBody>
             <Toolbar>
-              <div style={{ flex: 1 }}>
+              <ToolbarSearch>
                 <Input type="search" placeholder="검색" value={keyword} onChange={(e) => setKeyword(e.target.value)} aria-label="검색" />
-              </div>
+              </ToolbarSearch>
               <Button
                 icon="download"
                 onClick={() => downloadMasterCsv(tab, TAB_LABEL[tab]).catch((e) => toast(errorMessage(e), 'danger'))}
@@ -158,9 +158,9 @@ export function DbPage() {
                         <tr>
                           <th scope="col">서류 표기(별칭)</th>
                           <th scope="col">부품종류</th>
-                          <th scope="col">고정 코드</th>
-                          <th scope="col">고정 거래처</th>
-                          <th scope="col">출처</th>
+                          <th scope="col" className="col-wide">고정 코드</th>
+                          <th scope="col" className="col-wide">고정 거래처</th>
+                          <th scope="col" className="col-wide">출처</th>
                           <th scope="col">상태</th>
                           <th scope="col" className="num">
                             관리
@@ -172,11 +172,16 @@ export function DbPage() {
                           <tr key={a.id}>
                             <td>
                               <b>{a.alias}</b>
+                              <span className="narrow-sub">
+                                {[a.fixedCode, a.fixedVendor, a.source === 'OPERATION' ? '운영 중 추가' : '초기 등록']
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </span>
                             </td>
                             <td>{a.partKind}</td>
-                            <td className="code">{a.fixedCode ?? '-'}</td>
-                            <td className="muted">{a.fixedVendor ?? '-'}</td>
-                            <td>
+                            <td className="code col-wide">{a.fixedCode ?? '-'}</td>
+                            <td className="muted col-wide">{a.fixedVendor ?? '-'}</td>
+                            <td className="col-wide">
                               {a.source === 'OPERATION' ? '운영 중 추가' : <span className="muted">초기 등록</span>}
                             </td>
                             <td>
@@ -194,10 +199,10 @@ export function DbPage() {
                     <caption className="sr-only">부품목록</caption>
                     <thead>
                       <tr>
-                        <th scope="col">표준코드</th>
+                        <th scope="col" className="col-wide">표준코드</th>
                         <th scope="col">표준품명</th>
                         <th scope="col">부품종류</th>
-                        <th scope="col">단위</th>
+                        <th scope="col" className="col-wide">단위</th>
                         <th scope="col" className="num">
                           안전재고
                         </th>
@@ -210,10 +215,15 @@ export function DbPage() {
                     <tbody>
                       {partRows.map((p) => (
                         <tr key={p.partCode}>
-                          <td className="code">{p.partCode}</td>
-                          <td>{p.partName}</td>
+                          <td className="code col-wide">{p.partCode}</td>
+                          <td>
+                            {p.partName}
+                            <span className="narrow-sub">
+                              {p.partCode} · {p.unit}
+                            </span>
+                          </td>
                           <td>{p.partKind}</td>
-                          <td className="muted">{p.unit}</td>
+                          <td className="muted col-wide">{p.unit}</td>
                           <td className="num">{formatNumber(p.safetyStock)}</td>
                           <td>
                             <Active active={p.active} />

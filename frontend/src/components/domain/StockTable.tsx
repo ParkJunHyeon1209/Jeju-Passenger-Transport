@@ -86,6 +86,13 @@ const SortButton = styled.button<{ $active: boolean }>`
  * 자동 표 배치에서는 남는 폭이 모든 열에 나뉘어 숫자 열까지 넓어지므로 이렇게 막음
  */
 const StockGrid = styled(Table)`
+  /* 좁은 화면: 품명이 여러 줄로 길어지지 않게 남는 폭을 모두 줌 */
+  ${({ theme }) => theme.breakpoints.tablet} {
+    th.name {
+      width: 100%;
+    }
+  }
+
   &.grow-name {
     th:not(.name),
     td:not(.name) {
@@ -99,6 +106,10 @@ const StockGrid = styled(Table)`
     /* 현재고·안전재고·부족 수량은 예전 폭(72~89px) 수준으로 고정해 화면이 줄어도 좁아지지 않게 */
     th.num {
       min-width: 88px;
+
+      ${({ theme }) => theme.breakpoints.tablet} {
+        min-width: 72px;
+      }
     }
   }
 `
@@ -232,11 +243,11 @@ export function StockTable({
                 </th>
               )}
               <th scope="col">상태</th>
-              {!detailed && <th scope="col">표준코드</th>}
+              {!detailed && <th scope="col" className="col-wide">표준코드</th>}
               <th scope="col" className="name">
                 표준품명
               </th>
-              {!detailed && showKind && <th scope="col">부품종류</th>}
+              {!detailed && showKind && <th scope="col" className="col-wide">부품종류</th>}
               {detailed && (
                 <>
                   {numHead('confirmedIn', <MoveHead $in>입고</MoveHead>)}
@@ -250,9 +261,9 @@ export function StockTable({
                   부족 수량
                 </th>
               )}
-              {detailed && showKind && <th scope="col">부품종류</th>}
-              {showUnit && <th scope="col">단위</th>}
-              {detailed && <th scope="col">표준코드</th>}
+              {detailed && showKind && <th scope="col" className="col-wide">부품종류</th>}
+              {showUnit && <th scope="col" className="col-wide">단위</th>}
+              {detailed && <th scope="col" className="col-wide">표준코드</th>}
             </tr>
           </thead>
           <tbody>
@@ -269,9 +280,14 @@ export function StockTable({
                   <td>
                     <StockStatusBadge status={s.status} />
                   </td>
-                  {!detailed && <td className="code">{s.partCode}</td>}
-                  <td className="name">{s.partName}</td>
-                  {!detailed && showKind && <td className="muted">{s.partKind}</td>}
+                  {!detailed && <td className="code col-wide">{s.partCode}</td>}
+                  <td className="name">
+                    {s.partName}
+                    <span className="narrow-sub">
+                      {[s.partCode, showKind && s.partKind, showUnit && s.unit].filter(Boolean).join(' · ')}
+                    </span>
+                  </td>
+                  {!detailed && showKind && <td className="muted col-wide">{s.partKind}</td>}
                   {detailed && (
                     <>
                       <td className="num">
@@ -301,9 +317,9 @@ export function StockTable({
                   </td>
                   <td className="num muted">{formatNumber(s.safetyStock)}</td>
                   {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
-                  {detailed && showKind && <td>{s.partKind}</td>}
-                  {showUnit && <td className="muted">{s.unit}</td>}
-                  {detailed && <td className="code">{s.partCode}</td>}
+                  {detailed && showKind && <td className="col-wide">{s.partKind}</td>}
+                  {showUnit && <td className="muted col-wide">{s.unit}</td>}
+                  {detailed && <td className="code col-wide">{s.partCode}</td>}
                 </>
               )
               if (!activate) return <tr key={s.partCode}>{cells}</tr>

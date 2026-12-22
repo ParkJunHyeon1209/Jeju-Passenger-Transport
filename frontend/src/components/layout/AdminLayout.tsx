@@ -494,6 +494,21 @@ const Main = styled.main`
     max-width: none;
     padding: 28px ${WIDE_GUTTER}px;
   }
+
+  /* 좁은 화면(720px까지 지원): 표가 쓸 폭을 남기려고 여백을 줄임 */
+  ${({ theme }) => theme.breakpoints.tablet} {
+    &,
+    &.is-wide {
+      padding: 24px 20px;
+    }
+  }
+
+  ${({ theme }) => theme.breakpoints.mobile} {
+    &,
+    &.is-wide {
+      padding: 20px 16px;
+    }
+  }
 `
 
 /** 지금 화면의 라우트가 handle: { wide: true }면 본문을 화면 폭대로 넓게 씀 */

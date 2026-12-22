@@ -38,6 +38,11 @@ const Rate = styled.div<{ $value: number }>`
     border-radius: 3px;
     background: ${({ theme }) => theme.colors.border};
     overflow: hidden;
+
+    /* 좁은 화면은 막대 없이 숫자만 */
+    ${({ theme }) => theme.breakpoints.tablet} {
+      display: none;
+    }
   }
 
   i::after {
@@ -165,7 +170,7 @@ function ClosingTab() {
                   <thead>
                     <tr>
                       <th scope="col">정비원</th>
-                      <th scope="col">근무조</th>
+                      <th scope="col" className="col-wide">근무조</th>
                       <th scope="col" className="num">
                         등록 완료
                       </th>
@@ -187,7 +192,7 @@ function ClosingTab() {
                       <th scope="col" className="num">
                         출고 등록
                       </th>
-                      <th scope="col" />
+                      <th scope="col" className="col-wide" />
                     </tr>
                   </thead>
                   <tbody>
@@ -197,8 +202,11 @@ function ClosingTab() {
                         <tr key={row.mechanicId}>
                           <th scope="row" style={{ textAlign: 'left' }}>
                             {row.mechanic}
+                            <span className="narrow-sub">
+                              {SHIFT_LABEL[row.shiftType]} · <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
+                            </span>
                           </th>
-                          <td>{SHIFT_LABEL[row.shiftType]}</td>
+                          <td className="col-wide">{SHIFT_LABEL[row.shiftType]}</td>
                           <td className="num">{s.done}</td>
                           <td className="num">{s.noUse}</td>
                           <td className="num">{s.admin}</td>
@@ -217,7 +225,7 @@ function ClosingTab() {
                             </Rate>
                           </td>
                           <td className="num">{formatNumber(s.out)}건</td>
-                          <td className="num">
+                          <td className="num col-wide">
                             <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
                           </td>
                         </tr>
@@ -348,14 +356,14 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                 <thead>
                   <tr>
                     <th scope="col">정비원</th>
-                    <th scope="col">근무조</th>
+                    <th scope="col" className="col-wide">근무조</th>
                     <th scope="col" className="num">
                       등록 문서
                     </th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num col-wide">
                       입고
                     </th>
-                    <th scope="col" className="num">
+                    <th scope="col" className="num col-wide">
                       출고
                     </th>
                     <th scope="col" className="num">
@@ -368,7 +376,7 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                       취소
                     </th>
                     <th scope="col">최근 등록</th>
-                    <th scope="col" />
+                    <th scope="col" className="col-wide" />
                   </tr>
                 </thead>
                 <tbody>
@@ -385,13 +393,17 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                       >
                         <td>
                           <b>{m.name}</b>
+                          {m.shiftType && <span className="narrow-sub">{SHIFT_LABEL[m.shiftType]}</span>}
                         </td>
-                        <td>{m.shiftType ? SHIFT_LABEL[m.shiftType] : '-'}</td>
+                        <td className="col-wide">{m.shiftType ? SHIFT_LABEL[m.shiftType] : '-'}</td>
                         <td className="num">
                           <b>{c.total}건</b>
+                          <span className="narrow-sub">
+                            입고 {c.in} · 출고 {c.out}
+                          </span>
                         </td>
-                        <td className="num">{c.in}</td>
-                        <td className="num">{c.out}</td>
+                        <td className="num col-wide">{c.in}</td>
+                        <td className="num col-wide">{c.out}</td>
                         <td className="num">
                           {c.mechanicPending > 0 ? <Count $tone="warning">{c.mechanicPending}</Count> : <span className="muted">0</span>}
                         </td>
@@ -400,7 +412,7 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
                         </td>
                         <td className="num muted">{c.canceled}</td>
                         <td className="muted nowrap">{c.last ? formatDateTime(c.last) : '-'}</td>
-                        <td className="num">
+                        <td className="num col-wide">
                           <Icon name="chevronRight" size={16} />
                         </td>
                       </ClickableRow>
@@ -512,9 +524,9 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
                         <th scope="col">등록 일시</th>
                         <th scope="col">문서번호</th>
                         <th scope="col">구분</th>
-                        <th scope="col">서류</th>
+                        <th scope="col" className="col-wide">서류</th>
                         <th scope="col">거래처 / 차량</th>
-                        <th scope="col" className="num">
+                        <th scope="col" className="num col-wide">
                           품목
                         </th>
                         <th scope="col" className="num">
@@ -534,13 +546,18 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
                           }}
                         >
                           <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
-                          <td className="code">{d.docNo}</td>
+                          <td>
+                            <span className="code">{d.docNo}</span>
+                            <span className="narrow-sub">
+                              {d.docType} · {d.itemCount}줄
+                            </span>
+                          </td>
                           <td>
                             <DirectionLabel direction={d.direction} />
                           </td>
-                          <td>{d.docType}</td>
+                          <td className="col-wide">{d.docType}</td>
                           <td>{d.direction === 'IN' ? (d.vendorName ?? '-') : (d.plateNo ?? '-')}</td>
-                          <td className="num">{d.itemCount}</td>
+                          <td className="num col-wide">{d.itemCount}</td>
                           <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
                           <td>
                             <DocStatusBadge status={d.status} />

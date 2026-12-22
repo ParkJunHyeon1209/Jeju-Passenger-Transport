@@ -52,18 +52,30 @@ const What = styled.span`
   align-items: center;
   gap: 8px;
 
+  /* 좁은 화면: 상태 열이 넓어지지 않게 일시는 이 칸 아래로 옮기고(narrow-sub), 넘치면 줄을 바꿈 */
+  ${({ theme }) => theme.breakpoints.tablet} {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
   small {
     font-size: inherit;
     color: ${({ theme }) => theme.colors.textMuted};
   }
 `
 
-/** 하위 줄 맨 아래 오른쪽 끝: 총 건수 + 전체 내역 링크(한 줄 가운데 맞춤) */
-const Foot = styled.span`
-  display: inline-flex;
+/** 하위 줄 맨 아래: 왼쪽 안내, 오른쪽 끝 총 건수 + 전체 내역 링크(한 줄 가운데 맞춤) */
+const Foot = styled.div`
+  display: flex;
   align-items: center;
   gap: 12px;
   color: ${({ theme }) => theme.colors.text};
+  white-space: nowrap;
+
+  .message {
+    margin-right: auto;
+    white-space: normal;
+  }
 
   a {
     display: inline-flex;
@@ -106,7 +118,9 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
           return (
             <Sub key={`adjust-${m.approvedAt}-${i}`}>
               <td />
-              <When>{formatDateTime(m.approvedAt)}</When>
+              <When>
+                <span className="col-wide">{formatDateTime(m.approvedAt)}</span>
+              </When>
               <td colSpan={3}>
                 <What>
                   재고 조정 <AdjustQty value={m.quantity} />
@@ -114,6 +128,7 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
                     {m.reason} · {m.adjustedBy}
                   </small>
                 </What>
+                <span className="narrow-sub">{formatDateTime(m.approvedAt)}</span>
               </td>
               <td className="num muted" title="이 조정까지 반영한 재고">
                 {formatNumber(m.balance)}
@@ -125,13 +140,16 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
         return (
           <Sub key={`${m.documentId}-${i}`}>
             <td />
-            <When>{formatDateTime(m.approvedAt)}</When>
+            <When>
+              <span className="col-wide">{formatDateTime(m.approvedAt)}</span>
+            </When>
             <td>
               <What>
                 <DirectionLabel direction={m.direction} />
                 {(isIn ? m.vendorName : m.plateNo) ?? '-'}
                 <small>{m.docNo}</small>
               </What>
+              <span className="narrow-sub">{formatDateTime(m.approvedAt)}</span>
             </td>
             <td className="num">{isIn && <Move value={m.quantity} isIn />}</td>
             <td className="num">{!isIn && <Move value={m.quantity} isIn={false} />}</td>
@@ -142,15 +160,13 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
           </Sub>
         )
       })}
-      {/* 맨 아래 줄: 불러오는 중·없음 안내(품명~현재고 열) + 오른쪽 끝 건수·링크 */}
+      {/* 맨 아래 줄: 불러오는 중·없음 안내 + 오른쪽 끝 건수·링크. 좁은 화면에서 뒤쪽 열이 숨어도 되게 한 칸으로 합침 */}
       <Sub $last>
         <td />
         <td />
-        <td colSpan={4} className="muted">
-          {message}
-        </td>
-        <td colSpan={trailing} className="num">
+        <td colSpan={4 + trailing}>
           <Foot>
+            <span className="message muted">{message}</span>
             {data && data.totalCount > 0 && <span>총 {formatNumber(data.totalCount)}건</span>}
             <Link to={`/admin/stock/${partId}`} onClick={(e) => e.stopPropagation()}>
               전체 내역 보기

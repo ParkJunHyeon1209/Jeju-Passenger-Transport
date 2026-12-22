@@ -26,6 +26,10 @@ const Tab = styled.button<{ $active: boolean }>`
   ${({ theme }) => theme.typography.body}
   font-weight: ${({ $active }) => ($active ? 700 : 400)};
   white-space: nowrap;
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    padding: 0 10px;
+  }
 `
 
 /** 탭 옆 개수. $alert면 경고색(검토 대기, 부족·음수 재고). 다른 곳의 탭 모양 단추도 이걸 씀 */

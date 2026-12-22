@@ -40,7 +40,7 @@ const Pair = styled.div`
   gap: 16px;
 
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 
@@ -126,7 +126,7 @@ const Todos = styled.ul<{ $count: number }>`
   list-style: none;
 
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `;
 

@@ -120,6 +120,17 @@ const Sample = styled(Table)`
   }
 `
 
+/** 처리 전 목록. 부품종류 고르는 칸은 고정 폭 */
+const PendingTable = styled(Table)`
+  th.kind {
+    width: 240px;
+
+    ${({ theme }) => theme.breakpoints.tablet} {
+      width: 180px;
+    }
+  }
+`
+
 const Notice = styled.p<{ $tone: StatusTone }>`
   margin: 16px 0 0;
   padding: 10px 12px;
@@ -588,7 +599,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
       )}
 
       <TableWrap>
-        <Table>
+        <PendingTable>
           <thead>
             <tr>
               <th scope="col" style={{ width: 36 }}>
@@ -609,8 +620,8 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
               <th scope="col" style={{ textAlign: 'right' }}>
                 나온 횟수
               </th>
-              <th scope="col">AI 제안</th>
-              <th scope="col" style={{ width: 240 }}>
+              <th scope="col" className="col-wide">AI 제안</th>
+              <th scope="col" className="kind">
                 연결할 부품종류
               </th>
               <th scope="col" />
@@ -652,7 +663,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                     </Texts>
                   </td>
                   <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
-                  <td>
+                  <td className="col-wide">
                     {g.suggestedKind ? (
                       <span>{g.suggestedKind}</span>
                     ) : g.suggestedKind === '' ? (
@@ -670,6 +681,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                       block
                       options={(kinds ?? []).map((k) => ({ value: k.id, label: k.name }))}
                     />
+                    {g.suggestedKind && <span className="narrow-sub">AI 제안: {g.suggestedKind}</span>}
                   </td>
                   <td>
                     <RowActions>
@@ -692,7 +704,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
               </tr>
             )}
           </tbody>
-        </Table>
+        </PendingTable>
       </TableWrap>
 
       <ConfirmDialog

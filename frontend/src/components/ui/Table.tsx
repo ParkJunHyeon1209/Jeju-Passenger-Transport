@@ -56,6 +56,34 @@ export const Table = styled.table`
     ${({ theme }) => theme.typography.bodySub}
     white-space: nowrap;
   }
+
+  /*
+   * 좁은 화면(tablet 이하): 덜 중요한 열(.col-wide)을 숨기고,
+   * 그 값은 남은 칸 아래 작은 글자(.narrow-sub)로 옮겨 옆으로 밀지 않고 보게 함
+   */
+  .narrow-sub {
+    display: none;
+  }
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    th,
+    td {
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+
+    .col-wide {
+      display: none;
+    }
+
+    .narrow-sub {
+      display: block;
+      margin-top: 2px;
+      ${({ theme }) => theme.typography.bodySub}
+      font-weight: 400;
+      color: ${({ theme }) => theme.colors.textMuted};
+    }
+  }
 `
 
 export const ClickableRow = styled.tr`

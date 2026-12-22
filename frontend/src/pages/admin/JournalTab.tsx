@@ -22,7 +22,7 @@ const Split = styled.div`
   align-items: start;
 
   ${({ theme }) => theme.breakpoints.tablet} {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 `
 
@@ -82,6 +82,10 @@ const Sheet = styled.article`
   background: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
   color: ${({ theme }) => theme.colors.text};
+
+  ${({ theme }) => theme.breakpoints.tablet} {
+    padding: 16px;
+  }
 `
 
 const SheetHead = styled.header`

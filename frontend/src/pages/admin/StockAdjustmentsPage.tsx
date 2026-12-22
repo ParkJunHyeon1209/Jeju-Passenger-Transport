@@ -5,7 +5,7 @@ import { useStockAdjustmentsQuery } from '@/api/queries'
 import { AdjustQty } from '@/components/domain/Move'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
-import { Input, Label, Toolbar } from '@/components/ui/Field'
+import { Input, Label, Toolbar, ToolbarPresets } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -19,13 +19,6 @@ const Back = styled(Link)`
   margin-bottom: 12px;
   ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textBody};
-`
-
-const Presets = styled.div`
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-right: auto;
 `
 
 const Search = styled.div`
@@ -110,7 +103,7 @@ export function StockAdjustmentsPage() {
       <Card>
         <CardBody>
           <Toolbar>
-            <Presets>
+            <ToolbarPresets>
               {PERIOD_PRESETS.map((p) => {
                 const presetFrom = monthsAgo(p.months)
                 const active = from === presetFrom && to === today
@@ -126,7 +119,7 @@ export function StockAdjustmentsPage() {
                   </Button>
                 )
               })}
-            </Presets>
+            </ToolbarPresets>
             <Label>
               시작일
               <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ from: e.target.value })} />
@@ -183,7 +176,7 @@ export function StockAdjustmentsPage() {
                         차이
                       </th>
                       <th scope="col">사유</th>
-                      <th scope="col">수정한 사람</th>
+                      <th scope="col" className="col-wide">수정한 사람</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -199,7 +192,10 @@ export function StockAdjustmentsPage() {
                           onClick={open}
                           onKeyDown={(e) => e.key === 'Enter' && open()}
                         >
-                          <td className="muted nowrap">{formatDateTime(a.adjustedAt)}</td>
+                          <td className="muted nowrap">
+                            {formatDateTime(a.adjustedAt)}
+                            <span className="narrow-sub">{a.adjustedBy}</span>
+                          </td>
                           <td>
                             <b>{a.partName}</b>
                             <div className="code muted">{a.partCode}</div>
@@ -212,7 +208,7 @@ export function StockAdjustmentsPage() {
                             <AdjustQty value={a.quantity} />
                           </td>
                           <Reason>{a.reason}</Reason>
-                          <td className="nowrap">{a.adjustedBy}</td>
+                          <td className="nowrap col-wide">{a.adjustedBy}</td>
                         </ClickableRow>
                       )
                     })}
