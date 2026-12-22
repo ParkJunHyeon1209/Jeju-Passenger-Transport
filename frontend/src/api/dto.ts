@@ -131,6 +131,17 @@ export interface MechanicDocumentView {
   version: number
   /** 연결된 차량(차종·연식·동력, M-06 차량 카드) */
   vehicle?: VehicleRef | null
+  /** 같은 사진에서 나온 다른 서류(출고 한 장에 차량이 여러 대면 차량마다 나뉨). 없으면 빈 목록 */
+  samePhotoDocs?: SamePhotoDocDto[]
+}
+
+export interface SamePhotoDocDto {
+  id: number
+  docNo: string
+  status: DocStatus
+  rawPlate: string | null
+  vehicle: VehicleRef | null
+  items: MechanicItemView[]
 }
 
 export interface DocumentSummaryDto {

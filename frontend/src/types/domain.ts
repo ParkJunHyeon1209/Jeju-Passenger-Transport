@@ -250,6 +250,20 @@ export interface DocumentDetail extends DocumentSummary {
   rawPlate: string | null
   /** 서류에 적힌 일자 글자 그대로(예: 12/3). 서버가 연도를 붙이거나 읽지 못했을 때 무엇을 읽었는지 보여 줌 */
   rawDocDate: string | null
+  /** 같은 사진에서 나온 다른 서류(출고 한 장에 차량이 여러 대면 차량마다 나뉨, 정비원 화면). 없으면 빈 목록 */
+  samePhotoDocs?: SamePhotoDocument[]
+}
+
+/** 같은 사진에서 나온 다른 차량의 서류(정비원 판독 결과 확인에서 차량마다 넘겨 봄) */
+export interface SamePhotoDocument {
+  id: number
+  docNo: string
+  status: DocStatus
+  rawPlate: string | null
+  vehicleId: number | null
+  plateNo: string | null
+  vehicleLabel: string | null
+  items: DocumentItem[]
 }
 
 /* ---------- 근무조 마감 ---------- */
