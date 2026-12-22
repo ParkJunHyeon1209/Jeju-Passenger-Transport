@@ -1268,7 +1268,7 @@ export const handlers = [
       vehicleTypeIds: number[]
       unit: string
       safetyStock: number
-      openingStock: number
+      openingStock?: number
       lastPrice: number | null
     }
     const code = body.code?.trim() ?? ''
@@ -1378,13 +1378,15 @@ export const handlers = [
     await delay(300)
     const found = partById(Number(params.id))
     if (!found) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
-    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock: number }
-    if (body.openingStock !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0))
+    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number }
+    // 안 보내면 기초재고는 그대로(백엔드와 같음)
+    const opening = body.openingStock ?? found.opening
+    if (opening !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0))
       return fail(409, 'OPENING_LOCKED', '확정된 입출고가 있는 부품은 기초재고를 바꿀 수 없습니다.')
     if (body.name?.trim()) found.partName = body.name.trim()
     if (body.unit?.trim()) found.unit = body.unit.trim()
     found.safetyStock = body.safetyStock
-    found.opening = body.openingStock
+    found.opening = opening
     found.onHand = found.opening + found.confirmedIn - found.confirmedOut
     found.status = stockStatus(found.onHand, found.safetyStock)
     return HttpResponse.json({ id: found.partId })
