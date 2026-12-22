@@ -490,6 +490,12 @@ export const useStocksQuery = (vehicleId?: number) =>
     queryFn: () => api.get<StockRow[]>('/stock', { query: { vehicleId } }).then((list) => list.map(toStockItem)),
   })
 
+/** 승인 직전 재고 확인용: 캐시를 쓰지 않고 지금 재고를 새로 받음 */
+export const useLatestStocksMutation = () =>
+  useMutation({
+    mutationFn: () => api.get<StockRow[]>('/stock').then((list) => list.map(toStockItem)),
+  })
+
 /**
  * 차량마다 맞는 부품 id(재고 현황 차량별 탭). 서버의 차량 조건은 차종·연식뿐이라(동력원은 차종에서),
  * 차종·연식이 같은 차량은 한 대만 물어보고 결과를 같이 씀. 차량 하나 조회와 같은 캐시(keys.stocks)
