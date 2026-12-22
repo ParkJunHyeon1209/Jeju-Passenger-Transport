@@ -14,6 +14,8 @@ public enum AuditAction implements LabeledCode {
     DOC_RESHOOT("반려 문서 다시 촬영"),
     DOC_WITHDRAW("반려 문서 등록 취소"),
     DOC_UPDATE("문서 수정"),
+    /** 사진 한 장에 차량이 여러 대라 차량마다 새로 만든 서류(2026-12-21). 목록에서 "나뉜 서류"만 골라 보게 따로 둔다 */
+    DOC_SPLIT("한 사진에서 나뉨"),
     DOC_REREAD("재판독"),
     DOC_APPROVE("승인"),
     DOC_UNAPPROVE("승인 취소"),

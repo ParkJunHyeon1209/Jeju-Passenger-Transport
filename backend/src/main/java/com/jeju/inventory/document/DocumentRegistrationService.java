@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -147,35 +148,66 @@ public class DocumentRegistrationService {
         return doc;
     }
 
-    /** 정비원 확인: 판독 결과를 사진과 비교해 맞으면 관리팀 검토 대기로 넘긴다. */
+    /**
+     * 정비원 확인: 판독 결과를 사진과 비교해 맞으면 관리팀 검토 대기로 넘긴다.
+     * 같은 사진에서 나온 정비원 확인 대기 서류(차량마다 나뉜 서류, 2026-12-21)도 함께 넘긴다. 정비원은 사진 한 장을 보고
+     * 확인하므로 한 건만 넘기면 나머지가 기한이 지나 "정비원 미확인"으로 넘어가기 때문이다. 이력은 서류마다 남긴다.
+     */
     @Transactional
     public MechanicDocumentView confirm(LoginUser me, Long id) {
         Document doc = loadOwnPending(me, id);
-        if (doc.getReadStatus() == ReadStatus.WAITING || doc.getReadStatus() == ReadStatus.READING) {
-            throw ApiException.conflict("READ_NOT_FINISHED", "판독이 끝난 뒤 확인할 수 있습니다.");
+        List<Document> together = withSamePhotoPending(doc);
+        for (Document d : together) {
+            if (d.getReadStatus() == ReadStatus.WAITING || d.getReadStatus() == ReadStatus.READING) {
+                throw ApiException.conflict("READ_NOT_FINISHED", "판독이 끝난 뒤 확인할 수 있습니다.");
+            }
+            // 다시 찍으라고 한 문서는 읽은 내용이 없으므로 관리팀으로 넘기지 않는다(화면 MechanicDocumentPage와 같은 코드)
+            if (d.isRetakeOpen()) {
+                throw ApiException.conflict("RETAKE_REQUIRED", "AI 판독이 다시 찍기를 요청한 문서입니다. 다시 찍거나 등록을 취소해 주세요.");
+            }
         }
-        // 다시 찍으라고 한 문서는 읽은 내용이 없으므로 관리팀으로 넘기지 않는다(화면 MechanicDocumentPage와 같은 코드)
-        if (doc.isRetakeOpen()) {
-            throw ApiException.conflict("RETAKE_REQUIRED", "AI 판독이 다시 찍기를 요청한 문서입니다. 다시 찍거나 등록을 취소해 주세요.");
+        Instant now = Instant.now(clock);
+        for (Document d : together) {
+            d.confirmByMechanic(now);
+            audit.entry(AuditAction.DOC_MECHANIC_CONFIRM, AuditTarget.DOCUMENT, d.getId())
+                    .label(d.getDocNo()).document(d.getId())
+                    .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.REVIEW_PENDING)
+                    .detail(togetherDetail(doc, d)).by(me.id()).save();
         }
-        doc.confirmByMechanic(Instant.now(clock));
-        audit.entry(AuditAction.DOC_MECHANIC_CONFIRM, AuditTarget.DOCUMENT, doc.getId())
-                .label(doc.getDocNo()).document(doc.getId())
-                .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.REVIEW_PENDING)
-                .by(me.id()).save();
         return queryService.toMechanicView(doc);
     }
 
-    /** 정비원 취소: 잘못 찍은 사진 등. 문서는 지우지 않고 정비원 취소 상태로 남긴다(재고·마감 건수에서 빠짐). */
+    /**
+     * 정비원 취소: 잘못 찍은 사진 등. 문서는 지우지 않고 정비원 취소 상태로 남긴다(재고·마감 건수에서 빠짐).
+     * 같은 사진에서 나온 정비원 확인 대기 서류도 함께 취소한다(사진이 잘못이면 나뉜 서류도 모두 잘못이므로). 이력은 서류마다.
+     */
     @Transactional
     public MechanicDocumentView cancel(LoginUser me, Long id, String reason) {
         Document doc = loadOwnPending(me, id);
-        doc.cancelByMechanic(Instant.now(clock));
-        audit.entry(AuditAction.DOC_MECHANIC_CANCEL, AuditTarget.DOCUMENT, doc.getId())
-                .label(doc.getDocNo()).document(doc.getId())
-                .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
-                .reason(Texts.trimToNull(reason)).by(me.id()).save();
+        Instant now = Instant.now(clock);
+        for (Document d : withSamePhotoPending(doc)) {
+            d.cancelByMechanic(now);
+            audit.entry(AuditAction.DOC_MECHANIC_CANCEL, AuditTarget.DOCUMENT, d.getId())
+                    .label(d.getDocNo()).document(d.getId())
+                    .field("status", DocumentStatus.MECHANIC_PENDING, DocumentStatus.MECHANIC_CANCELLED)
+                    .reason(Texts.trimToNull(reason)).detail(togetherDetail(doc, d)).by(me.id()).save();
+        }
         return queryService.toMechanicView(doc);
+    }
+
+    /** 이 서류와, 같은 사진에서 나온 본인의 정비원 확인 대기 서류(이 서류가 맨 앞) */
+    private List<Document> withSamePhotoPending(Document doc) {
+        List<Document> out = new ArrayList<>(List.of(doc));
+        documentRepository.findByPhoto_IdAndIdNotOrderByIdAsc(doc.getPhoto().getId(), doc.getId()).stream()
+                .filter(d -> d.getStatus() == DocumentStatus.MECHANIC_PENDING
+                        && d.getRegisteredBy().getId().equals(doc.getRegisteredBy().getId()))
+                .forEach(out::add);
+        return out;
+    }
+
+    /** 함께 처리된 서류의 이력에는 정비원이 실제로 누른 서류를 남긴다(누른 서류 자신은 없음) */
+    private static Map<String, Object> togetherDetail(Document pressed, Document d) {
+        return pressed == d ? null : Map.of("같은_사진으로_함께_처리", pressed.getDocNo());
     }
 
     /** 입고·출고를 잘못 눌렀을 때 정비원이 바꾼다. 판독이 끝났으면 코드를 처음부터 다시 정한다. */

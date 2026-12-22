@@ -530,13 +530,15 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     @Test
-    void 출고_서류에_차량이_두_대면_AI에_보내지_않고_나눠_찍게_한다() throws Exception {
+    void 출고_서류에_차량이_두_대인데_AI가_품목의_번호를_나누지_못하면_AI를_부른_뒤_나눠_찍게_한다() throws Exception {
+        // 품목마다 차량번호를 받아 차량마다 서류를 나누게 되어(2026-12-21) AI를 부른 뒤 판단한다.
+        // 기본 AI 답은 품목에 차량번호가 없어 한 차량에 몰리므로 예전처럼 나눠 찍게 한다(SplitByVehicleTest에 나누는 경우)
         googleAnswer.set(google(0.97, "정비일지", "3164", "와이퍼 날", "2EA", "3124", "LED 헤드램프", "1개"));
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
         JsonNode doc = read(mech, "/api/documents/mine/" + id);
         assertThat(doc.get("retakeReason").asText()).isEqualTo(SettingKey.RETAKE_SEVERAL_VEHICLES.defaultValue());
-        assertThat(aiCalls.get()).isZero();
+        assertThat(aiCalls.get()).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM documents WHERE id = %d AND vehicle_id IS NULL".formatted(id)))
                 .isEqualTo(1);
         JsonNode log = aiRaw(id);

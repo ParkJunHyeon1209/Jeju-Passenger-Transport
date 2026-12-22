@@ -41,6 +41,20 @@ class HeaderMatcherTest {
     }
 
     @Test
+    void 끝_2자리만_적힌_번호는_그_번호로_끝나는_차량이_1대여도_연결하지_않는다() {
+        // 2026-12-21 결정: 끝 2자리로 찾으면 "34번차"가 79아3134에 붙는 등 잘못 연결될 위험이 커서 뺐다(차량 미확인으로 둠)
+        for (String read : List.of("74", "74호", "74번", "74번 차", " 74 ")) {
+            assertThat(plate(read)).as(read).isNull();
+        }
+    }
+
+    @Test
+    void 사진_전체_글자에서_차량을_셀_때는_끝_2자리를_쓰지_않는다() {
+        // 수량 14·날짜 24가 3114·3124호로 세어지면 멀쩡한 서류가 다시 찍기에 갇힌다
+        assertThat(found("3174", "14", "24", "09", "64번")).containsExactly("79아3174");
+    }
+
+    @Test
     void 숫자_사이의_l은_1로_보고_찾는다() {
         assertThat(plate("3l09호")).isEqualTo("79아3109");
         assertThat(plate("31l4")).isEqualTo("79아3114");

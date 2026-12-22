@@ -44,7 +44,8 @@ public final class UnitPriceFromAmount {
                         + (rounded ? " (반올림)" : ""));
                 changes.add(change);
             }
-            lines.add(new ReadResult.Line(line.rawName(), line.rawPartNo(), qty, unitPrice, line.amount()));
+            lines.add(new ReadResult.Line(line.rawName(), line.rawPartNo(), qty, unitPrice, line.amount(),
+                    line.rawPlate(), line.newVehicle()));
         }
         return new Filled(new ReadResult(r.docType(), r.vendor(), r.plate(), r.rawDate(), r.outcome(), r.failReason(),
                 lines, r.raw(), r.retakeReason()), changes);

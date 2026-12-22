@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * VLM이 칸을 나눈 결과를 OCR 글자와 맞춰 본다. 글자는 OCR이 읽은 것이 원문이다(2026-12-16 결정).
@@ -16,6 +17,7 @@ import java.util.Map;
  *   <li>일자: OCR에 있는 일자와 월·일(적혀 있으면 연도까지)이 같으면 OCR 글자로 둔다. AI가 없는 연도를 붙였으면 OCR 글자로
  *       되돌아간다. 같은 일자가 OCR에 없으면 비우고 '일부'로 한다(비슷한 다른 날짜로 바꾸지 않음)</li>
  *   <li>수량·단가·금액: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
+ *   <li>품목 줄의 차량번호: OCR 줄에 그대로 있으면 둔다. 없으면 비슷한 글자로 되돌리지 않고 비운다(checkPlate)</li>
  * </ul>
  * 바꾼 것은 모두 changes로 돌려주어 판독 로그(ai_raw)에 남긴다.
  */
@@ -54,9 +56,13 @@ public final class OcrTextGuard {
             BigDecimal unitPrice = checkNumber(at + "단가", line.unitPrice(), allText, changes);
             // 금액은 단가를 계산하는 데 쓰이므로 수량·단가처럼 OCR에 있는 숫자만 믿는다(2026-12-18)
             BigDecimal amount = checkNumber(at + "금액", line.amount(), allText, changes);
+            String rawPlate = checkPlate(at + "차량번호", line.rawPlate(), texts, changes);
             partial |= name.lost() || partNo.lost() || !same(quantity, line.quantity())
-                    || !same(unitPrice, line.unitPrice()) || !same(amount, line.amount());
-            lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount));
+                    || !same(unitPrice, line.unitPrice()) || !same(amount, line.amount())
+                    || !Objects.equals(rawPlate, line.rawPlate());
+            // 번호가 적혀 있었다는 사실(newVehicle)은 그대로 둔다: 믿을 수 없는 번호여도 윗줄 차량에 붙이지 않고 새 "차량 미확인" 서류로
+            lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount, rawPlate,
+                    line.newVehicle()));
         }
 
         ReadResult.Outcome outcome = r.outcome();
@@ -98,6 +104,43 @@ public final class OcrTextGuard {
         }
         changes.add(Map.of("칸", field, "AI", value, "처리", "OCR에 비슷한 글자 없음"));
         return new Fixed(null, true);
+    }
+
+    /**
+     * 품목 줄의 차량번호는 OCR 줄에 그 글자가 그대로 있을 때만 믿는다. 비슷한 글자로 되돌리지 않는다(fixText를 쓰지 않음):
+     * AI가 "30%"를 "3097"로 고쳐 쓰면 가장 비슷한 OCR 글자 "3099"로 되돌아가 다른 차량의 서류에 부품이 들어가기 때문이다(2026-12-21).
+     * 번호 앞뒤에 숫자가 이어지면 다른 숫자다("모터 103899" 안의 99는 99호 차가 아니다). 없으면 null이고 changes에 남긴다.
+     */
+    private static String checkPlate(String field, String value, List<String> texts,
+                                     List<Map<String, String>> changes) {
+        if (value == null) {
+            return null;
+        }
+        String v = squash(value);
+        for (String t : texts) {
+            if (containsAlone(squash(t), v)) {
+                return value;
+            }
+        }
+        changes.add(Map.of("칸", field, "AI", value, "처리", "OCR에 없는 번호라 차량 미확인"));
+        return null;
+    }
+
+    /** text 안에 v가 있고, 그 앞뒤가 숫자로 이어지지 않는 자리가 한 군데라도 있는지 */
+    private static boolean containsAlone(String text, String v) {
+        if (v.isEmpty()) {
+            return false;
+        }
+        for (int at = text.indexOf(v); at >= 0; at = text.indexOf(v, at + 1)) {
+            int end = at + v.length();
+            boolean digitBefore = Character.isDigit(v.charAt(0)) && at > 0 && Character.isDigit(text.charAt(at - 1));
+            boolean digitAfter = Character.isDigit(v.charAt(v.length() - 1)) && end < text.length()
+                    && Character.isDigit(text.charAt(end));
+            if (!digitBefore && !digitAfter) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 줄을 이어서 찾는다: 인쇄 양식은 "2026년", "12월", "3일"이 따로 읽히기도 한다. */
