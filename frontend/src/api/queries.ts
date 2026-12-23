@@ -762,18 +762,38 @@ export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
   | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
-  | { type: 'vendors'; id: number; name: string }
+  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[] }
 
 const invalidateMaster = (client: QueryClient) => {
   client.invalidateQueries({ queryKey: ['master'] })
   client.invalidateQueries({ queryKey: ['stocks'] })
 }
 
+/**
+ * 거래처 이름과 다른 표기를 함께 저장. 표기는 한 번에 바꾸는 API가 없어 추가·삭제를 하나씩 보냄.
+ * 이름을 바꾸면 서버가 옛 이름을 표기로 남기므로, 이름 저장 응답의 표기를 기준으로 비교함.
+ * 중간에 실패해도 다시 저장하면 남은 것만 보냄.
+ */
+async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<MasterUpdate, { type: 'vendors' }>) {
+  const saved = await api.put<VendorView>(`/master/vendors/${id}`, { name })
+  for (const alias of new Set(aliases)) {
+    if (!saved.aliases.some((a) => a.alias === alias)) await api.post<VendorView>(`/master/vendors/${id}/aliases`, { alias })
+  }
+  for (const a of saved.aliases) {
+    if (removedAliasIds.includes(a.id) && !aliases.includes(a.alias)) await api.delete<VendorView>(`/master/vendors/aliases/${a.id}`)
+  }
+}
+
 export function useUpdateMasterMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ type, id, ...body }: MasterUpdate) => api.put<unknown>(`/master/${type}/${id}`, body),
-    onSuccess: () => invalidateMaster(client),
+    mutationFn: async (update: MasterUpdate): Promise<unknown> => {
+      if (update.type === 'vendors') return updateVendor(update)
+      const { type, id, ...body } = update
+      return api.put<unknown>(`/master/${type}/${id}`, body)
+    },
+    // 거래처는 일부만 저장된 채 실패할 수 있어 실패해도 목록을 다시 받음
+    onSettled: () => invalidateMaster(client),
   })
 }
 
