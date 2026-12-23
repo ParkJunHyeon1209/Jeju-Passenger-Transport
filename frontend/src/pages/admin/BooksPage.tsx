@@ -18,9 +18,19 @@ import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { formatNumber, formatWon, toYmd } from '@/lib/format'
-import { buildJournal, journalCsv, journalForVehicle } from '@/lib/journal'
-import { buildLedger, ledgerCsv } from '@/lib/ledger'
-import { documentsCsv } from '@/lib/documents'
+import { DOCUMENT_FILTER, DOCUMENT_KIND_LABEL, documentsCsv, filterDocuments } from '@/lib/documents'
+import {
+  ALL_DAYS,
+  buildJournal,
+  formatJournalDate,
+  journalAllCsv,
+  journalDayCsv,
+  journalForVehicle,
+  pickJournalDays,
+  vehicleJournalCsv,
+} from '@/lib/journal'
+import { buildLedger, filterLedgerRows, LEDGER_FILTER, ledgerCsv } from '@/lib/ledger'
+import { settlementCsv, settlementSummary } from '@/lib/settlement'
 import { DocumentsReport, DocumentsTab } from '@/pages/admin/DocumentsTab'
 import { JournalReport, JournalTab, VehicleJournalReport, VehicleJournalSheet } from '@/pages/admin/JournalTab'
 import { LedgerReport, LedgerTab } from '@/pages/admin/LedgerTab'
@@ -250,6 +260,15 @@ const TAB_LABEL: Record<Tab, string> = {
   documents: '증빙 문서',
 }
 
+/** 지금 탭에 보이는 내용 */
+interface BookView {
+  /** 내려받기·인쇄(PDF) 파일 이름. 확장자 없음 */
+  name: string
+  csv: () => string
+  /** 내려받은 뒤 알림 */
+  message: string
+}
+
 /** YYYY-MM */
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -288,7 +307,8 @@ const withParams = (values: Record<string, string | null>) => (prev: URLSearchPa
  * - 기간은 월 단위가 기본(?month=2026-11). '기간 직접 지정'을 켜면 ?from=&to=
  * - 월 결산: 표준코드·거래처별 집계 / 차량별 정비일지: 차량 하나의 출고 기록(?vehicle=) / 증빙 문서: 승인 문서 목록
  * - 입출고 대장: 승인 입고 품목 한 줄씩, 출고를 선입선출로 붙임(lib/ledger). CSV·A4 가로 인쇄
- * - 정비일지 일자별: 하루 1장 양식(?day=). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄(하루 한 장)
+ * - 정비일지 일자별: 하루 1장 양식(?day=, 전체는 ?day=all). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄(하루 한 장)
+ * - 내려받기('엑셀')와 인쇄는 탭마다 화면에 보이는 내용만(고른 날·차량, 찾기·거르기). 대장의 열은 고른 보기와 상관없이 모두. 서버의 7시트 파일은 월 결산의 '전체 장부'
  * 결산 API는 차량을 받지 않아서, 차량별 부품은 그 차량 정비일지 상세를 모아 화면에서 더함.
  */
 export function BooksPage() {
@@ -308,6 +328,16 @@ export function BooksPage() {
   const { data, isPending, error, refetch } = useSettlementQuery(from, to)
   const { data: vehicles } = useVehiclesQuery()
   const [exporting, setExporting] = useState(false)
+  // 찾기·거르기 조건. 화면에 보이는 그대로 내려받으려고 탭이 아니라 여기서 들고 있음
+  const [ledgerFilter, setLedgerFilter] = useState(LEDGER_FILTER)
+  const [documentFilter, setDocumentFilter] = useState(DOCUMENT_FILTER)
+  // 다른 탭으로 가면(탭·메뉴·뒤로 가기) 조건을 처음으로
+  const [filterTab, setFilterTab] = useState(tab)
+  if (filterTab !== tab) {
+    setFilterTab(tab)
+    setLedgerFilter(LEDGER_FILTER)
+    setDocumentFilter(DOCUMENT_FILTER)
+  }
 
   // 고른 날(day)은 일자별, 고른 차량(vehicle)은 차량별 탭에서만 의미가 있으므로 다른 탭으로 가면 주소에서 뺌
   const setTab = (v: Tab) =>
@@ -319,9 +349,9 @@ export function BooksPage() {
       }),
       { replace: true },
     )
-  // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌
+  // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌('전체'는 그대로)
   const setMonth = (m: string) =>
-    setParams(withParams({ month: m === thisMonth() ? null : m, day: null }), { replace: true })
+    setParams(withParams({ month: m === thisMonth() ? null : m, day: params.get('day') === ALL_DAYS ? ALL_DAYS : null }), { replace: true })
   const openCustom = () => setParams(withParams({ from, to }), { replace: true })
   const closeCustom = () =>
     // 직접 지정을 끄면 시작일이 든 달로 돌아감
@@ -358,53 +388,80 @@ export function BooksPage() {
   const day = params.get('day') ?? ''
 
   /** 화면에서 만든 CSV(엑셀로 열림) 내려받기 */
-  const saveCsv = (csv: string, fileName: string, message: string) => {
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const saveCsv = ({ csv, name, message }: BookView) => {
+    const url = URL.createObjectURL(new Blob([csv()], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = fileName
+    a.download = `${name}.csv`
     a.click()
     URL.revokeObjectURL(url)
     toast(message, 'success')
   }
 
-  /** 입출고 대장: 서버 엑셀에 대장 시트가 없어서 화면 계산 그대로 CSV(엑셀로 열림)로 내려받음 */
-  const exportLedger = () => {
-    if (!ledger.data) return
-    saveCsv(ledgerCsv(ledger.data), `입출고대장_${from}_${to}.csv`, `${periodLabel} 입출고 대장을 내려받았습니다.`)
-  }
+  const journalDays = journal && pickJournalDays(journal, day)
+  const ledgerRows = useMemo(() => filterLedgerRows(ledger.data?.rows ?? [], ledgerFilter), [ledger.data, ledgerFilter])
+  const documentRows = useMemo(() => filterDocuments(data?.documents ?? [], documentFilter), [data, documentFilter])
 
-  /** 정비일지: 기간 안 모든 기록일(한 줄 = 출고 품목 한 줄) */
-  const exportJournal = () => {
-    if (!journal) return
-    saveCsv(journalCsv(journal), `정비일지_${from}_${to}.csv`, `${periodLabel} 정비일지를 내려받았습니다.`)
-  }
+  /** 탭마다 화면에 보이는 내용. 내려받기와 인쇄가 같이 씀. 보이는 내용이 없으면 undefined */
+  const view = ((): BookView | undefined => {
+    if (!data) return undefined
+    const period = `${from}_${to}`
+    /** 찾기·거르기로 일부만 담긴 파일을 이름으로 알 수 있게 함 */
+    const found = (part: boolean) => (part ? '_찾은결과' : '')
+    if (tab === 'summary')
+      return {
+        name: `월결산_${period}`,
+        csv: () => settlementCsv(data, periodLabel),
+        message: `${periodLabel} 월 결산을 내려받았습니다.`,
+      }
+    if (tab === 'ledger') {
+      const result = ledger.data
+      // 대장 줄이 없고 재고 조정만 있는 기간도 내려받을 수 있음
+      if (!result || (ledgerRows.length === 0 && (result.rows.length > 0 || result.adjustments.length === 0))) return undefined
+      return {
+        name: `입출고대장_${period}${found(ledgerRows.length !== result.rows.length)}`,
+        csv: () => ledgerCsv(result, ledgerFilter),
+        message: `${periodLabel} 입출고 대장 ${formatNumber(ledgerRows.length)}건을 내려받았습니다.`,
+      }
+    }
+    if (tab === 'daily') {
+      if (!journalDays?.length) return undefined
+      if (day === ALL_DAYS)
+        return {
+          name: `정비일지_${period}`,
+          csv: () => journalAllCsv(journalDays),
+          message: `${periodLabel} 정비일지 ${journalDays.length}일 치를 내려받았습니다.`,
+        }
+      const [journalDay] = journalDays
+      return {
+        name: `정비일지_${journalDay.day}`,
+        csv: () => journalDayCsv(journalDay),
+        message: `${formatJournalDate(journalDay.day)} 정비일지를 내려받았습니다.`,
+      }
+    }
+    if (tab === 'vehicle')
+      return vehicleJournal?.length
+        ? {
+            name: `차량별정비일지_${plate}_${period}`,
+            csv: () => vehicleJournalCsv(vehicleJournal, plate, vehicleType ?? '-', periodLabel),
+            message: `${plate} ${periodLabel} 정비일지를 내려받았습니다.`,
+          }
+        : undefined
+    if (documentRows.length === 0) return undefined
+    const kind = documentFilter.kind === 'ALL' ? '' : `_${DOCUMENT_KIND_LABEL[documentFilter.kind]}`
+    return {
+      name: `증빙문서${kind}_${period}${found(!!documentFilter.query.trim())}`,
+      csv: () => documentsCsv(data.documents, documentFilter),
+      message: `${periodLabel} 증빙 문서 ${formatNumber(documentRows.length)}건을 내려받았습니다.`,
+    }
+  })()
 
-  const exportDocuments = () => {
-    if (!data) return
-    saveCsv(documentsCsv(data.documents), `증빙문서_${from}_${to}.csv`, `${periodLabel} 증빙 문서 목록을 내려받았습니다.`)
-  }
-
-  const exportVehicleJournal = () => {
-    if (!vehicleJournal) return
-    saveCsv(
-      journalCsv(vehicleJournal),
-      `차량별정비일지_${plate}_${from}_${to}.csv`,
-      `${plate} ${periodLabel} 정비일지를 내려받았습니다.`,
-    )
-  }
-
-  /** 서버는 기간만 받음. 차량 탭에서 내려받아도 파일에는 전체 차량이 담김 */
-  const exportExcel = async () => {
+  /** 전체 장부: 서버가 만드는 7시트 엑셀(품목·사진 주소·수정이력 포함) */
+  const exportWorkbook = async () => {
     setExporting(true)
     try {
       await downloadSettlementExcel(from, to)
-      toast(
-        tab === 'vehicle' && plate
-          ? `${periodLabel} 장부를 내려받았습니다. 파일에는 모든 차량이 담깁니다.`
-          : `${periodLabel} 장부를 내려받았습니다.`,
-        'success',
-      )
+      toast(`${periodLabel} 전체 장부를 내려받았습니다.`, 'success')
     } catch (e) {
       toast(errorMessage(e), 'danger')
     } finally {
@@ -413,24 +470,15 @@ export function BooksPage() {
   }
 
   /**
-   * 인쇄: 결산서(인쇄용 화면)를 그린 뒤 브라우저 인쇄 창을 엶 → 'PDF로 저장'.
-   * 차량 탭에서 차량을 골랐으면 그 차량 결산서. 저장 파일 이름은 문서 제목을 따르므로 잠깐 바꿈
+   * 인쇄: 화면에 보이는 내용을 인쇄 양식으로 그린 뒤 브라우저 인쇄 창을 엶 → 'PDF로 저장'.
+   * 저장 파일 이름은 문서 제목을 따르므로 잠깐 바꿈
    */
-  const printVehicle = tab === 'vehicle' && !!plate
   const [printing, setPrinting] = useState(false)
+  const printName = view?.name
   useEffect(() => {
     if (!printing) return
     const title = document.title
-    document.title =
-      tab === 'ledger'
-        ? `입출고대장_${from}_${to}`
-        : tab === 'daily'
-          ? `정비일지_${from}_${to}`
-          : printVehicle
-            ? `차량별정비일지_${plate}_${from}_${to}`
-            : tab === 'documents'
-              ? `증빙문서_${from}_${to}`
-              : `장부_${from}_${to}`
+    if (printName) document.title = printName
     // 결산서가 그려진 뒤(이 effect 다음 틱) 인쇄 창. print()는 창을 닫을 때까지 기다림
     const timer = window.setTimeout(() => {
       window.print()
@@ -441,21 +489,7 @@ export function BooksPage() {
       window.clearTimeout(timer)
       document.title = title
     }
-  }, [printing, from, to, plate, printVehicle, tab])
-
-  // 차량을 고르지 않은 차량 탭, 내용이 없는 대장·일지는 인쇄할 것이 없음
-  const ledgerReady = !!ledger.data && (ledger.data.rows.length > 0 || ledger.data.adjustments.length > 0)
-  const journalReady = !!journal && journal.length > 0
-  const vehicleReady = !!vehicleJournal && vehicleJournal.length > 0
-  const printable =
-    tab === 'summary' ||
-    tab === 'documents' ||
-    (printVehicle && vehicleReady) ||
-    (tab === 'ledger' && ledgerReady) ||
-    (tab === 'daily' && journalReady)
-  const canPrint = printable && !!data
-  const canExport =
-    tab === 'ledger' ? ledgerReady : tab === 'daily' ? journalReady : tab === 'vehicle' && plate ? vehicleReady : true
+  }, [printing, printName])
 
   return (
     <>
@@ -463,25 +497,20 @@ export function BooksPage() {
         title="장부"
         actions={
           <>
-            <Button
-              icon="download"
-              loading={exporting}
-              disabled={!canExport}
-              onClick={
-                tab === 'ledger'
-                  ? exportLedger
-                  : tab === 'daily'
-                    ? exportJournal
-                    : tab === 'vehicle' && plate
-                      ? exportVehicleJournal
-                      : tab === 'documents'
-                        ? exportDocuments
-                        : exportExcel
-              }
-            >
+            {tab === 'summary' && (
+              <Button
+                icon="download"
+                loading={exporting}
+                title="품목·사진 주소·수정이력까지 담긴 엑셀(시트 7개)"
+                onClick={exportWorkbook}
+              >
+                전체 장부
+              </Button>
+            )}
+            <Button icon="download" disabled={!view} title="화면에 보이는 내용만 내려받습니다" onClick={() => view && saveCsv(view)}>
               엑셀
             </Button>
-            <Button icon="printer" disabled={!canPrint} onClick={() => setPrinting(true)}>
+            <Button icon="printer" disabled={!view} onClick={() => setPrinting(true)}>
               인쇄
             </Button>
           </>
@@ -564,6 +593,8 @@ export function BooksPage() {
           error={ledger.error}
           documentCount={data.documents.length}
           periodLabel={periodLabel}
+          filter={ledgerFilter}
+          onFilterChange={setLedgerFilter}
         />
       ) : tab === 'daily' ? (
         <JournalTab
@@ -621,15 +652,24 @@ export function BooksPage() {
           )}
         </Split>
       ) : (
-        <DocumentsTab documents={data.documents} periodLabel={periodLabel} />
+        <DocumentsTab
+          documents={data.documents}
+          periodLabel={periodLabel}
+          filter={documentFilter}
+          onFilterChange={setDocumentFilter}
+        />
       )}
 
-      {printing && tab === 'ledger' && ledger.data && <LedgerReport ledger={ledger.data} periodLabel={periodLabel} />}
-      {printing && tab === 'daily' && journal && <JournalReport days={journal} />}
-      {printing && printVehicle && vehicleJournal && (
+      {printing && tab === 'ledger' && ledger.data && (
+        <LedgerReport ledger={ledger.data} periodLabel={periodLabel} filter={ledgerFilter} />
+      )}
+      {printing && tab === 'daily' && journalDays && <JournalReport days={journalDays} />}
+      {printing && tab === 'vehicle' && vehicleJournal && (
         <VehicleJournalReport days={vehicleJournal} plateNo={plate} vehicle={vehicleInfo} periodLabel={periodLabel} />
       )}
-      {printing && data && tab === 'documents' && <DocumentsReport documents={data.documents} periodLabel={periodLabel} />}
+      {printing && data && tab === 'documents' && (
+        <DocumentsReport documents={data.documents} periodLabel={periodLabel} filter={documentFilter} />
+      )}
       {printing && data && tab === 'summary' && (
         <SettlementReport from={from} to={to} data={data} />
       )}
@@ -649,10 +689,7 @@ export function SettlementRedirect() {
 /* ---------- 월 결산 ---------- */
 
 function SummaryTab({ data }: { data: SettlementData }) {
-  const inQty = data.rows.reduce((s, r) => s + r.inQty, 0)
-  const outQty = data.rows.reduce((s, r) => s + r.outQty, 0)
-  /** 재고 조정이 있는 기간에만 조정 열을 보임(시작 + 입고 − 출고 + 조정 = 끝) */
-  const hasAdjusted = data.rows.some((r) => r.adjustedQty !== 0)
+  const { inQty, outQty, hasAdjusted } = settlementSummary(data)
   return (
     <>
       <Tiles>

@@ -60,13 +60,125 @@ describe('내려받기', () => {
     })
   })
 
-  it('입출고 대장을 화면에서 계산한 그대로 CSV로 받는다', async () => {
+  const lines = async () => (await file!.blob.text()).trimEnd().split('\r\n')
+
+  it('월 결산은 화면의 합계와 두 표만 받는다', async () => {
+    await openPage('/admin/books', ADMIN)
+    await screen.findByRole('table', { name: '거래처별 입고 금액' })
+    await click('엑셀')
+    expect(file!.name).toBe('월결산_2026-12-01_2026-12-31.csv')
+    const csv = await lines()
+    expect(csv).toContain('표준코드별 입출고')
+    // 거래처 4곳이 맨 아래에 있음
+    expect(csv.length - csv.indexOf('거래처,문서,금액(원)') - 1).toBe(4)
+  })
+
+  it('입출고 대장은 고른 보기와 상관없이 모든 열을 받고, 맞는 줄이 없으면 받을 수 없다', async () => {
     await openPage('/admin/books?tab=ledger', ADMIN)
     await screen.findByRole('table', { name: /입출고 대장/ })
+    await click('금액')
     await click('엑셀')
-    expect(await screen.findByText('2026년 12월 입출고 대장을 내려받았습니다.')).toBeInTheDocument()
     expect(file!.name).toBe('입출고대장_2026-12-01_2026-12-31.csv')
-    expect(file!.blob.size).toBeGreaterThan(1000)
+    expect((await lines())[0]).toMatch(/재고량,적힌 단가.*재고액\(원\),차량번호,사용일자,입고 문서,출고 문서$/)
+    await userEvent.type(screen.getByRole('searchbox', { name: '대장 찾기' }), '없는품목')
+    expect(await button('엑셀')).toBeDisabled()
+  })
+
+  it('일자별 정비일지는 고른 하루만 받는다', async () => {
+    await openPage('/admin/books?tab=daily', ADMIN)
+    await userEvent.click(await button(/12월 9일 \(수\)/))
+    await click('엑셀')
+    expect(file!.name).toBe('정비일지_2026-12-09.csv')
+    expect((await lines())[0]).toContain('2026년 12월 9일 수요일')
+  })
+
+  it("일자별 정비일지에서 '전체'를 고르면 기간 안 모든 날을 받는다", async () => {
+    await openPage('/admin/books?tab=daily', ADMIN)
+    await click(/^전체 ?\d+일$/)
+    expect(new URLSearchParams(currentUrl().split('?')[1]).get('day')).toBe('all')
+    expect(await screen.findByText('2026년 12월 9일 수요일')).toBeInTheDocument()
+    expect(screen.getByText('2026년 12월 10일 목요일')).toBeInTheDocument()
+    await click('엑셀')
+    expect(file!.name).toBe('정비일지_2026-12-01_2026-12-31.csv')
+    const csv = await lines()
+    expect(csv.some((l) => l.startsWith('2026-12-09,'))).toBe(true)
+    expect(csv.some((l) => l.startsWith('2026-12-10,'))).toBe(true)
+  })
+
+  it('차량별 정비일지는 차량을 골라야 받을 수 있다', async () => {
+    await openPage('/admin/books?tab=vehicle', ADMIN)
+    await screen.findByText(/목록에서 차량을 고르면/)
+    expect(await button('엑셀')).toBeDisabled()
+    await userEvent.click(await button(/제주70자1234/))
+    await waitFor(async () => expect(await button('엑셀')).toBeEnabled())
+    await click('엑셀')
+    expect(file!.name).toBe('차량별정비일지_제주70자1234_2026-12-01_2026-12-31.csv')
+  })
+
+  it('증빙 문서는 고른 구분만 받는다', async () => {
+    await openPage('/admin/books?tab=documents', ADMIN)
+    await click(/^입고 ?19$/)
+    await click('엑셀')
+    expect(file!.name).toBe('증빙문서_입고_2026-12-01_2026-12-31.csv')
+    const csv = await lines()
+    // 머리줄 + 19건 + 합계
+    expect(csv).toHaveLength(21)
+    expect(csv.some((l) => l.includes(',출고,'))).toBe(false)
+  })
+})
+
+describe('인쇄', () => {
+  /** 인쇄 창이 열린 순간의 제목(PDF 파일 이름)과 인쇄 양식의 글 */
+  let printed: { title: string; text: string } | null
+  beforeEach(() => {
+    printed = null
+    window.print = () => {
+      const report = document.querySelector('.ledger-report, .journal-report, .documents-report')
+      printed = { title: document.title, text: report?.textContent ?? '' }
+    }
+  })
+  const print = async () => {
+    await click('인쇄')
+    await waitFor(() => expect(printed).not.toBeNull())
+    return printed!
+  }
+
+  it('입출고 대장은 고른 보기와 상관없이 수량·금액·사용처가 모두 나온다', async () => {
+    await openPage('/admin/books?tab=ledger', ADMIN)
+    await screen.findByRole('table', { name: /입출고 대장/ })
+    await click('사용처')
+    const { title, text } = await print()
+    expect(title).toBe('입출고대장_2026-12-01_2026-12-31')
+    for (const label of ['재고량', '재고액', '사용일자']) expect(text).toContain(label)
+    expect(text.split('출고량')).toHaveLength(2)
+  })
+
+  it('일자별 정비일지는 고른 하루만 나온다', async () => {
+    await openPage('/admin/books?tab=daily', ADMIN)
+    await userEvent.click(await button(/12월 9일 \(수\)/))
+    const { title, text } = await print()
+    expect(title).toBe('정비일지_2026-12-09')
+    expect(text).toContain('12월 9일')
+    expect(text).not.toContain('12월 10일')
+  })
+
+  it("일자별 정비일지 '전체'는 하루 한 장씩 나온다", async () => {
+    await openPage('/admin/books?tab=daily&day=all', ADMIN)
+    const days = (await screen.findAllByRole('article')).length
+    const { title, text } = await print()
+    expect(title).toBe('정비일지_2026-12-01_2026-12-31')
+    expect(days).toBeGreaterThan(1)
+    expect(text.split('자동차 정비일지')).toHaveLength(days + 1)
+  })
+
+  it('증빙 문서는 찾은 문서만 나오고, 없으면 인쇄할 수 없다', async () => {
+    await openPage('/admin/books?tab=documents', ADMIN)
+    await click(/^입고 ?19$/)
+    const { text } = await print()
+    expect(text).toContain('승인 문서 19건 · 입고')
+    expect(text).toContain('찾은 결과 합계')
+    await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 찾기' }), '없는문서')
+    expect(await button('인쇄')).toBeDisabled()
   })
 })
 

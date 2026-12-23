@@ -7,14 +7,14 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { formatJournalDate, formatShortDate, type JournalDay, type JournalLine } from '@/lib/journal'
+import { ALL_DAYS, formatJournalDate, formatShortDate, type JournalDay, type JournalLine, pickJournalDays } from '@/lib/journal'
 import { shortPlate } from '@/lib/ledger'
 import { thinScrollbar } from '@/styles/scrollbar'
 import { POWERTRAIN_LABEL, type Vehicle } from '@/types/domain'
 
 /* ---------- 화면 ---------- */
 
-/** 왼쪽 날짜 목록, 오른쪽 그날 정비일지 한 장 */
+/** 왼쪽 날짜 목록, 오른쪽 그날 정비일지 한 장('전체'면 날마다 한 장씩 이어서) */
 const Split = styled.div`
   display: grid;
   grid-template-columns: 168px minmax(0, 1fr);
@@ -70,6 +70,13 @@ const DayButton = styled.button<{ $active: boolean }>`
     color: ${({ theme }) => theme.colors.text};
     white-space: nowrap;
   }
+`
+
+const Sheets = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
 `
 
 const Sheet = styled.article`
@@ -306,7 +313,7 @@ interface JournalTabProps {
   /** 기간 안 승인 출고 문서 수 */
   outCount: number
   periodLabel: string
-  /** 고른 날(YYYY-MM-DD). 없거나 기록 없는 날이면 마지막 기록일 */
+  /** 고른 날(YYYY-MM-DD) 또는 '전체'(ALL_DAYS). 없거나 기록 없는 날이면 마지막 기록일 */
   value: string
   onChange: (day: string) => void
 }
@@ -332,12 +339,19 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
       </Card>
     )
 
-  const current = days.find((d) => d.day === value) ?? days[days.length - 1]
-  const at = days.indexOf(current)
+  const all = value === ALL_DAYS
+  const picked = pickJournalDays(days, value)
+  const current = all ? undefined : picked[0]
+  const at = current ? days.indexOf(current) : -1
 
   return (
     <Split>
       <DayList aria-label="정비일지 날짜">
+        <li>
+          <DayButton type="button" $active={all} aria-current={all ? 'true' : undefined} onClick={() => onChange(ALL_DAYS)}>
+            전체<span>{days.length}일</span>
+          </DayButton>
+        </li>
         {days.map((d) => {
           const [y, m, dd] = d.day.split('-').map(Number)
           const week = WEEK[new Date(y, m - 1, dd).getDay()]
@@ -356,34 +370,43 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
         })}
       </DayList>
 
-      <JournalSheet
-        day={current}
-        nav={
-          <nav aria-label="날짜 이동">
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="chevronLeft"
-              aria-label="이전 기록일"
-              disabled={at <= 0}
-              onClick={() => onChange(days[at - 1].day)}
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="chevronRight"
-              aria-label="다음 기록일"
-              disabled={at >= days.length - 1}
-              onClick={() => onChange(days[at + 1].day)}
-            />
-          </nav>
-        }
-      />
+      {all && (
+        <Sheets>
+          {picked.map((d) => (
+            <JournalSheet key={d.day} day={d} />
+          ))}
+        </Sheets>
+      )}
+      {current && (
+        <JournalSheet
+          day={current}
+          nav={
+            <nav aria-label="날짜 이동">
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="chevronLeft"
+                aria-label="이전 기록일"
+                disabled={at <= 0}
+                onClick={() => onChange(days[at - 1].day)}
+              />
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="chevronRight"
+                aria-label="다음 기록일"
+                disabled={at >= days.length - 1}
+                onClick={() => onChange(days[at + 1].day)}
+              />
+            </nav>
+          }
+        />
+      )}
     </Split>
   )
 }
 
-function JournalSheet({ day, nav }: { day: JournalDay; nav: ReactNode }) {
+function JournalSheet({ day, nav }: { day: JournalDay; nav?: ReactNode }) {
   return (
     <Sheet aria-label={`${formatJournalDate(day.day)} 정비일지`}>
       <SheetHead>
@@ -695,7 +718,7 @@ const Paper = styled.section`
   }
 `
 
-/** 기간 안 기록일을 하루 한 장씩(현장 정비일지처럼) */
+/** 화면에 펼친 날을 하루 한 장씩(현장 정비일지 양식) */
 export function JournalReport({ days }: { days: JournalDay[] }) {
   return createPortal(
     <div className="journal-report">

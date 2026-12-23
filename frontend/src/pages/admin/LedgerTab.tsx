@@ -1,6 +1,6 @@
 import { css, Global } from "@emotion/react";
 import styled from "@emotion/styled";
-import { Fragment, type ReactNode, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { AdjustQty } from "@/components/domain/Move";
@@ -12,15 +12,20 @@ import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
 import { Table, TableWrap } from "@/components/ui/Table";
 import { formatNumber, formatWon } from "@/lib/format";
 import {
+  filterLedgerRows,
   formatInDay,
   formatPlates,
   formatUseDays,
   formatVatKind,
-  groupLedgerRows,
+  LEDGER_PRINT_COLUMNS,
+  LEDGER_VIEW_LABEL,
+  type LedgerFilter,
   type LedgerResult,
   type LedgerRow,
+  type LedgerView,
   ledgerTotals,
   outDocuments,
+  visibleLedgerGroups,
 } from "@/lib/ledger";
 import { thinScrollbar } from "@/styles/scrollbar";
 import type { SettlementAdjustment } from "@/types/domain";
@@ -115,15 +120,6 @@ const Scroll = styled.div`
   ${thinScrollbar}
 `;
 
-/** 가로로 넘치지 않게 열을 셋으로 나눠 봄. 인쇄·CSV는 현장 대장의 모든 칸 */
-type View = "qty" | "price" | "use";
-
-const VIEW_LABEL: Record<View, string> = {
-  qty: "수량",
-  price: "금액",
-  use: "사용처",
-};
-
 interface Column {
   key: string;
   label: string;
@@ -194,7 +190,8 @@ const OUT_COLUMN: Column = {
 /** 수량 보기는 칸이 적어, 남는 폭을 품명과 나눠 숫자가 오른쪽에 몰리지 않게 함 */
 const QTY_WIDTH = "minmax(72px, 0.4fr)";
 
-const VIEW_COLUMNS: Record<View, Column[]> = {
+/** 가로로 넘치지 않게 열을 셋으로 나눠 봄. 열을 바꾸면 내려받기·인쇄(lib/ledger의 LEDGER_COLUMNS, 셋을 한 표에 모두)도 맞춤 */
+const VIEW_COLUMNS: Record<LedgerView, Column[]> = {
   qty: [
     {
       key: "carried",
@@ -568,6 +565,9 @@ interface LedgerTabProps {
   error: unknown;
   documentCount: number;
   periodLabel: string;
+  /** 보기·찾기 조건. 내려받기도 같은 조건을 써서 장부 화면이 들고 있음 */
+  filter: LedgerFilter;
+  onFilterChange: (filter: LedgerFilter) => void;
 }
 
 /** 장부 > 입출고 대장 */
@@ -577,35 +577,14 @@ export function LedgerTab({
   error,
   documentCount,
   periodLabel,
+  filter,
+  onFilterChange,
 }: LedgerTabProps) {
-  const [query, setQuery] = useState("");
-  const [stockOnly, setStockOnly] = useState(false);
-  const [view, setView] = useState<View>("qty");
-
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const has = (values: (string | null)[]) =>
-      values.some((v) => v?.toLowerCase().includes(q));
-    const all = ledger?.rows ?? [];
-    // 서류 이름(별칭)으로 찾아도 이어진 부품의 줄이 모두 나오게 함
-    const codes = new Set(
-      all.filter((r) => has([r.name, r.rawName])).map((r) => r.partCode),
-    );
-    return all.filter(
-      (r) =>
-        (!stockOnly || r.stockQty > 0) &&
-        ((r.partCode && codes.has(r.partCode)) ||
-          has([
-            r.vendorName,
-            r.partNo,
-            r.name,
-            r.partCode,
-            formatPlates(r.uses),
-            r.docNo,
-            ...r.uses.map((u) => u.docNo),
-          ])),
-    );
-  }, [ledger, query, stockOnly]);
+  const { view, query, stockOnly } = filter;
+  const rows = useMemo(
+    () => filterLedgerRows(ledger?.rows ?? [], filter),
+    [ledger, filter],
+  );
 
   if (documentCount === 0 && !ledger?.adjustments.length)
     return (
@@ -631,11 +610,7 @@ export function LedgerTab({
     (s, r) => s + (r.priceWithVat == null ? r.stockQty : 0),
     0,
   );
-  // 부품 합계는 찾기·거르기와 상관없이 그 기간 전체로 셈
-  const visible = new Set(rows);
-  const groups = groupLedgerRows(ledger.rows)
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => visible.has(r)) }))
-    .filter((g) => g.rows.length > 0);
+  const groups = visibleLedgerGroups(ledger.rows, rows);
   const filtered = rows.length !== ledger.rows.length;
   const columns = [...BASE_COLUMNS, ...VIEW_COLUMNS[view]];
   const footer: Record<string, ReactNode> = {
@@ -710,9 +685,9 @@ export function LedgerTab({
                   key={v}
                   type="button"
                   aria-pressed={view === v}
-                  onClick={() => setView(v)}
+                  onClick={() => onFilterChange({ ...filter, view: v })}
                 >
-                  {VIEW_LABEL[v]}
+                  {LEDGER_VIEW_LABEL[v]}
                 </button>
               ))}
             </Segmented>
@@ -721,13 +696,17 @@ export function LedgerTab({
               aria-label="대장 찾기"
               placeholder="업체·품명·차량·문서번호 찾기"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) =>
+                onFilterChange({ ...filter, query: e.target.value })
+              }
             />
             <label>
               <input
                 type="checkbox"
                 checked={stockOnly}
-                onChange={(e) => setStockOnly(e.target.checked)}
+                onChange={(e) =>
+                  onFilterChange({ ...filter, stockOnly: e.target.checked })
+                }
               />
               재고 남은 것만
             </label>
@@ -749,7 +728,7 @@ export function LedgerTab({
               <Grid
                 $columns={columns}
                 role="table"
-                aria-label={`입출고 대장 ${periodLabel} ${VIEW_LABEL[view]}`}
+                aria-label={`입출고 대장 ${periodLabel} ${LEDGER_VIEW_LABEL[view]}`}
                 aria-rowcount={rows.length + groups.length + 2}
               >
                 <div className="row head" role="row">
@@ -943,114 +922,103 @@ const Paper = styled.div`
   }
 `;
 
+/** 인쇄 칸. 숫자는 오른쪽, 글자는 접음 */
+function PrintCell({ value }: { value: string | number | null }) {
+  return typeof value === "number" ? (
+    <td className="num">{formatNumber(value)}</td>
+  ) : (
+    <td className="fold">{value || "-"}</td>
+  );
+}
+
 /**
- * 현장 대장과 같은 칸 순서로 인쇄. 인쇄 창을 여는 동안만 그림.
+ * 화면에 보이는 줄만 인쇄(찾기, 재고 남은 것만). 열은 고른 보기와 상관없이 수량·금액·사용처 모두. 인쇄 창을 여는 동안만 그림.
  * 인쇄는 쪽마다 머리줄이 다시 나와야 해서(thead) 화면과 달리 table로 둠
  */
 export function LedgerReport({
-  ledger: { rows, adjustments },
+  ledger: { rows: all, adjustments },
   periodLabel,
+  filter,
 }: {
   ledger: LedgerResult;
   periodLabel: string;
+  filter: LedgerFilter;
 }) {
-  const sum = ledgerTotals(rows);
+  const rows = filterLedgerRows(all, filter);
+  const columns = LEDGER_PRINT_COLUMNS;
+  const filtered = rows.length !== all.length;
+  const conditions = [
+    filter.query.trim() && `찾기 "${filter.query.trim()}"`,
+    filter.stockOnly && "재고 남은 것만",
+    filtered && `${formatNumber(rows.length)} / ${formatNumber(all.length)}건`,
+  ].filter(Boolean);
+  const sumCells = (t: ReturnType<typeof ledgerTotals>) =>
+    columns.map((c) => (
+      <td key={c.label} className="num">
+        {c.total ? formatNumber(t[c.total]) : ""}
+      </td>
+    ));
   return createPortal(
     <div className="ledger-report">
       <Global styles={printOnly} />
       <Paper>
-        <h1>부품 입출고 관리대장 | {periodLabel}</h1>
-        <table>
-          <thead>
-            <tr>
-              <th>순번</th>
-              <th>입고일자</th>
-              <th>업체명</th>
-              <th>품번</th>
-              <th className="name">품명</th>
-              <th>적힌 단가(원)</th>
-              <th>구분</th>
-              <th>공급가 단가</th>
-              <th>부가세 단가</th>
-              <th>부가세 포함 단가</th>
-              <th>이월</th>
-              <th>입고량</th>
-              <th>출고량</th>
-              <th>조정</th>
-              <th>재고량</th>
-              <th>입고액</th>
-              <th>재고액</th>
-              <th>차량번호</th>
-              <th>사용일자</th>
-              <th>입고 문서</th>
-              <th>출고 문서</th>
-            </tr>
-          </thead>
-          <tbody>
-            {groupLedgerRows(rows).map((g) => (
-              <Fragment key={g.key}>
-                <tr className="group">
-                  <td colSpan={4}>부품 합계</td>
-                  <td className="left">{g.name}</td>
-                  <td colSpan={5}>{g.codes || "표준코드 없음"}</td>
-                  <td>{formatNumber(g.total.carriedQty)}</td>
-                  <td>{formatNumber(g.total.inQty)}</td>
-                  <td>{formatNumber(g.total.outQty)}</td>
-                  <td>{g.total.adjustedQty || ""}</td>
-                  <td>{formatNumber(g.total.stockQty)}</td>
-                  <td className="num">{formatNumber(g.total.inAmount)}</td>
-                  <td className="num">{formatNumber(g.total.stockAmount)}</td>
-                  <td colSpan={4} />
-                </tr>
-                {g.rows.map((r) => (
-                  <tr key={r.key} className={r.vatIncluded ? "vat-in" : undefined}>
-                    <td>{r.seq}</td>
-                    <td>{formatInDay(r)}</td>
-                    <td className="fold">{r.vendorName}</td>
-                    <td className="fold">{r.partNo}</td>
-                    <td className="left">
-                      {r.name}
-                      {r.rawName && ` (서류: ${r.rawName})`}
-                    </td>
-                    <td className="num">{formatNumber(r.inputPrice)}</td>
-                    <td className="fold">{formatVatKind(r) || "-"}</td>
-                    <td className="num">{formatNumber(r.supplyPrice)}</td>
-                    <td className="num">{formatNumber(r.vatPrice)}</td>
-                    <td className="num">{formatNumber(r.priceWithVat)}</td>
-                    <td>{r.carriedQty || ""}</td>
-                    <td>{r.inQty}</td>
-                    <td>{r.outQty}</td>
-                    <td>{r.adjustedQty || ""}</td>
-                    <td>{r.stockQty}</td>
-                    <td className="num">{formatNumber(r.inAmount)}</td>
-                    <td className="num">{formatNumber(r.stockAmount)}</td>
-                    <td className="left">{formatPlates(r.uses, true)}</td>
-                    <td className="fold">{formatUseDays(r.uses)}</td>
-                    <td>{r.docNo || "-"}</td>
-                    <td>
-                      {outDocuments(r.uses).map((d) => (
-                        <div key={d.id}>{d.docNo}</div>
-                      ))}
-                    </td>
-                  </tr>
+        <h1>
+          부품 입출고 관리대장 | {periodLabel}
+          {conditions.length > 0 && ` | ${conditions.join(" · ")}`}
+        </h1>
+        {rows.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>순번</th>
+                <th>입고일자</th>
+                <th>업체명</th>
+                <th>품번</th>
+                <th className="name">품명</th>
+                {columns.map((c) => (
+                  <th key={c.label}>{c.label}</th>
                 ))}
-              </Fragment>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={10}>합계</td>
-              <td>{formatNumber(sum.carriedQty)}</td>
-              <td>{formatNumber(sum.inQty)}</td>
-              <td>{formatNumber(sum.outQty)}</td>
-              <td>{formatNumber(sum.adjustedQty)}</td>
-              <td>{formatNumber(sum.stockQty)}</td>
-              <td className="num">{formatNumber(sum.inAmount)}</td>
-              <td className="num">{formatNumber(sum.stockAmount)}</td>
-              <td colSpan={4} />
-            </tr>
-          </tfoot>
-        </table>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleLedgerGroups(all, rows).map((g) => (
+                <Fragment key={g.key}>
+                  <tr className="group">
+                    <td colSpan={4}>부품 합계</td>
+                    <td className="left">
+                      {g.name} ({g.codes || "표준코드 없음"})
+                    </td>
+                    {sumCells(g.total)}
+                  </tr>
+                  {g.rows.map((r) => (
+                    <tr
+                      key={r.key}
+                      className={r.vatIncluded ? "vat-in" : undefined}
+                    >
+                      <td>{r.seq}</td>
+                      <td>{formatInDay(r)}</td>
+                      <td className="fold">{r.vendorName}</td>
+                      <td className="fold">{r.partNo}</td>
+                      <td className="left">
+                        {r.name}
+                        {r.rawName && ` (서류: ${r.rawName})`}
+                      </td>
+                      {columns.map((c) => (
+                        <PrintCell key={c.label} value={c.cell(r)} />
+                      ))}
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={5}>{filtered ? "찾은 결과 합계" : "합계"}</td>
+                {sumCells(ledgerTotals(rows))}
+              </tr>
+            </tfoot>
+          </table>
+        )}
         {adjustments.length > 0 && (
           <>
             <h2>재고 조정 내역</h2>

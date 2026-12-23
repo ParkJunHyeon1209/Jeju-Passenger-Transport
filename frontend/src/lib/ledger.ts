@@ -403,32 +403,6 @@ export function formatVatKind(row: LedgerRow) {
   return row.vatIncluded ? '부가세 포함' : '부가세 별도'
 }
 
-const LEDGER_HEADER = [
-  '순번',
-  '입고일자',
-  '업체명',
-  '품번',
-  '품명',
-  '서류 품명',
-  '표준코드',
-  '적힌 단가(원)',
-  '구분',
-  '공급가 단가',
-  '부가세 단가',
-  '부가세 포함 단가',
-  '이월',
-  '입고량',
-  '출고량',
-  '조정',
-  '재고량',
-  '입고액',
-  '재고액',
-  '차량번호',
-  '사용일자',
-  '입고 문서',
-  '출고 문서',
-]
-
 /** 수식으로 실행되지 않게 =,+,-,@로 시작하는 글자 앞에 '를 붙임(숫자는 그대로) */
 export function csvCell(value: string | number | null) {
   if (value == null) return ''
@@ -437,52 +411,106 @@ export function csvCell(value: string | number | null) {
   return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-/** 엑셀에서 한글이 깨지지 않게 BOM을 붙인 CSV. 재고 조정이 있으면 대장 아래에 한 줄 띄우고 내역을 붙임 */
-export function ledgerCsv({ rows, adjustments }: LedgerResult) {
-  const lines = [LEDGER_HEADER.map(csvCell).join(',')]
-  for (const { name, codes, rows: group, total: t } of groupLedgerRows(rows)) {
-    lines.push(
-      ['', '부품 합계', '', '', name, '', codes, '', '', '', '', '', t.carriedQty, t.inQty, t.outQty, t.adjustedQty, t.stockQty, t.inAmount, t.stockAmount, '', '', '', '']
-        .map(csvCell)
-        .join(','),
-    )
-    for (const r of group)
-      lines.push(
-        [
-          r.seq,
-          formatInDay(r),
-          r.vendorName,
-          r.partNo,
-          r.name,
-          r.rawName ?? '',
-          r.partCode ?? '',
-          r.inputPrice,
-          formatVatKind(r),
-          r.supplyPrice,
-          r.vatPrice,
-          r.priceWithVat,
-          r.carriedQty,
-          r.inQty,
-          r.outQty,
-          r.adjustedQty,
-          r.stockQty,
-          r.inAmount,
-          r.stockAmount,
-          formatPlates(r.uses),
-          formatUseDays(r.uses),
-          r.docNo,
-          outDocuments(r.uses)
-            .map((d) => d.docNo)
-            .join(', '),
-        ]
-          .map(csvCell)
-          .join(','),
-      )
+/** 엑셀에서 한글이 깨지지 않게 BOM을 붙인 CSV */
+export const toCsv = (lines: (string | number | null)[][]) =>
+  `\uFEFF${lines.map((line) => line.map(csvCell).join(',')).join('\r\n')}\r\n`
+
+/** 대장 화면에서 보는 열 묶음 */
+export type LedgerView = 'qty' | 'price' | 'use'
+
+export const LEDGER_VIEW_LABEL: Record<LedgerView, string> = { qty: '수량', price: '금액', use: '사용처' }
+
+/** 대장 화면에서 고른 조건. 화면과 내려받기가 같이 씀 */
+export interface LedgerFilter {
+  view: LedgerView
+  query: string
+  /** 재고 남은 것만 */
+  stockOnly: boolean
+}
+
+export const LEDGER_FILTER: LedgerFilter = { view: 'qty', query: '', stockOnly: false }
+
+/** 찾기·거르기에 맞는 줄만 */
+export function filterLedgerRows(all: LedgerRow[], { query, stockOnly }: LedgerFilter) {
+  const q = query.trim().toLowerCase()
+  const has = (values: (string | null)[]) => values.some((v) => v?.toLowerCase().includes(q))
+  // 서류 이름(별칭)으로 찾아도 이어진 부품의 줄이 모두 나오게 함
+  const codes = new Set(all.filter((r) => has([r.name, r.rawName])).map((r) => r.partCode))
+  return all.filter(
+    (r) =>
+      (!stockOnly || r.stockQty > 0) &&
+      ((r.partCode && codes.has(r.partCode)) ||
+        has([r.vendorName, r.partNo, r.name, r.partCode, formatPlates(r.uses), r.docNo, ...r.uses.map((u) => u.docNo)])),
+  )
+}
+
+/** 보이는 줄만 남긴 묶음. 부품 합계는 찾기·거르기와 상관없이 그 기간 전체로 셈 */
+export function visibleLedgerGroups(all: LedgerRow[], rows: LedgerRow[]) {
+  const visible = new Set(rows)
+  return groupLedgerRows(all)
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => visible.has(r)) }))
+    .filter((g) => g.rows.length > 0)
+}
+
+/** 내려받기·인쇄에 쓰는 열(글자와 숫자만) */
+interface PlainColumn {
+  label: string
+  cell: (r: LedgerRow) => string | number | null
+  /** 합계 줄에 적을 값 */
+  total?: keyof ReturnType<typeof ledgerTotals>
+}
+
+/** 화면의 수량·금액·사용처 보기를 한 표로 합친 열. 화면에서 한 칸에 겹쳐 적은 값은 열을 나눔 */
+const LEDGER_COLUMNS: PlainColumn[] = [
+  { label: '이월', cell: (r) => r.carriedQty, total: 'carriedQty' },
+  { label: '입고량', cell: (r) => r.inQty, total: 'inQty' },
+  { label: '출고량', cell: (r) => r.outQty, total: 'outQty' },
+  { label: '조정', cell: (r) => r.adjustedQty, total: 'adjustedQty' },
+  { label: '재고량', cell: (r) => r.stockQty, total: 'stockQty' },
+  { label: '적힌 단가(원)', cell: (r) => r.inputPrice },
+  { label: '구분', cell: formatVatKind },
+  { label: '공급가(원)', cell: (r) => r.supplyPrice },
+  { label: '부가세(원)', cell: (r) => r.vatPrice },
+  { label: '포함 단가(원)', cell: (r) => r.priceWithVat },
+  { label: '입고액(원)', cell: (r) => r.inAmount, total: 'inAmount' },
+  { label: '재고액(원)', cell: (r) => r.stockAmount, total: 'stockAmount' },
+  { label: '차량번호', cell: (r) => formatPlates(r.uses) },
+  { label: '사용일자', cell: (r) => formatUseDays(r.uses) },
+  { label: '입고 문서', cell: (r) => r.docNo },
+  {
+    label: '출고 문서',
+    cell: (r) =>
+      outDocuments(r.uses)
+        .map((d) => d.docNo)
+        .join(', '),
+  },
+]
+
+/** 인쇄는 폭이 좁아 차량번호를 끝 4자리만 적음 */
+export const LEDGER_PRINT_COLUMNS = LEDGER_COLUMNS.map((c) =>
+  c.label === '차량번호' ? { ...c, cell: (r: LedgerRow) => formatPlates(r.uses, true) } : c,
+)
+
+/** 화면에 보이는 줄만 담은 CSV. 열은 고른 보기와 상관없이 모두. 재고 조정이 있으면 대장 아래에 한 줄 띄우고 내역을 붙임 */
+export function ledgerCsv({ rows: all, adjustments }: LedgerResult, filter: LedgerFilter) {
+  const rows = filterLedgerRows(all, filter)
+  const columns = LEDGER_COLUMNS
+  const totals = (t: ReturnType<typeof ledgerTotals>) => columns.map((c) => (c.total ? t[c.total] : ''))
+  const lines: (string | number | null)[][] = []
+  if (rows.length > 0) {
+    lines.push(['순번', '입고일자', '업체명', '품번', '품명', '서류 품명', '표준코드', ...columns.map((c) => c.label)])
+    for (const g of visibleLedgerGroups(all, rows)) {
+      lines.push(['', '부품 합계', '', '', g.name, '', g.codes, ...totals(g.total)])
+      for (const r of g.rows)
+        lines.push([r.seq, formatInDay(r), r.vendorName, r.partNo, r.name, r.rawName, r.partCode, ...columns.map((c) => c.cell(r))])
+    }
+    const label = rows.length === all.length ? '합계' : '찾은 결과 합계'
+    lines.push(['', label, '', '', '', '', '', ...totals(ledgerTotals(rows))])
   }
   if (adjustments.length > 0) {
-    lines.push('', '재고 조정 내역', ['조정일', '표준코드', '품명', '조정 수량', '사유', '고친 사람'].join(','))
-    for (const a of adjustments)
-      lines.push([a.day, a.partCode, a.partName, a.quantity, a.reason, a.adjustedBy].map(csvCell).join(','))
+    if (lines.length > 0) lines.push([])
+    lines.push(['재고 조정 내역'], ['조정일', '표준코드', '품명', '조정 수량', '사유', '고친 사람'])
+    for (const a of adjustments) lines.push([a.day, a.partCode, a.partName, a.quantity, a.reason, a.adjustedBy])
   }
-  return `\uFEFF${lines.join('\r\n')}\r\n`
+  return toCsv(lines)
 }
