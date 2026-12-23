@@ -58,10 +58,11 @@
 | 주소 | 본문 | 설명 |
 |---|---|---|
 | `GET /documents?status=&direction=&registeredBy=&from=&to=&limit=200` | | 목록. `registeredBy`는 등록한 정비원 id, `from`·`to`는 등록일(한국 시간, `YYYY-MM-DD`, 끝일 포함). `status` 말고는 비우면 거르지 않음. `limit`은 최대 500이고 조건으로 거른 뒤에 자름. `totalAmount`는 부가세를 뺀 금액, `totalAmountWithVat`는 포함 금액 |
-| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력 |
+| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null). `quantity`·`unitPrice`는 낱개로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
 | `PUT /{id}/items/{itemId}/values` · `/not-part` | `{version, quantity, unitPrice}` · `{version, notPart}` | 수량·단가 · 부품 아님 |
+| `PUT /{id}/items/{itemId}/unit` | `{version, unit}` | 단위 고르기. `unit`은 `SET`·`EA`(낱개). 확인 항목 `UNIT_CHECK_REQUIRED`(단위 확인 필요)를 푸는 방법. `SET`를 고르면 수량 × SET당 개수, 단가 ÷ SET당 개수로 바뀌고 `EA`로 되돌리면 적힌 값으로 돌아감. 답은 서류 상세. SET로 관리하지 않는 부품이면 `400 NOT_SET_PART` |
 | `POST /{id}/items` · `/{id}/items/{itemId}/remove` | `{version, rawName, …}` · `{version, reason}` | 줄 추가 · 줄 삭제 |
 | `PUT /{id}/vehicle` · `/header` · `/direction` | `{version, …}` | 차량 · 서류 일자·거래처 · 입고/출고 |
 | `POST /{id}/reresolve` · `/reread` | `{version}` | 코드 다시 찾기 · 재판독 |
@@ -80,7 +81,7 @@
 | `POST /stock/import/preview` | 재고 파일 미리보기(서버 관리자만, multipart `file`). 엑셀·CSV의 `표준코드`·`수량`(없으면 `현재고`)·`사유`(선택) 열을 읽어 지금 현재고와 견줌. 저장하지 않음. `{fileName, changed, same, errors, rows}`, 줄은 `lineNo`·`code`·`partId`·`name`·`unit`·`before`·`after`·`reason`·`status`(`CHANGE` `SAME` `ERROR`)·`error`. 열이 없으면 `400 COLUMNS_MISSING` |
 | `POST /stock/adjustments` | 여러 품목 재고 한꺼번에 고치기(서버 관리자만) `{items: [{partId, onHand, expectedOnHand, reason}]}` → `{adjusted}`. 줄마다 `/stock/{partId}/adjustments`와 같은 규칙이고, 하나라도 안 되면 모두 저장하지 않음(메시지 앞에 표준코드) |
 | `GET /stock/adjustments?from=&to=&keyword=&page=0&size=50` | 재고 수정 이력(모든 품목), 최근 것부터. 기간은 조정일(한국 시간), `keyword`는 표준코드·품명·사유·수정한 사람, `size`는 200까지. 줄은 `before`·`after`(고칠 때의 재고 그대로, 알 수 없는 옛 기록만 null)·`quantity`(줄었으면 음수)·`reason`·`adjustedBy`·`adjustedAt`. 기간이 거꾸로면 `400 INVALID_PERIOD` |
-| `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀. `amount`는 부가세를 뺀 금액, `amountWithVat`·`totalInAmountWithVat`는 부가세 포함 금액, `vatIncluded`는 적힌 금액에 부가세가 들어 있는 서류(영수증). `adjustments`는 기간 안 재고 조정(조정일 한국 시간, `quantity`는 줄었으면 음수, `reason`·`adjustedBy`) |
+| `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀. `amount`는 부가세를 뺀 금액, `amountWithVat`·`totalInAmountWithVat`는 부가세 포함 금액, `vatIncluded`는 적힌 금액에 부가세가 들어 있는 서류(영수증, 부가세 포함 거래처). `adjustments`는 기간 안 재고 조정(조정일 한국 시간, `quantity`는 줄었으면 음수, `reason`·`adjustedBy`) |
 | `GET /audit` | 최근 수정이력 200줄 |
 | `GET /shift/unclosed` | 마감 누락 목록(보기만 함, PRD v0.17) |
 
@@ -91,6 +92,7 @@
 | `GET` `/vehicle-types` `/vehicles` `/vendors` `/part-kinds` `/parts` `/part-numbers` `/synonyms` `/aliases` | 목록 |
 | `POST` · `PUT /{id}` · `PUT /{id}/active` | 추가 · 수정 · 사용 중지/재사용(지우지 않음). `active`는 차종·차량·부품·별칭·거래처만 |
 | `POST /vendors/{id}/aliases` | 거래처 표기 추가 |
+| `PUT /vendors/{id}/vat-included` | 거래처 단가에 부가세가 들어 있는지 `{vatIncluded}`: `true` 포함 · `false` 별도 · `null` 모름(서류 이름으로 판단). 목록의 `vatIncluded`로 보임. 바꾸면 지난 결산 금액도 새 기준으로 계산됨 |
 | `DELETE /part-numbers/{id}` · `/synonyms/{id}` · `/vendors/aliases/{aliasId}` | 품번·줄임말·거래처 표기 지우기 |
 | `GET /parts/next-code?prefix=` | 다음 표준코드 제안 |
 | `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기(관리팀) · 미리보기 · 가져오기(서버 관리자만)(`vehicles` `vendors` `parts` `aliases`) |
@@ -121,6 +123,7 @@
 | `STALE_VERSION` | 409 | 다른 사람이 먼저 고침 → 새로고침 |
 | `APPROVAL_BLOCKED` | 409 | 승인을 막는 확인 항목이 남음 |
 | `NOT_EDITABLE` | 409 | 검토 대기 문서만 고칠 수 있음 |
+| `NOT_SET_PART` | 400 | SET로 관리하는 부품이 아니라 단위를 고를 수 없음 |
 | `READ_NOT_FINISHED` | 409 | 판독이 아직 안 끝남 |
 | `REASON_REQUIRED` | 400 | 사유 필요 |
 | `ACCOUNT_LOCKED` | 423 | 기준 횟수(기본 5)만큼 틀려 잠김. 관리팀이 풂 |

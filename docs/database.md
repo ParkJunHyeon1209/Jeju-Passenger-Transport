@@ -100,6 +100,18 @@ flowchart LR
 | `stock_adjustments` | 재고 조정(고친 차이·고칠 때의 전·후 재고·사유·고친 사람) | 서버 관리자 [재고 현황] → 현재고 옆 연필. 모아 보기는 관리팀 [재고 현황] → 수정 이력 |
 | `login_history` | 접속기록 | 화면 없음 |
 
+아래 칼럼은 아직 화면에서 고칠 수 없습니다. SET와 부가세 계산에 쓰입니다.
+
+| 칼럼 | 뜻 |
+|---|---|
+| `parts.units_per_set` | 1SET에 든 개수(휠너트 10). 비어 있으면 SET로 관리하지 않는 부품 |
+| `document_items.raw_unit` | 서류에 적힌 단위 글자 그대로 |
+| `document_items.unit_kind` | `SET`·`EA`(낱개). 비어 있으면 모름 |
+| `document_items.units_per_set` | 코드를 정한 그때의 SET당 개수. 부품의 값이 나중에 바뀌어도 그대로 |
+| `vendors.vat_included` | 거래처가 단가에 부가세를 넣어 적는지. 비어 있으면 모름 |
+
+`document_items`의 `quantity`·`unit_price`는 **낱개로 바꾼 값**입니다. "휠너트 2SET, 30,000원"은 `20`과 `3000`으로 들어갑니다.
+
 ## 5. 초기 데이터
 
 개발 DB를 처음 켤 때 들어가는 차종 · 차량 · 거래처 · 부품 · 별칭 같은 기준 정보입니다.
