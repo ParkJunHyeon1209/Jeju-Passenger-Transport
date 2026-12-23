@@ -1,4 +1,4 @@
-import { css, ThemeProvider, type Theme } from '@emotion/react'
+import { css, Global, ThemeProvider, type Theme } from '@emotion/react'
 import styled from '@emotion/styled'
 import {
   useCallback,
@@ -46,6 +46,16 @@ const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'
 const DURATION = '320ms'
 /** 접힌 상태에서 사라지는 글자(.label 등) */
 const FADE = '.label, .count'
+
+/**
+ * 본문 스크롤바 자리를 늘 비워 둠. 스크롤바가 생기고 사라질 때마다 본문 폭이 바뀌면,
+ * 경계 폭에서 '좁은 배치 → 스크롤바 없어짐 → 넓은 배치 → 스크롤바 생김'이 끝없이 되풀이돼 화면이 흔들림
+ */
+const stableScrollbar = css`
+  html {
+    scrollbar-gutter: stable;
+  }
+`
 
 const Shell = styled.div`
   display: grid;
@@ -690,6 +700,7 @@ export function AdminLayout() {
   const blocked = !useIsServerAdmin() && !!page?.serverAdminOnly
   return (
     <ThemeProvider theme={adminTheme}>
+      <Global styles={stableScrollbar} />
       {blocked ? <BlockedPage group={page.group} /> : IN_PANE ? <PaneLayout /> : <FullLayout />}
       <NoPermissionDialog />
     </ThemeProvider>

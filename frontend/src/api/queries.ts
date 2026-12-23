@@ -49,7 +49,6 @@ import type {
   LoginResponse,
   LoginStep,
   MechanicDocumentView,
-  OtpSetup,
   PartKindView,
   PartView,
   SettingView,
@@ -63,12 +62,12 @@ import type {
   ImportResult,
   MasterCsvType,
   SuggestResult,
-  TemporaryPasswordResponse,
   UserResponse,
   VehicleView,
   VehicleTypeView,
   VendorView,
 } from './dto'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
@@ -81,8 +80,8 @@ export const keys = {
   stockAlerts: ['stocks', 'alerts'] as const,
   stockHistory: (partId: number, query: StockHistoryParams) => ['stocks', 'history', partId, query] as const,
   dashboard: ['dashboard'] as const,
-  mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
-    ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from] as const,
+  mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string, to: string) =>
+    ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from, to] as const,
   stockAdjustments: (query: StockAdjustmentsParams) => ['stocks', 'adjustments', query] as const,
   settlement: (from: string, to: string) => ['settlement', from, to] as const,
   master: (name: string) => ['master', name] as const,
@@ -97,14 +96,11 @@ export interface LoginResult {
   /** 다음 단계. DONE이면 로그인 끝 */
   next: LoginStep
   user: User | null
-  /** 인증 앱을 처음 등록했을 때 한 번만 보여 주는 복구 코드 */
-  recoveryCodes: string[]
 }
 
 const toLoginResult = (r: LoginResponse): LoginResult => ({
   next: r.next,
   user: r.user ? toUser(r.user) : null,
-  recoveryCodes: r.recoveryCodes ?? [],
 })
 
 export const useLoginMutation = () =>
@@ -113,24 +109,11 @@ export const useLoginMutation = () =>
       api.post<LoginResponse>('/auth/login', { email, password }).then(toLoginResult),
   })
 
-/** 첫 로그인·임시 비밀번호일 때 새 비밀번호 정하기 */
+/** 임시 비밀번호로 들어왔을 때(서버를 처음 배포한 서버 관리자) 새 비밀번호 정하기 */
 export const useFirstPasswordMutation = () =>
   useMutation({
     mutationFn: (newPassword: string) =>
       api.post<LoginResponse>('/auth/password/first', { newPassword }).then(toLoginResult),
-  })
-
-/** 관리팀 인증 앱 등록: 비밀값과 등록 주소(otpauth://) */
-export const useOtpSetupMutation = () => useMutation({ mutationFn: () => api.post<OtpSetup>('/auth/otp/setup') })
-
-export const useOtpConfirmMutation = () =>
-  useMutation({
-    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/confirm', { code }).then(toLoginResult),
-  })
-
-export const useOtpVerifyMutation = () =>
-  useMutation({
-    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/verify', { code }).then(toLoginResult),
   })
 
 export const useLogoutMutation = () => useMutation({ mutationFn: () => api.post<void>('/auth/logout') })
@@ -242,7 +225,7 @@ export const useMechanicDirectionMutation = (id: number) =>
 
 /**
  * 정비원 재판독: 취소하지 않고 이미 찍은 사진을 AI가 다시 읽게 함(판독 중으로 돌아감).
- * 백엔드 POST /api/documents/mine/{id}/reread가 필요함(아직 없음: 관리팀 /documents/{id}/reread만 있음).
+ * 확인 기한은 서버가 비웠다가 판독이 끝나면 다시 정함.
  */
 export const useMechanicRereadMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/reread`))
@@ -296,32 +279,53 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
     refetchInterval: REFETCH_INTERVAL.reviewList,
   })
 
+/** 문서 목록 API가 한 번에 주는 최대 건수 */
+const DOCUMENTS_LIMIT = 500
+
 /**
- * 정비원이 등록한 입출고 문서. mechanicId가 null이면 전체 정비원.
- * 서버가 등록자(registeredBy)·등록일(from) 조건으로 먼저 거른 뒤 500건으로 자름(PR #26).
- * 아래 화면 필터는 조건을 모르는 예전 서버에서도 같은 결과가 나오게 남겨 둠.
+ * 기간(등록일, 양 끝 포함) 안 문서를 모두 받음. 서버는 최근 등록부터 500건까지만 주므로,
+ * 꽉 차서 오면 받은 것 중 가장 오래된 날까지로 끝일을 당겨 이어 받음(겹치는 날은 id로 한 번만 남김).
  */
-export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
+async function fetchDocumentsInPeriod(
+  mechanicId: number | null,
+  direction: Direction | 'ALL',
+  from: string,
+  to: string,
+) {
+  const found = new Map<number, ReturnType<typeof toDocumentSummary>>()
+  let until = to
+  for (;;) {
+    const list = await api.get<DocumentSummaryDto[]>('/documents', {
+      query: {
+        status: ALL_DOC_STATUSES,
+        direction: direction === 'ALL' ? undefined : direction,
+        registeredBy: mechanicId ?? undefined,
+        from,
+        to: until,
+        limit: DOCUMENTS_LIMIT,
+      },
+    })
+    const page = list.map(toDocumentSummary)
+    page.forEach((d) => found.set(d.id, d))
+    if (page.length < DOCUMENTS_LIMIT) break
+    const oldest = toYmd(new Date(page[page.length - 1].registeredAt))
+    // 하루에 500건이 넘으면 더 당길 수 없음
+    if (oldest >= until) break
+    until = oldest
+  }
+  return [...found.values()]
+}
+
+/** 정비원이 기간(등록일) 안에 등록한 입출고 문서. mechanicId가 null이면 전체 정비원 */
+export const useMechanicDocumentsQuery = (
+  mechanicId: number | null,
+  direction: Direction | 'ALL',
+  from: string,
+  to: string,
+) =>
   useQuery({
-    queryKey: keys.mechanicDocuments(mechanicId, direction, from),
-    queryFn: () =>
-      api
-        .get<DocumentSummaryDto[]>('/documents', {
-          query: {
-            status: ALL_DOC_STATUSES,
-            direction: direction === 'ALL' ? undefined : direction,
-            registeredBy: mechanicId ?? undefined,
-            from,
-            limit: 500,
-          },
-        })
-        .then((list) =>
-          list
-            .map(toDocumentSummary)
-            .filter(
-              (d) => (mechanicId == null || d.registeredById === mechanicId) && toYmd(new Date(d.registeredAt)) >= from,
-            ),
-        ),
+    queryKey: keys.mechanicDocuments(mechanicId, direction, from, to),
+    queryFn: () => fetchDocumentsInPeriod(mechanicId, direction, from, to),
   })
 
 export const useDocumentQuery = (id: number) =>
@@ -702,17 +706,51 @@ export const useSettingsQuery = () =>
 export const useUsersQuery = () => useMaster<UserResponse, UserAccount>('users', '/users', toUserAccount)
 
 /** 사용자 등록. 백엔드 POST /users. 정비원이 아니면 근무는 서버가 비움 */
-export interface UserCreate {
+export interface UserForm {
   name: string
   email: string
   role: Role
   shiftType: ShiftType | null
+  /** 수정할 때 비우면 지금 비밀번호를 그대로 둠 */
+  password: string
 }
 
 export function useCreateUserMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: UserCreate) => api.post<UserResponse>('/users', body),
+    mutationFn: (body: UserForm) => api.post<UserResponse>('/users', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 사용자 수정. 내 이름을 고치면 화면 위쪽에도 바로 보이게 함. 백엔드 PUT /users/{id} */
+export function useUpdateUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: UserForm & { id: number }) => api.put<UserResponse>(`/users/${id}`, body),
+    onSuccess: (saved) => {
+      const { user, setUser } = useAuthStore.getState()
+      if (user?.id === saved.id) setUser(toUser(saved))
+      return client.invalidateQueries({ queryKey: keys.master('users') })
+    },
+  })
+}
+
+/** 사용자 삭제. 기록이 있으면 409 USER_HAS_RECORDS. 백엔드 DELETE /users/{id} */
+export function useDeleteUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: number) => api.delete<void>(`/users/${userId}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 사용자 사용 중지·다시 사용. 백엔드 PUT /users/{id}/active */
+export function useSetUserActiveMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, active }: { id: number; active: boolean }) =>
+      api.put<UserResponse>(`/users/${id}/active`, { active }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
   })
 }
@@ -722,17 +760,6 @@ export function useUnlockUserMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (userId: number) => api.post<UserResponse>(`/auth/unlock/${userId}`),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
-  })
-}
-
-/** 임시 비밀번호 발급. 응답에 한 번만 나옴. 백엔드 POST /auth/password/temporary/{userId} */
-export function useIssueTemporaryPasswordMutation() {
-  const client = useQueryClient()
-  return useMutation({
-    // 화면이 닫히면 값도 바로 지움
-    gcTime: 0,
-    mutationFn: (userId: number) => api.post<TemporaryPasswordResponse>(`/auth/password/temporary/${userId}`),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
   })
 }
@@ -762,18 +789,38 @@ export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
   | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
-  | { type: 'vendors'; id: number; name: string }
+  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[] }
 
 const invalidateMaster = (client: QueryClient) => {
   client.invalidateQueries({ queryKey: ['master'] })
   client.invalidateQueries({ queryKey: ['stocks'] })
 }
 
+/**
+ * 거래처 이름과 다른 표기를 함께 저장. 표기는 한 번에 바꾸는 API가 없어 추가·삭제를 하나씩 보냄.
+ * 이름을 바꾸면 서버가 옛 이름을 표기로 남기므로, 이름 저장 응답의 표기를 기준으로 비교함.
+ * 중간에 실패해도 다시 저장하면 남은 것만 보냄.
+ */
+async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<MasterUpdate, { type: 'vendors' }>) {
+  const saved = await api.put<VendorView>(`/master/vendors/${id}`, { name })
+  for (const alias of new Set(aliases)) {
+    if (!saved.aliases.some((a) => a.alias === alias)) await api.post<VendorView>(`/master/vendors/${id}/aliases`, { alias })
+  }
+  for (const a of saved.aliases) {
+    if (removedAliasIds.includes(a.id) && !aliases.includes(a.alias)) await api.delete<VendorView>(`/master/vendors/aliases/${a.id}`)
+  }
+}
+
 export function useUpdateMasterMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ type, id, ...body }: MasterUpdate) => api.put<unknown>(`/master/${type}/${id}`, body),
-    onSuccess: () => invalidateMaster(client),
+    mutationFn: async (update: MasterUpdate): Promise<unknown> => {
+      if (update.type === 'vendors') return updateVendor(update)
+      const { type, id, ...body } = update
+      return api.put<unknown>(`/master/${type}/${id}`, body)
+    },
+    // 거래처는 일부만 저장된 채 실패할 수 있어 실패해도 목록을 다시 받음
+    onSettled: () => invalidateMaster(client),
   })
 }
 
@@ -811,6 +858,23 @@ export function useCreateMasterMutation() {
   return useMutation({
     mutationFn: ({ type, ...body }: MasterCreate) => api.post<unknown>(`/master/${type}`, body),
     onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 새 차종. code는 영문 대문자·숫자 2~3자리이고, code와 동력원은 만든 뒤 바꿀 수 없음 */
+export interface VehicleTypeCreate {
+  code: string
+  name: string
+  powertrain: Powertrain
+  maker: string | null
+}
+
+/** 차종 추가. 추가한 차종을 바로 고를 수 있게 차종 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/vehicle-types */
+export function useCreateVehicleTypeMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: VehicleTypeCreate) => api.post<VehicleTypeView>('/master/vehicle-types', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('vehicle-types') }),
   })
 }
 

@@ -74,6 +74,12 @@ const PageHead = styled.div`
   margin-bottom: 20px;
 `
 
+/** 좁은 화면에서 버튼이 화면 밖으로 나가지 않게 아랫줄로 넘김 */
+const PageActions = styled(Actions)`
+  flex-shrink: 1;
+  flex-wrap: wrap;
+`
+
 const PageTitle = styled.h1`
   margin: 0;
   ${({ theme }) => theme.typography.pageTitle}
@@ -92,7 +98,7 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
         <PageTitle>{title}</PageTitle>
         {description && <PageDescription>{description}</PageDescription>}
       </div>
-      {actions && <Actions>{actions}</Actions>}
+      {actions && <PageActions>{actions}</PageActions>}
     </PageHead>
   )
 }

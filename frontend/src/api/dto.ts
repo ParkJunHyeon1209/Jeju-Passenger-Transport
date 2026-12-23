@@ -22,7 +22,7 @@ export interface IdName {
 
 /* ---------- 로그인 (auth/AuthController) ---------- */
 
-export type LoginStep = 'DONE' | 'PASSWORD_CHANGE' | 'OTP_SETUP' | 'OTP'
+export type LoginStep = 'DONE' | 'PASSWORD_CHANGE'
 
 export interface MeResponse {
   id: number
@@ -35,12 +35,6 @@ export interface MeResponse {
 export interface LoginResponse {
   next: LoginStep
   user: MeResponse | null
-  recoveryCodes: string[] | null
-}
-
-export interface OtpSetup {
-  secret: string
-  uri: string
 }
 
 export interface UserResponse extends MeResponse {
@@ -48,12 +42,6 @@ export interface UserResponse extends MeResponse {
   locked: boolean
   passwordSet: boolean
   passwordTemporary: boolean
-  otpRegistered: boolean
-}
-
-export interface TemporaryPasswordResponse {
-  temporaryPassword: string
-  expiresAt: string
 }
 
 /* ---------- 문서 (document/DocumentViews) ---------- */
@@ -119,6 +107,8 @@ export interface MechanicDocumentView {
   retakeReason?: string | null
   docType: string | null
   rawVendor: string | null
+  /** 연결된 거래처. 등록된 거래처를 찾지 못했으면 null(거래처 미확인) */
+  vendorId: number | null
   vendorName: string | null
   rawPlate: string | null
   plateNo: string | null

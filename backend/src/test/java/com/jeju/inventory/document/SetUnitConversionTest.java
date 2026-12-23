@@ -39,7 +39,7 @@ class SetUnitConversionTest extends ApiTest {
             + "{\"원문품명\":\"휠너트\",\"품번\":null,\"단위\":\"\",\"수량\":1,\"단가\":30000},"
             + "{\"원문품명\":\"구리스\",\"품번\":null,\"단위\":\"세트\",\"수량\":2,\"단가\":18000}]}";
 
-    /** V13 지시문 문장. 코드의 기본값(SettingKey)과 글자 하나까지 같아야 한다 */
+    /** V14 지시문 문장. 코드의 기본값(SettingKey)과 글자 하나까지 같아야 한다 */
     private static final String UNIT_SENTENCE = "수량 바로 뒤나 단위 칸에 적힌 단위(예: SET, 세트, BOX, 개, EA)는 "
             + "품목의 단위에 적힌 그대로 쓰고, 적혀 있지 않으면 빈 문자열로 둡니다. 단위를 짐작해서 채우지 않습니다. ";
 
@@ -257,12 +257,12 @@ class SetUnitConversionTest extends ApiTest {
         assertThat(item(doc, 1).get("amount").decimalValue()).isEqualByComparingTo("330000");
     }
 
-    // ───── V13 ─────
+    // ───── V14 ─────
 
     @Test
-    void 개발_DB에_저장된_예전_판독_지시문에도_V13이_코드와_같은_단위_문장을_넣는다() throws Exception {
-        String v13 = migration("V13__set_unit_conversion.sql");
-        String update = v13.substring(v13.indexOf("UPDATE settings"));
+    void 개발_DB에_저장된_예전_판독_지시문에도_V14가_코드와_같은_단위_문장을_넣는다() throws Exception {
+        String v14 = migration("V14__set_unit_conversion.sql");
+        String update = v14.substring(v14.indexOf("UPDATE settings"));
         for (SettingKey key : List.of(SettingKey.AI_OCR_READ_PROMPT, SettingKey.AI_READ_PROMPT)) {
             String now = key.defaultValue();
             assertThat(now).as(key.key()).contains(UNIT_SENTENCE).contains("\"품번\":\"\",\"단위\":\"\",\"수량\":0,");

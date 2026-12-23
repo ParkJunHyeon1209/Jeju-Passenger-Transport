@@ -26,6 +26,7 @@ import {
   closings,
   dayAt,
   docs,
+  inactiveUserIds,
   isoLocal,
   kindId,
   mechanics,
@@ -555,6 +556,23 @@ const editHeader = (
 /** AI 추천을 승인한 줄(표준코드를 고르면 매핑방법이 AI 추천 승인이 됨) */
 const approvedByAi = new Set<number>()
 
+const vendorAliasNames = (v: (typeof vendors)[number]) => v.aliases.split(',').map((a) => a.trim()).filter(Boolean)
+
+/** 표기마다 한 번 정한 id. 다른 표기를 지워도 바뀌지 않음 */
+const vendorAliasIds = new Map<string, number>()
+const vendorAliasId = (vendorId: number, alias: string) => {
+  const key = `${vendorId}:${alias}`
+  if (!vendorAliasIds.has(key)) vendorAliasIds.set(key, vendorAliasIds.size + 1)
+  return vendorAliasIds.get(key)!
+}
+
+const vendorView = (v: (typeof vendors)[number]) => ({
+  id: v.id,
+  name: v.name,
+  active: v.active,
+  aliases: vendorAliasNames(v).map((alias) => ({ id: vendorAliasId(v.id, alias), alias })),
+})
+
 export const handlers = [
   // 모든 요청 전에 자동 넘김 처리(응답을 돌려주지 않으므로 다음 핸들러로 이어짐)
   http.all(`${API}/*`, () => {
@@ -578,7 +596,7 @@ export const handlers = [
     if (!user) return fail(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.')
     currentUserId = user.id
     // 목업은 개발 DB처럼 비밀번호를 확인하지 않고 바로 로그인(next: DONE)
-    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user), recoveryCodes: [] }
+    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user) }
     return HttpResponse.json(body)
   }),
 
@@ -1520,6 +1538,21 @@ export const handlers = [
     return HttpResponse.json({ id: partId, code })
   }),
 
+  http.post(`${API}/master/vehicle-types`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { code: string; name: string; powertrain: 'ELECTRIC' | 'DIESEL'; maker: string | null }
+    const name = body.name?.trim()
+    if (!/^[A-Z0-9]{2,3}$/.test(body.code?.trim() ?? ''))
+      return fail(400, 'INVALID_TYPE_CODE', '차종 코드는 영문 대문자와 숫자 2~3자리입니다(예: E6).')
+    if (!name || !body.powertrain) return fail(400, 'TYPE_REQUIRED', '차종 이름과 동력원을 입력하세요.')
+    const code = body.code.trim()
+    if (vehicleTypes.some((t) => t.code === code || t.name === name))
+      return fail(409, 'TYPE_EXISTS', '이미 있는 차종 코드 또는 이름입니다.')
+    const type = { id: Math.max(0, ...vehicleTypes.map((t) => t.id)) + 1, code, name, powertrain: body.powertrain }
+    vehicleTypes.push(type)
+    return HttpResponse.json({ ...type, maker: body.maker, segment: null, active: true })
+  }),
+
   http.post(`${API}/master/vehicles`, async ({ request }) => {
     await delay(300)
     const body = (await request.json()) as { plateNo: string; vehicleTypeId: number; modelYear: number | null }
@@ -1628,19 +1661,30 @@ export const handlers = [
     if (!next) return fail(400, 'INVALID_INPUT', '거래처명을 입력해 주세요.')
     if (vendors.some((v) => v.id !== found.id && v.name === next))
       return fail(409, 'DUPLICATE', '같은 이름의 거래처가 이미 있습니다.')
+    // 옛 이름은 표기로 남김(백엔드와 같음)
+    const names = vendorAliasNames(found)
+    if (next !== found.name && !names.includes(found.name)) found.aliases = [...names, found.name].join(', ')
     found.name = next
-    return HttpResponse.json({ id: found.id })
+    return HttpResponse.json(vendorView(found))
   }),
-  http.get(`${API}/master/vendors`, () =>
-    HttpResponse.json(
-      vendors.map((v) => ({
-        id: v.id,
-        name: v.name,
-        active: v.active,
-        aliases: v.aliases.split(',').filter((alias) => alias.trim()).map((alias, i) => ({ id: v.id * 100 + i, alias: alias.trim() })),
-      })),
-    ),
-  ),
+  http.post(`${API}/master/vendors/:id/aliases`, async ({ params, request }) => {
+    const found = vendors.find((v) => v.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+    const alias = ((await request.json()) as { alias?: string }).alias?.trim()
+    if (!alias) return fail(400, 'ALIAS_REQUIRED', '거래처 표기를 입력하세요.')
+    const names = vendorAliasNames(found)
+    if (names.includes(alias)) return fail(409, 'ALIAS_EXISTS', '이미 있는 거래처 표기입니다.')
+    found.aliases = [...names, alias].join(', ')
+    return HttpResponse.json(vendorView(found))
+  }),
+  http.delete(`${API}/master/vendors/aliases/:aliasId`, ({ params }) => {
+    const aliasId = Number(params.aliasId)
+    const found = vendors.find((v) => vendorView(v).aliases.some((a) => a.id === aliasId))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처 표기를 찾을 수 없습니다.')
+    found.aliases = vendorView(found).aliases.filter((a) => a.id !== aliasId).map((a) => a.alias).join(', ')
+    return HttpResponse.json(vendorView(found))
+  }),
+  http.get(`${API}/master/vendors`, () => HttpResponse.json(vendors.map(vendorView))),
   http.get(`${API}/master/aliases`, () =>
     HttpResponse.json(
       aliases.map((a) => {
@@ -1699,6 +1743,7 @@ export const handlers = [
       email: string
       role: 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN' | null
       shiftType: 'DAY' | 'NIGHT' | null
+      password?: string
     }
     const name = body.name?.trim()
     const email = body.email?.trim().toLowerCase()
@@ -1711,6 +1756,7 @@ export const handlers = [
         '서버 관리자는 비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다. 관리팀으로 먼저 등록하세요.',
       )
     if (users.some((u) => u.email === email)) return fail(409, 'EMAIL_EXISTS', '이미 등록된 이메일입니다.')
+    if ((body.password ?? '').length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
     const user = {
       id: Math.max(0, ...users.map((u) => u.id)) + 1,
       name,
@@ -1722,24 +1768,38 @@ export const handlers = [
     return HttpResponse.json(toUserResponse(user))
   }),
 
-  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음
-  http.post(`${API}/auth/password/temporary/:id`, async () => {
+  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음. 서류를 등록한 사람은 실제 서버처럼 지울 수 없음
+  http.delete(`${API}/users/:id`, async ({ params }) => {
     await delay(300)
     if (!isServerAdmin()) return serverAdminRequired()
-    return HttpResponse.json({
-      temporaryPassword: 'kmwt-5827-hpqd',
-      expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
-    })
+    const index = users.findIndex((u) => u.id === Number(params.id))
+    if (index < 0) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    if (docs.some((d) => d.registeredBy === users[index].name))
+      return fail(409, 'USER_HAS_RECORDS', '로그인했거나 등록한 기록이 있어 삭제할 수 없습니다. 대신 사용 중지해 주세요.')
+    users.splice(index, 1)
+    return new HttpResponse(null, { status: 200 })
+  }),
+  http.put(`${API}/users/:id/active`, async ({ params, request }) => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    const user = users.find((u) => u.id === Number(params.id))
+    if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    if (((await request.json()) as { active: boolean }).active) inactiveUserIds.delete(user.id)
+    else inactiveUserIds.add(user.id)
+    return HttpResponse.json(toUserResponse(user))
   }),
   http.put(`${API}/users/:id`, async ({ params, request }) => {
     await delay(300)
     if (!isServerAdmin()) return serverAdminRequired()
     const user = users.find((u) => u.id === Number(params.id))
     if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
-    const { role } = (await request.json()) as { role: typeof user.role }
+    const { name, email, role, shiftType, password } = (await request.json()) as typeof user & { password?: string }
+    if (password && password.length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
+    if (users.some((u) => u.email === email && u !== user))
+      return fail(409, 'EMAIL_EXISTS', '이미 다른 사용자가 쓰는 이메일입니다.')
     // 서버 관리자는 1명: 새로 정하면 앞사람은 관리팀이 됨
     if (role === 'SERVER_ADMIN') for (const u of users) if (u.role === 'SERVER_ADMIN') u.role = 'ADMIN'
-    user.role = role
+    Object.assign(user, { name, email, role, shiftType: role === 'MECHANIC' ? shiftType : null })
     return HttpResponse.json(toUserResponse(user))
   }),
 

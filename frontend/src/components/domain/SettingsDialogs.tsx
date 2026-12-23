@@ -1,13 +1,23 @@
 import styled from '@emotion/styled'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { useCreateUserMutation, useUpdateSettingMutation } from '@/api/queries'
+import { useCreateUserMutation, useUpdateSettingMutation, useUpdateUserMutation } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Input, Label, Textarea } from '@/components/ui/Field'
+import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
+import { PasswordInput } from '@/components/ui/PasswordInput'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { isLongSetting, ROLE_LABEL, SHIFT_LABEL, type Role, type SettingItem, type ShiftType } from '@/types/domain'
+import { useAuthStore } from '@/stores/useAuthStore'
+import {
+  isLongSetting,
+  ROLE_LABEL,
+  SHIFT_LABEL,
+  type Role,
+  type SettingItem,
+  type ShiftType,
+  type UserAccount,
+} from '@/types/domain'
 
 const Form = styled.form`
   display: grid;
@@ -53,48 +63,55 @@ const prevent = (fn: () => void) => (e: FormEvent) => {
 const ROLES: Role[] = ['MECHANIC', 'ADMIN']
 const SHIFTS: ShiftType[] = ['DAY', 'NIGHT']
 
-/** A-14 사용자 등록. 등록한 이메일로만 로그인할 수 있음 */
-export function UserCreateDialog({ onClose }: { onClose: () => void }) {
+/** A-14 사용자 추가·수정. user가 있으면 수정. 등록한 이메일로만 로그인할 수 있음 */
+export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose: () => void }) {
   const create = useCreateUserMutation()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<Role>('MECHANIC')
-  const [shift, setShift] = useState<ShiftType>('DAY')
+  const update = useUpdateUserMutation()
+  const myId = useAuthStore((s) => s.user?.id)
+  // 자기 역할·비밀번호는 여기서 바꿀 수 없음(서버도 막음)
+  const self = user !== undefined && user.id === myId
+  const [name, setName] = useState(user?.name ?? '')
+  const [email, setEmail] = useState(user?.email ?? '')
+  const [role, setRole] = useState<Role>(user?.role ?? 'MECHANIC')
+  const [shift, setShift] = useState<ShiftType>(user?.shiftType ?? 'DAY')
+  const [password, setPassword] = useState('')
+  const [visible, setVisible] = useState(false)
 
   const submit = () => {
     const n = name.trim()
     const e = email.trim()
     if (!n) return toast('이름을 입력해 주세요.', 'danger')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return toast('이메일 형식이 올바르지 않습니다.', 'danger')
-    create.mutate(
-      { name: n, email: e, role, shiftType: role === 'MECHANIC' ? shift : null },
-      {
-        onSuccess: () => {
-          toast(`${n} 님을 등록했습니다.`, 'success')
-          onClose()
-        },
-        onError: (err) => toast(errorMessage(err), 'danger'),
+    if (!user && !password) return toast('비밀번호를 입력해 주세요.', 'danger')
+    const body = { name: n, email: e, role, shiftType: role === 'MECHANIC' ? shift : null, password }
+    const options = {
+      onSuccess: () => {
+        toast(user ? `${n} 님의 정보를 고쳤습니다.` : `${n} 님을 등록했습니다.`, 'success')
+        onClose()
       },
-    )
+      onError: (err: unknown) => toast(errorMessage(err), 'danger'),
+    }
+    if (user) update.mutate({ id: user.id, ...body }, options)
+    else create.mutate(body, options)
   }
 
   return (
     <Dialog
       open
-      title="사용자 추가"
+      title={user ? '사용자 수정' : '사용자 추가'}
       onClose={onClose}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             닫기
           </Button>
-          <Button variant="primary" type="submit" form="user-create" loading={create.isPending}>
-            추가
+          <Button variant="primary" type="submit" form="user-form" loading={create.isPending || update.isPending}>
+            {user ? '저장' : '추가'}
           </Button>
         </>
       }
     >
-      <Form id="user-create" onSubmit={prevent(submit)}>
+      <Form id="user-form" onSubmit={prevent(submit)} autoComplete="off">
         <Grid2>
           <Field label="이름">
             <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
@@ -104,7 +121,8 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
               block
               value={role}
               aria-label="역할"
-              options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+              disabled={self}
+              options={(self ? [role] : ROLES).map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
               onChange={setRole}
             />
           </Field>
@@ -123,10 +141,30 @@ export function UserCreateDialog({ onClose }: { onClose: () => void }) {
             />
           </Field>
         )}
-        <Hint>
-          등록한 이메일로만 로그인할 수 있습니다. 처음 로그인할 때 쓸 임시 비밀번호는 등록 뒤 사용자 목록에서
-          발급해 본인에게 직접 알려 주세요.
-        </Hint>
+        {!self && (
+          <>
+            <Field label={user ? '새 비밀번호' : '비밀번호'}>
+              <PasswordInput
+                name="jeju-user-secret"
+                visible={visible}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={user && '바꿀 때만 입력'}
+                required={!user}
+              />
+            </Field>
+            <Checkbox>
+              <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
+              비밀번호 보기
+            </Checkbox>
+            <Hint>
+              8자 이상이고 글자를 섞어야 합니다. 이메일 아이디는 넣을 수 없습니다.{' '}
+              {user
+                ? '비밀번호를 바꾸면 로그인되어 있던 기기에서 로그아웃되고 잠금도 풀립니다.'
+                : '이 이메일과 비밀번호로 바로 로그인할 수 있으니 본인에게 직접 알려 주세요.'}
+            </Hint>
+          </>
+        )}
       </Form>
     </Dialog>
   )

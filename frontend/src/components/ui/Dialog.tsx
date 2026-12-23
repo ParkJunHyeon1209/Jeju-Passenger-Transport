@@ -46,6 +46,7 @@ const Footer = styled.div`
  * 모달이 떠 있는 동안 뒤 화면(body)이 스크롤되지 않게 막음.
  * 창이 겹쳐 열릴 수 있어 열린 개수를 세고, 마지막 창이 닫힐 때 원래대로 돌림.
  * 스크롤바가 사라지며 화면이 옆으로 밀리지 않게 그 너비만큼 오른쪽 여백을 채움.
+ * 관리팀 화면은 스크롤바 자리를 늘 비워 두므로(scrollbar-gutter) 채우지 않음.
  */
 let lockCount = 0
 let saved: { overflow: string; paddingRight: string } | null = null
@@ -54,7 +55,9 @@ function lockBodyScroll() {
   const { body } = document
   if (lockCount++ === 0) {
     saved = { overflow: body.style.overflow, paddingRight: body.style.paddingRight }
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth
+    const root = document.documentElement
+    const reserved = getComputedStyle(root).scrollbarGutter?.includes('stable')
+    const scrollbar = reserved ? 0 : window.innerWidth - root.clientWidth
     if (scrollbar > 0) {
       const current = parseFloat(getComputedStyle(body).paddingRight) || 0
       body.style.paddingRight = `${current + scrollbar}px`
@@ -70,6 +73,9 @@ function lockBodyScroll() {
   }
 }
 
+/** 열린 순서대로 쌓은 창. Esc는 맨 위(마지막) 창만 닫음 */
+const openDialogs: symbol[] = []
+
 interface DialogProps {
   open: boolean
   title: ReactNode
@@ -79,7 +85,7 @@ interface DialogProps {
   wide?: boolean
 }
 
-/** 기본 대화상자. Esc·바깥 클릭으로 닫힘 */
+/** 기본 대화상자. Esc·바깥 클릭으로 닫힘(겹쳐 있으면 맨 위 창만) */
 export function Dialog({ open, title, children, onClose, footer, wide = false }: DialogProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -95,11 +101,19 @@ export function Dialog({ open, title, children, onClose, footer, wide = false }:
     if (!open) return
     const unlock = lockBodyScroll()
     const previous = document.activeElement as HTMLElement | null
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onCloseRef.current()
+    const self = Symbol('dialog')
+    openDialogs.push(self)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || openDialogs.at(-1) !== self) return
+      // 닫히며 다음 창이 맨 위가 되어도 같은 Esc로 또 닫히지 않게 함
+      e.stopImmediatePropagation()
+      onCloseRef.current()
+    }
     document.addEventListener('keydown', onKey)
     panelRef.current?.focus()
     return () => {
       document.removeEventListener('keydown', onKey)
+      openDialogs.splice(openDialogs.indexOf(self), 1)
       unlock()
       previous?.focus?.()
     }

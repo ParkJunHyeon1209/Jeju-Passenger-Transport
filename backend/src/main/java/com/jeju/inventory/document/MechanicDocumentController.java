@@ -77,6 +77,12 @@ public class MechanicDocumentController {
         return registrationService.cancel(me, id, body == null ? null : body.reason());
     }
 
+    /** 재판독: 같은 사진을 다시 읽는다. 판독은 따로 돌고 응답은 바로 온다. */
+    @PostMapping("/{id}/reread")
+    public MechanicDocumentView reread(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
+        return registrationService.reread(me, id);
+    }
+
     public record DirectionRequest(Direction direction) {
     }
 

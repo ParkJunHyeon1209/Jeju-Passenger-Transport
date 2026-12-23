@@ -193,6 +193,29 @@ public class DocumentRegistrationService {
         return queryService.toMechanicView(doc);
     }
 
+    /**
+     * 정비원 재판독: 사진은 괜찮은데 잘못 읽었을 때, 취소하지 않고 같은 사진을 다시 읽는다. 앞서 읽은 줄은 판독이 끝나면 새 줄로 바뀐다.
+     * 읽는 동안 관리팀으로 자동으로 넘어가지 않게 확인 기한을 비우고, 판독이 끝날 때 다시 정한다(R-37).
+     * 다시 찍으라고 한 문서는 같은 사진을 읽어도 결과가 같으므로 받지 않는다.
+     */
+    @Transactional
+    public MechanicDocumentView reread(LoginUser me, Long id) {
+        Document doc = loadOwnPending(me, id);
+        if (doc.getReadStatus() == ReadStatus.WAITING || doc.getReadStatus() == ReadStatus.READING) {
+            throw ApiException.conflict("READ_IN_PROGRESS", "이미 판독 중입니다.");
+        }
+        if (doc.isRetakeOpen()) {
+            throw ApiException.conflict("RETAKE_REQUIRED", "AI 판독이 다시 찍기를 요청한 문서입니다. 다시 찍거나 등록을 취소해 주세요.");
+        }
+        audit.entry(AuditAction.DOC_REREAD, AuditTarget.DOCUMENT, doc.getId())
+                .label(doc.getDocNo()).document(doc.getId())
+                .field("readStatus", doc.getReadStatus(), ReadStatus.WAITING).by(me.id()).save();
+        doc.markReadWaiting(Instant.now(clock));
+        doc.startMechanicDeadline(null);
+        readingJobs.enqueue(doc.getId(), JobKind.READ, me.id());
+        return queryService.toMechanicView(doc);
+    }
+
     /** 이 서류와, 같은 사진에서 나온 본인의 정비원 확인 대기 서류(이 서류가 맨 앞) */
     private List<Document> withSamePhotoPending(Document doc) {
         List<Document> out = new ArrayList<>(List.of(doc));

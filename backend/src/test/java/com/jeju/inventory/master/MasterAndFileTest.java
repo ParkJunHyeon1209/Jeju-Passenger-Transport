@@ -73,6 +73,40 @@ class MasterAndFileTest extends ApiTest {
         jdbc.sql("DELETE FROM part_kinds WHERE name = '시험 부품 2'").update(); // 초기 데이터 개수 시험과 섞이지 않게
     }
 
+    @Test
+    void 차량번호를_고치면_저장되고_이력이_남는다() throws Exception {
+        MockHttpSession admin = admin();
+        long type = jdbc.sql("SELECT id FROM vehicle_types WHERE code = 'E1'").query(Long.class).single();
+        long id = call(post("/api/master/vehicles"), admin,
+                Map.of("plateNo", "77아0001", "vehicleTypeId", type, "modelYear", 2020), 200).get("id").asLong();
+        call(post("/api/master/vehicles"), admin,
+                Map.of("plateNo", "77아0002", "vehicleTypeId", type, "modelYear", 2020), 200);
+        String url = "/api/master/vehicles/" + id;
+
+        // 공백은 지우고 저장한다. 번호만 바꿨으니 이력도 번호 한 줄뿐이다
+        JsonNode changed = call(put(url), admin,
+                Map.of("plateNo", " 77아 0003 ", "vehicleTypeId", type, "modelYear", 2020), 200);
+        assertThat(changed.get("plateNo").asText()).isEqualTo("77아0003");
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '77아0003' AND id = " + id)).isEqualTo(1);
+        assertThat(count("""
+                SELECT COUNT(*) FROM audit_logs WHERE target_type = 'VEHICLE' AND field = 'plateNo'
+                  AND before_value = '77아0001' AND after_value = '77아0003' AND user_id IS NOT NULL
+                  AND target_id = """ + " " + id)).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE target_type = 'VEHICLE' AND field = 'vehicle'"
+                + " AND target_id = " + id)).isZero();
+
+        // 다른 차량이 쓰는 번호·너무 긴 번호는 거절하고, 그대로 저장하거나 번호를 안 보내면 번호는 그대로다
+        assertThat(call(put(url), admin, Map.of("plateNo", "77아 0002"), 409).get("code").asText())
+                .isEqualTo("PLATE_EXISTS");
+        assertThat(call(put(url), admin, Map.of("plateNo", "7".repeat(21)), 400).get("code").asText())
+                .isEqualTo("PLATE_TOO_LONG");
+        call(put(url), admin, Map.of("plateNo", "77아0003", "modelYear", 2021), 200);
+        JsonNode kept = call(put(url), admin, Map.of("modelYear", 2022), 200);
+        assertThat(kept.get("plateNo").asText()).isEqualTo("77아0003");
+        assertThat(kept.get("modelYear").asInt()).isEqualTo(2022);
+        jdbc.sql("DELETE FROM vehicles WHERE plate_no LIKE '77아000%'").update(); // 초기 데이터 개수 시험과 섞이지 않게
+    }
+
     // ───────────── CSV ─────────────
 
     @Test

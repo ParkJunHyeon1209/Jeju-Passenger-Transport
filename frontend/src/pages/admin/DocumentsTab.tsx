@@ -1,6 +1,6 @@
 import { css, Global } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Card, CardBody } from '@/components/ui/Card'
@@ -8,13 +8,17 @@ import { Input } from '@/components/ui/Field'
 import { Segmented } from '@/components/ui/Segmented'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { sortDocs, vatOf } from '@/lib/documents'
+import {
+  DOCUMENT_KIND_LABEL,
+  type DocumentFilter,
+  type DocumentKind,
+  documentFilterLabel,
+  documentTotals,
+  filterDocuments,
+  vatOf,
+} from '@/lib/documents'
 import { thinScrollbar } from '@/styles/scrollbar'
 import type { SettlementDocument } from '@/types/domain'
-
-type Kind = 'ALL' | 'IN' | 'OUT'
-
-const KIND_LABEL: Record<Kind, string> = { ALL: '전체', IN: '입고', OUT: '출고' }
 
 /* ---------- 화면 ---------- */
 
@@ -202,27 +206,20 @@ function AmountParts({ supply, vat }: { supply: number | null; vat: number | nul
 interface DocumentsTabProps {
   documents: SettlementDocument[]
   periodLabel: string
+  /** 구분·찾기 조건. 내려받기도 같은 조건을 써서 장부 화면이 들고 있음 */
+  filter: DocumentFilter
+  onFilterChange: (filter: DocumentFilter) => void
 }
 
 /** 장부 > 증빙 문서: 기간 안 승인 문서 목록. 문서번호를 누르면 원본(검토 화면) */
-export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
-  const [kind, setKind] = useState<Kind>('ALL')
-  const [query, setQuery] = useState('')
-
-  const sorted = useMemo(() => sortDocs(documents), [documents])
-  const counts: Record<Kind, number> = {
-    ALL: sorted.length,
-    IN: sorted.filter((d) => d.direction === 'IN').length,
-    OUT: sorted.filter((d) => d.direction === 'OUT').length,
+export function DocumentsTab({ documents, periodLabel, filter, onFilterChange }: DocumentsTabProps) {
+  const { kind, query } = filter
+  const counts: Record<DocumentKind, number> = {
+    ALL: documents.length,
+    IN: documents.filter((d) => d.direction === 'IN').length,
+    OUT: documents.filter((d) => d.direction === 'OUT').length,
   }
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return sorted.filter(
-      (d) =>
-        (kind === 'ALL' || d.direction === kind) &&
-        (!q || [d.docNo, d.vendorName ?? '', d.plateNo ?? ''].some((v) => v.toLowerCase().includes(q))),
-    )
-  }, [sorted, kind, query])
+  const rows = useMemo(() => filterDocuments(documents, filter), [documents, filter])
 
   if (documents.length === 0)
     return (
@@ -233,15 +230,8 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
       </Card>
     )
 
-  const sum = rows.reduce(
-    (acc, d) => ({
-      supply: acc.supply + (d.supply ?? 0),
-      vat: acc.vat + (vatOf(d) ?? 0),
-      amount: acc.amount + (d.amount ?? 0),
-    }),
-    { supply: 0, vat: 0, amount: 0 },
-  )
-  const filtered = rows.length !== sorted.length
+  const sum = documentTotals(rows)
+  const filtered = rows.length !== documents.length
   const money = (v: number | null) => (v == null ? '' : formatNumber(v))
 
   return (
@@ -249,8 +239,8 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
       <Filters>
         <Segmented role="group" aria-label="문서 구분">
           {(['ALL', 'IN', 'OUT'] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>
-              {KIND_LABEL[k]}
+            <button key={k} type="button" aria-pressed={kind === k} onClick={() => onFilterChange({ ...filter, kind: k })}>
+              {DOCUMENT_KIND_LABEL[k]}
               <span>{formatNumber(counts[k])}</span>
             </button>
           ))}
@@ -260,7 +250,7 @@ export function DocumentsTab({ documents, periodLabel }: DocumentsTabProps) {
           placeholder="문서번호·거래처·차량번호 찾기"
           aria-label="증빙 문서 찾기"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => onFilterChange({ ...filter, query: e.target.value })}
         />
         <span className="count">{formatNumber(rows.length)}건</span>
       </Filters>
@@ -439,10 +429,11 @@ const Paper = styled.div`
   }
 `
 
-/** 인쇄는 쪽마다 머리줄이 다시 나와야 해서 table로 둠 */
-export function DocumentsReport({ documents, periodLabel }: DocumentsTabProps) {
-  const rows = sortDocs(documents)
-  const total = (pick: (d: SettlementDocument) => number | null) => rows.reduce((s, d) => s + (pick(d) ?? 0), 0)
+/** 화면에 보이는 문서만 인쇄. 쪽마다 머리줄이 다시 나와야 해서 table로 둠 */
+export function DocumentsReport({ documents, periodLabel, filter }: Omit<DocumentsTabProps, 'onFilterChange'>) {
+  const rows = filterDocuments(documents, filter)
+  const total = documentTotals(rows)
+  const conditions = documentFilterLabel(filter)
   const money = (v: number | null) => (v == null ? '' : formatNumber(v))
   return createPortal(
     <div className="documents-report">
@@ -450,7 +441,7 @@ export function DocumentsReport({ documents, periodLabel }: DocumentsTabProps) {
       <Paper>
         <h1>증빙 문서 목록</h1>
         <p>
-          {periodLabel} · 승인 문서 {formatNumber(rows.length)}건
+          {periodLabel} · 승인 문서 {formatNumber(rows.length)}건{conditions && ` · ${conditions}`}
         </p>
         <table>
           <thead>
@@ -481,10 +472,10 @@ export function DocumentsReport({ documents, periodLabel }: DocumentsTabProps) {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={5}>합계</td>
-              <td className="num">{formatNumber(total((d) => d.supply))}</td>
-              <td className="num">{formatNumber(total(vatOf))}</td>
-              <td className="num">{formatNumber(total((d) => d.amount))}</td>
+              <td colSpan={5}>{rows.length === documents.length ? '합계' : '찾은 결과 합계'}</td>
+              <td className="num">{formatNumber(total.supply)}</td>
+              <td className="num">{formatNumber(total.vat)}</td>
+              <td className="num">{formatNumber(total.amount)}</td>
             </tr>
           </tfoot>
         </table>

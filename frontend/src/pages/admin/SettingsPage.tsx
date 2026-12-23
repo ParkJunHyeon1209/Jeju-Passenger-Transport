@@ -1,9 +1,10 @@
+import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
-import { SettingEditDialog, UserCreateDialog } from '@/components/domain/SettingsDialogs'
-import { HandOverDialog, TemporaryPasswordDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
+import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
+import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
@@ -15,7 +16,7 @@ import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/t
 
 type Tab = 'users' | 'system'
 
-type AccountAction = 'unlock' | 'password' | 'handOver'
+type AccountAction = 'unlock' | 'handOver' | 'reactivate' | 'edit' | 'delete'
 
 /** 로그인할 수 있는 상태인지. 문제가 없으면 배지 없이 글자만 */
 function AccountStatus({ user }: { user: UserAccount }) {
@@ -26,19 +27,23 @@ function AccountStatus({ user }: { user: UserAccount }) {
   return <span className="muted">정상</span>
 }
 
-/** 계정 관리 버튼. 자기 계정은 여기서 다루지 않음(비밀번호 분실은 복구 코드로 해결) */
+const DeleteButton = styled(Button)`
+  color: ${({ theme }) => theme.colors.danger};
+`
+
+/** 계정 관리 버튼. 자기 계정은 수정만 할 수 있음 */
 function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
   const myId = useAuthStore((s) => s.user?.id)
-  if (user.id === myId || !user.active) return null
+  const self = user.id === myId
   const canSignIn = !user.locked && user.passwordSet && !user.passwordTemporary
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
-      {user.locked && (
+      {!self && user.active && user.locked && (
         <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
           잠금 해제
         </Button>
       )}
-      {user.role === 'ADMIN' && (
+      {!self && user.active && user.role === 'ADMIN' && (
         <Button
           size="sm"
           variant="ghost"
@@ -50,14 +55,33 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
           관리자 넘기기
         </Button>
       )}
-      <Button size="sm" variant="ghost" aria-label={`${user.name} 임시 비밀번호 발급`} onClick={() => onAction('password')}>
-        임시 비밀번호
-      </Button>
+      {!user.active && (
+        <Button size="sm" variant="ghost" aria-label={`${user.name} 다시 사용`} onClick={() => onAction('reactivate')}>
+          다시 사용
+        </Button>
+      )}
+      {/* 좁은 화면에서 줄이 바뀌어도 수정·삭제는 함께 둠 */}
+      <div style={{ display: 'flex', gap: 4 }}>
+        <Button size="sm" variant="ghost" icon="edit" aria-label={`${user.name} 수정`} onClick={() => onAction('edit')}>
+          수정
+        </Button>
+        {!self && (
+          <DeleteButton size="sm" variant="ghost" icon="x" aria-label={`${user.name} 삭제`} onClick={() => onAction('delete')}>
+            삭제
+          </DeleteButton>
+        )}
+      </div>
     </div>
   )
 }
 
-const ACCOUNT_DIALOG = { unlock: UnlockDialog, password: TemporaryPasswordDialog, handOver: HandOverDialog }
+const ACCOUNT_DIALOG = {
+  unlock: UnlockDialog,
+  handOver: HandOverDialog,
+  reactivate: ReactivateDialog,
+  edit: UserFormDialog,
+  delete: DeleteUserDialog,
+}
 
 /** A-14 사용자 */
 function UsersCard() {
@@ -125,7 +149,7 @@ function UsersCard() {
           </TableWrap>
         )}
       </CardBody>
-      {adding && <UserCreateDialog onClose={() => setAdding(false)} />}
+      {adding && <UserFormDialog onClose={() => setAdding(false)} />}
       {AccountDialog && <AccountDialog user={target.user} onClose={() => setTarget(null)} />}
     </Card>
   )

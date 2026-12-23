@@ -1,0 +1,262 @@
+import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it, vi } from 'vitest'
+import { formatWon, toYmd } from '@/lib/format'
+import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
+
+describe('대시보드', () => {
+  it('처리할 일의 수가 검토 목록·마감 현황과 맞는다', async () => {
+    await openPage('/admin', ADMIN)
+    expect(await screen.findByRole('link', { name: /확인이 필요한 문서.*4 ?건/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /바로 승인할 수 있는 문서.*2 ?건/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /마감하지 않은 근무조.*2 ?건/ })).toBeInTheDocument()
+  })
+
+  it('음수 재고를 부족 재고보다 먼저 보여 준다', async () => {
+    await openPage('/admin', ADMIN)
+    const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent('음수')
+  })
+
+  it('재고 부족·음수 품목의 전체 단추는 재고 현황의 부족·음수 탭을 연다', async () => {
+    await openPage('/admin', ADMIN)
+    await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
+    await waitFor(() => expect(currentUrl()).toContain('/admin/stock?view=LOW'))
+  })
+})
+
+it('정비원별 현황은 미확인 근무조를 마감률에 반영한다', async () => {
+  await openPage('/admin/mechanics', ADMIN)
+  const table = within(await screen.findByRole('table', { name: '정비원별 마감 요약' }))
+  expect(table.getByRole('row', { name: /김태훈/ })).toHaveTextContent('80%')
+  expect(table.getByRole('row', { name: /고동현/ })).toHaveTextContent('100%')
+})
+
+it('정비원별 기록은 고른 기간에 등록한 문서만 보여 주고 정비원을 골라도 기간이 유지된다', async () => {
+  await openPage('/admin/mechanics?tab=documents', ADMIN)
+  await screen.findByRole('table', { name: '정비원 목록' })
+  expect(await button('최근 1개월')).toHaveAttribute('aria-pressed', 'true')
+
+  const mechanic = docs.find((d) => d.registeredBy === '김태훈')!
+  const day = toYmd(new Date(mechanic.registeredAt))
+  fireEvent.change(screen.getByLabelText('시작일'), { target: { value: day } })
+  fireEvent.change(screen.getByLabelText('종료일'), { target: { value: day } })
+  await waitFor(() => expect(currentUrl()).toContain(`from=${day}&to=${day}`))
+
+  const expected = docs.filter((d) => d.registeredBy === '김태훈' && toYmd(new Date(d.registeredAt)) === day)
+  await userEvent.click(await screen.findByText('김태훈'))
+  const table = await screen.findByRole('table', { name: '김태훈 정비원이 등록한 문서' })
+  expect(within(table).getAllByRole('row')).toHaveLength(expected.length + 1)
+  expect(screen.getByLabelText('시작일')).toHaveValue(day)
+  expect(screen.getByLabelText('종료일')).toHaveValue(day)
+})
+
+it.each([
+  [false, '부가세 별도'],
+  [true, '부가세 포함'],
+])('품목별 내역의 입고 줄은 적힌 단가와 부가세 구분·총액을 보여 준다(부가세 포함 %s)', async (vatIncluded, label) => {
+  const doc = docs.find(
+    (d) =>
+      d.status === 'CONFIRMED' &&
+      d.direction === 'IN' &&
+      d.vatIncluded === vatIncluded &&
+      d.items.some((i) => !i.notPart && i.partCode && i.quantity && i.unitPrice),
+  )!
+  const item = doc.items.find((i) => !i.notPart && i.partCode && i.quantity && i.unitPrice)!
+  const supply = item.quantity! * item.unitPrice!
+  const total = vatIncluded ? supply : supply + Math.floor(supply * 0.1)
+  const part = partByCode(item.partCode!)!
+  await openPage(`/admin/stock/${part.partId}?from=2000-01-01`, ADMIN)
+  const row = await screen.findByRole('row', { name: new RegExp(doc.docNo) })
+  expect(row).toHaveTextContent(formatWon(item.unitPrice!))
+  expect(row).toHaveTextContent(label)
+  expect(row).toHaveTextContent(`총액 ${formatWon(total)}`)
+})
+
+describe('DB 관리', () => {
+  it('거래처를 추가하면 목록에 나온다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    await click('거래처 추가')
+    const form = await dialog('거래처 추가')
+    await userEvent.type(form.getAllByRole('textbox')[0], '새거래처')
+    await userEvent.click(form.getByRole('button', { name: /추가|저장/ }))
+    expect(await screen.findByRole('row', { name: /새거래처/ })).toBeInTheDocument()
+    expect(vendors.at(-1)).toMatchObject({ name: '새거래처' })
+  })
+
+  it('거래처를 수정할 때 다른 표기를 고치고 지우고 추가할 수 있다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    const row = await screen.findByRole('row', { name: /한라부품상사/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('거래처 수정')
+    const first = form.getByLabelText('다른 표기 1')
+    expect(first).toHaveValue('(주)한라부품상사')
+    await userEvent.clear(first)
+    await userEvent.type(first, '한라상사')
+    await userEvent.click(form.getByRole('button', { name: '다른 표기 2 삭제' }))
+    await userEvent.click(form.getByRole('button', { name: '표기 추가' }))
+    expect(form.getByLabelText('다른 표기 2')).toHaveFocus()
+    await userEvent.type(form.getByLabelText('다른 표기 2'), '한라상사')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText(/같은 표기가 두 번 있습니다/)).toBeInTheDocument()
+    await userEvent.type(form.getByLabelText('다른 표기 2'), '2')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '거래처 수정' })).not.toBeInTheDocument())
+    expect(vendors[0]).toMatchObject({ name: '한라부품상사', aliases: '한라상사, 한라상사2' })
+  })
+
+  it('거래처명을 옛 표기로 바꿔도 예전 이름이 다른 표기로 남는다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    const row = await screen.findByRole('row', { name: /대성유압/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('거래처 수정')
+    await userEvent.type(form.getByLabelText('거래처명'), '상사')
+    await userEvent.click(form.getByRole('button', { name: '다른 표기 1 삭제' }))
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '거래처 수정' })).not.toBeInTheDocument())
+    expect(vendors.find((v) => v.name === '대성유압상사')).toMatchObject({ aliases: '대성유압' })
+  })
+
+  it('차량번호를 고치면 목록에 새 번호로 나온다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    const row = await screen.findByRole('row', { name: /제주70자2203/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('차량 수정')
+    const plate = form.getByLabelText('차량번호')
+    await userEvent.clear(plate)
+    await userEvent.type(plate, '제주70자 9999')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    expect(await screen.findByRole('row', { name: /제주70자9999/ })).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /제주70자2203/ })).not.toBeInTheDocument()
+  })
+
+  it('목록에 없는 차종을 추가하면 바로 골라져 차량을 추가할 수 있다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    await click('차량 추가')
+    const form = await dialog('차량 추가')
+    await userEvent.type(form.getByLabelText('차량번호'), '제주70자7777')
+    await userEvent.click(form.getByRole('combobox', { name: '차종' }))
+    const options = await screen.findAllByRole('option')
+    expect(options[0]).toHaveTextContent('목록에 없는 차종 추가')
+    await userEvent.click(options[0])
+    const typeForm = await dialog('차종 추가')
+    expect(typeForm.getByLabelText('차종 이름')).toHaveFocus()
+    await userEvent.click(typeForm.getByRole('combobox', { name: '동력원' }))
+    await userEvent.click(await screen.findByRole('option', { name: '전기' }))
+    expect(typeForm.getByLabelText('차종 코드')).toHaveValue('E1')
+    await userEvent.type(typeForm.getByLabelText('차종 이름'), '새전기버스')
+    await userEvent.click(typeForm.getByRole('button', { name: '추가' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차종 추가' })).not.toBeInTheDocument())
+    expect(form.getByRole('combobox', { name: '차종' })).toHaveTextContent('새전기버스')
+    expect(vehicles.some((v) => v.plateNo === '제주70자7777')).toBe(false)
+    expect(vehicleTypes.at(-1)).toMatchObject({ code: 'E1', name: '새전기버스', powertrain: 'ELECTRIC' })
+    await userEvent.click(form.getByRole('button', { name: '추가' }))
+    expect(await screen.findByRole('row', { name: /제주70자7777.*새전기버스/ })).toBeInTheDocument()
+  })
+
+  it('차종 추가 창에서 Esc를 누르면 그 창만 닫히고 차량 창의 값은 그대로다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    const row = await screen.findByRole('row', { name: /제주70자2203/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('차량 수정')
+    const type = form.getByRole('combobox', { name: '차종' })
+    const before = type.textContent
+    await userEvent.click(type)
+    await userEvent.click((await screen.findAllByRole('option'))[0])
+    await dialog('차종 추가')
+    // jsdom은 요소의 크기가 없어 열린 창을 가려진 것으로 봄(그러면 화면 탭이 닫힘). 보이는 것으로 바꿈
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+    await userEvent.keyboard('{Escape}')
+    rects.mockRestore()
+    expect(screen.queryByRole('dialog', { name: '차종 추가' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '차량 수정' })).toBeInTheDocument()
+    expect(type).toHaveTextContent(before!)
+  })
+
+  it('검색어는 탭을 옮기면 지워진다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '대성')
+    expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(2)
+    await userEvent.click(screen.getByRole('tab', { name: /차량/ }))
+    expect(await screen.findByRole('searchbox', { name: '검색' })).toHaveValue('')
+  })
+
+  it.each(['탭', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
+    await openPage(how === '주소' ? '/admin/db?tab=import' : '/admin/db', ADMIN)
+    if (how === '탭') await userEvent.click(await screen.findByRole('tab', { name: '기존 기록 정리' }))
+    expect(await screen.findByRole('dialog', { name: '권한 없음' })).toBeInTheDocument()
+    await click('확인')
+    expect(currentUrl()).toBe('/admin/db')
+    expect(screen.queryByText('대장 파일 올리기')).not.toBeInTheDocument()
+  })
+
+  it('서버 관리자는 기존 기록 정리를 열 수 있다', async () => {
+    await openPage('/admin/db?tab=import', SERVER_ADMIN)
+    expect(await screen.findByRole('heading', { name: '대장 파일 올리기' })).toBeInTheDocument()
+  })
+})
+
+describe('설정', () => {
+  it('관리팀에게는 열리지 않는다', async () => {
+    await openPage('/admin/settings', ADMIN)
+    await waitFor(() => expect(currentUrl()).toBe('/admin'))
+    expect(screen.queryByRole('heading', { name: '설정' })).not.toBeInTheDocument()
+  })
+
+  it('운영 설정을 고치면 바뀐 값이 보인다', async () => {
+    await openPage('/admin/settings?tab=system', SERVER_ADMIN)
+    await click('단가 오차 기준(%) 수정')
+    const form = await dialog('설정 수정')
+    const input = form.getByLabelText('값')
+    await userEvent.clear(input)
+    await userEvent.type(input, '45')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText('설정을 바꿨습니다.')).toBeInTheDocument()
+    expect(settings.find((s) => s.key === 'price.tolerance_percent')?.value).toBe('45')
+    expect(await screen.findByText('45')).toBeInTheDocument()
+  })
+
+  it('사용자를 비밀번호와 함께 추가하고, 고치고, 지울 수 있다', async () => {
+    await openPage('/admin/settings', SERVER_ADMIN)
+    await click('사용자 추가')
+    const form = await dialog('사용자 추가')
+    await userEvent.type(form.getByLabelText('이름'), '새정비원')
+    await userEvent.type(form.getByLabelText('이메일'), 'new@example.com')
+    await userEvent.type(form.getByLabelText('비밀번호'), 'short')
+    await userEvent.click(form.getByRole('button', { name: '추가' }))
+    expect(await screen.findByText('비밀번호는 8자 이상이어야 합니다.')).toBeInTheDocument()
+    await userEvent.type(form.getByLabelText('비밀번호'), '-garage-7')
+    await userEvent.click(form.getByRole('button', { name: '추가' }))
+
+    await click('새정비원 수정')
+    const edit = await dialog('사용자 수정')
+    expect(edit.getByLabelText('새 비밀번호')).toHaveValue('')
+    await userEvent.clear(edit.getByLabelText('이름'))
+    await userEvent.type(edit.getByLabelText('이름'), '고친이름')
+    await userEvent.click(edit.getByRole('button', { name: '저장' }))
+
+    await click('고친이름 삭제')
+    await userEvent.click((await dialog('사용자 삭제')).getByRole('button', { name: '삭제' }))
+    await waitFor(() => expect(screen.queryByRole('row', { name: /고친이름/ })).not.toBeInTheDocument())
+  })
+
+  it('기록이 있는 사용자는 지우는 대신 사용 중지하고 다시 쓸 수 있다', async () => {
+    await openPage('/admin/settings', SERVER_ADMIN)
+    await click('고동현 삭제')
+    await userEvent.click((await dialog('사용자 삭제')).getByRole('button', { name: '삭제' }))
+    await userEvent.click((await dialog('삭제할 수 없습니다')).getByRole('button', { name: '사용 중지' }))
+    await click('고동현 다시 사용')
+    await userEvent.click((await dialog('다시 사용')).getByRole('button', { name: '다시 사용' }))
+    await waitFor(() => expect(screen.getByRole('row', { name: /고동현/ })).toHaveTextContent('정상'))
+  })
+
+  it('자기 계정은 이름·이메일만 고칠 수 있고 지울 수 없다', async () => {
+    await openPage('/admin/settings', SERVER_ADMIN)
+    await click('오상우 수정')
+    const form = await dialog('사용자 수정')
+    expect(form.getByRole('combobox', { name: '역할' })).toBeDisabled()
+    expect(form.queryByLabelText('새 비밀번호')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '오상우 삭제' })).not.toBeInTheDocument()
+  })
+})

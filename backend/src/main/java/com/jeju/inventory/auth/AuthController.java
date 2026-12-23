@@ -37,9 +37,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 로그인 주소(BE-1). 규칙은 LoginService에 있고, 여기서는 세션만 다룬다.
  *
  * <pre>
- * 정비원: login → DONE
- * 관리팀: login → OTP → otp/verify → DONE
- * 처음:   login(임시 비밀번호) → PASSWORD_CHANGE → password/first → (관리팀) OTP_SETUP → otp/setup · otp/confirm → DONE
+ * 모두:                login → DONE
+ * 첫 서버 관리자(배포): login(임시 비밀번호) → PASSWORD_CHANGE → password/first → DONE
  * </pre>
  *
  * 중간 단계는 "누가 어디까지 했는지"만 세션에 두고 권한은 주지 않는다. DONE이 되어야 다른 API를 쓸 수 있다.
@@ -50,7 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private static final String PENDING = AuthController.class.getName() + ".PENDING";
-    /** 비밀번호만 맞힌 상태를 오래 두지 않는다. 인증 앱을 설치하고 등록할 시간은 된다. */
+    /** 비밀번호만 맞힌 상태를 오래 두지 않는다. */
     private static final Duration PENDING_TIME = Duration.ofMinutes(10);
 
     private final LoginService loginService;
@@ -69,13 +68,6 @@ public class AuthController {
     public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {
     }
 
-    public record CodeRequest(@NotBlank String code) {
-    }
-
-    public record RecoveryRequest(@NotBlank @Email String email, @NotBlank String recoveryCode,
-                                  @NotBlank String newPassword) {
-    }
-
     public record MeResponse(Long id, String name, String email, Role role,
                              ShiftType shiftType) {
 
@@ -89,8 +81,8 @@ public class AuthController {
     public record LoginOptions(boolean devLoginEnabled) {
     }
 
-    /** user는 next가 DONE일 때만, recoveryCodes는 인증 앱을 막 등록했을 때만 들어 있다. */
-    public record LoginResponse(LoginStep next, MeResponse user, List<String> recoveryCodes) {
+    /** user는 next가 DONE일 때만 들어 있다. */
+    public record LoginResponse(LoginStep next, MeResponse user) {
     }
 
     private record PendingLogin(Long userId, LoginStep step, Instant expiresAt) implements Serializable {
@@ -121,37 +113,8 @@ public class AuthController {
                 loginService.changePassword(me.id(), body.currentPassword(), body.newPassword())), request, response);
     }
 
-    @PostMapping("/otp/setup")
-    public LoginService.OtpSetup setupOtp(HttpServletRequest request) {
-        return loginService.startOtpSetup(requirePending(request, LoginStep.OTP_SETUP));
-    }
-
-    @PostMapping("/otp/confirm")
-    public LoginResponse confirmOtp(@Valid @RequestBody CodeRequest body, HttpServletRequest request,
-                                    HttpServletResponse response) {
-        Long userId = requirePending(request, LoginStep.OTP_SETUP);
-        return proceed(logged(userId, request, () -> loginService.confirmOtpSetup(userId, body.code())), request,
-                response);
-    }
-
-    @PostMapping("/otp/verify")
-    public LoginResponse verifyOtp(@Valid @RequestBody CodeRequest body, HttpServletRequest request,
-                                   HttpServletResponse response) {
-        Long userId = requirePending(request, LoginStep.OTP);
-        return proceed(logged(userId, request, () -> loginService.verifyOtp(userId, body.code())), request, response);
-    }
-
-    /** 관리팀이 휴대폰을 잃어버렸거나 잠겼을 때. 새 비밀번호를 정하고 인증 앱을 다시 등록한다. */
-    @PostMapping("/recovery")
-    public LoginResponse recover(@Valid @RequestBody RecoveryRequest body, HttpServletRequest request,
-                                 HttpServletResponse response) {
-        Long userId = userRepository.findByEmail(User.normalizeEmail(body.email())).map(User::getId).orElse(null);
-        return proceed(logged(userId, request, () -> loginService.recover(body.email(), body.recoveryCode(),
-                body.newPassword())), request, response);
-    }
-
     /**
-     * 개발용 로그인(관리팀도 인증 앱 없이 비밀번호만)이 켜져 있는지. 로그인 전에 부른다.
+     * 개발용 로그인(가상 계정의 개발용 비밀번호)이 켜져 있는지. 로그인 전에 부른다.
      * 화면이 개발 서버 안내를 보여 줄지 정할 때 쓴다. 운영은 꺼져 있어 false만 나간다.
      */
     @GetMapping("/login-options")
@@ -186,8 +149,6 @@ public class AuthController {
                 case "EMAIL_NOT_REGISTERED" -> userId == null ? LoginEvent.NOT_REGISTERED : LoginEvent.INACTIVE;
                 case "LOGIN_FAILED" -> LoginEvent.PASSWORD_WRONG;
                 case "PASSWORD_NOT_SET", "TEMP_PASSWORD_EXPIRED" -> LoginEvent.PASSWORD_NOT_READY;
-                case "OTP_INVALID" -> LoginEvent.OTP_WRONG;
-                case "RECOVERY_CODE_INVALID" -> LoginEvent.RECOVERY_WRONG;
                 case "ACCOUNT_LOCKED" -> LoginEvent.LOCKED;
                 default -> null;
             };
@@ -228,7 +189,7 @@ public class AuthController {
         // 중간 단계면 빈 값을 저장해, 같은 브라우저에 남아 있던 다른 사람의 로그인도 함께 끝낸다
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        return new LoginResponse(result.next(), done ? MeResponse.of(result.user()) : null, result.recoveryCodes());
+        return new LoginResponse(result.next(), done ? MeResponse.of(result.user()) : null);
     }
 
     private Long requirePending(HttpServletRequest request, LoginStep step) {

@@ -1,16 +1,16 @@
 import styled from '@emotion/styled'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDocumentsQuery } from '@/api/queries'
+import { DirectionFilter } from '@/components/domain/DirectionFilter'
 import { Badge, DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { FilterChips } from '@/components/ui/FilterChips'
-import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
+import { toast } from '@/components/ui/Toast'
 import { formatDateTime } from '@/lib/format'
 import type { DocStatus, DocumentSummary } from '@/types/domain'
 
@@ -27,21 +27,6 @@ const FILTER_LABEL: Record<Filter, string> = {
 
 /** ‘확인 N’ 글자색: 기본 빨강(#d11a1a)보다 밝게. 흰 바탕 대비 4.72:1로 본문 기준(4.5:1)은 지킴 */
 const ISSUE_RED = '#e02424'
-
-const NewBanner = styled.button`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid ${({ theme }) => theme.status.info.border};
-  border-radius: ${({ theme }) => theme.radius.sm};
-  background: ${({ theme }) => theme.status.info.bg};
-  color: ${({ theme }) => theme.status.info.fg};
-  ${({ theme }) => theme.typography.bodyStrong}
-  margin-bottom: 12px;
-`
 
 const Who = styled.div`
   display: flex;
@@ -98,21 +83,13 @@ const SearchBox = styled.div`
   }
 `
 
-/** 입고·출고 칩 앞 색 점. 차트·목록의 입고·출고 표시와 같은 색 */
-const Dot = styled.span<{ $direction: 'IN' | 'OUT' }>`
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
-`
-
 function matches(doc: DocumentSummary, keyword: string) {
   if (!keyword) return true
   const k = keyword.trim().toLowerCase()
   return [doc.docNo, doc.vendorName, doc.plateNo, doc.registeredBy, doc.docType].some((v) => v?.toLowerCase().includes(k))
 }
 
-/** A-01 검토 목록. 15초마다 새 문서를 확인하지만, 보고 있는 목록은 배너를 눌러야 바뀜(R-22) */
+/** A-01 검토 목록. 15초마다 목록을 갱신하고, 검토 대기에 새 문서가 들어왔으면 토스트로 알림(R-22) */
 export function ReviewListPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -123,25 +100,23 @@ export function ReviewListPage() {
   const blockedCount = pendingDocs?.filter((d) => !d.canApprove).length ?? 0
   const [keyword, setKeyword] = useState('')
   const [direction, setDirection] = useState<'ALL' | 'IN' | 'OUT'>('ALL')
-  const [shownIds, setShownIds] = useState<Set<number> | null>(null)
-  const [shownFor, setShownFor] = useState<Filter>(filter)
 
-  // 탭이 바뀌면 처음부터 다시 보여 줌
-  if (shownFor !== filter) {
-    setShownFor(filter)
-    setShownIds(null)
-  }
-  if (data && shownIds === null) setShownIds(new Set(data.map((d) => d.id)))
-
-  const newCount = data && shownIds ? data.filter((d) => !shownIds.has(d.id)).length : 0
+  // 직전 조회에 없던 검토 대기 문서가 있으면 알림. 처음 받은 목록은 알리지 않음
+  const knownIds = useRef<Set<number> | null>(null)
+  useEffect(() => {
+    if (!pendingDocs) return
+    const known = knownIds.current
+    knownIds.current = new Set(pendingDocs.map((d) => d.id))
+    const newCount = known ? pendingDocs.filter((d) => !known.has(d.id)).length : 0
+    if (newCount > 0) toast(`새 문서 ${newCount}건이 들어왔습니다.`, 'info')
+  }, [pendingDocs])
 
   const rows = useMemo(
     () =>
       (data ?? [])
-        .filter((d) => !shownIds || shownIds.has(d.id))
         .filter((d) => direction === 'ALL' || d.direction === direction)
         .filter((d) => matches(d, keyword)),
-    [data, shownIds, direction, keyword],
+    [data, direction, keyword],
   )
 
   return (
@@ -174,16 +149,7 @@ export function ReviewListPage() {
                 aria-label="문서 검색"
               />
             </SearchBox>
-            <FilterChips
-              value={direction}
-              onChange={setDirection}
-              aria-label="구분"
-              options={[
-                { value: 'ALL', label: '전체' },
-                { value: 'IN', label: '입고', mark: <Dot $direction="IN" /> },
-                { value: 'OUT', label: '출고', mark: <Dot $direction="OUT" /> },
-              ]}
-            />
+            <DirectionFilter value={direction} onChange={setDirection} />
             <Grow />
             <Button icon="refresh" onClick={() => refetch()}>
               새로고침
@@ -198,12 +164,6 @@ export function ReviewListPage() {
               <Sep aria-hidden="true">·</Sep>
               승인 가능 <b>{pendingDocs.length - blockedCount}건</b>
             </Summary>
-          )}
-
-          {newCount > 0 && (
-            <NewBanner type="button" onClick={() => setShownIds(new Set(data!.map((d) => d.id)))} aria-live="polite">
-              <Icon name="bell" size={16} />새 문서 {newCount}건이 들어왔습니다. 눌러서 목록에 반영
-            </NewBanner>
           )}
 
           {isPending ? (

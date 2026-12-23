@@ -1,10 +1,11 @@
 import styled from '@emotion/styled'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { MasterCsvType } from '@/api/dto'
 import {
   fetchNextPartCode,
   PART_SCOPE_LABEL,
   useCreateMasterMutation,
+  useCreateVehicleTypeMutation,
   usePartKindsQuery,
   usePartsQuery,
   useSetMasterActiveMutation,
@@ -19,6 +20,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { POWERTRAIN_LABEL, type Alias, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
@@ -50,6 +52,8 @@ const targetId = (t: MasterTarget) => (t.type === 'parts' ? t.row.partId : t.row
 
 const Form = styled.form`
   display: grid;
+  /* 긴 품목명이 칸을 밀어내 창에 가로 스크롤이 생기지 않게 함(드롭다운에서 말줄임) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding-bottom: 8px;
   color: ${({ theme }) => theme.colors.text};
@@ -57,7 +61,7 @@ const Form = styled.form`
 
 const Grid2 = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 `
 
@@ -237,10 +241,153 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
   )
 }
 
-function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
+/** 차종 목록 맨 위의 추가 항목 */
+const AddOption = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: ${({ theme }) => theme.colors.primary};
+  font-weight: 600;
+`
+
+const POWERTRAINS: Powertrain[] = ['ELECTRIC', 'DIESEL']
+
+/** 동력원별 다음 차종 코드(전기 E1·E2…, 디젤 D1·D2…) */
+function nextTypeCode(codes: string[], powertrain: Powertrain) {
+  const prefix = powertrain === 'ELECTRIC' ? 'E' : 'D'
+  const numbers = codes.filter((c) => new RegExp(`^${prefix}\\d+$`).test(c)).map((c) => Number(c.slice(1)))
+  return `${prefix}${Math.max(0, ...numbers) + 1}`
+}
+
+/** 목록에 없는 차종을 추가하는 창. 차량 창 위에 겹쳐 뜨고, 추가하면 그 차종을 바로 고름 */
+function VehicleTypeCreateDialog({
+  onCreated,
+  onClose,
+}: {
+  onCreated: (id: number) => void
+  onClose: () => void
+}) {
+  const create = useCreateVehicleTypeMutation()
+  const codes = (useVehicleTypesQuery().data ?? []).map((t) => t.code)
+  const nameRef = useRef<HTMLInputElement>(null)
+  // autoFocus는 Dialog가 창으로 옮기는 포커스에 덮이므로 그 뒤에 옮김
+  useEffect(() => nameRef.current?.focus(), [])
+  const [name, setName] = useState('')
+  const [powertrain, setPowertrain] = useState<Powertrain | ''>('')
+  /** 직접 고친 코드. null이면 동력원에 맞는 다음 번호를 씀 */
+  const [typedCode, setTypedCode] = useState<string | null>(null)
+  const [maker, setMaker] = useState('')
+  const code = typedCode ?? (powertrain ? nextTypeCode(codes, powertrain) : '')
+
+  const add = () => {
+    if (create.isPending) return
+    if (!name.trim()) return toast('차종 이름을 입력해 주세요.', 'danger')
+    if (!powertrain) return toast('동력원을 골라 주세요.', 'danger')
+    if (!/^[A-Z0-9]{2,3}$/.test(code.trim())) return toast('차종 코드는 영문 대문자와 숫자 2~3자리입니다(예: E6).', 'danger')
+    create.mutate(
+      { code: code.trim(), name: name.trim(), powertrain, maker: maker.trim() || null },
+      {
+        onSuccess: (created) => {
+          toast('차종을 추가했습니다.', 'success')
+          onCreated(created.id)
+          onClose()
+        },
+        onError: (e) => toast(errorMessage(e), 'danger'),
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      open
+      title="차종 추가"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="primary" type="submit" form="vehicle-type-create" loading={create.isPending}>
+            추가
+          </Button>
+        </>
+      }
+    >
+      <Form id="vehicle-type-create" onSubmit={prevent(add)}>
+        <Field label="차종 이름">
+          <Input
+            ref={nameRef}
+            value={name}
+            maxLength={100}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="예: 일렉시티Ⅱ EV"
+            required
+          />
+        </Field>
+        <Grid2>
+          <Field label="동력원">
+            <Dropdown
+              block
+              value={powertrain}
+              aria-label="동력원"
+              placeholder="동력원 선택"
+              options={POWERTRAINS.map((p) => ({ value: p, label: POWERTRAIN_LABEL[p] }))}
+              onChange={setPowertrain}
+            />
+          </Field>
+          <Field label="차종 코드">
+            <Input
+              className="code"
+              value={code}
+              maxLength={3}
+              onChange={(e) => setTypedCode(e.target.value.toUpperCase() || null)}
+              placeholder="예: E6"
+            />
+          </Field>
+        </Grid2>
+        <Field label="제조사 (선택)">
+          <Input value={maker} maxLength={50} onChange={(e) => setMaker(e.target.value)} placeholder="예: 현대" />
+        </Field>
+        <Hint>차종 코드와 동력원은 추가한 뒤 바꿀 수 없습니다.</Hint>
+      </Form>
+    </Dialog>
+  )
+}
+
+/** 차종 목록에서 '목록에 없는 차종 추가'를 나타내는 값(실제 id는 1부터) */
+const ADD_TYPE = -1
+
+/** 차량 추가·수정의 차종 칸. 목록 맨 위 항목으로 새 차종 추가 창을 엶 */
+function VehicleTypeDropdown({ value, onChange, onAdd }: { value: number; onChange: (id: number) => void; onAdd: () => void }) {
   const types = useVehicleTypesQuery()
+  return (
+    <Dropdown
+      block
+      value={value}
+      aria-label="차종"
+      placeholder="차종 선택"
+      disabled={!types.data}
+      options={[
+        {
+          value: ADD_TYPE,
+          label: (
+            <AddOption>
+              <Icon name="plus" size={16} />
+              목록에 없는 차종 추가
+            </AddOption>
+          ),
+        },
+        ...(types.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+      ]}
+      onChange={(id) => (id === ADD_TYPE ? onAdd() : onChange(id))}
+    />
+  )
+}
+
+function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
   const [plate, setPlate] = useState(row.plateNo)
   const [typeId, setTypeId] = useState(row.typeId)
+  const [addingType, setAddingType] = useState(false)
   const [year, setYear] = useState(String(row.modelYear))
 
   const build = (): MasterUpdate | string => {
@@ -254,42 +401,119 @@ function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
   }
 
   return (
-    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-      <Field label="차량번호">
-        <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="예: 제주70자1234" required />
-      </Field>
-      <Grid2>
-        <Field label="차종">
-          <Dropdown
-            block
-            value={typeId}
-            aria-label="차종"
-            disabled={types.isPending}
-            options={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
-            onChange={setTypeId}
-          />
+    <>
+      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
+        <Field label="차량번호">
+          <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="예: 제주70자1234" required />
         </Field>
-        <Field label="연식">
-          <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
-        </Field>
-      </Grid2>
-    </Form>
+        <Grid2>
+          <Field label="차종">
+            <VehicleTypeDropdown value={typeId} onChange={setTypeId} onAdd={() => setAddingType(true)} />
+          </Field>
+          <Field label="연식">
+            <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
+          </Field>
+        </Grid2>
+      </Form>
+      {addingType && <VehicleTypeCreateDialog onCreated={setTypeId} onClose={() => setAddingType(false)} />}
+    </>
   )
 }
 
+const AliasFields = styled.fieldset`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 6px;
+    padding: 0;
+    ${({ theme }) => theme.typography.label}
+    color: ${({ theme }) => theme.colors.textBody};
+  }
+
+  > button {
+    justify-self: start;
+  }
+`
+
+const AliasRow = styled.div`
+  display: flex;
+  gap: 8px;
+
+  > input {
+    flex: 1;
+    min-width: 0;
+  }
+`
+
 function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
   const [name, setName] = useState(row.name)
+  /** key는 화면에서 줄을 구분하는 값. 이미 저장된 표기는 그 id, 새 줄은 음수 */
+  const [aliases, setAliases] = useState(() => row.aliasList.map((a) => ({ key: a.id, text: a.alias })))
+  const nextKey = useRef(-1)
+  const addRef = useRef<HTMLButtonElement>(null)
+
+  const build = (): MasterUpdate | string => {
+    if (!name.trim()) return '거래처명을 입력해 주세요.'
+    // 비운 줄은 지운 것으로 봄
+    const texts = aliases.map((a) => a.text.trim()).filter(Boolean)
+    if (new Set(texts).size !== texts.length) return '같은 표기가 두 번 있습니다. 하나를 지워 주세요.'
+    return {
+      type: 'vendors',
+      id: row.id,
+      name: name.trim(),
+      aliases: texts,
+      removedAliasIds: row.aliasList.filter((a) => !texts.includes(a.alias)).map((a) => a.id),
+    }
+  }
+
   return (
-    <Form
-      id={id}
-      onSubmit={prevent(() =>
-        onSubmit(name.trim() ? { type: 'vendors', id: row.id, name: name.trim() } : '거래처명을 입력해 주세요.'),
-      )}
-    >
+    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </Field>
-      {row.aliases && <Hint>다른 표기: {row.aliases}</Hint>}
+      <AliasFields>
+        <legend>다른 표기</legend>
+        {aliases.map((a, i) => (
+          <AliasRow key={a.key}>
+            <Input
+              value={a.text}
+              maxLength={100}
+              aria-label={`다른 표기 ${i + 1}`}
+              placeholder="예: (주)한라부품상사"
+              autoFocus={a.key < 0}
+              onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
+            />
+            <Button
+              variant="ghost"
+              aria-label={`다른 표기 ${i + 1} 삭제`}
+              onClick={() => {
+                setAliases((list) => list.filter((x) => x.key !== a.key))
+                addRef.current?.focus()
+              }}
+            >
+              삭제
+            </Button>
+          </AliasRow>
+        ))}
+        <Button
+          ref={addRef}
+          size="sm"
+          icon="plus"
+          onClick={() => {
+            const key = nextKey.current--
+            setAliases((list) => [...list, { key, text: '' }])
+          }}
+        >
+          표기 추가
+        </Button>
+      </AliasFields>
+      <Hint>서류에 이 이름으로 적혀 있어도 같은 거래처로 연결됩니다. 거래처명을 바꾸면 예전 이름은 다른 표기로 남습니다.</Hint>
     </Form>
   )
 }
@@ -507,7 +731,6 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
 }
 
 const SCOPES: PartScope[] = ['ALL', 'POWERTRAIN', 'TYPE', 'TYPE_YEAR']
-const POWERTRAINS: Powertrain[] = ['ELECTRIC', 'DIESEL']
 
 function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const kinds = usePartKindsQuery()
@@ -668,9 +891,9 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
 }
 
 function VehicleCreateForm({ id, initial, onSubmit }: CreateFormProps) {
-  const types = useVehicleTypesQuery()
   const [plate, setPlate] = useState(initial?.plateNo ?? '')
   const [typeId, setTypeId] = useState(0)
+  const [addingType, setAddingType] = useState(false)
   const [year, setYear] = useState(() => String(new Date().getFullYear()))
 
   const build = (): MasterCreate | string => {
@@ -684,28 +907,23 @@ function VehicleCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   }
 
   return (
-    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-      <Field label="차량번호">
-        <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="예: 제주70자1234" required autoFocus />
-      </Field>
-      <Grid2>
-        <Field label="차종">
-          <Dropdown
-            block
-            value={typeId}
-            aria-label="차종"
-            placeholder="차종 선택"
-            disabled={types.isPending}
-            options={(types.data ?? []).map((t) => ({ value: t.id, label: t.name }))}
-            onChange={setTypeId}
-          />
+    <>
+      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
+        <Field label="차량번호">
+          <Input value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="예: 제주70자1234" required autoFocus />
         </Field>
-        <Field label="연식">
-          <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
-        </Field>
-      </Grid2>
-      <Hint>차량번호의 띄어쓰기는 빼고 저장합니다.</Hint>
-    </Form>
+        <Grid2>
+          <Field label="차종">
+            <VehicleTypeDropdown value={typeId} onChange={setTypeId} onAdd={() => setAddingType(true)} />
+          </Field>
+          <Field label="연식">
+            <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
+          </Field>
+        </Grid2>
+        <Hint>차량번호의 띄어쓰기는 빼고 저장합니다.</Hint>
+      </Form>
+      {addingType && <VehicleTypeCreateDialog onCreated={setTypeId} onClose={() => setAddingType(false)} />}
+    </>
   )
 }
 
@@ -719,7 +937,7 @@ function VendorCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
       </Field>
-      <Hint>서류에 다르게 적히는 이름(다른 표기)은 거래처를 추가한 뒤 파일 가져오기로 넣을 수 있습니다.</Hint>
+      <Hint>서류에 다르게 적히는 이름(다른 표기)은 거래처를 추가한 뒤 ‘수정’에서 넣을 수 있습니다.</Hint>
     </Form>
   )
 }

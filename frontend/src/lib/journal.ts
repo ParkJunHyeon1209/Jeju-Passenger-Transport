@@ -1,4 +1,4 @@
-import { csvCell, type LedgerResult, type OutSource, outItemKey } from '@/lib/ledger'
+import { toCsv, type LedgerResult, type OutSource, outItemKey } from '@/lib/ledger'
 import type { ClosingResult, DocumentDetail, MechanicClosingRow, SettlementData } from '@/types/domain'
 
 /**
@@ -140,16 +140,58 @@ export function formatJournalDate(day: string) {
   return `${y}년 ${m}월 ${d}일 ${week}요일`
 }
 
-/** 엑셀에서 한글이 깨지지 않게 BOM을 붙인 CSV. 한 줄 = 출고 품목 한 줄 */
-export function journalCsv(days: JournalDay[]) {
-  const lines = [['일자', '차량번호', '담당자', '정비내역 및 사용부품', '수량', '구입처', '품번', '표준코드', '문서번호'].join(',')]
-  for (const day of days)
-    for (const v of day.vehicles)
-      for (const l of v.lines)
-        lines.push(
-          [day.day, v.plateNo, v.mechanics.join(' '), l.name, l.quantity ?? '', l.source, l.partNo, l.partCode ?? '', l.docNo]
-            .map(csvCell)
-            .join(','),
-        )
-  return `\uFEFF${lines.join('\r\n')}\r\n`
+/** 날짜 목록의 '전체'(주소의 day 값) */
+export const ALL_DAYS = 'all'
+
+/** 화면에 펼칠 날들. '전체'면 모두, 고른 날에 기록이 없으면 마지막 기록일 */
+export const pickJournalDays = (days: JournalDay[], day: string) =>
+  day === ALL_DAYS ? days : [days.find((d) => d.day === day) ?? days.at(-1)].filter((d) => d !== undefined)
+
+/** 묶음(차량 또는 날짜) 하나의 줄. 품목이 없는 서류도 화면처럼 한 줄 적음 */
+const vehicleLines = (first: string, v: JournalVehicle) => {
+  const mechanics = v.mechanics.join(', ')
+  if (v.lines.length === 0) return [[first, mechanics, '품목 없음', '', '', '', v.documents.map((d) => d.docNo).join(', ')]]
+  return v.lines.map((l) => [first, mechanics, l.name, l.quantity, l.source, l.partNo, l.docNo])
+}
+
+const LINE_HEADER = ['담당자', '정비내역 및 사용부품', '수량', '구입처', '품번', '문서번호']
+
+/** 마감 기록이 없어 모르는 날은 빈칸 */
+const offNames = (day: JournalDay) => (day.offs ? day.offs.join(', ') || '없음' : '')
+
+/** 일자별 정비일지: 화면에 펼친 하루 */
+export function journalDayCsv(day: JournalDay) {
+  return toCsv([
+    ['일자', formatJournalDate(day.day)],
+    ['정비대수', day.vehicles.length],
+    ['근무자', day.workers.join(', ')],
+    ['휴무자', offNames(day)],
+    [],
+    ['차량번호', ...LINE_HEADER],
+    ...day.vehicles.flatMap((v) => vehicleLines(v.plateNo, v)),
+  ])
+}
+
+/** 일자별 정비일지 '전체': 엑셀에서 거르기 쉽게 한 표에 일자 열을 두고, 날마다의 근무자는 아래에 모음 */
+export function journalAllCsv(days: JournalDay[]) {
+  return toCsv([
+    ['일자', '차량번호', ...LINE_HEADER],
+    ...days.flatMap((d) => d.vehicles.flatMap((v) => vehicleLines(v.plateNo, v).map((line) => [d.day, ...line]))),
+    [],
+    ['날짜별 근무'],
+    ['일자', '정비대수', '근무자', '휴무자'],
+    ...days.map((d) => [d.day, d.vehicles.length, d.workers.join(', '), offNames(d)]),
+  ])
+}
+
+/** 차량별 정비일지: 고른 차량 한 대(days는 journalForVehicle 결과) */
+export function vehicleJournalCsv(days: JournalDay[], plateNo: string, vehicleLabel: string, periodLabel: string) {
+  return toCsv([
+    ['차량번호', plateNo],
+    ['차종', vehicleLabel],
+    ['기간', periodLabel],
+    [],
+    ['날짜', ...LINE_HEADER],
+    ...days.flatMap((d) => d.vehicles.flatMap((v) => vehicleLines(d.day, v))),
+  ])
 }

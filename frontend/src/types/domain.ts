@@ -78,6 +78,10 @@ export interface DocumentMovement {
   vendorName: string | null
   plateNo: string | null
   quantity: number
+  /** 서류에 적힌 단가 그대로. 출고는 null */
+  unitPrice: number | null
+  /** 적힌 단가에 부가세가 이미 들어 있는지(영수증) */
+  vatIncluded: boolean
   /** 입고 금액(부가세 포함 총액). 출고는 null */
   amount: number | null
   balance: number
@@ -444,7 +448,9 @@ export const isLongSetting = (s: Pick<SettingItem, 'type'>) => s.type === 'JSON'
 export interface Vendor {
   id: number
   name: string
+  /** 다른 표기를 쉼표로 이은 글(목록 표시·검색용) */
   aliases: string
+  aliasList: { id: number; alias: string }[]
   active: boolean
 }
 

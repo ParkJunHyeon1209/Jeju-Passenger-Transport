@@ -12,7 +12,7 @@ import type {
 } from '@/api/dto'
 import type { User } from '@/types/domain'
 import { CHECK_LABEL, documentChecks, itemCheck, kindId, partByCode, userById, vatAmounts, vehicleByPlate, vendorByName } from './data/db'
-import type { DocRecord, PartRecord } from './data/db'
+import { inactiveUserIds, type DocRecord, type PartRecord } from './data/db'
 
 /** 목업 시각(타임존 없는 로컬 문자열)을 백엔드처럼 ISO UTC로 */
 export const toInstant = (local: string | null) => (local ? new Date(local).toISOString() : null)
@@ -25,11 +25,10 @@ export const toUserResponse = (u: User): UserResponse => ({
   email: u.email,
   role: u.role,
   shiftType: u.shiftType,
-  active: true,
+  active: !inactiveUserIds.has(u.id),
   locked: false,
   passwordSet: true,
   passwordTemporary: false,
-  otpRegistered: u.role !== 'MECHANIC',
 })
 
 export const toStockRow = (p: PartRecord): StockRow => ({
@@ -191,6 +190,7 @@ export function toMechanicDto(doc: DocRecord): MechanicDocumentView {
     retakeReason: doc.retakeReason ?? null,
     docType: doc.docType,
     rawVendor: doc.vendorName,
+    vendorId: vendorByName(doc.vendorName)?.id ?? null,
     vendorName: vendorByName(doc.vendorName)?.name ?? null,
     rawPlate: doc.plateNo,
     plateNo: vehicleByPlate(doc.plateNo)?.plateNo ?? null,

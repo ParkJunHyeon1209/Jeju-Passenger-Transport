@@ -247,6 +247,7 @@ public class DocumentQueryService {
         boolean directionMismatch = checks.evaluateLight(doc).documentCodes().contains(CheckCode.DIRECTION_MISMATCH);
         return new MechanicDocumentView(doc.getId(), doc.getDocNo(), doc.getDirection(), doc.getStatus(),
                 doc.getReadStatus(), doc.getReadError(), doc.getRetakeReason(), doc.getDocType(), doc.getRawVendor(),
+                doc.getVendor() == null ? null : doc.getVendor().getId(),
                 doc.getVendor() == null ? null : doc.getVendor().getName(), doc.getRawPlate(),
                 doc.getVehicle() == null ? null : doc.getVehicle().getPlateNo(), doc.getDocDate(),
                 doc.getShiftDate(), doc.getRegisteredAt(), doc.getMechanicDeadlineAt(), doc.isAutoForwarded(),

@@ -115,6 +115,8 @@ function toStockMovement(e: StockHistoryEntryDto): StockMovement {
     docDate: e.docDate,
     vendorName: e.vendorName,
     plateNo: e.plateNo,
+    unitPrice: e.direction === 'IN' ? e.unitPrice : null,
+    vatIncluded: e.vatIncluded ?? false,
     amount:
       e.direction !== 'IN'
         ? null
@@ -319,7 +321,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     approvedAt: null,
     mechanicDeadlineAt: d.mechanicDeadlineAt,
     version: d.version,
-    vendorId: null,
+    vendorId: d.vendorId,
     vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
@@ -491,6 +493,7 @@ export const toVendor = (v: VendorView): Vendor => ({
   id: v.id,
   name: v.name,
   aliases: v.aliases.map((a) => a.alias).join(', '),
+  aliasList: v.aliases,
   active: v.active,
 })
 

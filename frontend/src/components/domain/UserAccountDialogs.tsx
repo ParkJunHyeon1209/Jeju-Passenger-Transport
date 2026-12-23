@@ -1,27 +1,15 @@
-import styled from '@emotion/styled'
-import { useHandOverServerAdminMutation, useIssueTemporaryPasswordMutation, useUnlockUserMutation } from '@/api/queries'
-import { Button } from '@/components/ui/Button'
-import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
+import { ApiError } from '@/api/client'
+import {
+  useDeleteUserMutation,
+  useHandOverServerAdminMutation,
+  useSetUserActiveMutation,
+  useUnlockUserMutation,
+} from '@/api/queries'
+import { ConfirmDialog } from '@/components/ui/Dialog'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { useSession } from '@/hooks/useSession'
-import { formatDateTime } from '@/lib/format'
 import type { UserAccount } from '@/types/domain'
-
-const Password = styled.output`
-  display: block;
-  margin: 12px 0;
-  padding: 14px 16px;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius.sm};
-  background: ${({ theme }) => theme.colors.surface};
-  color: ${({ theme }) => theme.colors.text};
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 22px;
-  font-weight: 700;
-  text-align: center;
-  user-select: all;
-`
 
 interface AccountDialogProps {
   user: UserAccount
@@ -51,50 +39,106 @@ export function UnlockDialog({ user, onClose }: AccountDialogProps) {
       }
     >
       <p>
-        <b>{user.name}</b> 님 본인이 요청했는지 확인한 뒤 풀어 주세요. 비밀번호는 그대로이고, 잊어버렸다면 임시
-        비밀번호를 발급하면 잠금도 함께 풀립니다.
+        <b>{user.name}</b> 님 본인이 요청했는지 확인한 뒤 풀어 주세요. 비밀번호는 그대로이고, 잊어버렸다면 수정에서
+        새 비밀번호를 정하면 잠금도 함께 풀립니다.
       </p>
     </ConfirmDialog>
   )
 }
 
-/** 임시 비밀번호 발급. 발급된 값은 이 창에서 한 번만 보임 */
-export function TemporaryPasswordDialog({ user, onClose }: AccountDialogProps) {
-  const issue = useIssueTemporaryPasswordMutation()
+/** 사용자 삭제. 기록이 있어 지울 수 없는 사람이면 같은 창에서 사용 중지로 바꿔 물음 */
+export function DeleteUserDialog({ user, onClose }: AccountDialogProps) {
+  const remove = useDeleteUserMutation()
+  const setActive = useSetUserActiveMutation()
+  const hasRecords = remove.error instanceof ApiError && remove.error.code === 'USER_HAS_RECORDS'
 
-  if (issue.data) {
+  if (hasRecords) {
     return (
-      <Dialog
+      <ConfirmDialog
         open
-        title="임시 비밀번호"
+        title="삭제할 수 없습니다"
+        confirmLabel={user.active ? '사용 중지' : '확인'}
+        confirmVariant={user.active ? 'danger' : 'primary'}
+        loading={setActive.isPending}
         onClose={onClose}
-        footer={
-          <Button variant="primary" onClick={onClose}>
-            전달했습니다
-          </Button>
-        }
+        onConfirm={() => {
+          if (!user.active) return onClose()
+          setActive.mutate(
+            { id: user.id, active: false },
+            {
+              onSuccess: () => {
+                toast(`${user.name} 님을 사용 중지했습니다.`, 'success')
+                onClose()
+              },
+              onError: showError,
+            },
+          )
+        }}
       >
         <p>
-          <b>{user.name}</b> 님에게 직접 알려 주세요. 창을 닫으면 다시 볼 수 없습니다.
+          <b>{user.name}</b> 님은 로그인했거나 등록한 기록이 있어 지울 수 없습니다. 지우면 누가 한 일인지 알 수 없게
+          됩니다.
         </p>
-        <Password aria-label="임시 비밀번호">{issue.data.temporaryPassword}</Password>
-        <p>{formatDateTime(issue.data.expiresAt)}까지 쓸 수 있고, 로그인하면 새 비밀번호를 정하게 됩니다.</p>
-      </Dialog>
+        <p>
+          {user.active
+            ? '대신 사용 중지하면 바로 로그아웃되고 다시 로그인할 수 없습니다. 언제든 다시 쓰게 할 수 있습니다.'
+            : '이미 사용 중지되어 로그인할 수 없는 계정입니다.'}
+        </p>
+      </ConfirmDialog>
     )
   }
   return (
     <ConfirmDialog
       open
-      title="임시 비밀번호 발급"
-      confirmLabel="발급"
-      loading={issue.isPending}
+      title="사용자 삭제"
+      confirmLabel="삭제"
+      confirmVariant="danger"
+      loading={remove.isPending}
       onClose={onClose}
-      onConfirm={() => issue.mutate(user.id, { onError: showError })}
+      onConfirm={() =>
+        remove.mutate(user.id, {
+          onSuccess: () => {
+            toast(`${user.name} 님을 삭제했습니다.`, 'success')
+            onClose()
+          },
+          onError: (error) => {
+            if (!(error instanceof ApiError && error.code === 'USER_HAS_RECORDS')) showError(error)
+          },
+        })
+      }
     >
       <p>
-        <b>{user.name}</b> 님의 임시 비밀번호를 새로 만듭니다.
-        {user.passwordSet && ' 지금 비밀번호는 바로 쓸 수 없게 됩니다.'}
-        {user.locked && ' 잠금도 함께 풀립니다.'}
+        <b>{user.name}</b>({user.email}) 님의 계정을 지웁니다. 되돌릴 수 없습니다.
+      </p>
+    </ConfirmDialog>
+  )
+}
+
+/** 사용 중지한 사람 다시 쓰기 */
+export function ReactivateDialog({ user, onClose }: AccountDialogProps) {
+  const setActive = useSetUserActiveMutation()
+  return (
+    <ConfirmDialog
+      open
+      title="다시 사용"
+      confirmLabel="다시 사용"
+      loading={setActive.isPending}
+      onClose={onClose}
+      onConfirm={() =>
+        setActive.mutate(
+          { id: user.id, active: true },
+          {
+            onSuccess: () => {
+              toast(`${user.name} 님이 다시 로그인할 수 있습니다.`, 'success')
+              onClose()
+            },
+            onError: showError,
+          },
+        )
+      }
+    >
+      <p>
+        <b>{user.name}</b> 님이 예전 이메일과 비밀번호로 다시 로그인할 수 있게 합니다.
       </p>
     </ConfirmDialog>
   )

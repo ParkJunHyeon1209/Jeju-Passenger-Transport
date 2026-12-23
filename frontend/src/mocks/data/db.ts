@@ -73,6 +73,9 @@ export const users: User[] = [
   { id: 8, name: '오상우', email: 'admin.a@example.com', role: 'SERVER_ADMIN', shiftType: null },
 ]
 
+/** 사용 중지한 사용자 */
+export const inactiveUserIds = new Set<number>()
+
 export const mechanics = users.filter((u) => u.role === 'MECHANIC')
 export const userById = (id: number) => users.find((u) => u.id === id)!
 

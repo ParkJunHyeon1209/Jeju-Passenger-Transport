@@ -3,16 +3,16 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useStockHistoryQuery, useStocksQuery } from '@/api/queries'
 import { AdjustQty } from '@/components/domain/Move'
+import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { StockAdjustDialog } from '@/components/domain/StockAdjustDialog'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
-import { Input, Label, Toolbar, ToolbarPresets } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
-import { monthsAgo, PERIOD_PRESETS } from '@/lib/period'
+import { monthsAgo } from '@/lib/period'
 import { usePageTab } from '@/hooks/usePageTab'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -84,6 +84,19 @@ const Qty = styled.span<{ $in: boolean }>`
   color: ${({ theme, $in }) => ($in ? theme.status.success.fg : theme.status.danger.fg)};
 `
 
+/** 입고 단가 아래 작은 글씨: 부가세 구분과 총액 */
+const PriceSub = styled.span`
+  display: block;
+  margin-top: 2px;
+  ${({ theme }) => theme.typography.bodySub}
+  color: ${({ theme }) => theme.colors.textMuted};
+
+  /* 한 줄로 두면 표가 옆으로 넘쳐 두 줄로 나눔 */
+  span {
+    display: block;
+  }
+`
+
 const Neg = styled.span`
   color: ${({ theme }) => theme.status.danger.fg};
   font-weight: 700;
@@ -134,8 +147,8 @@ export function StockHistoryPage() {
   const stock = stocks?.find((s) => s.partId === partId)
 
   /** 기간을 바꾸면 첫 페이지로 */
-  const setPeriod = (next: { from?: string; to?: string }) =>
-    setParams({ from: next.from ?? from, to: next.to ?? to }, { replace: true })
+  const setPeriod = (next: { from: string; to: string }) =>
+    setParams({ from: next.from, to: next.to }, { replace: true })
   const setPage = (p: number) => setParams({ from, to, ...(p > 0 && { page: String(p) }) })
 
   const name = stock?.partName ?? data?.name
@@ -186,10 +199,6 @@ export function StockHistoryPage() {
             </dd>
           </div>
           <div>
-            <dt>기초재고</dt>
-            <dd>{formatNumber(stock.opening)}</dd>
-          </div>
-          <div>
             <dt>누적 입고 / 출고</dt>
             <dd>
               {formatNumber(stock.confirmedIn)} / {formatNumber(stock.confirmedOut)}
@@ -212,39 +221,7 @@ export function StockHistoryPage() {
           actions={isFetching && !isPending ? <Spinner aria-label="불러오는 중" /> : null}
         />
         <CardBody>
-          <Toolbar>
-            <ToolbarPresets>
-              {PERIOD_PRESETS.map((p) => {
-                const presetFrom = monthsAgo(p.months)
-                const active = from === presetFrom && to === today
-                return (
-                  <Button
-                    key={p.months}
-                    size="sm"
-                    variant={active ? 'primary' : 'ghost'}
-                    aria-pressed={active}
-                    onClick={() => setPeriod({ from: presetFrom, to: today })}
-                  >
-                    {p.label}
-                  </Button>
-                )
-              })}
-            </ToolbarPresets>
-            <Label>
-              시작일
-              <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ from: e.target.value })} />
-            </Label>
-            <Label>
-              종료일
-              <Input
-                type="date"
-                value={to}
-                min={from}
-                max={today}
-                onChange={(e) => e.target.value && setPeriod({ to: e.target.value })}
-              />
-            </Label>
-          </Toolbar>
+          <PeriodToolbar from={from} to={to} today={today} onChange={setPeriod} />
 
           {isPending ? (
             <Loading />
@@ -306,8 +283,8 @@ export function StockHistoryPage() {
                           <th scope="col" className="num">
                             수량
                           </th>
-                          <th scope="col" className="num">
-                            입고 금액(총액)
+                          <th scope="col" className="num" title="서류에 적힌 단가 그대로. 아래 총액은 부가세 포함">
+                            단가
                           </th>
                           <th scope="col" className="num">
                             재고
@@ -359,7 +336,19 @@ export function StockHistoryPage() {
                                   {formatNumber(m.quantity)}
                                 </Qty>
                               </td>
-                              <td className="num">{m.amount != null ? formatWon(m.amount) : '-'}</td>
+                              <td className="num">
+                                {m.unitPrice != null ? (
+                                  <>
+                                    <b>{formatWon(m.unitPrice)}</b>
+                                    <PriceSub>
+                                      <span>{m.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
+                                      {m.amount != null && <span>총액 {formatWon(m.amount)}</span>}
+                                    </PriceSub>
+                                  </>
+                                ) : (
+                                  '-'
+                                )}
+                              </td>
                               <td className="num">
                                 <b>{num(m.balance)}</b>
                               </td>
