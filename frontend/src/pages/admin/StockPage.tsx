@@ -9,6 +9,7 @@ import {
   useVendorsQuery,
 } from '@/api/queries'
 import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/components/domain/GroupedStockTable'
+import { ImportButton } from '@/components/domain/ImportButton'
 import { StockImportDialog } from '@/components/domain/StockImportDialog'
 import { StockTable } from '@/components/domain/StockTable'
 import { Button, LinkButton } from '@/components/ui/Button'
@@ -19,7 +20,6 @@ import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { toYmd } from '@/lib/format'
 import { saveCsv, stockCsv } from '@/lib/stock'
-import { useAuthStore } from '@/stores/useAuthStore'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
 /** 보기 탭. LOW는 부족·음수 품목 */
@@ -45,7 +45,6 @@ export function StockPage() {
   const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'ALL') as View
   const [keyword, setKeyword] = useState('')
   const [importing, setImporting] = useState(false)
-  const canAdjust = useAuthStore((s) => s.user?.role === 'SERVER_ADMIN')
 
   const base = useStocksQuery()
   const { data: vehicles } = useVehiclesQuery()
@@ -206,11 +205,7 @@ export function StockPage() {
             <LinkButton icon="clock" to="/admin/stock/adjustments">
               수정 이력
             </LinkButton>
-            {canAdjust && (
-              <Button icon="file" onClick={() => setImporting(true)} disabled={!base.data}>
-                재고 불러오기
-              </Button>
-            )}
+            <ImportButton label="재고 불러오기" onClick={() => setImporting(true)} disabled={!base.data} />
             <Button icon="download" onClick={exportStock} disabled={source.isPending}>
               내보내기
             </Button>

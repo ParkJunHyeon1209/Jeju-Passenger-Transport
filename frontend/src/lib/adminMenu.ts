@@ -9,6 +9,8 @@ export interface MenuLeaf {
   to: string
   /** 주소의 탭 값(?tab=, ?view=, ?status=). 첫 줄은 값이 없을 때의 기본 탭 */
   value?: string
+  /** 모두에게 보이지만 서버 관리자가 아니면 ‘권한 없음’ 창만 뜸 */
+  serverAdminOnly?: boolean
 }
 
 export interface MenuGroup {
@@ -85,7 +87,7 @@ export const ADMIN_MENU: MenuGroup[] = [
       { label: '부품목록', title: '부품목록', to: '/admin/db?tab=parts', value: 'parts' },
       { label: '차량', title: '차량 관리', to: '/admin/db?tab=vehicles', value: 'vehicles' },
       { label: '거래처', title: '거래처 관리', to: '/admin/db?tab=vendors', value: 'vendors' },
-      { label: '기존 기록 정리', title: '기존 기록 정리', to: '/admin/db?tab=import', value: 'import' },
+      { label: '기존 기록 정리', title: '기존 기록 정리', to: '/admin/db?tab=import', value: 'import', serverAdminOnly: true },
     ],
   },
   {
@@ -113,6 +115,7 @@ export interface PageInfo {
   /** 속한 메뉴(MenuGroup.to) */
   group: string
   title: string
+  serverAdminOnly?: boolean
 }
 
 /** 주소가 어느 메뉴·탭인지. 옛 주소처럼 다른 곳으로 넘기기만 하는 화면이면 null */
@@ -126,7 +129,7 @@ export function pageOf(pathname: string, search: string): PageInfo | null {
       if (!group.children || !group.param) return { key: group.to, group: group.to, title: group.label }
       const value = new URLSearchParams(search).get(group.param)
       const leaf = group.children.find((c) => c.value !== undefined && c.value === value) ?? group.children[0]
-      return { key: leaf.to, group: group.to, title: leaf.title }
+      return { key: leaf.to, group: group.to, title: leaf.title, serverAdminOnly: leaf.serverAdminOnly }
     }
     const leaf = group.children?.find((c) => c.value === undefined && c.to === path)
     if (leaf) return { key: leaf.to, group: group.to, title: leaf.title }

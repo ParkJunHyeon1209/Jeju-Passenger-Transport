@@ -907,8 +907,10 @@ export function useCreateCandidatesMutation() {
   })
 }
 
-export const useCandidatesQuery = (status: CandidateStatus) =>
+/** 서버 관리자만 씀. 다른 사람 화면에서는 enabled=false로 부르지 않음 */
+export const useCandidatesQuery = (status: CandidateStatus, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: importKeys.candidates(status),
     queryFn: () => api.get<CandidateGroup[]>(`/import/candidates?status=${status}`),
   })
