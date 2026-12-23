@@ -3,14 +3,15 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useStockAdjustmentsQuery } from '@/api/queries'
 import { AdjustQty } from '@/components/domain/Move'
+import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
-import { Input, Label, Toolbar, ToolbarPresets } from '@/components/ui/Field'
+import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, toYmd } from '@/lib/format'
-import { monthsAgo, PERIOD_PRESETS } from '@/lib/period'
+import { monthsAgo } from '@/lib/period'
 
 const Back = styled(Link)`
   display: inline-flex;
@@ -79,8 +80,8 @@ export function StockAdjustmentsPage() {
   })
 
   /** 기간·검색어를 바꾸면 첫 페이지로 */
-  const setPeriod = (next: { from?: string; to?: string }) =>
-    setParams({ from: next.from ?? from, to: next.to ?? to, ...(q && { q }) }, { replace: true })
+  const setPeriod = (next: { from: string; to: string }) =>
+    setParams({ from: next.from, to: next.to, ...(q && { q }) }, { replace: true })
   const setPage = (p: number) => setParams({ from, to, ...(q && { q }), ...(p > 0 && { page: String(p) }) })
 
   useEffect(() => {
@@ -102,39 +103,7 @@ export function StockAdjustmentsPage() {
       <PageHeader title="재고 수정 이력" description="재고 수량을 직접 고친 기록을 모든 품목에서 모아 최근 것부터 보여 줍니다." />
       <Card>
         <CardBody>
-          <Toolbar>
-            <ToolbarPresets>
-              {PERIOD_PRESETS.map((p) => {
-                const presetFrom = monthsAgo(p.months)
-                const active = from === presetFrom && to === today
-                return (
-                  <Button
-                    key={p.months}
-                    size="sm"
-                    variant={active ? 'primary' : 'ghost'}
-                    aria-pressed={active}
-                    onClick={() => setPeriod({ from: presetFrom, to: today })}
-                  >
-                    {p.label}
-                  </Button>
-                )
-              })}
-            </ToolbarPresets>
-            <Label>
-              시작일
-              <Input type="date" value={from} max={to} onChange={(e) => e.target.value && setPeriod({ from: e.target.value })} />
-            </Label>
-            <Label>
-              종료일
-              <Input
-                type="date"
-                value={to}
-                min={from}
-                max={today}
-                onChange={(e) => e.target.value && setPeriod({ to: e.target.value })}
-              />
-            </Label>
-          </Toolbar>
+          <PeriodToolbar from={from} to={to} today={today} onChange={setPeriod} />
           <Search>
             <Input
               type="search"

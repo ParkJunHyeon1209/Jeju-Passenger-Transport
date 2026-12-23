@@ -81,8 +81,8 @@ export const keys = {
   stockAlerts: ['stocks', 'alerts'] as const,
   stockHistory: (partId: number, query: StockHistoryParams) => ['stocks', 'history', partId, query] as const,
   dashboard: ['dashboard'] as const,
-  mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
-    ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from] as const,
+  mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string, to: string) =>
+    ['documents', 'list', 'mechanic', mechanicId ?? 'all', direction, from, to] as const,
   stockAdjustments: (query: StockAdjustmentsParams) => ['stocks', 'adjustments', query] as const,
   settlement: (from: string, to: string) => ['settlement', from, to] as const,
   master: (name: string) => ['master', name] as const,
@@ -296,32 +296,53 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
     refetchInterval: REFETCH_INTERVAL.reviewList,
   })
 
+/** 문서 목록 API가 한 번에 주는 최대 건수 */
+const DOCUMENTS_LIMIT = 500
+
 /**
- * 정비원이 등록한 입출고 문서. mechanicId가 null이면 전체 정비원.
- * 서버가 등록자(registeredBy)·등록일(from) 조건으로 먼저 거른 뒤 500건으로 자름(PR #26).
- * 아래 화면 필터는 조건을 모르는 예전 서버에서도 같은 결과가 나오게 남겨 둠.
+ * 기간(등록일, 양 끝 포함) 안 문서를 모두 받음. 서버는 최근 등록부터 500건까지만 주므로,
+ * 꽉 차서 오면 받은 것 중 가장 오래된 날까지로 끝일을 당겨 이어 받음(겹치는 날은 id로 한 번만 남김).
  */
-export const useMechanicDocumentsQuery = (mechanicId: number | null, direction: Direction | 'ALL', from: string) =>
+async function fetchDocumentsInPeriod(
+  mechanicId: number | null,
+  direction: Direction | 'ALL',
+  from: string,
+  to: string,
+) {
+  const found = new Map<number, ReturnType<typeof toDocumentSummary>>()
+  let until = to
+  for (;;) {
+    const list = await api.get<DocumentSummaryDto[]>('/documents', {
+      query: {
+        status: ALL_DOC_STATUSES,
+        direction: direction === 'ALL' ? undefined : direction,
+        registeredBy: mechanicId ?? undefined,
+        from,
+        to: until,
+        limit: DOCUMENTS_LIMIT,
+      },
+    })
+    const page = list.map(toDocumentSummary)
+    page.forEach((d) => found.set(d.id, d))
+    if (page.length < DOCUMENTS_LIMIT) break
+    const oldest = toYmd(new Date(page[page.length - 1].registeredAt))
+    // 하루에 500건이 넘으면 더 당길 수 없음
+    if (oldest >= until) break
+    until = oldest
+  }
+  return [...found.values()]
+}
+
+/** 정비원이 기간(등록일) 안에 등록한 입출고 문서. mechanicId가 null이면 전체 정비원 */
+export const useMechanicDocumentsQuery = (
+  mechanicId: number | null,
+  direction: Direction | 'ALL',
+  from: string,
+  to: string,
+) =>
   useQuery({
-    queryKey: keys.mechanicDocuments(mechanicId, direction, from),
-    queryFn: () =>
-      api
-        .get<DocumentSummaryDto[]>('/documents', {
-          query: {
-            status: ALL_DOC_STATUSES,
-            direction: direction === 'ALL' ? undefined : direction,
-            registeredBy: mechanicId ?? undefined,
-            from,
-            limit: 500,
-          },
-        })
-        .then((list) =>
-          list
-            .map(toDocumentSummary)
-            .filter(
-              (d) => (mechanicId == null || d.registeredById === mechanicId) && toYmd(new Date(d.registeredAt)) >= from,
-            ),
-        ),
+    queryKey: keys.mechanicDocuments(mechanicId, direction, from, to),
+    queryFn: () => fetchDocumentsInPeriod(mechanicId, direction, from, to),
   })
 
 export const useDocumentQuery = (id: number) =>

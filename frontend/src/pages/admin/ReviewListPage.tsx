@@ -2,11 +2,11 @@ import styled from '@emotion/styled'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useDocumentsQuery } from '@/api/queries'
+import { DirectionFilter } from '@/components/domain/DirectionFilter'
 import { Badge, DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { FilterChips } from '@/components/ui/FilterChips'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -83,14 +83,6 @@ const SearchBox = styled.div`
   }
 `
 
-/** 입고·출고 칩 앞 색 점. 차트·목록의 입고·출고 표시와 같은 색 */
-const Dot = styled.span<{ $direction: 'IN' | 'OUT' }>`
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
-`
-
 function matches(doc: DocumentSummary, keyword: string) {
   if (!keyword) return true
   const k = keyword.trim().toLowerCase()
@@ -157,16 +149,7 @@ export function ReviewListPage() {
                 aria-label="문서 검색"
               />
             </SearchBox>
-            <FilterChips
-              value={direction}
-              onChange={setDirection}
-              aria-label="구분"
-              options={[
-                { value: 'ALL', label: '전체' },
-                { value: 'IN', label: '입고', mark: <Dot $direction="IN" /> },
-                { value: 'OUT', label: '출고', mark: <Dot $direction="OUT" /> },
-              ]}
-            />
+            <DirectionFilter value={direction} onChange={setDirection} />
             <Grow />
             <Button icon="refresh" onClick={() => refetch()}>
               새로고침

@@ -1,29 +1,30 @@
 import styled from '@emotion/styled'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMechanicClosingsQuery, useMechanicDocumentsQuery, useUsersQuery } from '@/api/queries'
 import { ClosingGrid } from '@/components/domain/ClosingGrid'
+import { DirectionFilter } from '@/components/domain/DirectionFilter'
+import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
-import { Label, Toolbar } from '@/components/ui/Field'
-import { Dropdown } from '@/components/ui/Dropdown'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { closingState } from '@/lib/closing'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { monthsAgo } from '@/lib/period'
 import { SHIFT_LABEL, type Direction, type DocumentSummary, type MechanicClosingRow } from '@/types/domain'
 
 type Tab = 'closing' | 'documents'
-const PERIODS = [7, 14] as const
 
-/** 오늘 포함 최근 days일의 첫날(YYYY-MM-DD) */
-function periodStart(days: number) {
-  const d = new Date()
-  d.setDate(d.getDate() - (days - 1))
-  return toYmd(d)
+/** 등록일 기간(YYYY-MM-DD, 양 끝 포함) */
+interface Period {
+  from: string
+  to: string
 }
+
+const isYmd = (value: string | null): value is string => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '')
 
 const Rate = styled.div<{ $value: number }>`
   display: flex;
@@ -58,6 +59,10 @@ const Rate = styled.div<{ $value: number }>`
 const Count = styled.b<{ $tone: 'danger' | 'warning' | 'info' }>`
   font-weight: 700;
   color: ${({ theme, $tone }) => theme.status[$tone].fg};
+`
+
+const Filters = styled.div`
+  margin-bottom: 12px;
 `
 
 const SummaryLine = styled.p`
@@ -103,7 +108,14 @@ function summarize(row: MechanicClosingRow) {
 export function MechanicsPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = params.get('tab') === 'documents' ? 'documents' : 'closing'
-  const days = Number(params.get('days')) === 14 ? 14 : 7
+  // 화면을 연 날 기준(다시 그릴 때마다 바뀌지 않게)
+  const [today] = useState(() => toYmd(new Date()))
+  const fromParam = params.get('from')
+  const toParam = params.get('to')
+  const period: Period = {
+    from: isYmd(fromParam) ? fromParam : monthsAgo(1),
+    to: isYmd(toParam) ? toParam : today,
+  }
 
   const update = (next: Record<string, string | null>) => {
     const merged = new URLSearchParams(params)
@@ -135,7 +147,8 @@ export function MechanicsPage() {
           <DocumentsTab
             mechanicId={Number(params.get('mechanic')) || null}
             direction={(['IN', 'OUT'].includes(params.get('direction') ?? '') ? params.get('direction') : 'ALL') as Direction | 'ALL'}
-            days={days}
+            period={period}
+            today={today}
             onChange={update}
           />
         )}
@@ -300,24 +313,11 @@ function countDocs(list: DocumentSummary[]) {
   }
 }
 
-function PeriodSelect({ days, onChange }: { days: number; onChange: (days: number) => void }) {
-  return (
-    <Label>
-      기간
-      <Dropdown
-        value={days}
-        onChange={onChange}
-        aria-label="기간"
-        options={PERIODS.map((p) => ({ value: p, label: `최근 ${p}일 (오늘 포함)` }))}
-      />
-    </Label>
-  )
-}
-
 interface DocumentsTabProps {
   mechanicId: number | null
   direction: Direction | 'ALL'
-  days: number
+  period: Period
+  today: string
   onChange: (next: Record<string, string | null>) => void
 }
 
@@ -326,25 +326,18 @@ function DocumentsTab(props: DocumentsTabProps) {
 }
 
 /** 정비원 목록. 줄을 누르면 그 정비원의 결과로 이동 */
-function MechanicList({ days, onChange }: DocumentsTabProps) {
+function MechanicList({ period, today, onChange }: DocumentsTabProps) {
   const users = useUsersQuery()
   const mechanics = useMemo(() => (users.data ?? []).filter((u) => u.role === 'MECHANIC'), [users.data])
-  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(null, 'ALL', periodStart(days))
+  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(null, 'ALL', period.from, period.to)
   const open = (id: number) => onChange({ mechanic: String(id), direction: null })
 
   return (
     <>
-      <Card style={{ marginBottom: 16 }}>
-        <CardBody>
-          <Toolbar>
-            <PeriodSelect days={days} onChange={(d) => onChange({ days: d === 7 ? null : String(d) })} />
-          </Toolbar>
-        </CardBody>
-      </Card>
-
       <Card>
         <CardHeader title="정비원 목록" />
         <CardBody>
+          <PeriodToolbar {...period} today={today} onChange={onChange} />
           {isPending || users.isPending ? (
             <Loading />
           ) : error || !data ? (
@@ -429,13 +422,13 @@ function MechanicList({ days, onChange }: DocumentsTabProps) {
 }
 
 /** 한 정비원의 결과: 기간 안 마감 현황과 등록한 입출고 문서 */
-function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTabProps & { mechanicId: number }) {
+function MechanicRecords({ mechanicId, direction, period, today, onChange }: DocumentsTabProps & { mechanicId: number }) {
   const navigate = useNavigate()
   const users = useUsersQuery()
   const mechanic = users.data?.find((u) => u.id === mechanicId)
   const closings = useMechanicClosingsQuery()
   const closingRow = closings.data?.find((r) => r.mechanicId === mechanicId)
-  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(mechanicId, direction, periodStart(days))
+  const { data, isPending, error, refetch } = useMechanicDocumentsQuery(mechanicId, direction, period.from, period.to)
   const counts = useMemo(() => countDocs(data ?? []), [data])
   const summary = closingRow ? summarize(closingRow) : null
 
@@ -450,27 +443,6 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
         <h2>{mechanic?.name ?? '정비원'}</h2>
         <span className="muted">{mechanic?.shiftType ? `${SHIFT_LABEL[mechanic.shiftType]} 근무` : ''}</span>
       </MechanicHead>
-
-      <Card style={{ marginBottom: 16 }}>
-        <CardBody>
-          <Toolbar>
-            <Label>
-              구분
-              <Dropdown
-                value={direction}
-                onChange={(value) => onChange({ direction: value === 'ALL' ? null : value })}
-                aria-label="구분"
-                options={[
-                  { value: 'ALL', label: '입고·출고 전체' },
-                  { value: 'IN', label: '입고' },
-                  { value: 'OUT', label: '출고' },
-                ]}
-              />
-            </Label>
-            <PeriodSelect days={days} onChange={(d) => onChange({ days: d === 7 ? null : String(d) })} />
-          </Toolbar>
-        </CardBody>
-      </Card>
 
       <Card style={{ marginBottom: 16 }}>
         <CardHeader
@@ -495,6 +467,13 @@ function MechanicRecords({ mechanicId, direction, days, onChange }: DocumentsTab
       <Card>
         <CardHeader title="등록한 문서" />
         <CardBody>
+          <PeriodToolbar {...period} today={today} onChange={onChange} />
+          <Filters>
+            <DirectionFilter
+              value={direction}
+              onChange={(value) => onChange({ direction: value === 'ALL' ? null : value })}
+            />
+          </Filters>
           {isPending ? (
             <Loading />
           ) : error || !data ? (
