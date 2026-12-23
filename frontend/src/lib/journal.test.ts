@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { documentDetail, documentItem, settlementData, settlementDocument } from '@/test/fixtures'
 import type { ClosingResult } from '@/types/domain'
-import { buildJournal, formatJournalDate, formatSource, journalDayCsv, journalForVehicle, vehicleJournalCsv } from './journal'
+import { buildJournal, formatJournalDate, formatSource, journalAllCsv, journalDayCsv, journalForVehicle, vehicleJournalCsv } from './journal'
 
 const out = (id: number, day: string, plateNo: string) =>
   settlementDocument({ id, docNo: `DOC-${id}`, direction: 'OUT', day, plateNo })
@@ -69,6 +69,10 @@ it('내려받기는 고른 하루 또는 고른 차량만 담는다', () => {
   expect(day).toContain('DOC-1')
   expect(day).toContain('DOC-2')
   expect(day).not.toContain('DOC-3')
+
+  const all = journalAllCsv(days).split('\r\n')
+  expect(all.slice(1, 4).map((l) => l.split(',').slice(0, 2).join())).toEqual(['2026-12-01,70자1', '2026-12-01,70자2', '2026-12-02,70자1'])
+  expect(all).toContain('2026-12-02,1,가정비,')
 
   const vehicle = vehicleJournalCsv(journalForVehicle(days, '70자1'), '70자1', '전기버스', '2026년 12월')
   expect(vehicle).toContain('DOC-1')

@@ -20,11 +20,13 @@ import { toast } from '@/components/ui/Toast'
 import { formatNumber, formatWon, toYmd } from '@/lib/format'
 import { DOCUMENT_FILTER, DOCUMENT_KIND_LABEL, documentsCsv, filterDocuments } from '@/lib/documents'
 import {
+  ALL_DAYS,
   buildJournal,
   formatJournalDate,
+  journalAllCsv,
   journalDayCsv,
   journalForVehicle,
-  pickJournalDay,
+  pickJournalDays,
   vehicleJournalCsv,
 } from '@/lib/journal'
 import { buildLedger, filterLedgerRows, LEDGER_FILTER, ledgerCsv } from '@/lib/ledger'
@@ -305,7 +307,7 @@ const withParams = (values: Record<string, string | null>) => (prev: URLSearchPa
  * - 기간은 월 단위가 기본(?month=2026-11). '기간 직접 지정'을 켜면 ?from=&to=
  * - 월 결산: 표준코드·거래처별 집계 / 차량별 정비일지: 차량 하나의 출고 기록(?vehicle=) / 증빙 문서: 승인 문서 목록
  * - 입출고 대장: 승인 입고 품목 한 줄씩, 출고를 선입선출로 붙임(lib/ledger). CSV·A4 가로 인쇄
- * - 정비일지 일자별: 하루 1장 양식(?day=). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄
+ * - 정비일지 일자별: 하루 1장 양식(?day=, 전체는 ?day=all). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄(하루 한 장)
  * - 내려받기('엑셀')와 인쇄는 탭마다 화면에 보이는 내용만(고른 날·차량, 찾기·거르기). 대장의 열은 고른 보기와 상관없이 모두. 서버의 7시트 파일은 월 결산의 '전체 장부'
  * 결산 API는 차량을 받지 않아서, 차량별 부품은 그 차량 정비일지 상세를 모아 화면에서 더함.
  */
@@ -347,9 +349,9 @@ export function BooksPage() {
       }),
       { replace: true },
     )
-  // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌
+  // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌('전체'는 그대로)
   const setMonth = (m: string) =>
-    setParams(withParams({ month: m === thisMonth() ? null : m, day: null }), { replace: true })
+    setParams(withParams({ month: m === thisMonth() ? null : m, day: params.get('day') === ALL_DAYS ? ALL_DAYS : null }), { replace: true })
   const openCustom = () => setParams(withParams({ from, to }), { replace: true })
   const closeCustom = () =>
     // 직접 지정을 끄면 시작일이 든 달로 돌아감
@@ -396,7 +398,7 @@ export function BooksPage() {
     toast(message, 'success')
   }
 
-  const journalDay = journal && pickJournalDay(journal, day)
+  const journalDays = journal && pickJournalDays(journal, day)
   const ledgerRows = useMemo(() => filterLedgerRows(ledger.data?.rows ?? [], ledgerFilter), [ledger.data, ledgerFilter])
   const documentRows = useMemo(() => filterDocuments(data?.documents ?? [], documentFilter), [data, documentFilter])
 
@@ -422,14 +424,21 @@ export function BooksPage() {
         message: `${periodLabel} 입출고 대장 ${formatNumber(ledgerRows.length)}건을 내려받았습니다.`,
       }
     }
-    if (tab === 'daily')
-      return (
-        journalDay && {
-          name: `정비일지_${journalDay.day}`,
-          csv: () => journalDayCsv(journalDay),
-          message: `${formatJournalDate(journalDay.day)} 정비일지를 내려받았습니다.`,
+    if (tab === 'daily') {
+      if (!journalDays?.length) return undefined
+      if (day === ALL_DAYS)
+        return {
+          name: `정비일지_${period}`,
+          csv: () => journalAllCsv(journalDays),
+          message: `${periodLabel} 정비일지 ${journalDays.length}일 치를 내려받았습니다.`,
         }
-      )
+      const [journalDay] = journalDays
+      return {
+        name: `정비일지_${journalDay.day}`,
+        csv: () => journalDayCsv(journalDay),
+        message: `${formatJournalDate(journalDay.day)} 정비일지를 내려받았습니다.`,
+      }
+    }
     if (tab === 'vehicle')
       return vehicleJournal?.length
         ? {
@@ -654,7 +663,7 @@ export function BooksPage() {
       {printing && tab === 'ledger' && ledger.data && (
         <LedgerReport ledger={ledger.data} periodLabel={periodLabel} filter={ledgerFilter} />
       )}
-      {printing && tab === 'daily' && journalDay && <JournalReport day={journalDay} />}
+      {printing && tab === 'daily' && journalDays && <JournalReport days={journalDays} />}
       {printing && tab === 'vehicle' && vehicleJournal && (
         <VehicleJournalReport days={vehicleJournal} plateNo={plate} vehicle={vehicleInfo} periodLabel={periodLabel} />
       )}

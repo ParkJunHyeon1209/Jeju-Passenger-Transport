@@ -92,6 +92,19 @@ describe('내려받기', () => {
     expect((await lines())[0]).toContain('2026년 12월 9일 수요일')
   })
 
+  it("일자별 정비일지에서 '전체'를 고르면 기간 안 모든 날을 받는다", async () => {
+    await openPage('/admin/books?tab=daily', ADMIN)
+    await click(/^전체 ?\d+일$/)
+    expect(new URLSearchParams(currentUrl().split('?')[1]).get('day')).toBe('all')
+    expect(await screen.findByText('2026년 12월 9일 수요일')).toBeInTheDocument()
+    expect(screen.getByText('2026년 12월 10일 목요일')).toBeInTheDocument()
+    await click('엑셀')
+    expect(file!.name).toBe('정비일지_2026-12-01_2026-12-31.csv')
+    const csv = await lines()
+    expect(csv.some((l) => l.startsWith('2026-12-09,'))).toBe(true)
+    expect(csv.some((l) => l.startsWith('2026-12-10,'))).toBe(true)
+  })
+
   it('차량별 정비일지는 차량을 골라야 받을 수 있다', async () => {
     await openPage('/admin/books?tab=vehicle', ADMIN)
     await screen.findByText(/목록에서 차량을 고르면/)
@@ -147,6 +160,15 @@ describe('인쇄', () => {
     expect(title).toBe('정비일지_2026-12-09')
     expect(text).toContain('12월 9일')
     expect(text).not.toContain('12월 10일')
+  })
+
+  it("일자별 정비일지 '전체'는 하루 한 장씩 나온다", async () => {
+    await openPage('/admin/books?tab=daily&day=all', ADMIN)
+    const days = (await screen.findAllByRole('article')).length
+    const { title, text } = await print()
+    expect(title).toBe('정비일지_2026-12-01_2026-12-31')
+    expect(days).toBeGreaterThan(1)
+    expect(text.split('자동차 정비일지')).toHaveLength(days + 1)
   })
 
   it('증빙 문서는 찾은 문서만 나오고, 없으면 인쇄할 수 없다', async () => {
