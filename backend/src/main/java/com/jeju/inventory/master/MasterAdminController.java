@@ -94,7 +94,7 @@ public class MasterAdminController {
     @PutMapping("/vehicles/{id}")
     public VehicleView updateVehicle(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
                                      @RequestBody VehicleRequest body) {
-        return service.updateVehicle(me, id, body.vehicleTypeId(), body.modelYear());
+        return service.updateVehicle(me, id, body.plateNo(), body.vehicleTypeId(), body.modelYear());
     }
 
     @PutMapping("/vehicles/{id}/active")

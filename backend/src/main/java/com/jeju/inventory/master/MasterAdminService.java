@@ -34,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MasterAdminService {
 
+    /** vehicles.plate_no 길이 */
+    private static final int PLATE_MAX = 20;
     private static final Pattern TYPE_CODE = Pattern.compile("^[A-Z0-9]{2,3}$");
     private static final Pattern CODE = Pattern.compile("^[A-Z]{3}-[A-Z0-9]{2,3}-\\d{3}$");
 
@@ -223,27 +225,43 @@ public class MasterAdminService {
         if (Texts.isBlank(plateNo) || modelYear == null) {
             throw ApiException.badRequest("VEHICLE_REQUIRED", "차량번호와 연식을 입력하세요.");
         }
-        String plate = plateNo.replaceAll("\\s+", "");
-        if (vehicleRepository.findAll().stream().anyMatch(v -> v.getPlateNo().equals(plate))) {
-            throw ApiException.conflict("PLATE_EXISTS", "이미 있는 차량번호입니다.");
-        }
+        String plate = availablePlate(plateNo, null);
         Vehicle v = vehicleRepository.save(new Vehicle(plate, vehicleType(typeId), modelYear));
         audit.entry(AuditAction.MASTER_CREATE, AuditTarget.VEHICLE, v.getId()).label(v.getPlateNo())
                 .detail(Map.of("차종", v.getVehicleType().getCode(), "연식", modelYear)).by(me.id()).save();
         return VehicleView.of(v);
     }
 
-    /** 차종·연식 바꾸기. 확정 문서의 코드는 그대로이고, 검토 대기 문서는 차량번호 다시 고르기로 반영한다. */
+    /**
+     * 차량번호·차종·연식 바꾸기. 비운 값은 그대로 둔다. 확정 문서의 코드는 그대로이고, 검토 대기 문서는 차량번호 다시 고르기로 반영한다.
+     * 문서는 차량을 id로 가리키므로, 차량번호를 고치면 예전 문서에도 새 번호로 나온다(바꾸기 전 번호는 수정이력에 남는다).
+     */
     @Transactional
-    public VehicleView updateVehicle(LoginUser me, Long id, Long typeId, Integer modelYear) {
+    public VehicleView updateVehicle(LoginUser me, Long id, String plateNo, Long typeId, Integer modelYear) {
         Vehicle v = vehicleRepository.findById(id).orElseThrow(() -> ApiException.notFound("차량"));
         VehicleType type = typeId == null ? v.getVehicleType() : vehicleType(typeId);
         int year = modelYear == null ? v.getModelYear() : modelYear;
+        String plate = Texts.isBlank(plateNo) ? v.getPlateNo() : availablePlate(plateNo, id);
+        audit.entry(AuditAction.MASTER_UPDATE, AuditTarget.VEHICLE, id).label(v.getPlateNo())
+                .field("plateNo", v.getPlateNo(), plate).by(me.id()).saveIfChanged();
         audit.entry(AuditAction.MASTER_UPDATE, AuditTarget.VEHICLE, id).label(v.getPlateNo())
                 .field("vehicle", v.getVehicleType().getCode() + " " + v.getModelYear(), type.getCode() + " " + year)
                 .by(me.id()).saveIfChanged();
-        v.change(type, year);
+        v.change(plate, type, year);
         return VehicleView.of(v);
+    }
+
+    /** 공백을 지운 차량번호. 너무 길거나 다른 차량이 쓰고 있으면 거절한다(selfId = 고치는 차량, 추가할 때는 null). */
+    private String availablePlate(String plateNo, Long selfId) {
+        String plate = plateNo.replaceAll("\\s+", "");
+        if (plate.length() > PLATE_MAX) {
+            throw ApiException.badRequest("PLATE_TOO_LONG", "차량번호는 " + PLATE_MAX + "자까지 입력할 수 있습니다.");
+        }
+        if (vehicleRepository.findAll().stream()
+                .anyMatch(v -> !v.getId().equals(selfId) && v.getPlateNo().equals(plate))) {
+            throw ApiException.conflict("PLATE_EXISTS", "이미 있는 차량번호입니다.");
+        }
+        return plate;
     }
 
     @Transactional

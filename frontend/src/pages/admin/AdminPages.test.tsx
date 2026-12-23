@@ -37,6 +37,19 @@ describe('DB 관리', () => {
     expect(vendors.at(-1)).toMatchObject({ name: '새거래처' })
   })
 
+  it('차량번호를 고치면 목록에 새 번호로 나온다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    const row = await screen.findByRole('row', { name: /제주70자2203/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('차량 수정')
+    const plate = form.getByLabelText('차량번호')
+    await userEvent.clear(plate)
+    await userEvent.type(plate, '제주70자 9999')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    expect(await screen.findByRole('row', { name: /제주70자9999/ })).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /제주70자2203/ })).not.toBeInTheDocument()
+  })
+
   it('검색어는 탭을 옮기면 지워진다', async () => {
     await openPage('/admin/db?tab=vendors', ADMIN)
     await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '대성')
