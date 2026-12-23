@@ -94,7 +94,7 @@ flowchart LR
 | `vehicle_types` | 차종 | 관리팀 [DB 관리] → 차량의 차종 이름 |
 | `vendors` | 거래처 | 관리팀 [DB 관리] → 거래처 |
 | `vendor_aliases` | 거래처 다른 표기 | 관리팀 [DB 관리] → 거래처 |
-| `import_candidates` | 기존 기록 정리 후보 | 관리팀 [DB 관리] → 기존 기록 정리 |
+| `import_candidates` | 기존 기록 정리 후보 | 서버 관리자 [DB 관리] → 기존 기록 정리 |
 | `users` | 사용자 | 서버 관리자 [설정] → 사용자 |
 | `settings` | 설정 | 서버 관리자 [설정] → 운영 설정 |
 | `stock_adjustments` | 재고 조정(고친 차이·고칠 때의 전·후 재고·사유·고친 사람) | 서버 관리자 [재고 현황] → 현재고 옆 연필. 모아 보기는 관리팀 [재고 현황] → 수정 이력 |

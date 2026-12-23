@@ -1343,6 +1343,7 @@ export const handlers = [
   ...(['/preview', ''] as const).map((suffix) =>
     http.post(`${API}/master/csv/:type${suffix}`, async ({ params, request }) => {
       await delay(500)
+      if (!isServerAdmin()) return serverAdminRequired()
       const file = (await request.formData()).get('file')
       if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
       try {
@@ -1358,6 +1359,7 @@ export const handlers = [
 
   http.post(`${API}/import/preview`, async ({ request }) => {
     await delay(400)
+    if (!isServerAdmin()) return serverAdminRequired()
     const file = (await request.formData()).get('file')
     if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
     return importCall(() => legacy.previewFile(file))
@@ -1365,6 +1367,7 @@ export const handlers = [
 
   http.post(`${API}/import/candidates`, async ({ request }) => {
     await delay(600)
+    if (!isServerAdmin()) return serverAdminRequired()
     const form = await request.formData()
     const file = form.get('file')
     if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
@@ -1375,6 +1378,7 @@ export const handlers = [
 
   http.get(`${API}/import/candidates`, async ({ request }) => {
     await delay(200)
+    if (!isServerAdmin()) return serverAdminRequired()
     const status = new URL(request.url).searchParams.get('status') ?? 'PENDING'
     if (!['PENDING', 'REGISTERED', 'EXCLUDED'].includes(status))
       return fail(400, 'INVALID_INPUT', '상태 값이 올바르지 않습니다.')
@@ -1383,11 +1387,13 @@ export const handlers = [
 
   http.post(`${API}/import/candidates/suggest`, async () => {
     await delay(900)
+    if (!isServerAdmin()) return serverAdminRequired()
     return HttpResponse.json(legacy.suggest())
   }),
 
   http.post(`${API}/import/candidates/:action`, async ({ params, request }) => {
     await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
     const body = (await request.json()) as { ids?: unknown; partKindId?: unknown; reason?: unknown }
     return importCall(() => {
       if (params.action === 'register') return { count: legacy.register(body.ids, body.partKindId) }

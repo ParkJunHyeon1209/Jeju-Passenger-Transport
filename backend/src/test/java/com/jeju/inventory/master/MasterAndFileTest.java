@@ -77,7 +77,7 @@ class MasterAndFileTest extends ApiTest {
 
     @Test
     void 내보낸_CSV를_그대로_다시_넣으면_바뀌는_것이_없다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         for (String type : List.of("vehicles", "vendors", "parts", "aliases")) {
             byte[] file = download(admin, "/api/master/csv/" + type);
             JsonNode result = upload(admin, "/api/master/csv/" + type + "/preview", type + ".csv", file, Map.of(), 200);
@@ -90,7 +90,7 @@ class MasterAndFileTest extends ApiTest {
 
     @Test
     void CSV는_미리보기로는_바뀌지_않고_반영하면_이력이_한_줄_남는다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         String text = "차량번호,차종코드,연식,사용\r\n79아3100,E1,2022,사용\r\n88아0001,D1,2020,사용\r\n";
         byte[] file = text.getBytes(Charset.forName("MS949")); // 한국어 엑셀이 저장한 형식
         JsonNode preview = upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", file, Map.of(), 200);
@@ -114,7 +114,7 @@ class MasterAndFileTest extends ApiTest {
 
     @Test
     void 오류_줄이_하나라도_있으면_아무것도_반영하지_않는다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         byte[] file = "차량번호,차종코드,연식,사용\n88아0002,D1,2020,사용\n88아0003,ZZ,2020,사용\n88아0004,D1,모름,사용\n88아0002,D1,2020,사용\n"
                 .getBytes(StandardCharsets.UTF_8);
         JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
@@ -141,7 +141,7 @@ class MasterAndFileTest extends ApiTest {
 
     @Test
     void 엑셀_대장의_표기를_묶어_등록하면_별칭이_된다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         byte[] file = TableFiles.xlsx(List.of(new TableFiles.SheetData("대장", List.of("일자", "품 명", "품번"), List.of(
                 List.of("2026-01-02", "에어휠터 엘리먼트", "28130-T1"), List.of("2026-01-03", "에어 휠터 엘리먼트", ""),
                 List.of("2026-01-04", "에어휠터-엘리먼트", ""), List.of("2026-01-05", "엔진오일", ""),
@@ -184,13 +184,33 @@ class MasterAndFileTest extends ApiTest {
 
     @Test
     void 엑셀이_아닌_파일과_빈_파일은_이유를_알려_준다() throws Exception {
-        MockHttpSession admin = admin();
+        MockHttpSession admin = serverAdmin();
         assertThat(upload(admin, "/api/import/preview", "a.pdf", new byte[]{1}, Map.of(), 400).get("code").asText())
                 .isEqualTo("FILE_TYPE");
         assertThat(upload(admin, "/api/import/preview", "a.xlsx", new byte[]{1, 2}, Map.of(), 400).get("code").asText())
                 .isEqualTo("FILE_UNREADABLE");
         assertThat(upload(admin, "/api/import/preview", "a.csv", "품명\n".getBytes(StandardCharsets.UTF_8), Map.of(),
                 400).get("code").asText()).isEqualTo("FILE_EMPTY");
+    }
+
+    // ───────────── 권한 ─────────────
+
+    @Test
+    void 파일_가져오기와_기존_기록_정리는_서버_관리자만_쓸_수_있다() throws Exception {
+        byte[] file = "차량번호,차종코드,연식,사용\n88아0010,D1,2020,사용\n".getBytes(StandardCharsets.UTF_8);
+        for (MockHttpSession other : List.of(admin(), mechanic())) {
+            for (String url : List.of("/api/master/csv/vehicles/preview", "/api/master/csv/vehicles",
+                    "/api/import/preview", "/api/import/candidates")) {
+                assertThat(upload(other, url, "a.csv", file, Map.of("nameColumn", "차량번호"), 403).get("code").asText())
+                        .as(url).isEqualTo("FORBIDDEN");
+            }
+            read(other, "/api/import/candidates", 403);
+            for (String action : List.of("suggest", "register", "exclude", "restore")) {
+                call(post("/api/import/candidates/" + action), other, Map.of("ids", List.of()), 403);
+            }
+        }
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0010'")).isZero();
+        download(admin(), "/api/master/csv/vehicles"); // 내보내기는 관리팀도 쓴다
     }
 
     // ───────────── 엑셀·대시보드 ─────────────

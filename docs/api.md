@@ -96,9 +96,9 @@
 | `POST /vendors/{id}/aliases` | 거래처 표기 추가 |
 | `DELETE /part-numbers/{id}` · `/synonyms/{id}` · `/vendors/aliases/{aliasId}` | 품번·줄임말·거래처 표기 지우기 |
 | `GET /parts/next-code?prefix=` | 다음 표준코드 제안 |
-| `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기 · 미리보기 · 가져오기(`vehicles` `vendors` `parts` `aliases`) |
+| `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기(관리팀) · 미리보기 · 가져오기(서버 관리자만)(`vehicles` `vendors` `parts` `aliases`) |
 
-### 기존 기록 정리 (`/import`)
+### 기존 기록 정리 (`/import`, 서버 관리자만)
 
 | 주소 | 설명 |
 |---|---|

@@ -9,6 +9,7 @@ import {
   useVehiclesQuery,
   useVendorsQuery,
 } from '@/api/queries'
+import { ImportButton } from '@/components/domain/ImportButton'
 import {
   MasterCreateDialog,
   MasterDeleteDialog,
@@ -23,8 +24,10 @@ import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
+import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { formatNumber } from '@/lib/format'
 import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
+import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
 import { POWERTRAIN_LABEL } from '@/types/domain'
 
 type MasterTab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
@@ -68,11 +71,13 @@ function RowActions({ target, onEdit, onDelete }: { target: MasterTarget; onEdit
   )
 }
 
-/** A-08 부품목록·별칭, A-13 차량·거래처 관리, A-09 기존 기록 정리 */
+/** A-08 부품목록·별칭, A-13 차량·거래처 관리, A-09 기존 기록 정리. 파일로 가져오기와 기존 기록 정리는 서버 관리자만 */
 export function DbPage() {
   const [params, setParams] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
+  const canImport = useIsServerAdmin()
+  const showNoPermission = useNoPermissionStore((s) => s.show)
   const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<MasterTarget | null>(null)
@@ -86,7 +91,7 @@ export function DbPage() {
   const parts = useStocksQuery()
   const vehicles = useVehiclesQuery()
   const vendors = useVendorsQuery()
-  const candidates = useCandidatesQuery('PENDING')
+  const candidates = useCandidatesQuery('PENDING', canImport)
 
   const loading =
     (tab === 'aliases' && aliases.isPending) ||
@@ -108,6 +113,7 @@ export function DbPage() {
         label="기준 정보"
         value={tab}
         onChange={(v) => {
+          if (v === 'import' && !canImport) return showNoPermission()
           setKeyword('')
           setParams(v === 'aliases' ? {} : { tab: v })
         }}
@@ -136,9 +142,7 @@ export function DbPage() {
               >
                 내보내기
               </Button>
-              <Button icon="file" onClick={() => setImporting(true)}>
-                파일로 가져오기
-              </Button>
+              <ImportButton label="파일로 가져오기" onClick={() => setImporting(true)} />
               <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
                 {ADD_LABEL[tab]}
               </Button>

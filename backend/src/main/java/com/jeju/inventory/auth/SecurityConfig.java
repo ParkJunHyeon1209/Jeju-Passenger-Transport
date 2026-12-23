@@ -75,6 +75,9 @@ public class SecurityConfig {
                         // 재고 수량 고치기는 서버 관리자만
                         .requestMatchers(HttpMethod.POST, "/api/stock/*/adjustments", "/api/stock/adjustments",
                                 "/api/stock/import/preview").hasRole("SERVER_ADMIN")
+                        // 파일로 가져오기와 기존 기록 정리도 서버 관리자만. 기준 정보 CSV 내보내기(GET)는 관리팀도 쓴다
+                        .requestMatchers(HttpMethod.POST, "/api/master/csv/**").hasRole("SERVER_ADMIN")
+                        .requestMatchers("/api/import/**").hasRole("SERVER_ADMIN")
                         // 설정 화면(사용자·운영 설정)과 계정 지원은 서버 관리자만. 사용자 목록 조회만 관리팀도 쓰며
                         // (정비원별 현황), 정비원만 나가도록 UserAdminController가 거른다
                         .requestMatchers(HttpMethod.GET, "/api/users").hasAnyRole("ADMIN", "SERVER_ADMIN")
