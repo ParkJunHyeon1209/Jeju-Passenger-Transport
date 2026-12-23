@@ -1,5 +1,7 @@
 import { ADMIN, currentUrl, openPage, seedDoc } from '@/test/app'
-import { screen, waitFor, within } from '@testing-library/react'
+import { queryClient } from '@/api/queryClient'
+import { docs } from '@/mocks/data/db'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 
@@ -36,4 +38,35 @@ it('줄을 누르면 그 문서를 연다', async () => {
   await userEvent.click(await screen.findByRole('row', { name: /D261210-005/ }))
   await waitFor(() => expect(currentUrl()).toBe(`/admin/review/${seedDoc('D261210-005').id}`))
   expect(await screen.findByRole('heading', { name: /입고 거래명세서/ })).toBeInTheDocument()
+})
+
+const addDoc = () => docs.push({ ...seedDoc('D261210-005'), id: 999_001, docNo: 'D261210-999' })
+const newDocToast = () => screen.queryAllByText('새 문서 1건이 들어왔습니다.')
+/** 15초를 기다리는 대신 자동 갱신과 같은 재조회를 직접 일으킴 */
+const autoRefresh = () => act(() => queryClient.refetchQueries())
+
+it('자동 갱신 때 새 문서가 목록에 바로 나오고 토스트로 한 번만 알린다', async () => {
+  await openPage('/admin/review', ADMIN)
+  expect(await rows()).toHaveLength(6)
+  await autoRefresh()
+  expect(newDocToast()).toHaveLength(0)
+
+  addDoc()
+  await autoRefresh()
+  expect(await screen.findByRole('row', { name: /D261210-999/ })).toBeInTheDocument()
+  expect(await rows()).toHaveLength(7)
+  expect(newDocToast()).toHaveLength(1)
+
+  await autoRefresh()
+  expect(newDocToast()).toHaveLength(1)
+})
+
+it('새로고침을 눌러도 새 문서가 목록에 나오고 토스트로 알린다', async () => {
+  await openPage('/admin/review', ADMIN)
+  expect(await rows()).toHaveLength(6)
+  addDoc()
+  await userEvent.click(screen.getByRole('button', { name: '새로고침' }))
+  expect(await screen.findByRole('row', { name: /D261210-999/ })).toBeInTheDocument()
+  expect(await rows()).toHaveLength(7)
+  expect(newDocToast()).toHaveLength(1)
 })
