@@ -1,8 +1,8 @@
 import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
-import { settings, vendors } from '@/mocks/data/db'
+import { describe, expect, it, vi } from 'vitest'
+import { settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 describe('대시보드', () => {
   it('처리할 일의 수가 검토 목록·마감 현황과 맞는다', async () => {
@@ -48,6 +48,49 @@ describe('DB 관리', () => {
     await userEvent.click(form.getByRole('button', { name: '저장' }))
     expect(await screen.findByRole('row', { name: /제주70자9999/ })).toBeInTheDocument()
     expect(screen.queryByRole('row', { name: /제주70자2203/ })).not.toBeInTheDocument()
+  })
+
+  it('목록에 없는 차종을 추가하면 바로 골라져 차량을 추가할 수 있다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    await click('차량 추가')
+    const form = await dialog('차량 추가')
+    await userEvent.type(form.getByLabelText('차량번호'), '제주70자7777')
+    await userEvent.click(form.getByRole('combobox', { name: '차종' }))
+    const options = await screen.findAllByRole('option')
+    expect(options[0]).toHaveTextContent('목록에 없는 차종 추가')
+    await userEvent.click(options[0])
+    const typeForm = await dialog('차종 추가')
+    expect(typeForm.getByLabelText('차종 이름')).toHaveFocus()
+    await userEvent.click(typeForm.getByRole('combobox', { name: '동력원' }))
+    await userEvent.click(await screen.findByRole('option', { name: '전기' }))
+    expect(typeForm.getByLabelText('차종 코드')).toHaveValue('E1')
+    await userEvent.type(typeForm.getByLabelText('차종 이름'), '새전기버스')
+    await userEvent.click(typeForm.getByRole('button', { name: '추가' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차종 추가' })).not.toBeInTheDocument())
+    expect(form.getByRole('combobox', { name: '차종' })).toHaveTextContent('새전기버스')
+    expect(vehicles.some((v) => v.plateNo === '제주70자7777')).toBe(false)
+    expect(vehicleTypes.at(-1)).toMatchObject({ code: 'E1', name: '새전기버스', powertrain: 'ELECTRIC' })
+    await userEvent.click(form.getByRole('button', { name: '추가' }))
+    expect(await screen.findByRole('row', { name: /제주70자7777.*새전기버스/ })).toBeInTheDocument()
+  })
+
+  it('차종 추가 창에서 Esc를 누르면 그 창만 닫히고 차량 창의 값은 그대로다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    const row = await screen.findByRole('row', { name: /제주70자2203/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('차량 수정')
+    const type = form.getByRole('combobox', { name: '차종' })
+    const before = type.textContent
+    await userEvent.click(type)
+    await userEvent.click((await screen.findAllByRole('option'))[0])
+    await dialog('차종 추가')
+    // jsdom은 요소의 크기가 없어 열린 창을 가려진 것으로 봄(그러면 화면 탭이 닫힘). 보이는 것으로 바꿈
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList)
+    await userEvent.keyboard('{Escape}')
+    rects.mockRestore()
+    expect(screen.queryByRole('dialog', { name: '차종 추가' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '차량 수정' })).toBeInTheDocument()
+    expect(type).toHaveTextContent(before!)
   })
 
   it('검색어는 탭을 옮기면 지워진다', async () => {

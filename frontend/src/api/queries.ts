@@ -814,6 +814,23 @@ export function useCreateMasterMutation() {
   })
 }
 
+/** 새 차종. code는 영문 대문자·숫자 2~3자리이고, code와 동력원은 만든 뒤 바꿀 수 없음 */
+export interface VehicleTypeCreate {
+  code: string
+  name: string
+  powertrain: Powertrain
+  maker: string | null
+}
+
+/** 차종 추가. 추가한 차종을 바로 고를 수 있게 차종 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/vehicle-types */
+export function useCreateVehicleTypeMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: VehicleTypeCreate) => api.post<VehicleTypeView>('/master/vehicle-types', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('vehicle-types') }),
+  })
+}
+
 /** 다음 표준코드 제안(같은 앞부분의 가장 큰 번호 + 1). prefix 예: BRK-D1 */
 export const fetchNextPartCode = (prefix: string) =>
   api.get<{ code: string }>(`/master/parts/next-code?prefix=${encodeURIComponent(prefix)}`).then((r) => r.code)

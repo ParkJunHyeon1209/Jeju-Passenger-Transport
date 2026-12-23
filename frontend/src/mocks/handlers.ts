@@ -1520,6 +1520,21 @@ export const handlers = [
     return HttpResponse.json({ id: partId, code })
   }),
 
+  http.post(`${API}/master/vehicle-types`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { code: string; name: string; powertrain: 'ELECTRIC' | 'DIESEL'; maker: string | null }
+    const name = body.name?.trim()
+    if (!/^[A-Z0-9]{2,3}$/.test(body.code?.trim() ?? ''))
+      return fail(400, 'INVALID_TYPE_CODE', '차종 코드는 영문 대문자와 숫자 2~3자리입니다(예: E6).')
+    if (!name || !body.powertrain) return fail(400, 'TYPE_REQUIRED', '차종 이름과 동력원을 입력하세요.')
+    const code = body.code.trim()
+    if (vehicleTypes.some((t) => t.code === code || t.name === name))
+      return fail(409, 'TYPE_EXISTS', '이미 있는 차종 코드 또는 이름입니다.')
+    const type = { id: Math.max(0, ...vehicleTypes.map((t) => t.id)) + 1, code, name, powertrain: body.powertrain }
+    vehicleTypes.push(type)
+    return HttpResponse.json({ ...type, maker: body.maker, segment: null, active: true })
+  }),
+
   http.post(`${API}/master/vehicles`, async ({ request }) => {
     await delay(300)
     const body = (await request.json()) as { plateNo: string; vehicleTypeId: number; modelYear: number | null }
