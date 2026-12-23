@@ -107,9 +107,9 @@ flowchart LR
 
 | 항목 | 내용 |
 |---|---|
-| 어디서 오나 | 기획의 **DB v4**(실제 입출고 대장 · 정비일지 · 명세표에서 옮긴 값)를 `backend/src/main/resources/seed/`의 CSV로 둠 |
+| 어디서 오나 | 기획의 **DB v4.3**(실제 입출고 대장 · 정비일지 · 명세표에서 옮긴 값)를 `backend/src/main/resources/seed/`의 CSV로 둠 |
 | 언제 들어가나 | 백엔드가 켜질 때 `vehicle_types`가 **비어 있을 때만** 들어감. 이미 데이터가 있으면 다시 넣지 않음 |
-| 개수 | 차종 10 · 차량 90 · 거래처 49 · 부품종류 88 · 표준코드 188 · 품번 114 · 별칭 289 · 표기묶기규칙 34 · 사용자 8 |
+| 개수 | 차종 10 · 차량 90 · 거래처 49 · 부품종류 92 · 표준코드 193 · 품번 125 · 별칭 302 · 표기묶기규칙 34 · 사용자 8 |
 | 가상 입출고 기록 | 승인까지 끝난 가상 서류 30장은 따로 넣음(`npm run setup` 또는 `npm run db:sample`) |
 | 운영 서버 | 넣지 않음(초기 데이터 넣기는 개발용 설정에서만 켜짐: `backend/data/postgres.env`의 `APP_SEED_ENABLED=true` 또는 `local` 프로필) |
 | 다시 넣으려면 | 개발 DB를 비우고 다시 켬([getting-started.md](getting-started.md) 3장). 개발 DB의 서류 기록은 모두 지워짐 |
