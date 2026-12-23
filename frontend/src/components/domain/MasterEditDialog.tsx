@@ -420,19 +420,100 @@ function VehicleForm({ id, row, onSubmit }: FormProps<Vehicle>) {
   )
 }
 
+const AliasFields = styled.fieldset`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: 6px;
+    padding: 0;
+    ${({ theme }) => theme.typography.label}
+    color: ${({ theme }) => theme.colors.textBody};
+  }
+
+  > button {
+    justify-self: start;
+  }
+`
+
+const AliasRow = styled.div`
+  display: flex;
+  gap: 8px;
+
+  > input {
+    flex: 1;
+    min-width: 0;
+  }
+`
+
 function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
   const [name, setName] = useState(row.name)
+  /** key는 화면에서 줄을 구분하는 값. 이미 저장된 표기는 그 id, 새 줄은 음수 */
+  const [aliases, setAliases] = useState(() => row.aliasList.map((a) => ({ key: a.id, text: a.alias })))
+  const nextKey = useRef(-1)
+  const addRef = useRef<HTMLButtonElement>(null)
+
+  const build = (): MasterUpdate | string => {
+    if (!name.trim()) return '거래처명을 입력해 주세요.'
+    // 비운 줄은 지운 것으로 봄
+    const texts = aliases.map((a) => a.text.trim()).filter(Boolean)
+    if (new Set(texts).size !== texts.length) return '같은 표기가 두 번 있습니다. 하나를 지워 주세요.'
+    return {
+      type: 'vendors',
+      id: row.id,
+      name: name.trim(),
+      aliases: texts,
+      removedAliasIds: row.aliasList.filter((a) => !texts.includes(a.alias)).map((a) => a.id),
+    }
+  }
+
   return (
-    <Form
-      id={id}
-      onSubmit={prevent(() =>
-        onSubmit(name.trim() ? { type: 'vendors', id: row.id, name: name.trim() } : '거래처명을 입력해 주세요.'),
-      )}
-    >
+    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </Field>
-      {row.aliases && <Hint>다른 표기: {row.aliases}</Hint>}
+      <AliasFields>
+        <legend>다른 표기</legend>
+        {aliases.map((a, i) => (
+          <AliasRow key={a.key}>
+            <Input
+              value={a.text}
+              maxLength={100}
+              aria-label={`다른 표기 ${i + 1}`}
+              placeholder="예: (주)한라부품상사"
+              autoFocus={a.key < 0}
+              onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
+            />
+            <Button
+              variant="ghost"
+              aria-label={`다른 표기 ${i + 1} 삭제`}
+              onClick={() => {
+                setAliases((list) => list.filter((x) => x.key !== a.key))
+                addRef.current?.focus()
+              }}
+            >
+              삭제
+            </Button>
+          </AliasRow>
+        ))}
+        <Button
+          ref={addRef}
+          size="sm"
+          icon="plus"
+          onClick={() => {
+            const key = nextKey.current--
+            setAliases((list) => [...list, { key, text: '' }])
+          }}
+        >
+          표기 추가
+        </Button>
+      </AliasFields>
+      <Hint>서류에 이 이름으로 적혀 있어도 같은 거래처로 연결됩니다. 거래처명을 바꾸면 예전 이름은 다른 표기로 남습니다.</Hint>
     </Form>
   )
 }
@@ -856,7 +937,7 @@ function VendorCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
       </Field>
-      <Hint>서류에 다르게 적히는 이름(다른 표기)은 거래처를 추가한 뒤 파일 가져오기로 넣을 수 있습니다.</Hint>
+      <Hint>서류에 다르게 적히는 이름(다른 표기)은 거래처를 추가한 뒤 ‘수정’에서 넣을 수 있습니다.</Hint>
     </Form>
   )
 }

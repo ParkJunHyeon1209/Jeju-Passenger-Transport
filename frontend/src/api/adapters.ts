@@ -491,6 +491,7 @@ export const toVendor = (v: VendorView): Vendor => ({
   id: v.id,
   name: v.name,
   aliases: v.aliases.map((a) => a.alias).join(', '),
+  aliasList: v.aliases,
   active: v.active,
 })
 

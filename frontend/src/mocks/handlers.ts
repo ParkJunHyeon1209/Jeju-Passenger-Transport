@@ -555,6 +555,23 @@ const editHeader = (
 /** AI 추천을 승인한 줄(표준코드를 고르면 매핑방법이 AI 추천 승인이 됨) */
 const approvedByAi = new Set<number>()
 
+const vendorAliasNames = (v: (typeof vendors)[number]) => v.aliases.split(',').map((a) => a.trim()).filter(Boolean)
+
+/** 표기마다 한 번 정한 id. 다른 표기를 지워도 바뀌지 않음 */
+const vendorAliasIds = new Map<string, number>()
+const vendorAliasId = (vendorId: number, alias: string) => {
+  const key = `${vendorId}:${alias}`
+  if (!vendorAliasIds.has(key)) vendorAliasIds.set(key, vendorAliasIds.size + 1)
+  return vendorAliasIds.get(key)!
+}
+
+const vendorView = (v: (typeof vendors)[number]) => ({
+  id: v.id,
+  name: v.name,
+  active: v.active,
+  aliases: vendorAliasNames(v).map((alias) => ({ id: vendorAliasId(v.id, alias), alias })),
+})
+
 export const handlers = [
   // 모든 요청 전에 자동 넘김 처리(응답을 돌려주지 않으므로 다음 핸들러로 이어짐)
   http.all(`${API}/*`, () => {
@@ -1643,19 +1660,30 @@ export const handlers = [
     if (!next) return fail(400, 'INVALID_INPUT', '거래처명을 입력해 주세요.')
     if (vendors.some((v) => v.id !== found.id && v.name === next))
       return fail(409, 'DUPLICATE', '같은 이름의 거래처가 이미 있습니다.')
+    // 옛 이름은 표기로 남김(백엔드와 같음)
+    const names = vendorAliasNames(found)
+    if (next !== found.name && !names.includes(found.name)) found.aliases = [...names, found.name].join(', ')
     found.name = next
-    return HttpResponse.json({ id: found.id })
+    return HttpResponse.json(vendorView(found))
   }),
-  http.get(`${API}/master/vendors`, () =>
-    HttpResponse.json(
-      vendors.map((v) => ({
-        id: v.id,
-        name: v.name,
-        active: v.active,
-        aliases: v.aliases.split(',').filter((alias) => alias.trim()).map((alias, i) => ({ id: v.id * 100 + i, alias: alias.trim() })),
-      })),
-    ),
-  ),
+  http.post(`${API}/master/vendors/:id/aliases`, async ({ params, request }) => {
+    const found = vendors.find((v) => v.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+    const alias = ((await request.json()) as { alias?: string }).alias?.trim()
+    if (!alias) return fail(400, 'ALIAS_REQUIRED', '거래처 표기를 입력하세요.')
+    const names = vendorAliasNames(found)
+    if (names.includes(alias)) return fail(409, 'ALIAS_EXISTS', '이미 있는 거래처 표기입니다.')
+    found.aliases = [...names, alias].join(', ')
+    return HttpResponse.json(vendorView(found))
+  }),
+  http.delete(`${API}/master/vendors/aliases/:aliasId`, ({ params }) => {
+    const aliasId = Number(params.aliasId)
+    const found = vendors.find((v) => vendorView(v).aliases.some((a) => a.id === aliasId))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처 표기를 찾을 수 없습니다.')
+    found.aliases = vendorView(found).aliases.filter((a) => a.id !== aliasId).map((a) => a.alias).join(', ')
+    return HttpResponse.json(vendorView(found))
+  }),
+  http.get(`${API}/master/vendors`, () => HttpResponse.json(vendors.map(vendorView))),
   http.get(`${API}/master/aliases`, () =>
     HttpResponse.json(
       aliases.map((a) => {

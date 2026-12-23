@@ -444,7 +444,9 @@ export const isLongSetting = (s: Pick<SettingItem, 'type'>) => s.type === 'JSON'
 export interface Vendor {
   id: number
   name: string
+  /** 다른 표기를 쉼표로 이은 글(목록 표시·검색용) */
   aliases: string
+  aliasList: { id: number; alias: string }[]
   active: boolean
 }
 

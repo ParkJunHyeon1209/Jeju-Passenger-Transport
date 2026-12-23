@@ -1,6 +1,6 @@
 import { css, type Theme } from '@emotion/react'
 import styled from '@emotion/styled'
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, ReactNode, Ref } from 'react'
 import { Link, type LinkProps } from 'react-router'
 import { Icon, type IconName } from './Icon'
 
@@ -98,6 +98,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean
   icon?: IconName
   loading?: boolean
+  ref?: Ref<HTMLButtonElement>
   children?: ReactNode
 }
 
