@@ -181,7 +181,7 @@ const Nav = styled.nav`
   }
 `
 
-/** 메뉴 한 줄. 대시보드는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼 */
+/** 메뉴 한 줄. 대시보드는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼(접은 메뉴에서는 첫 탭으로 가는 버튼) */
 const itemStyle = ({ theme }: { theme: Theme }) => css`
   ${rowBase}
   border-radius: ${theme.radius.sm};
@@ -759,6 +759,14 @@ function FullLayout() {
     const height = flyoutHeight(m.children?.length ?? 0)
     setFlyout({ group: m.to, top: Math.max(8, Math.min(top, window.innerHeight - height - 8)) })
   }
+  /** 접은 메뉴에서 아이콘을 누르면 첫 탭으로 감. 마우스를 올릴 수 없는 태블릿에서도 다른 탭을 고를 수 있게 옆 목록은 띄워 둠 */
+  const goToFirstTab = (m: MenuGroup) => (e: { currentTarget: HTMLElement }) => {
+    openFlyout(m)(e)
+    const first = m.children?.[0]
+    if (!first || first.to === activeKey) return
+    const { to, state } = linkTo(first.to)
+    navigate(to, { state })
+  }
   const flyoutProps = (m: MenuGroup) => {
     if (!collapsed || !m.children) return {}
     const open = openFlyout(m)
@@ -827,7 +835,7 @@ function FullLayout() {
                     type="button"
                     className={[active && 'active', open && 'is-open'].filter(Boolean).join(' ') || undefined}
                     aria-expanded={open || (collapsed && flyout?.group === m.to)}
-                    onClick={(e) => (collapsed ? openFlyout(m)(e) : setGroupOpen(m.to, !open))}
+                    onClick={(e) => (collapsed ? goToFirstTab(m)(e) : setGroupOpen(m.to, !open))}
                   >
                     <Icon name={m.icon} size={19} />
                     <span className="label">{m.label}</span>
