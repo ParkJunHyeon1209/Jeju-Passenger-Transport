@@ -268,6 +268,16 @@ class SessionAndRoleTest extends ApiTest {
     }
 
     @Test
+    void 같은_주소의_화면만_iframe으로_감쌀_수_있다() throws Exception {
+        // 나란히 보기 오른쪽 화면(같은 앱 iframe)이 배포 서버에서 비어 보이지 않게. DENY면 막히고, 헤더가 없으면 다른 사이트도 감쌀 수 있다
+        for (MockHttpSession session : List.of(new MockHttpSession(), admin())) {
+            String frameOptions = mvc.perform(get("/api/auth/me").session(session)).andReturn()
+                    .getResponse().getHeader("X-Frame-Options");
+            assertThat(frameOptions).isEqualTo("SAMEORIGIN");
+        }
+    }
+
+    @Test
     void 서버_관리자는_관리팀_기능을_쓰고_정비원_화면_주소는_쓰지_않는다() throws Exception {
         MockHttpSession session = serverAdmin();
         for (String url : List.of("/api/users", "/api/documents", "/api/stock", "/api/report/dashboard")) {

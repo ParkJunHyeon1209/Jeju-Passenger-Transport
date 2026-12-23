@@ -46,6 +46,9 @@ public class SecurityConfig {
                                                    SettingService settings, LoginHistoryService history, Clock clock)
             throws Exception {
         http
+                // 관리팀 나란히 보기의 오른쪽 화면은 같은 앱을 iframe으로 띄운다. 기본값 DENY면 배포 서버(화면을
+                // jar가 내줌)에서 비어 보이므로 같은 주소끼리만 허용한다. 다른 사이트가 감싸는 것은 계속 막는다.
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .csrf(csrf -> csrf
