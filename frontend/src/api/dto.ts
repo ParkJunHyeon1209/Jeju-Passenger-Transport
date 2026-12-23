@@ -119,6 +119,8 @@ export interface MechanicDocumentView {
   retakeReason?: string | null
   docType: string | null
   rawVendor: string | null
+  /** 연결된 거래처. 등록된 거래처를 찾지 못했으면 null(거래처 미확인) */
+  vendorId: number | null
   vendorName: string | null
   rawPlate: string | null
   plateNo: string | null

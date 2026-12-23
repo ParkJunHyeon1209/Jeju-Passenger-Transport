@@ -1,6 +1,6 @@
 import { click, currentUrl, dialog, MECHANIC, openPage, seedDoc, server } from '@/test/app'
 import { setNow } from '@/test/clock'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -65,6 +65,31 @@ it('재촬영 요구 문서는 확인할 수 없고, 등록을 취소할 수 있
 it('다른 사람의 문서는 열리지 않는다', async () => {
   await open('D261210-005')
   expect(await screen.findByText(/문서를 찾을 수 없습니다/)).toBeInTheDocument()
+})
+
+describe('입고 서류의 거래처', () => {
+  const openInbound = async (vendor: { vendorId: number | null; vendorName: string | null }) => {
+    const dto = toMechanicDto(seedDoc(PENDING))
+    server.use(
+      http.get('/api/documents/mine/:id', () =>
+        HttpResponse.json({ ...dto, direction: 'IN', rawVendor: '제주새한상사', ...vendor }),
+      ),
+    )
+    await open(PENDING)
+    return within(await screen.findByRole('region', { name: '거래처' }))
+  }
+
+  it('등록 거래처에 연결됐으면 등록된 이름을 보여 준다', async () => {
+    const vendor = await openInbound({ vendorId: 3, vendorName: '새한상사' })
+    expect(vendor.getByText('새한상사')).toBeInTheDocument()
+    expect(vendor.queryByText('거래처 미확인')).not.toBeInTheDocument()
+  })
+
+  it('연결되지 않았으면 서류에 적힌 이름이 있어도 거래처 미확인으로 보여 준다', async () => {
+    const vendor = await openInbound({ vendorId: null, vendorName: null })
+    expect(vendor.getByText('거래처 미확인')).toBeInTheDocument()
+    expect(vendor.getByText('‘제주새한상사’')).toBeInTheDocument()
+  })
 })
 
 describe('한 장에 차량이 여러 대인 출고 서류', () => {

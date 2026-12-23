@@ -824,7 +824,7 @@ export function MechanicDocumentPage() {
       {doc.readStatus === 'DONE' && (
         <>
           {isIn ? (
-            <Subject $unknown={!doc.vendorName} aria-label="거래처">
+            <Subject $unknown={!doc.vendorId} aria-label="거래처">
               <p>
                 거래처 · 서류에 적힌 이름 <b>‘{doc.rawVendor ?? '-'}’</b>
               </p>

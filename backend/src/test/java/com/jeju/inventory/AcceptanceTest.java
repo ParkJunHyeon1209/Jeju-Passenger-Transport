@@ -78,6 +78,8 @@ class AcceptanceTest {
         JsonNode mine = body(mvc.perform(get("/api/documents/mine/" + id).session(mech)));
         assertThat(mine.get("readStatus").asText()).isEqualTo("DONE");
         assertThat(mine.get("vendorName").asText()).isEqualTo("새한상사");
+        assertThat(count("SELECT COUNT(*) FROM vendors WHERE name = '새한상사' AND id = " + mine.get("vendorId").asLong()))
+                .isEqualTo(1);
         assertThat(methods(mine)).containsExactly("REGISTERED_MATCH", "REGISTERED_MATCH", "CANDIDATE_REQUIRED",
                 "NO_RECOMMENDATION");
 

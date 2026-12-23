@@ -191,6 +191,7 @@ export function toMechanicDto(doc: DocRecord): MechanicDocumentView {
     retakeReason: doc.retakeReason ?? null,
     docType: doc.docType,
     rawVendor: doc.vendorName,
+    vendorId: vendorByName(doc.vendorName)?.id ?? null,
     vendorName: vendorByName(doc.vendorName)?.name ?? null,
     rawPlate: doc.plateNo,
     plateNo: vehicleByPlate(doc.plateNo)?.plateNo ?? null,

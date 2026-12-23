@@ -319,7 +319,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     approvedAt: null,
     mechanicDeadlineAt: d.mechanicDeadlineAt,
     version: d.version,
-    vendorId: null,
+    vendorId: d.vendorId,
     vehicleId: d.vehicle?.id ?? null,
     rawVendor: d.rawVendor,
     rawPlate: d.rawPlate,
