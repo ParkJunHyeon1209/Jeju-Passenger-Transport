@@ -329,6 +329,23 @@ class SplitByVehicleTest extends ApiTest {
     }
 
     @Test
+    void 정비원이_한_건만_다시_읽어도_다른_차량_서류는_그대로다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        long target = docIdOf(id, "3099");
+        List<String> after = new ArrayList<>(rowsOfPhoto(id));
+        aiContent.set(MEMO_AI.replace("\"원문품명\":\"파워워\"", "\"원문품명\":\"파워\""));
+        call(post("/api/documents/mine/" + target + "/reread"), mech, Map.of(), 200);
+        readingJobRunner.runPendingNow();
+
+        after.set(3, "3099 | 미확인 | 파워(6), 전/M 쇼하(1), 전활대고무(2)");
+        assertThat(rowsOfPhoto(id)).containsExactlyElementsOf(after);
+        assertThat(count("""
+                SELECT COUNT(*) FROM documents WHERE photo_id = %d AND status = 'MECHANIC_PENDING'
+                  AND mechanic_deadline_at IS NOT NULL""".formatted(photoOf(id)))).isEqualTo(6);
+    }
+
+    @Test
     void 다시_읽은_사진에_이_서류의_차량이_없으면_판독_실패로_사유를_남긴다() throws Exception {
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT");

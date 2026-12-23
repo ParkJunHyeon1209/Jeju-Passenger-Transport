@@ -39,6 +39,7 @@ class SessionAndRoleTest extends ApiTest {
             "GET /api/stock/alerts", "GET /api/photos/{id}", "POST /api/documents/mine", "GET /api/documents/mine",
             "GET /api/documents/mine/rejected", "GET /api/documents/mine/{id}", "POST /api/documents/mine/{id}/confirm",
             "POST /api/documents/mine/{id}/cancel", "POST /api/documents/mine/{id}/direction",
+            "POST /api/documents/mine/{id}/reread",
             "POST /api/documents/mine/{id}/reshoot", "POST /api/documents/mine/{id}/withdraw", "GET /api/shift/mine",
             "POST /api/shift/mine");
 
