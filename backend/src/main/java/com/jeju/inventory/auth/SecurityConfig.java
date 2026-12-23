@@ -60,9 +60,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // 로그인이 끝나기 전 단계들. 앞 단계를 거쳤는지는 AuthController가 세션으로 확인한다
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/password/first",
-                                "/api/auth/otp/setup", "/api/auth/otp/confirm", "/api/auth/otp/verify",
-                                "/api/auth/recovery").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/password/first")
+                        .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me", "/api/auth/login-options",
                                 "/api/meta/codes").permitAll()
                         // 로그인한 사람 모두
@@ -82,8 +81,7 @@ public class SecurityConfig {
                         // (정비원별 현황), 정비원만 나가도록 UserAdminController가 거른다
                         .requestMatchers(HttpMethod.GET, "/api/users").hasAnyRole("ADMIN", "SERVER_ADMIN")
                         .requestMatchers("/api/users", "/api/users/**", "/api/settings", "/api/settings/**",
-                                "/api/auth/unlock/*", "/api/auth/password/temporary/*", "/api/auth/otp/reset/*",
-                                "/api/auth/history").hasRole("SERVER_ADMIN")
+                                "/api/auth/unlock/*", "/api/auth/history").hasRole("SERVER_ADMIN")
                         .requestMatchers("/api/**").hasAnyRole("ADMIN", "SERVER_ADMIN")
                         // 화면 파일(HTML·JS·이미지). 화면과 서버를 한 주소로 배포할 때 쓴다
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()

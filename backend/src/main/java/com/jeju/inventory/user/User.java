@@ -49,12 +49,6 @@ public class User {
 
     private Instant lockedAt;
 
-    private String otpSecret;
-
-    private Instant otpConfirmedAt;
-
-    private Long otpLastStep;
-
     private int sessionVersion;
 
     public User(String name, String email, Role role, ShiftType shiftType) {
@@ -135,30 +129,5 @@ public class User {
 
     public boolean isLocked() {
         return lockedAt != null;
-    }
-
-    /** 암호화한 비밀값만 넣어 둔다. 번호를 한 번 맞혀야(confirmOtp) 등록된 것으로 본다. */
-    public void prepareOtp(String encryptedSecret) {
-        this.otpSecret = encryptedSecret;
-        this.otpConfirmedAt = null;
-        this.otpLastStep = null;
-    }
-
-    public void confirmOtp(long step, Instant at) {
-        this.otpConfirmedAt = at;
-        this.otpLastStep = step;
-    }
-
-    public void useOtp(long step) {
-        this.otpLastStep = step;
-    }
-
-    public void clearOtp() {
-        endSessions();
-        prepareOtp(null);
-    }
-
-    public boolean isOtpRegistered() {
-        return otpConfirmedAt != null;
     }
 }

@@ -33,7 +33,7 @@ export function useSession() {
   }
 
   /**
-   * 이메일·비밀번호 로그인. 서버가 다음 단계(비밀번호 변경·인증 앱)를 요구하면 그 결과를 그대로 돌려주고,
+   * 이메일·비밀번호 로그인. 서버가 다음 단계(비밀번호 변경)를 요구하면 그 결과를 그대로 돌려주고,
    * 화면(LoginPage)이 단계를 이어서 진행함.
    */
   const signIn = async (email: string, password: string, next?: string): Promise<LoginResult> => {

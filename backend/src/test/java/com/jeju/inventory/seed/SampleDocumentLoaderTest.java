@@ -155,7 +155,7 @@ class SampleDocumentLoaderTest extends ApiTest {
     }
 
     private static AppProperties props(boolean devLogin, boolean seed) {
-        return new AppProperties(new AppProperties.Auth(devLogin, null, null), null,
+        return new AppProperties(new AppProperties.Auth(devLogin, null), null,
                 new AppProperties.Seed(seed, true), null, null, null, null);
     }
 

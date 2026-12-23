@@ -121,7 +121,7 @@ function setup() {
       `DB_URL=jdbc:postgresql://${HOST}:${p}/${DATABASE}`,
       `DB_USERNAME=${USER}`,
       `DB_PASSWORD=${password}`,
-      '# 개발 DB라서 관리팀 인증 앱 생략 + 빈 DB에 초기 데이터(DB v4) 넣기를 켭니다. 운영 서버에는 이 파일이 없습니다.',
+      '# 개발 DB라서 가상 계정의 개발용 비밀번호 + 빈 DB에 초기 데이터(DB v4) 넣기를 켭니다. 운영 서버에는 이 파일이 없습니다.',
       'APP_DEV_LOGIN_ENABLED=true',
       'APP_SEED_ENABLED=true',
       ''

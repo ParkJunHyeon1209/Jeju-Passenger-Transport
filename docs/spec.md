@@ -115,7 +115,7 @@
 | 오류 응답 | `{"code": "...", "message": "..."}`. 화면은 `code`로 분기, `message`는 기본 안내문 |
 | 동시 수정 | 관리팀 문서 수정은 본문에 `version` 필수. 서버 값과 다르면 `409 STALE_VERSION`(나중 저장 거부). 성공 응답은 고친 뒤 문서 상세 전체 |
 | 시각 | 저장·전송은 ISO-8601 UTC. 업무 날짜(근무조·정산·문서번호)는 Asia/Seoul. "지금"은 모두 서버 `Clock`에서 가져옴 |
-| 삭제 | 업무 데이터(문서·사진·사용자·표준코드·별칭·차량·거래처)는 지우지 않고 사용 중지/취소로 남김. 예외: 품번·줄임말·거래처 표기(다른 기록이 가리키지 않음) |
+| 삭제 | 업무 데이터(문서·사진·사용자·표준코드·별칭·차량·거래처)는 지우지 않고 사용 중지/취소로 남김. 예외: 기록이 없는 사용자, 품번·줄임말·거래처 표기(다른 기록이 가리키지 않음) |
 | 수정이력 | 바꾼 것은 모두 `audit_logs`에 남김. 목록 줄 = 무슨 일 + 대상, 상세 = 전/후 값·근거. **사유 칸에는 사람이 입력한 사유만** |
 | 판단 기준 보존 | 승인·마감 기록에는 그때의 기준값(단가 오차 %, 일자 기준 일, 마감 기한)을 함께 남김 |
 | 화면 새로고침 | 판독 중 문서 3초, 검토 목록 15초, 대시보드 30초, 정비원 반려 목록 30초, 정비원 확인 대기 10초, 정비원 재고 60초. 자동 새로고침 요청에는 `X-Auto-Refresh` 헤더를 붙여 "사용"으로 치지 않음 |
@@ -128,7 +128,7 @@
 
 | 기능 | 로그인 전 | 정비원 | 관리팀 | 서버 관리자 |
 |---|:-:|:-:|:-:|:-:|
-| 로그인 단계(`/auth/login`, `password/first`, `otp/*`, `recovery`), `GET /auth/me`, `/auth/login-options`, `/meta/codes` | ● | ● | ● | ● |
+| 로그인 단계(`/auth/login`, `password/first`), `GET /auth/me`, `/auth/login-options`, `/meta/codes` | ● | ● | ● | ● |
 | 로그아웃, 내 비밀번호 변경 | | ● | ● | ● |
 | 재고 경고 조회(`GET /stock/alerts`) | | ● | ● | ● |
 | 서류 사진 보기(`GET /photos/{id}`) | | 본인 사진만 | ● | ● |
@@ -140,7 +140,7 @@
 | 기준 정보, CSV 내보내기 | | ✕ | ● | ● |
 | 기준 정보 파일 가져오기(`POST /master/csv/**`), 기존 기록 정리(`/import/**`) | | ✕ | ✕ | ● |
 | 사용자 목록(`GET /users`) | | ✕ | 정비원만 | ● |
-| 사용자 등록·변경·사용 중지, 임시 비밀번호, 잠금 해제, 관리팀 인증 앱 초기화, 접속기록 | | ✕ | ✕ | ● |
+| 사용자 등록·변경·삭제·사용 중지, 잠금 해제, 접속기록 | | ✕ | ✕ | ● |
 | 설정 화면, 운영 설정 보기·바꾸기(`/settings`) | | ✕ | ✕ | ● |
 | 서버 상태(`GET /system/health`) | | ✕ | ✕ | ● |
 | 재고 수량 수정(`POST /stock/{partId}/adjustments`), 재고 불러오기(`POST /stock/import/preview`, `POST /stock/adjustments`) | | ✕ | ✕ | ● |
@@ -151,8 +151,8 @@
 
 - 자기 역할은 바꿀 수 없음(`SELF_ROLE`). 서버 관리자가 없어지지 않게 하기 위함.
 - 서버 관리자는 비밀번호를 정했고 잠기거나 중지되지 않은 사람에게만 넘길 수 있음(`SERVER_ADMIN_NOT_READY`). 새로 등록하면서 정할 수도 없음.
-- 자기 계정은 사용 중지할 수 없음(`SELF_DEACTIVATE`).
-- 자기 인증 앱은 관리팀 초기화가 아니라 복구 코드로 다시 설정(`SELF_NOT_ALLOWED`).
+- 자기 계정은 사용 중지하거나 삭제할 수 없음(`SELF_DEACTIVATE`, `SELF_DELETE`).
+- 사용자 수정에서 자기 비밀번호는 바꿀 수 없음(`SELF_NOT_ALLOWED`). 지금 비밀번호를 확인하는 `POST /auth/password/change`로만 바꿈.
 
 로그인 유지 검사(`SessionGuardFilter`, 요청마다):
 
@@ -170,13 +170,13 @@
 | 구분 | 내용 |
 |---|---|
 | 화면 | `/login` |
-| 입력 | 이메일, 비밀번호 / 인증 앱 6자리 / 새 비밀번호 / 복구 코드 |
-| 처리 | 1) 이메일·비밀번호 확인(bcrypt). 개발 환경에서도 비밀번호는 꼭 필요<br>2) 임시 비밀번호면 `PASSWORD_CHANGE` 단계 → 새 비밀번호 저장([비밀번호 규칙](#비밀번호-규칙))<br>3) 관리팀은 인증 앱 단계(개발용 로그인이 켜져 있으면 생략, 운영은 항상 꺼짐): 미등록이면 `OTP_SETUP`(비밀값 발급 → 6자리 한 번 맞혀야 등록, 복구 코드 10개 발급), 등록됐으면 `OTP` 6자리 확인(TOTP, 앞뒤 30초 허용, 이미 쓴 번호 거부)<br>4) 틀리면 실패 횟수 +1, 기준(기본 5회) 도달 시 잠금. 성공하면 횟수 초기화<br>5) 접속기록에 성공·실패·로그아웃을 남김(입력값은 남기지 않음) |
-| 출력 | `{next, user, recoveryCodes}`. `next` = `DONE` / `PASSWORD_CHANGE` / `OTP_SETUP` / `OTP`. 복구 코드는 등록 완료 응답에서 **한 번만** 나옴 |
-| 순서 | 정비원 `login → DONE` · 관리팀 `login → OTP → DONE` · 처음 온 사람 `login(임시) → PASSWORD_CHANGE → (관리팀: OTP_SETUP →) DONE` |
-| 예외 | 없는 이메일·사용 중지 `401 EMAIL_NOT_REGISTERED`, 비밀번호 없음 `401 PASSWORD_NOT_SET`, 틀림 `401 LOGIN_FAILED`, 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 인증 번호 틀림 `401 OTP_INVALID`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
-| 복구 | 관리팀이 잠기거나 휴대폰을 잃으면 `POST /auth/recovery {email, recoveryCode, newPassword}` 한 번으로 잠금·인증 앱·비밀번호를 함께 재설정 |
-| 완료 기준 | 정비원은 비밀번호만, 관리팀은 비밀번호+인증 앱으로 들어온다 / 5회 틀리면 시간이 지나도 서버 관리자가 풀어야 들어온다 / 비밀번호·코드 원문이 DB와 응답 어디에도 남지 않는다 |
+| 입력 | 이메일, 비밀번호 / (임시 비밀번호였으면) 새 비밀번호 |
+| 처리 | 1) 이메일·비밀번호 확인(bcrypt). 개발 환경에서도 비밀번호는 꼭 필요<br>2) 임시 비밀번호면 `PASSWORD_CHANGE` 단계 → 새 비밀번호 저장([비밀번호 규칙](#비밀번호-규칙))<br>3) 틀리면 실패 횟수 +1, 기준(기본 5회) 도달 시 잠금. 성공하면 횟수 초기화<br>4) 접속기록에 성공·실패·로그아웃을 남김(입력값은 남기지 않음) |
+| 출력 | `{next, user}`. `next` = `DONE` / `PASSWORD_CHANGE` |
+| 순서 | 모두 `login → DONE` · 배포할 때 만든 첫 서버 관리자만 `login(임시) → PASSWORD_CHANGE → DONE` |
+| 예외 | 없는 이메일·사용 중지 `401 EMAIL_NOT_REGISTERED`, 비밀번호 없음 `401 PASSWORD_NOT_SET`, 틀림 `401 LOGIN_FAILED`, 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
+| 복구 | 서버 관리자가 [설정] → 사용자 → 수정에서 새 비밀번호를 정하면 잠금도 풀림. 서버 관리자 본인이 잠기거나 잊으면 화면으로는 풀 수 없어 DB에서 풀어야 함 |
+| 완료 기준 | 모두 이메일과 비밀번호만으로 들어온다 / 5회 틀리면 시간이 지나도 서버 관리자가 풀어야 들어온다 / 비밀번호 원문이 DB와 응답 어디에도 남지 않는다 |
 
 #### 비밀번호 규칙
 
@@ -384,12 +384,11 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 
 | 동작 | 입력 | 처리 | 예외 |
 |---|---|---|---|
-| 사용자 등록 | `{name, email, role, shiftType}` | 정비원만 근무조 저장. 비밀번호 없이 생성 → 임시 비밀번호 발급 필요 | `409 EMAIL_EXISTS`, `400 SERVER_ADMIN_NOT_READY` |
-| 변경 | 같은 본문 | 이메일·역할 변경은 수정이력(서버 관리자가 바뀌면 앞사람 줄도 남음). 역할이 바뀌면 그 사용자의 기존 로그인 종료 | `400 SELF_ROLE`, `400 SERVER_ADMIN_NOT_READY`, `409 EMAIL_EXISTS` |
-| 사용 중지 | `{active}` | 삭제 대신 중지. 기존 로그인 즉시 종료 | `400 SELF_DEACTIVATE` |
-| 임시 비밀번호 | userId | 헷갈리는 글자(0·O·1·l·I) 뺀 값. **응답에 한 번만**. 잠금도 풀림. 72시간 유효 | |
+| 사용자 등록 | `{name, email, role, shiftType, password}` | 정비원만 근무조 저장. 서버 관리자가 정한 비밀번호로 바로 로그인 | `409 EMAIL_EXISTS`, `400 PASSWORD_WEAK`, `400 SERVER_ADMIN_NOT_READY` |
+| 변경 | 같은 본문(`password`를 비우면 그대로) | 비밀번호를 넣으면 잠금이 풀리고 기존 로그인 종료. 이메일·역할 변경은 수정이력(서버 관리자가 바뀌면 앞사람 줄도 남음). 역할이 바뀌면 그 사용자의 기존 로그인 종료 | `400 SELF_ROLE`, `400 SELF_NOT_ALLOWED`, `400 PASSWORD_WEAK`, `400 SERVER_ADMIN_NOT_READY`, `409 EMAIL_EXISTS` |
+| 삭제 | userId | 아무 기록도 없는 계정만 지움(잘못 등록한 사람). 서류·마감·수정이력·접속기록이 가리키면 막고 사용 중지를 권함 | `400 SELF_DELETE`, `409 USER_HAS_RECORDS` |
+| 사용 중지 | `{active}` | 기록이 있는 사람은 삭제 대신 중지. 기존 로그인 즉시 종료. 다시 사용할 수 있음 | `400 SELF_DEACTIVATE` |
 | 잠금 해제 | userId | 시간이 지나도 자동으로 풀리지 않음 | `409 NOT_LOCKED` |
-| 인증 앱 초기화 | userId(다른 관리팀) | 다음 로그인에서 다시 등록 | `400 SELF_NOT_ALLOWED`, `409 OTP_NOT_REGISTERED` |
 | 접속기록 | — | 최근 것부터. 1년(최소 365일) 보관 | |
 
 첫 관리팀: 관리팀이 한 명도 없을 때 `APP_BOOTSTRAP_ADMIN_EMAIL`·`_PASSWORD`로 생성(본인이 비밀번호를 바꾼 뒤에는 재시작해도 덮어쓰지 않음).
@@ -398,7 +397,7 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 
 | 구분 | 내용 |
 |---|---|
-| 화면 | `/admin/settings` (서버 관리자만). 탭: 사용자(계정 상태, 잠금 해제, 임시 비밀번호 발급, 서버 관리자 넘기기), 운영 설정. 운영 설정은 왼쪽에서 분류(검토·재고 기준, 근무조·마감, 서류 판독, 사진·재촬영, 로그인·보관, AI 연결)를 고르면 오른쪽에 그 분류만 보이고, 검색할 수 있음. JSON·프롬프트처럼 긴 값은 접어 둠 |
+| 화면 | `/admin/settings` (서버 관리자만). 탭: 사용자(계정 상태, 추가·수정·삭제, 잠금 해제, 다시 사용, 서버 관리자 넘기기), 운영 설정. 운영 설정은 왼쪽에서 분류(검토·재고 기준, 근무조·마감, 서류 판독, 사진·재촬영, 로그인·보관, AI 연결)를 고르면 오른쪽에 그 분류만 보이고, 검색할 수 있음. JSON·프롬프트처럼 긴 값은 접어 둠 |
 | 입력 | `PUT /settings/{key} {value}` |
 | 처리 | 형식 검사(INT·TIME·DATE·LIST·MODE·JSON·URL), 최소값 검사(아래). 빈 값이면 코드 기본값 사용. 변경은 수정이력(전/후 값) |
 | 최소값 | 잠금 기준·임시 비밀번호 시간·확인 기한·판독로그 보관·가져오기 줄 수·AI 타임아웃·토큰 ≥ 1, 자동 로그아웃 ≥ 5분, 접속기록 보관 ≥ 365일 |
@@ -688,12 +687,12 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | | `FORBIDDEN` | 403 | 역할 권한 없음, 남의 문서·사진, 설정, 계정 지원 |
 | | `NOT_FOUND` | 404 | 문서·품목·사용자·차량 등 없음 |
 | | `STALE_VERSION` | 409 | 다른 사람이 먼저 고침 |
-| 로그인 | `EMAIL_NOT_REGISTERED` · `PASSWORD_NOT_SET` · `LOGIN_FAILED` · `TEMP_PASSWORD_EXPIRED` · `OTP_INVALID` · `LOGIN_STEP_EXPIRED` | 401 | F-01 |
+| 로그인 | `EMAIL_NOT_REGISTERED` · `PASSWORD_NOT_SET` · `LOGIN_FAILED` · `TEMP_PASSWORD_EXPIRED` · `LOGIN_STEP_EXPIRED` | 401 | F-01 |
 | | `ACCOUNT_LOCKED` | 423 | 기준 횟수 연속 실패 |
 | | `PASSWORD_WEAK` · `PASSWORD_SAME` · `INVALID_INPUT` | 400 | 비밀번호 규칙 |
-| | `PASSWORD_ALREADY_CHANGED` · `OTP_SETUP_NOT_STARTED` · `OTP_ALREADY_REGISTERED` · `OTP_NOT_REGISTERED` · `NOT_LOCKED` | 409 | 단계가 맞지 않음 |
-| 사용자 | `SELF_ROLE` · `SELF_DEACTIVATE` · `SELF_NOT_ALLOWED` | 400 | 자기 자신 제한 |
-| | `EMAIL_EXISTS` | 409 | 이메일 중복 |
+| | `PASSWORD_ALREADY_CHANGED` · `NOT_LOCKED` | 409 | 단계가 맞지 않음 |
+| 사용자 | `SELF_ROLE` · `SELF_DEACTIVATE` · `SELF_DELETE` · `SELF_NOT_ALLOWED` | 400 | 자기 자신 제한 |
+| | `EMAIL_EXISTS` · `USER_HAS_RECORDS` | 409 | 이메일 중복 · 기록이 있어 삭제할 수 없음 |
 | 정비원 문서 | `DIRECTION_REQUIRED` · `PHOTO_REQUIRED` · `PHOTO_TYPE` · `PHOTO_READ` | 400 | 등록 입력 |
 | | `NOT_MECHANIC_PENDING` · `READ_NOT_FINISHED` · `NOT_REJECTED` | 409 | 상태가 맞지 않음 |
 | 관리팀 검토 | `NOT_EDITABLE` | 409 | 검토 대기 문서가 아님 |
@@ -756,7 +755,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | S10 | 확인 항목 판정 | 막음/경고 구분, 단가 오차는 기준 **초과**만, 직전단가 없으면 판단 안 함 | `DocumentCheckerTest` |
 | S10-1 | 서류 일자 | 연도 없는 일자는 연도 보완 경고, 30일보다 오래되면 일자 확인 경고도, 없는 날짜는 빈칸, 적힌 글자는 남음 | `WrittenDateTest`, `OcrTextGuardTest`, `RetakeAndOcrReadingTest` |
 | S11 | 근무조 계산 | 주간은 04:30 전, 야간은 14:00 전 등록이 전날, 기한은 다음 날 07:00 | `ShiftCalculatorTest` |
-| S12 | 로그인·잠금·복구 | F-01 완료 기준 | `LoginTest`, `TotpTest`, `SessionAndRoleTest` |
+| S12 | 로그인·잠금 | F-01 완료 기준 | `LoginTest`, `SessionAndRoleTest` |
 | S13 | CSV 왕복·오류 시 전체 미반영·수식 차단 | F-15 완료 기준 | `MasterAndFileTest` |
 | S14 | 결산 엑셀 | 시트 7개, 화면 숫자와 같음 | `MasterAndFileTest.결산_엑셀은_…` |
 | S15 | 보관 기간 | 1년 지난 접속기록·판독 원문만 삭제, 보관 기간 365일 미만 설정 불가 | `SessionAndRoleTest` |
@@ -787,7 +786,6 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 
 | 항목 | 현재 상태 |
 |---|---|
-| 정비원 인증 앱 필요 여부(R-01) | 관리팀만 인증 앱 |
 | AI 재시도·타임아웃(R-09) | 1회·90초, 설정에서 변경 가능 |
 | 배포 세부 | Azure 사용, App Service/VM·비밀값 위치·배포 방법 미정 |
 | 사진 보관 기간·삭제 | 정책 없음(현재 지우지 않음) |
@@ -818,7 +816,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `reading.mode` | SIMULATION | `AI` / `SIMULATION` |
 | `reading.simulation_result_in` · `_out` | 예시 JSON | 시뮬레이션 판독 결과 |
 | `login.max_failures` | 5 | 잠금 기준(회) |
-| `login.temp_password_hours` | 72 | 임시 비밀번호 유효(시간) |
+| `login.temp_password_hours` | 72 | 첫 서버 관리자의 임시 비밀번호 유효(시간) |
 | `login.idle_minutes_admin` | 30 | 관리팀 자동 로그아웃(분) |
 | `login.idle_minutes_mechanic` | 720 | 정비원 자동 로그아웃(분) |
 | `login.history_days` | 365 | 접속기록 보관(일, 최소 365) |
@@ -831,7 +829,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `ai.retry_count` | 1 | 재시도 횟수 |
 | `ai.read_prompt` · `ai.recommend_prompt` | 코드 기본 문구 | 판독·추천 규칙(사람 이름은 읽지 않음) |
 
-환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_AUTH_SECRET_KEY`(인증 앱 비밀값 암호화, 운영 필수), `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
+환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
 
 ## 부록 B. 수정이력 종류
 
@@ -841,6 +839,6 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | 관리팀 문서 | 문서 수정, 재판독, 승인, 승인 취소, 반려 |
 | 품목 | 품목 수정, 코드 다시 정함, 품목 추가, 품목 삭제, 품목 삭제(재판독) |
 | 기준 정보 | 별칭 등록·변경·해제·복구, 부품 추가, 부품 정보 변경, 기준 정보 추가·변경 |
-| 사용자·로그인 | 사용자 등록, 사용자·권한 변경, 로그인 잠김, 로그인 잠금 해제, 임시 비밀번호 발급, 비밀번호 변경, 인증 앱 등록·해제, 복구 코드 사용 |
+| 사용자·로그인 | 사용자 등록, 사용자·권한 변경, 로그인 잠김, 사용자 삭제, 로그인 잠금 해제, 비밀번호 변경. 임시 비밀번호 발급·인증 앱·복구 코드는 2026-12-23 전 이력에만 있음 |
 | 근무조 | 근무조 마감, 마감 결과 변경, 마감 미확인 정리 |
 | 기타 | 설정 변경, 파일 가져오기, 기존 기록 등록·제외 |
