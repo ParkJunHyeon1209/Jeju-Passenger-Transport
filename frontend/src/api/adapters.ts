@@ -115,6 +115,8 @@ function toStockMovement(e: StockHistoryEntryDto): StockMovement {
     docDate: e.docDate,
     vendorName: e.vendorName,
     plateNo: e.plateNo,
+    unitPrice: e.direction === 'IN' ? e.unitPrice : null,
+    vatIncluded: e.vatIncluded ?? false,
     amount:
       e.direction !== 'IN'
         ? null
