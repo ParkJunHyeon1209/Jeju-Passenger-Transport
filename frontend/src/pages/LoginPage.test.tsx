@@ -42,38 +42,26 @@ describe('로그인', () => {
     expect(useAuthStore.getState().user).toBeNull()
   })
 
-  it('첫 로그인: 새 비밀번호 → 인증 앱 등록 → 복구 코드를 거쳐야 들어간다', async () => {
+  it('임시 비밀번호로 들어오면 새 비밀번호를 정해야 들어간다', async () => {
     const sent: unknown[] = []
     const step = (path: string, body: object) =>
       http.post(`/api/auth/${path}`, async ({ request }) => {
-        sent.push(await request.json().catch(() => null))
+        sent.push(await request.json())
         return HttpResponse.json(body)
       })
     const user = { id: 7, name: '현은지', email: ADMIN, role: 'ADMIN', shiftType: null }
     server.use(
-      step('login', { next: 'PASSWORD_CHANGE', user: null, recoveryCodes: null }),
-      step('password/first', { next: 'OTP_SETUP', user: null, recoveryCodes: null }),
-      step('otp/setup', { secret: 'TEST-SECRET', uri: 'otpauth://test' }),
-      step('otp/confirm', { next: 'DONE', user, recoveryCodes: ['code-1', 'code-2'] }),
+      step('login', { next: 'PASSWORD_CHANGE', user: null }),
+      step('password/first', { next: 'DONE', user }),
     )
     await openPage('/login')
     await signIn(ADMIN)
 
     await userEvent.type(await screen.findByLabelText('새 비밀번호'), 'test-value')
-    await click('비밀번호 저장')
-
-    expect(await screen.findByLabelText('설정 키')).toHaveTextContent('TEST-SECRET')
-    const code = screen.getByLabelText('인증 앱의 6자리 코드')
-    await userEvent.type(code, '12a345')
-    expect(screen.getByRole('button', { name: '등록하고 로그인' })).toBeDisabled()
-    await userEvent.type(code, '6')
-    await click('등록하고 로그인')
-
-    expect(await screen.findByText('code-2')).toBeInTheDocument()
     expect(useAuthStore.getState().user).toBeNull()
-    await click('적어 두었습니다')
+    await click('비밀번호 저장')
     await waitFor(() => expect(currentUrl()).toBe('/admin'))
-    expect(sent).toEqual([{ email: ADMIN, password: '' }, { newPassword: 'test-value' }, null, { code: '123456' }])
+    expect(sent).toEqual([{ email: ADMIN, password: '' }, { newPassword: 'test-value' }])
   })
 })
 

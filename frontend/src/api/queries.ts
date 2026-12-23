@@ -49,7 +49,6 @@ import type {
   LoginResponse,
   LoginStep,
   MechanicDocumentView,
-  OtpSetup,
   PartKindView,
   PartView,
   SettingView,
@@ -63,12 +62,12 @@ import type {
   ImportResult,
   MasterCsvType,
   SuggestResult,
-  TemporaryPasswordResponse,
   UserResponse,
   VehicleView,
   VehicleTypeView,
   VendorView,
 } from './dto'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
@@ -97,14 +96,11 @@ export interface LoginResult {
   /** 다음 단계. DONE이면 로그인 끝 */
   next: LoginStep
   user: User | null
-  /** 인증 앱을 처음 등록했을 때 한 번만 보여 주는 복구 코드 */
-  recoveryCodes: string[]
 }
 
 const toLoginResult = (r: LoginResponse): LoginResult => ({
   next: r.next,
   user: r.user ? toUser(r.user) : null,
-  recoveryCodes: r.recoveryCodes ?? [],
 })
 
 export const useLoginMutation = () =>
@@ -113,24 +109,11 @@ export const useLoginMutation = () =>
       api.post<LoginResponse>('/auth/login', { email, password }).then(toLoginResult),
   })
 
-/** 첫 로그인·임시 비밀번호일 때 새 비밀번호 정하기 */
+/** 임시 비밀번호로 들어왔을 때(서버를 처음 배포한 서버 관리자) 새 비밀번호 정하기 */
 export const useFirstPasswordMutation = () =>
   useMutation({
     mutationFn: (newPassword: string) =>
       api.post<LoginResponse>('/auth/password/first', { newPassword }).then(toLoginResult),
-  })
-
-/** 관리팀 인증 앱 등록: 비밀값과 등록 주소(otpauth://) */
-export const useOtpSetupMutation = () => useMutation({ mutationFn: () => api.post<OtpSetup>('/auth/otp/setup') })
-
-export const useOtpConfirmMutation = () =>
-  useMutation({
-    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/confirm', { code }).then(toLoginResult),
-  })
-
-export const useOtpVerifyMutation = () =>
-  useMutation({
-    mutationFn: (code: string) => api.post<LoginResponse>('/auth/otp/verify', { code }).then(toLoginResult),
   })
 
 export const useLogoutMutation = () => useMutation({ mutationFn: () => api.post<void>('/auth/logout') })
@@ -723,17 +706,51 @@ export const useSettingsQuery = () =>
 export const useUsersQuery = () => useMaster<UserResponse, UserAccount>('users', '/users', toUserAccount)
 
 /** 사용자 등록. 백엔드 POST /users. 정비원이 아니면 근무는 서버가 비움 */
-export interface UserCreate {
+export interface UserForm {
   name: string
   email: string
   role: Role
   shiftType: ShiftType | null
+  /** 수정할 때 비우면 지금 비밀번호를 그대로 둠 */
+  password: string
 }
 
 export function useCreateUserMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: UserCreate) => api.post<UserResponse>('/users', body),
+    mutationFn: (body: UserForm) => api.post<UserResponse>('/users', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 사용자 수정. 내 이름을 고치면 화면 위쪽에도 바로 보이게 함. 백엔드 PUT /users/{id} */
+export function useUpdateUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: UserForm & { id: number }) => api.put<UserResponse>(`/users/${id}`, body),
+    onSuccess: (saved) => {
+      const { user, setUser } = useAuthStore.getState()
+      if (user?.id === saved.id) setUser(toUser(saved))
+      return client.invalidateQueries({ queryKey: keys.master('users') })
+    },
+  })
+}
+
+/** 사용자 삭제. 기록이 있으면 409 USER_HAS_RECORDS. 백엔드 DELETE /users/{id} */
+export function useDeleteUserMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (userId: number) => api.delete<void>(`/users/${userId}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
+  })
+}
+
+/** 사용자 사용 중지·다시 사용. 백엔드 PUT /users/{id}/active */
+export function useSetUserActiveMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, active }: { id: number; active: boolean }) =>
+      api.put<UserResponse>(`/users/${id}/active`, { active }),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
   })
 }
@@ -743,17 +760,6 @@ export function useUnlockUserMutation() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (userId: number) => api.post<UserResponse>(`/auth/unlock/${userId}`),
-    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
-  })
-}
-
-/** 임시 비밀번호 발급. 응답에 한 번만 나옴. 백엔드 POST /auth/password/temporary/{userId} */
-export function useIssueTemporaryPasswordMutation() {
-  const client = useQueryClient()
-  return useMutation({
-    // 화면이 닫히면 값도 바로 지움
-    gcTime: 0,
-    mutationFn: (userId: number) => api.post<TemporaryPasswordResponse>(`/auth/password/temporary/${userId}`),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('users') }),
   })
 }

@@ -34,7 +34,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SessionGuardFilter extends OncePerRequestFilter {
 
     static final String AUTO_REFRESH = "X-Auto-Refresh";
-    private static final Set<String> STARTS_OVER = Set.of("/api/auth/login", "/api/auth/recovery");
+    private static final Set<String> STARTS_OVER = Set.of("/api/auth/login");
     private static final String LAST_USED = SessionGuardFilter.class.getName() + ".LAST_USED";
 
     private final UserRepository userRepository;

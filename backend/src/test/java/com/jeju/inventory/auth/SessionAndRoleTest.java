@@ -2,6 +2,7 @@ package com.jeju.inventory.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -32,8 +33,7 @@ class SessionAndRoleTest extends ApiTest {
 
     /** 로그인 전에도 부를 수 있는 주소. */
     private static final Set<String> PUBLIC = Set.of("POST /api/auth/login", "POST /api/auth/password/first",
-            "POST /api/auth/otp/setup", "POST /api/auth/otp/confirm", "POST /api/auth/otp/verify",
-            "POST /api/auth/recovery", "GET /api/auth/me", "GET /api/auth/login-options", "GET /api/meta/codes");
+            "GET /api/auth/me", "GET /api/auth/login-options", "GET /api/meta/codes");
     /** 정비원이 쓸 수 있는 주소. 여기에 없으면 모두 막혀야 한다. */
     private static final Set<String> MECHANIC = Set.of("POST /api/auth/logout", "POST /api/auth/password/change",
             "GET /api/stock/alerts", "GET /api/photos/{id}", "POST /api/documents/mine", "GET /api/documents/mine",
@@ -82,7 +82,7 @@ class SessionAndRoleTest extends ApiTest {
     }
 
     @Test
-    void 개발_설정에서도_비밀번호가_있어야_들어오고_관리팀은_인증_앱만_생략한다() throws Exception {
+    void 개발_설정에서도_비밀번호가_있어야_들어온다() throws Exception {
         assertThat(read(new MockHttpSession(), "/api/auth/login-options").get("devLoginEnabled").asBoolean()).isTrue();
         for (String email : List.of("mech.a@example.com", "admin.a@example.com")) {
             assertThat(call(post("/api/auth/login"), new MockHttpSession(), Map.of("email", email), 400)
@@ -301,18 +301,15 @@ class SessionAndRoleTest extends ApiTest {
         call(put("/api/users/" + mech.getId()), admin, Map.of("name", "가", "email", mech.getEmail(), "role",
                 "MECHANIC"), 403);
         call(put("/api/users/" + mech.getId() + "/active"), admin, Map.of("active", false), 403);
-        call(post("/api/auth/otp/reset/" + other.getId()), admin, Map.of(), 403);
+        call(delete("/api/users/" + mech.getId()), admin, Map.of(), 403);
 
         read(admin, "/api/users").forEach(u -> assertThat(u.get("role").asText()).isEqualTo("MECHANIC"));
         assertThat(read(serverAdmin(), "/api/users").findValuesAsText("role")).contains("ADMIN", "SERVER_ADMIN");
 
         long serverAdminId = users.findByEmail("admin.a@example.com").orElseThrow().getId();
         for (long target : List.of(mech.getId(), other.getId(), serverAdminId)) {
-            call(post("/api/auth/password/temporary/" + target), admin, Map.of(), 403);
             call(post("/api/auth/unlock/" + target), admin, Map.of(), 403);
         }
-        call(post("/api/auth/password/temporary/" + mech.getId()), serverAdmin(), Map.of(), 200);
-        call(post("/api/auth/password/temporary/" + other.getId()), serverAdmin(), Map.of(), 200);
     }
 
     private JsonNode designate(MockHttpSession session, User target) throws Exception {

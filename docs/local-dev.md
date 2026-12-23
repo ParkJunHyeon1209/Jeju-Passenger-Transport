@@ -16,7 +16,7 @@
 
 - `backend/data/`는 Git 제외라 비밀번호가 올라가지 않습니다.
 - 초기 데이터(DB v4)가 언제 들어가고 어떻게 다시 넣는지는 [database.md](database.md) 5장에 있습니다.
-- 개발 DB에서도 비밀번호 5번 틀리면 잠깁니다. 다른 관리팀 계정으로 `POST /api/auth/unlock/{userId}`를 부르면 풀립니다.
+- 개발 DB에서도 비밀번호 5번 틀리면 잠깁니다. 서버 관리자 계정으로 설정 화면에서 풀거나 `POST /api/auth/unlock/{userId}`를 부르면 풀립니다.
 - IntelliJ: `backend/pom.xml`을 Maven 프로젝트로 추가하고 `InventoryApplication` ▶ 실행(DB는 `npm run db:start`로 켜 둠).
 
 ### 가상 입출고 기록 넣기 (`npm run db:sample`)
@@ -38,10 +38,9 @@
 | 이름 | 기본값 | 설명 |
 |---|---|---|
 | `DB_URL` · `DB_USERNAME` · `DB_PASSWORD` | 개발 DB · `jeju` · 없음 | DB 접속. 비밀번호는 저장소에 적지 않음 |
-| `APP_DEV_LOGIN_ENABLED` | `false` | 관리팀도 인증 앱 없이 비밀번호만으로 로그인(개발 전용, `postgres.env`가 켬) |
+| `APP_DEV_LOGIN_ENABLED` | `false` | 가상 계정에 개발용 비밀번호 넣기(개발 전용, `postgres.env`가 켬) |
 | `APP_DEV_PASSWORD` | 없음 | 가상 계정이 함께 쓰는 개발용 비밀번호(`postgres.env`에 자동으로 만들어짐). 위 값이 `true`일 때만 씀 |
 | `APP_SEED_ENABLED` | `false` | 빈 DB에 초기 데이터 넣기(`postgres.env`가 켬) |
-| `APP_AUTH_SECRET_KEY` | 없음 | 인증 앱 비밀값 암호화 열쇠(32자 이상). 운영에 꼭 필요. 바꾸면 관리팀이 인증 앱을 다시 등록해야 함 |
 | `APP_BOOTSTRAP_ADMIN_EMAIL` · `_PASSWORD` | 없음 | 관리팀이 한 명도 없을 때 첫 계정 만들기(첫 배포 때만, 첫 로그인 뒤 지움) |
 | `APP_PHOTO_STORE` | `local`(운영 `azure`) | 사진 저장 위치 |
 | `APP_PHOTO_DIR` | `./data/photos` | `local`일 때 사진 폴더 |

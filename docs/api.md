@@ -18,21 +18,17 @@
 | 주소 | 설명 |
 |---|---|
 | `POST /auth/login` | `{email, password}`. 비밀번호는 개발 DB에서도 꼭 필요함 |
-| `GET /auth/login-options` | `{devLoginEnabled}`. 개발용 로그인(관리팀도 인증 앱 없이 비밀번호만)이 켜져 있는지(운영은 항상 `false`) |
-| `POST /auth/password/first` | `{newPassword}`. 임시 비밀번호로 들어온 뒤 새 비밀번호 정하기 |
-| `POST /auth/otp/setup` · `/auth/otp/confirm` | 인증 앱 등록 시작(`{secret, uri}`) · 6자리 확인. 복구 코드 10개는 confirm 응답에 **한 번만** 나옴 |
-| `POST /auth/otp/verify` | `{code}` 등록된 인증 앱 6자리 |
-| `POST /auth/recovery` | `{email, recoveryCode, newPassword}` 관리팀이 잠기거나 휴대폰을 잃어버렸을 때 |
+| `GET /auth/login-options` | `{devLoginEnabled}`. 개발용 로그인(가상 계정의 개발용 비밀번호)이 켜져 있는지(운영은 항상 `false`) |
+| `POST /auth/password/first` | `{newPassword}`. 첫 서버 관리자가 배포할 때 받은 임시 비밀번호로 들어온 뒤 새 비밀번호 정하기 |
 | `GET /auth/me` | 지금 로그인한 사람. 로그인 전에는 `401`(CSRF 쿠키도 이때 받음) |
 | `GET /meta/codes` | 코드값과 기본 이름 |
 
-로그인 단계 응답은 모두 `{next, user, recoveryCodes}`이고, 화면은 `next`를 보고 다음 칸을 보여 줍니다. 중간 단계는 10분이 지나면 `401 LOGIN_STEP_EXPIRED`.
+로그인 단계 응답은 모두 `{next, user}`이고, 화면은 `next`를 보고 다음 칸을 보여 줍니다. 중간 단계는 10분이 지나면 `401 LOGIN_STEP_EXPIRED`.
 
 | 누구 | 순서 |
 |---|---|
-| 정비원 | `login` → `DONE` |
-| 관리팀 | `login` → `OTP` → `otp/verify` → `DONE`. 개발용 로그인이 켜져 있으면 `login` → `DONE` |
-| 처음 온 사람 | `login`(임시 비밀번호) → `PASSWORD_CHANGE` → `password/first` → 정비원 `DONE` / 관리팀 `OTP_SETUP` → `otp/setup` → `otp/confirm` → `DONE` |
+| 정비원 · 관리팀 | `login` → `DONE` |
+| 첫 서버 관리자(배포 때) | `login`(임시 비밀번호) → `PASSWORD_CHANGE` → `password/first` → `DONE` |
 
 ## 로그인한 사람 모두
 
@@ -111,9 +107,9 @@
 
 | 주소 | 설명 |
 |---|---|
-| `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지(서버 관리자만). 목록은 관리팀도 부를 수 있지만 정비원만 나옴. `role`은 `MECHANIC`·`ADMIN`·`SERVER_ADMIN`. 서버 관리자는 1명이라 새로 정하면 앞사람은 저절로 `ADMIN`이 됨. 로그인할 수 없는 사람(새 계정 포함)이면 `400 SERVER_ADMIN_NOT_READY` |
-| `POST /auth/password/temporary/{userId}` | 임시 비밀번호 발급(**한 번만** 보임, 잠금도 풀림). 서버 관리자만 |
-| `POST /auth/unlock/{userId}` · `/auth/otp/reset/{userId}` | 잠금 풀기 · 관리팀 인증 앱 초기화(서버 관리자만) |
+| `GET /users` · `POST /users` · `PUT /users/{id}` · `/users/{id}/active` | 사용자 목록·등록·변경·사용 중지(서버 관리자만). 목록은 관리팀도 부를 수 있지만 정비원만 나옴. `role`은 `MECHANIC`·`ADMIN`·`SERVER_ADMIN`. 서버 관리자는 1명이라 새로 정하면 앞사람은 저절로 `ADMIN`이 됨. 로그인할 수 없는 사람(새 계정 포함)이면 `400 SERVER_ADMIN_NOT_READY`. 본문의 `password`는 등록할 때 꼭 필요하고, 수정할 때 비우면 그대로 둠(넣으면 잠금도 풀림. 자기 것은 `400 SELF_NOT_ALLOWED`) |
+| `DELETE /users/{id}` | 사용자 삭제(서버 관리자만). 로그인·서류·이력 같은 기록이 하나라도 있으면 `409 USER_HAS_RECORDS`이고, 그때는 사용 중지를 씀 |
+| `POST /auth/unlock/{userId}` | 잠금 풀기(서버 관리자만) |
 | `GET /auth/history` | 접속기록(서버 관리자만) |
 | `GET /settings` · `PUT /settings/{key}` | 설정값 보기·바꾸기 `{value}`(서버 관리자만). `group`은 화면 분류 |
 | `GET /system/health` | 서버 상태(서버 관리자만). AI 주소·키는 설정 여부만 |

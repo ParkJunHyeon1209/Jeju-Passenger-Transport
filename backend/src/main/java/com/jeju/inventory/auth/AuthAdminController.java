@@ -26,19 +26,6 @@ public class AuthAdminController {
         return UserResponse.of(loginService.unlock(userId, me));
     }
 
-    /** 임시 비밀번호 발급. 응답에 한 번만 나오고 다시 볼 수 없다. 본인에게 직접 전달한다. */
-    @PostMapping("/password/temporary/{userId}")
-    public LoginService.TemporaryPassword issueTemporaryPassword(@PathVariable Long userId,
-                                                                 @AuthenticationPrincipal LoginUser me) {
-        return loginService.issueTemporaryPassword(userId, me);
-    }
-
-    /** 휴대폰을 잃어버린 관리팀의 인증 앱 풀기. */
-    @PostMapping("/otp/reset/{userId}")
-    public UserResponse resetOtp(@PathVariable Long userId, @AuthenticationPrincipal LoginUser me) {
-        return UserResponse.of(loginService.resetOtp(userId, me));
-    }
-
     /** 접속기록(최근 것부터). */
     @GetMapping("/history")
     public List<LoginHistoryService.HistoryRow> history(@RequestParam(defaultValue = "200") int limit) {

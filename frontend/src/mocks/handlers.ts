@@ -26,6 +26,7 @@ import {
   closings,
   dayAt,
   docs,
+  inactiveUserIds,
   isoLocal,
   kindId,
   mechanics,
@@ -595,7 +596,7 @@ export const handlers = [
     if (!user) return fail(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.')
     currentUserId = user.id
     // 목업은 개발 DB처럼 비밀번호를 확인하지 않고 바로 로그인(next: DONE)
-    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user), recoveryCodes: [] }
+    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user) }
     return HttpResponse.json(body)
   }),
 
@@ -1742,6 +1743,7 @@ export const handlers = [
       email: string
       role: 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN' | null
       shiftType: 'DAY' | 'NIGHT' | null
+      password?: string
     }
     const name = body.name?.trim()
     const email = body.email?.trim().toLowerCase()
@@ -1754,6 +1756,7 @@ export const handlers = [
         '서버 관리자는 비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다. 관리팀으로 먼저 등록하세요.',
       )
     if (users.some((u) => u.email === email)) return fail(409, 'EMAIL_EXISTS', '이미 등록된 이메일입니다.')
+    if ((body.password ?? '').length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
     const user = {
       id: Math.max(0, ...users.map((u) => u.id)) + 1,
       name,
@@ -1765,24 +1768,38 @@ export const handlers = [
     return HttpResponse.json(toUserResponse(user))
   }),
 
-  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음
-  http.post(`${API}/auth/password/temporary/:id`, async () => {
+  // 가짜 사용자는 잠기지 않으므로 잠금 해제는 두지 않음. 서류를 등록한 사람은 실제 서버처럼 지울 수 없음
+  http.delete(`${API}/users/:id`, async ({ params }) => {
     await delay(300)
     if (!isServerAdmin()) return serverAdminRequired()
-    return HttpResponse.json({
-      temporaryPassword: 'kmwt-5827-hpqd',
-      expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
-    })
+    const index = users.findIndex((u) => u.id === Number(params.id))
+    if (index < 0) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    if (docs.some((d) => d.registeredBy === users[index].name))
+      return fail(409, 'USER_HAS_RECORDS', '로그인했거나 등록한 기록이 있어 삭제할 수 없습니다. 대신 사용 중지해 주세요.')
+    users.splice(index, 1)
+    return new HttpResponse(null, { status: 200 })
+  }),
+  http.put(`${API}/users/:id/active`, async ({ params, request }) => {
+    await delay(300)
+    if (!isServerAdmin()) return serverAdminRequired()
+    const user = users.find((u) => u.id === Number(params.id))
+    if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
+    if (((await request.json()) as { active: boolean }).active) inactiveUserIds.delete(user.id)
+    else inactiveUserIds.add(user.id)
+    return HttpResponse.json(toUserResponse(user))
   }),
   http.put(`${API}/users/:id`, async ({ params, request }) => {
     await delay(300)
     if (!isServerAdmin()) return serverAdminRequired()
     const user = users.find((u) => u.id === Number(params.id))
     if (!user) return fail(404, 'NOT_FOUND', '사용자를 찾을 수 없습니다.')
-    const { role } = (await request.json()) as { role: typeof user.role }
+    const { name, email, role, shiftType, password } = (await request.json()) as typeof user & { password?: string }
+    if (password && password.length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
+    if (users.some((u) => u.email === email && u !== user))
+      return fail(409, 'EMAIL_EXISTS', '이미 다른 사용자가 쓰는 이메일입니다.')
     // 서버 관리자는 1명: 새로 정하면 앞사람은 관리팀이 됨
     if (role === 'SERVER_ADMIN') for (const u of users) if (u.role === 'SERVER_ADMIN') u.role = 'ADMIN'
-    user.role = role
+    Object.assign(user, { name, email, role, shiftType: role === 'MECHANIC' ? shiftType : null })
     return HttpResponse.json(toUserResponse(user))
   }),
 

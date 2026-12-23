@@ -35,6 +35,8 @@ public enum AuditAction implements LabeledCode {
     USER_UPDATE("사용자·권한 변경"),
     USER_LOCK("로그인 잠김"),
     USER_UNLOCK("로그인 잠금 해제"),
+    USER_DELETE("사용자 삭제"),
+    /** 임시 비밀번호 발급·인증 앱·복구 코드는 2026-12-23에 없어져 새로 남기지 않는다. 예전 이력을 읽을 수 있게 둔다 */
     USER_TEMP_PASSWORD("임시 비밀번호 발급"),
     USER_PASSWORD_CHANGE("비밀번호 변경"),
     USER_OTP_REGISTER("인증 앱 등록"),

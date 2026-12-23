@@ -7,7 +7,7 @@ Spring Boot 3.5(Spring Framework 6.2) · Java 17 · PostgreSQL 16 · Flyway · S
 
 | 패키지 | 하는 일 |
 |---|---|
-| `auth` | 로그인(비밀번호·인증 앱·잠금·복구 코드), 세션, 접속기록, 권한(`SecurityConfig`) |
+| `auth` | 로그인(비밀번호·잠금), 세션, 접속기록, 권한(`SecurityConfig`) |
 | `user` | 사용자(정비원·관리팀, 주간/야간), 첫 관리팀 계정 만들기 |
 | `setting` | 업무 기준값. DB `settings` 표에 두고 화면에서 바꿈(`SettingKey`에 기본값·설명) |
 | `master` | 기준 정보(차종·차량·거래처·부품종류·부품·품번·별칭·표기묶기규칙), CSV 내보내기·가져오기 |
