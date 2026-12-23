@@ -7,11 +7,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.support.ApiTest;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
@@ -191,6 +197,66 @@ class SetUnitConversionTest extends ApiTest {
                   AND (detail ->> '수량_후')::numeric = 2""".formatted(id))).isEqualTo(1);
     }
 
+    // ───── 나누어떨어지지 않는 SET 금액 ─────
+
+    /** 대메달 1SET(7개) 330,000원. 개당 47,142.857…원이라 저장한 단가(47,142.86)를 그대로 곱하면 330,000.02원이 된다 */
+    @Test
+    void 나누어떨어지지_않는_SET도_줄_금액_합계_결산_엑셀이_적힌_금액과_같다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerMedal("새한상사"); // 부가세 별도
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        JsonNode medal = item(doc, 1);
+        assertThat(medal.at("/part/code").asText()).isEqualTo("ENG-D1-015");
+        assertThat(medal.get("quantity").decimalValue()).isEqualByComparingTo("7");
+        assertThat(medal.get("unitPrice").decimalValue()).isEqualByComparingTo("47142.86");
+        assertThat(medal.get("amount").decimalValue()).isEqualByComparingTo("330000");
+        assertThat(doc.get("totalAmount").decimalValue()).isEqualByComparingTo("330000");
+
+        doc = call(post("/api/documents/" + id + "/approve"), admin, Map.of("version", doc.get("version").asLong()),
+                200);
+        JsonNode row = settlementRow(admin, id);
+        assertThat(row.get("amount").decimalValue()).isEqualByComparingTo("330000");
+        assertThat(row.get("amountWithVat").decimalValue()).isEqualByComparingTo("363000");
+
+        String day = today();
+        byte[] file = download(admin, "/api/report/settlement/excel?from=" + day + "&to=" + day);
+        try (Workbook book = WorkbookFactory.create(new ByteArrayInputStream(file))) {
+            List<Double> amounts = new ArrayList<>();
+            for (Row r : book.getSheet("품목")) {
+                if (r.getCell(0) != null && r.getCell(0).toString().equals(doc.get("docNo").asText())) {
+                    amounts.add(r.getCell(9).getNumericCellValue()); // 금액(서류 그대로)
+                }
+            }
+            assertThat(amounts).containsExactly(330000.0);
+        }
+    }
+
+    @Test
+    void 부가세_포함_거래처의_SET도_부가세를_뺀_금액에_소수가_남지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerMedal("조양상사"); // 부가세 포함
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.get("vatIncluded").asBoolean()).isTrue();
+        assertThat(doc.get("totalAmount").decimalValue()).isEqualByComparingTo("300000"); // 330,000 - 30,000(부가세)
+
+        call(post("/api/documents/" + id + "/approve"), admin, Map.of("version", doc.get("version").asLong()), 200);
+        JsonNode row = settlementRow(admin, id);
+        assertThat(row.get("amount").decimalValue()).isEqualByComparingTo("300000");
+        assertThat(row.get("amountWithVat").decimalValue()).isEqualByComparingTo("330000");
+    }
+
+    @Test
+    void 나누어떨어지지_않는_SET를_낱개로_되돌리면_적힌_단가_그대로_돌아온다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerMedal("새한상사");
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        doc = call(put("/api/documents/" + id + "/items/" + item(doc, 1).get("id").asLong() + "/unit"), admin,
+                Map.of("version", doc.get("version").asLong(), "unit", "EA"), 200);
+        assertThat(item(doc, 1).get("quantity").decimalValue()).isEqualByComparingTo("1");
+        assertThat(item(doc, 1).get("unitPrice").decimalValue()).isEqualByComparingTo("330000");
+        assertThat(item(doc, 1).get("amount").decimalValue()).isEqualByComparingTo("330000");
+    }
+
     // ───── V13 ─────
 
     @Test
@@ -220,7 +286,31 @@ class SetUnitConversionTest extends ApiTest {
 
     /** 정비원이 입고로 올리고 확인까지 해서 관리팀 검토 대기로 보낸다 */
     private long registerIn() throws Exception {
-        setting(SettingKey.SIMULATION_RESULT_IN, IN_DOC);
+        return registerIn(IN_DOC);
+    }
+
+    /** 커민스 대메달 1SET 330,000원 한 줄짜리 거래명세서 */
+    private long registerMedal(String vendor) throws Exception {
+        return registerIn("{\"문서종류\":\"거래명세서\",\"거래처\":\"" + vendor + "\",\"일자\":\"" + today()
+                + "\",\"차량번호\":null,\"판독상태\":\"성공\",\"품목\":[{\"원문품명\":\"커민스 대메달\",\"품번\":\"3945917\","
+                + "\"단위\":\"SET\",\"수량\":1,\"단가\":330000}]}");
+    }
+
+    private String today() {
+        return LocalDate.now(clock).toString();
+    }
+
+    private JsonNode settlementRow(MockHttpSession admin, long id) throws Exception {
+        for (JsonNode d : read(admin, "/api/report/settlement?from=" + today() + "&to=" + today()).get("documents")) {
+            if (d.get("id").asLong() == id) {
+                return d;
+            }
+        }
+        throw new AssertionError("결산에 문서 " + id + " 없음");
+    }
+
+    private long registerIn(String reading) throws Exception {
+        setting(SettingKey.SIMULATION_RESULT_IN, reading);
         MockHttpSession mech = mechanic();
         long id = register(mech, "IN");
         call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);

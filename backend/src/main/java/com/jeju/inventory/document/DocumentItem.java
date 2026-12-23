@@ -143,9 +143,28 @@ public class DocumentItem {
                     .divide(BigDecimal.valueOf(before), 2, RoundingMode.HALF_UP);
         }
         if (unitPrice != null) {
-            unitPrice = unitPrice.multiply(BigDecimal.valueOf(before))
-                    .divide(BigDecimal.valueOf(after), 2, RoundingMode.HALF_UP);
+            unitPrice = perSet(unitPrice, before).divide(BigDecimal.valueOf(after), 2, RoundingMode.HALF_UP);
         }
+    }
+
+    /**
+     * 줄 금액(서류에 적힌 금액). 수량이나 단가가 없으면 null.
+     * SET 줄은 개당 단가가 나누어떨어지지 않으면(대메달 330,000원 ÷ 7 = 47,142.86원) 그대로 곱했을 때 330,000.02원이 되므로,
+     * SET 단가로 되돌려 계산하고 원 단위로 맞춘다. SQL로 더하는 {@link DocumentAmounts#WRITTEN}과 같은 규칙
+     */
+    public BigDecimal amount() {
+        if (quantity == null || unitPrice == null) {
+            return null;
+        }
+        int factor = unitFactor();
+        return factor == 1 ? quantity.multiply(unitPrice)
+                : quantity.multiply(perSet(unitPrice, factor)).divide(BigDecimal.valueOf(factor), 0, RoundingMode.HALF_UP);
+    }
+
+    /** 개당 단가 → SET 단가. 개당으로 나눌 때 소수 둘째 자리에서 반올림한 차이를 원 단위로 맞춰 없앤다 */
+    private static BigDecimal perSet(BigDecimal unitPrice, int factor) {
+        return factor == 1 ? unitPrice
+                : unitPrice.multiply(BigDecimal.valueOf(factor)).setScale(0, RoundingMode.HALF_UP);
     }
 
     public void applyRecommendations(List<String> kindNames) {

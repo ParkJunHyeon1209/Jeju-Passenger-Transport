@@ -180,8 +180,6 @@ public class DocumentQueryService {
                 .collect(Collectors.toMap(MasterSnapshot.KindInfo::name, MasterSnapshot.KindInfo::id, (a, b) -> a));
         List<IdName> recs = item.getRecommendations() == null ? List.of()
                 : item.getRecommendations().stream().map(n -> new IdName(kindIdsByName.get(n), n)).toList();
-        BigDecimal amount = item.getQuantity() != null && item.getUnitPrice() != null
-                ? item.getQuantity().multiply(item.getUnitPrice()) : null;
         ReferencePriceQuery.Reference ref = item.getPartId() == null ? null : eval.references().get(item.getPartId());
         BigDecimal diff = null;
         if (ref != null && ref.price().signum() != 0 && item.getUnitPrice() != null) {
@@ -196,7 +194,7 @@ public class DocumentQueryService {
         return new AdminItemView(item.getId(), item.itemNo(), item.getLineNo(), item.getRawName(),
                 item.getRawPartNo(), kind, part, item.getMappingMethod(),
                 item.getMappingMethod() == null ? null : item.getMappingMethod().label(), recs,
-                item.getQuantity(), item.getUnitPrice(), amount, item.isNotPart(),
+                item.getQuantity(), item.getUnitPrice(), item.amount(), item.isNotPart(),
                 ref == null ? null : ref.price(), ref == null ? null : ref.source(), diff,
                 eval.result().codesOf(item.getId()).stream().map(CheckView::of).toList(), candidates,
                 item.getRawUnit(), item.getUnitKind(), item.getUnitsPerSet());
@@ -221,8 +219,8 @@ public class DocumentQueryService {
     /** 서류에 적힌 금액 합계. 영수증이면 부가세가 들어 있다. */
     private static BigDecimal writtenAmount(Document doc) {
         return doc.getItems().stream()
-                .filter(i -> !i.isNotPart() && i.getQuantity() != null && i.getUnitPrice() != null)
-                .map(i -> i.getQuantity().multiply(i.getUnitPrice())).reduce(BigDecimal.ZERO, BigDecimal::add);
+                .filter(i -> !i.isNotPart() && i.amount() != null)
+                .map(DocumentItem::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /** 반려된 적이 없으면 null. */
