@@ -50,6 +50,8 @@ const targetId = (t: MasterTarget) => (t.type === 'parts' ? t.row.partId : t.row
 
 const Form = styled.form`
   display: grid;
+  /* 긴 품목명이 칸을 밀어내 창에 가로 스크롤이 생기지 않게 함(드롭다운에서 말줄임) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding-bottom: 8px;
   color: ${({ theme }) => theme.colors.text};
@@ -57,7 +59,7 @@ const Form = styled.form`
 
 const Grid2 = styled.div`
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 `
 
