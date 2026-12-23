@@ -104,6 +104,16 @@ public class AdminDocumentController {
         return reviewService.updateValues(me, id, itemId, body.version(), body.quantity(), body.unitPrice());
     }
 
+    public record UnitRequest(long version, @NotNull UnitKind unit) {
+    }
+
+    /** 단위 고르기(단위 확인 필요). SET를 고르면 수량·단가가 SET당 개수로 환산된다(DB v4.2) */
+    @PutMapping("/{id}/items/{itemId}/unit")
+    public AdminDocumentDetail chooseUnit(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
+                                          @PathVariable Long itemId, @RequestBody UnitRequest body) {
+        return reviewService.chooseUnit(me, id, itemId, body.version(), body.unit());
+    }
+
     public record NotPartRequest(long version, boolean notPart) {
     }
 

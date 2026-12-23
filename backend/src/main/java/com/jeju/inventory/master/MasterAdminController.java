@@ -125,6 +125,16 @@ public class MasterAdminController {
         return service.setVendorActive(me, id, body.active());
     }
 
+    /** 부가세 포함 여부. vatIncluded: true 포함 · false 공급가액 · null 모름 */
+    public record VatIncludedRequest(Boolean vatIncluded) {
+    }
+
+    @PutMapping("/vendors/{id}/vat-included")
+    public VendorView setVendorVatIncluded(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
+                                           @RequestBody VatIncludedRequest body) {
+        return service.setVendorVatIncluded(me, id, body.vatIncluded());
+    }
+
     @PutMapping("/vendors/{id}")
     public VendorView renameVendor(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
                                    @RequestBody VendorRequest body) {

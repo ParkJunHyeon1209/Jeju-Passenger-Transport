@@ -32,9 +32,11 @@ public record ReadResult(String docType, String vendor, String plate, String raw
      *                   정비일지·메모 한 장에 차량이 여러 대라 차량마다 서류를 나누는 데 쓴다(DocumentReadApplier, 2026-12-21)
      * @param newVehicle 그 줄에 차량번호가 적혀 있었는지. rawPlate가 null이어도 true면 "알아볼 수 없는 번호"라
      *                   윗줄 차량을 따라가지 않고 새 "차량 미확인" 서류가 된다(30%: 처럼 잘못 읽힌 번호)
+     * @param rawUnit    수량 뒤나 단위 칸에 적힌 단위 글자(SET, 세트, 개 등). 없으면 null. SET로 관리하는 부품을
+     *                   낱개로 환산하는 데 쓴다(DocumentItem, DB v4.2)
      */
     public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount,
-                       String rawPlate, boolean newVehicle) {
+                       String rawPlate, boolean newVehicle, String rawUnit) {
 
         /** 금액 칸이 없는 결과(시뮬레이션 예시·시드 문서) */
         public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
@@ -44,6 +46,12 @@ public record ReadResult(String docType, String vendor, String plate, String raw
         /** 줄마다 차량번호가 없는 결과(입고 서류, 차량이 한 대인 출고 서류) */
         public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount) {
             this(rawName, rawPartNo, quantity, unitPrice, amount, null, false);
+        }
+
+        /** 단위가 적히지 않은 결과 */
+        public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount,
+                    String rawPlate, boolean newVehicle) {
+            this(rawName, rawPartNo, quantity, unitPrice, amount, rawPlate, newVehicle, null);
         }
     }
 

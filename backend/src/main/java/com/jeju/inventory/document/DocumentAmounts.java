@@ -13,10 +13,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DocumentAmounts {
 
-    /** 문서종류에 부가세 포함 서류 이름이 들어 있는지. %s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames(). */
+    /**
+     * 서류에 적힌 금액에 부가세가 들어 있는지: 부가세 포함 거래처(DB v4.2)이거나, 문서종류에 부가세 포함 서류 이름(영수증)이
+     * 들어 있으면. {@link DocumentChecks#vatIncluded}와 같은 규칙. %1$s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames().
+     */
     public static final String VAT_INCLUDED = """
-            EXISTS (SELECT 1 FROM unnest(string_to_array(:vatIncludedNames, ',')) AS n
-                    WHERE POSITION(n IN %s.doc_type) > 0)""";
+            (EXISTS (SELECT 1 FROM vendors vv WHERE vv.id = %1$s.vendor_id AND vv.vat_included)
+             OR EXISTS (SELECT 1 FROM unnest(string_to_array(:vatIncludedNames, ',')) AS n
+                        WHERE POSITION(n IN %1$s.doc_type) > 0))""";
 
     /**
      * 줄별 금액. written은 서류에 적힌 수량 × 단가, supply는 부가세를 뺀 금액이다.

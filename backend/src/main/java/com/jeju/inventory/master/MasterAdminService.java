@@ -328,13 +328,25 @@ public class MasterAdminService {
         return vendorView(v);
     }
 
+    /**
+     * 거래처의 부가세 포함 여부 바꾸기(true 포함 · false 공급가액 · null 모름). 결산 금액과 단가 오차 판단이 바로 새 기준을 따르므로
+     * 지난 결산 금액도 바뀐다(서류 이름 설정을 바꿀 때와 같음). 그때 값은 수정이력에 남는다.
+     */
+    @Transactional
+    public MasterViews.VendorView setVendorVatIncluded(LoginUser me, Long id, Boolean vatIncluded) {
+        Vendor v = vendor(id);
+        changed(me, AuditTarget.VENDOR, id, v.getName(), "vatIncluded", v.getVatIncluded(), vatIncluded);
+        v.changeVatIncluded(vatIncluded);
+        return vendorView(v);
+    }
+
     private List<VendorAlias> aliasesOf(Long vendorId) {
         return vendorAliasRepository.findAll(Sort.by("id")).stream()
                 .filter(a -> a.getVendor().getId().equals(vendorId)).toList();
     }
 
     private MasterViews.VendorView vendorView(Vendor v) {
-        return new MasterViews.VendorView(v.getId(), v.getName(), v.isActive(), aliasesOf(v.getId()).stream()
+        return new MasterViews.VendorView(v.getId(), v.getName(), v.isActive(), v.getVatIncluded(), aliasesOf(v.getId()).stream()
                 .map(a -> new MasterViews.VendorAliasView(a.getId(), a.getAlias())).toList());
     }
 

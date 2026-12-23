@@ -20,6 +20,8 @@ public enum CheckCode implements LabeledCode {
     CODE_MISSING("표준코드 없음", true),
     QUANTITY_MISSING("수량 누락", true),
     PRICE_MISSING("단가 누락", true),
+    /** SET로 관리하는 부품인데 서류만 보고 SET인지 낱개인지 모름(DB v4.2). 관리팀이 단위를 고른 뒤 승인한다 */
+    UNIT_CHECK_REQUIRED("단위 확인 필요", true),
     // 경고만
     PRICE_DEVIATION("단가 오차", false),
     DATE_CHECK("일자 확인", false),

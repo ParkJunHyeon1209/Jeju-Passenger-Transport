@@ -13,6 +13,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -58,12 +59,32 @@ public class DocumentItem {
 
     private boolean notPart;
 
+    /** 서류에 적힌 단위 글자 그대로(SET, 세트, 개 등). 증빙이라 고치지 않는다 */
+    private String rawUnit;
+
+    /** 이 줄을 SET로 볼지 낱개로 볼지. 모르면 null이고, SET로 관리하는 부품이면 관리팀이 고른다(단위 확인 필요) */
+    @Enumerated(EnumType.STRING)
+    private UnitKind unitKind;
+
+    /**
+     * 표준코드를 정한 그때 그 부품의 SET당 개수(비면 SET로 관리하지 않는 부품). 수량·단가는 이 값으로 환산한 낱개 기준이다.
+     * 부품의 값이 나중에 바뀌어도 이 줄은 그때 값으로 남는다(규칙 값은 그 줄에 남긴다)
+     */
+    private Integer unitsPerSet;
+
     public DocumentItem(int lineNo, String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
+        this(lineNo, rawName, rawPartNo, quantity, unitPrice, null);
+    }
+
+    public DocumentItem(int lineNo, String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice,
+                        String rawUnit) {
         this.lineNo = lineNo;
         this.rawName = rawName;
         this.rawPartNo = rawPartNo;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
+        this.rawUnit = rawUnit;
+        this.unitKind = UnitKind.fromWritten(rawUnit);
         this.mappingMethod = MappingMethod.UNREGISTERED;
     }
 
@@ -78,10 +99,53 @@ public class DocumentItem {
         this.document = document;
     }
 
-    public void applyResolution(ResolveResult result) {
+    /**
+     * 표준코드를 정한다. 부품이 바뀌면 SET당 개수도 바뀌므로 수량·단가를 그 부품 기준으로 다시 환산한다.
+     *
+     * @param partUnitsPerSet 정한 부품의 SET당 개수(부품이 없거나 SET로 관리하지 않으면 null)
+     */
+    public void applyResolution(ResolveResult result, Integer partUnitsPerSet) {
         this.mappingMethod = result.method();
         this.partKindId = result.kindId();
         this.partId = result.partId();
+        convertUnits(unitKind, result.partId() == null ? null : partUnitsPerSet);
+    }
+
+    /** 관리팀이 단위를 고른다(단위 확인 필요). 수량·단가를 고른 단위 기준으로 다시 환산한다 */
+    public void chooseUnit(UnitKind kind) {
+        convertUnits(kind, unitsPerSet);
+    }
+
+    /** SET로 관리하는 부품인데 SET인지 낱개인지 모르는 줄. 승인을 막는다 */
+    public boolean unitCheckRequired() {
+        return unitsPerSet != null && unitKind == null;
+    }
+
+    /** 지금 수량·단가에 곱해진 개수(SET 줄이면 SET당 개수, 아니면 1) */
+    public int unitFactor() {
+        return unitKind == UnitKind.SET && unitsPerSet != null ? unitsPerSet : 1;
+    }
+
+    /**
+     * 단위나 SET당 개수가 바뀌면 지금 값에서 비율로 바꾼다(2SET → 20개, 단가 30,000 → 3,000).
+     * 적힌 값에서 다시 계산하지 않고 지금 값에서 바꾸어, 관리팀이 고친 수량·단가가 사라지지 않게 한다.
+     */
+    private void convertUnits(UnitKind kind, Integer newUnitsPerSet) {
+        int before = unitFactor();
+        this.unitKind = kind;
+        this.unitsPerSet = newUnitsPerSet;
+        int after = unitFactor();
+        if (before == after) {
+            return;
+        }
+        if (quantity != null) {
+            quantity = quantity.multiply(BigDecimal.valueOf(after))
+                    .divide(BigDecimal.valueOf(before), 2, RoundingMode.HALF_UP);
+        }
+        if (unitPrice != null) {
+            unitPrice = unitPrice.multiply(BigDecimal.valueOf(before))
+                    .divide(BigDecimal.valueOf(after), 2, RoundingMode.HALF_UP);
+        }
     }
 
     public void applyRecommendations(List<String> kindNames) {

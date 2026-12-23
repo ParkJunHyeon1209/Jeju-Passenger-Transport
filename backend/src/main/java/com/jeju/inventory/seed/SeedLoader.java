@@ -99,7 +99,10 @@ public class SeedLoader implements ApplicationRunner {
 
         Map<String, Vendor> vendors = new HashMap<>();
         for (var r : CsvReader.read(DIR + "vendors.csv")) {
-            Vendor v = vendorRepository.save(new Vendor(r.get("name")));
+            Vendor v = new Vendor(r.get("name"));
+            // 부가세 포함 여부(DB v4.2 거래처 탭). 빈칸이면 모름 → 서류 이름으로 판단
+            v.changeVatIncluded(r.get("vat_included") == null ? null : Boolean.valueOf(r.get("vat_included")));
+            v = vendorRepository.save(v);
             vendors.put(v.getName(), v);
         }
         for (var r : CsvReader.read(DIR + "vendor_aliases.csv")) {
@@ -120,6 +123,8 @@ public class SeedLoader implements ApplicationRunner {
                     toInt(r.get("year_from")), toInt(r.get("year_to")), r.get("unit"),
                     new BigDecimal(r.get("safety_stock")), new BigDecimal(r.get("opening_stock")),
                     new BigDecimal(r.get("last_price")));
+            // SET당 개수(DB v4.2 R열). 빈칸이면 SET로 관리하지 않는 부품
+            p.changeUnitsPerSet(toInt(r.get("units_per_set")));
             parts.put(p.getCode(), p);
         }
         for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {

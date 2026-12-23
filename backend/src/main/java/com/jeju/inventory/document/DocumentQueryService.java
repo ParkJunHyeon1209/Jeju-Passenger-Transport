@@ -198,7 +198,8 @@ public class DocumentQueryService {
                 item.getMappingMethod() == null ? null : item.getMappingMethod().label(), recs,
                 item.getQuantity(), item.getUnitPrice(), amount, item.isNotPart(),
                 ref == null ? null : ref.price(), ref == null ? null : ref.source(), diff,
-                eval.result().codesOf(item.getId()).stream().map(CheckView::of).toList(), candidates);
+                eval.result().codesOf(item.getId()).stream().map(CheckView::of).toList(), candidates,
+                item.getRawUnit(), item.getUnitKind(), item.getUnitsPerSet());
     }
 
     private DocumentSummary toSummary(Document doc) {
