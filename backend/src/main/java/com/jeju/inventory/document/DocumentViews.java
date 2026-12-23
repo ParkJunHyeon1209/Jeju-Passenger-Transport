@@ -63,12 +63,13 @@ public final class DocumentViews {
     }
 
     /**
+     * @param vendorId      연결된 거래처. 등록된 거래처를 찾지 못했으면 null(거래처 미확인)
      * @param retakeReason  사진 상태 때문에 판독이 다시 찍으라고 한 문장(V4). 판독 실패(readError)와 다르다. 없으면 null
      * @param samePhotoDocs 같은 사진에서 나온 다른 서류(차량마다 나뉜 서류). 없으면 빈 목록
      */
     public record MechanicDocumentView(Long id, String docNo, Direction direction, DocumentStatus status,
                                        ReadStatus readStatus, String readError, String retakeReason,
-                                       String docType, String rawVendor,
+                                       String docType, String rawVendor, Long vendorId,
                                        String vendorName, String rawPlate, String plateNo, LocalDate docDate,
                                        LocalDate shiftDate, Instant registeredAt, Instant mechanicDeadlineAt,
                                        boolean autoForwarded, boolean directionMismatch, Long photoId,
