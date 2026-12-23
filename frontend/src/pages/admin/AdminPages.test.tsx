@@ -2,8 +2,8 @@ import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { toYmd } from '@/lib/format'
-import { docs, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
+import { formatWon, toYmd } from '@/lib/format'
+import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 describe('대시보드', () => {
   it('처리할 일의 수가 검토 목록·마감 현황과 맞는다', async () => {
@@ -50,6 +50,28 @@ it('정비원별 기록은 고른 기간에 등록한 문서만 보여 주고 �
   expect(within(table).getAllByRole('row')).toHaveLength(expected.length + 1)
   expect(screen.getByLabelText('시작일')).toHaveValue(day)
   expect(screen.getByLabelText('종료일')).toHaveValue(day)
+})
+
+it.each([
+  [false, '부가세 별도'],
+  [true, '부가세 포함'],
+])('품목별 내역의 입고 줄은 적힌 단가와 부가세 구분·총액을 보여 준다(부가세 포함 %s)', async (vatIncluded, label) => {
+  const doc = docs.find(
+    (d) =>
+      d.status === 'CONFIRMED' &&
+      d.direction === 'IN' &&
+      d.vatIncluded === vatIncluded &&
+      d.items.some((i) => !i.notPart && i.partCode && i.quantity && i.unitPrice),
+  )!
+  const item = doc.items.find((i) => !i.notPart && i.partCode && i.quantity && i.unitPrice)!
+  const supply = item.quantity! * item.unitPrice!
+  const total = vatIncluded ? supply : supply + Math.floor(supply * 0.1)
+  const part = partByCode(item.partCode!)!
+  await openPage(`/admin/stock/${part.partId}?from=2000-01-01`, ADMIN)
+  const row = await screen.findByRole('row', { name: new RegExp(doc.docNo) })
+  expect(row).toHaveTextContent(formatWon(item.unitPrice!))
+  expect(row).toHaveTextContent(label)
+  expect(row).toHaveTextContent(`총액 ${formatWon(total)}`)
 })
 
 describe('DB 관리', () => {
