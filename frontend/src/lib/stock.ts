@@ -25,6 +25,27 @@ export function stockCsv(items: StockItem[]) {
   return `\uFEFF${[HEADER, ...body].map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
 }
 
+/** 재고 불러오기 양식: 지금 재고 목록. '현재고'만 실제 수량으로 고쳐 다시 올림 */
+export function stockImportTemplate(items: StockItem[]) {
+  const rows = [
+    ['표준코드', '표준품명', '단위', '현재고', '사유'],
+    ...[...items]
+      .sort((a, b) => a.partCode.localeCompare(b.partCode))
+      .map((s) => [s.partCode, s.partName, s.unit, s.onHand, '']),
+  ]
+  return `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`
+}
+
+/** 화면에서 만든 CSV를 파일로 내려받음 */
+export function saveCsv(fileName: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = fileName
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 /** 출고를 승인하면 재고가 음수가 되는 부품 */
 export interface NegativeStock {
   partId: number

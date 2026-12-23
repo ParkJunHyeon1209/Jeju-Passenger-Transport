@@ -9,6 +9,7 @@ import {
   useVendorsQuery,
 } from '@/api/queries'
 import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/components/domain/GroupedStockTable'
+import { StockImportDialog } from '@/components/domain/StockImportDialog'
 import { StockTable } from '@/components/domain/StockTable'
 import { Button, LinkButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
@@ -17,7 +18,8 @@ import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { toYmd } from '@/lib/format'
-import { stockCsv } from '@/lib/stock'
+import { saveCsv, stockCsv } from '@/lib/stock'
+import { useAuthStore } from '@/stores/useAuthStore'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
 /** 보기 탭. LOW는 부족·음수 품목 */
@@ -42,6 +44,8 @@ export function StockPage() {
   const [params, setParams] = useSearchParams()
   const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'ALL') as View
   const [keyword, setKeyword] = useState('')
+  const [importing, setImporting] = useState(false)
+  const canAdjust = useAuthStore((s) => s.user?.role === 'SERVER_ADMIN')
 
   const base = useStocksQuery()
   const { data: vehicles } = useVehiclesQuery()
@@ -188,12 +192,7 @@ export function StockPage() {
           : `${view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}_${shownGroup!.name}`
     const searched = keyword.trim() ? ' (검색 결과)' : ''
     const fileName = `재고현황_${what.replace(/[\\/:*?"<>|]/g, '-')}_${toYmd(new Date())}.csv`
-    const url = URL.createObjectURL(new Blob([stockCsv(items)], { type: 'text/csv;charset=utf-8' }))
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName
-    a.click()
-    URL.revokeObjectURL(url)
+    saveCsv(fileName, stockCsv(items))
     toast(`${what.replace('_', ' ')}${searched} 재고 ${items.length}개를 내려받았습니다.`, 'success')
   }
 
@@ -207,6 +206,11 @@ export function StockPage() {
             <LinkButton icon="clock" to="/admin/stock/adjustments">
               수정 이력
             </LinkButton>
+            {canAdjust && (
+              <Button icon="file" onClick={() => setImporting(true)} disabled={!base.data}>
+                재고 불러오기
+              </Button>
+            )}
             <Button icon="download" onClick={exportStock} disabled={source.isPending}>
               내보내기
             </Button>
@@ -246,6 +250,7 @@ export function StockPage() {
           )}
         </CardBody>
       </Card>
+      {importing && <StockImportDialog stocks={all} onClose={() => setImporting(false)} />}
     </>
   )
 }

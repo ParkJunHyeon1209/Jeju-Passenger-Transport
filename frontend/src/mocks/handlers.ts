@@ -3,7 +3,17 @@
  * 정비원별 확인 기한 자동 넘김, 근무조 시각 계산 같은 세부 규칙은 단순하게 흉내만 냄.
  */
 import { bypass, delay, http, HttpResponse, type JsonBodyType } from 'msw'
-import type { AuditLogView, Dashboard, LoginResponse, MasterCsvType, Settlement, ShiftStatusView, WeekRow } from '@/api/dto'
+import type {
+  AuditLogView,
+  Dashboard,
+  LoginResponse,
+  MasterCsvType,
+  Settlement,
+  ShiftStatusView,
+  StockImportPreview,
+  StockImportRow,
+  WeekRow,
+} from '@/api/dto'
 import { toYmd } from '@/lib/format'
 import type { ClosingResult, Direction, DocStatus } from '@/types/domain'
 import {
@@ -37,7 +47,7 @@ import {
   type DocRecord,
   type ItemSeed,
 } from './data/db'
-import { exportCsv, ImportError, importFile, toCsv } from './masterImport'
+import { exportCsv, ImportError, importFile, parseCsv, toCsv } from './masterImport'
 import { vatOf, withVat } from '@/lib/money'
 import * as legacy from './legacyImport'
 import { toDetailDto, toMechanicDto, toStockRow, toSummaryDto, toUserResponse } from './dto'
@@ -1005,6 +1015,96 @@ export const handlers = [
     part.onHand = body.onHand
     part.status = stockStatus(part.onHand, part.safetyStock)
     return HttpResponse.json(toStockRow(part))
+  }),
+
+  // 재고 파일 미리보기(목업은 CSV만 읽음). 저장하지 않음
+  http.post(`${API}/stock/import/preview`, async ({ request }) => {
+    await delay(400)
+    if (!isServerAdmin()) return serverAdminRequired()
+    const file = (await request.formData()).get('file')
+    if (!(file instanceof File)) return fail(400, 'FILE_REQUIRED', '파일을 골라 주세요.')
+    if (!file.name.toLowerCase().endsWith('.csv')) return fail(400, 'FILE_TYPE', '목업에서는 CSV 파일만 읽습니다.')
+    const [head = [], ...lines] = parseCsv(await file.text())
+    const columns = head.map((c) => c.trim())
+    const codeAt = columns.indexOf('표준코드')
+    const quantityAt = columns.includes('수량') ? columns.indexOf('수량') : columns.indexOf('현재고')
+    const reasonAt = columns.indexOf('사유')
+    if (codeAt < 0 || quantityAt < 0)
+      return fail(400, 'COLUMNS_MISSING', "첫 줄에 '표준코드' 열과 '수량'(또는 '현재고') 열이 있어야 합니다.")
+    const seen = new Set<string>()
+    const rows = lines.map((cells, i): StockImportRow => {
+      const code = cells[codeAt]?.trim() || null
+      const part = parts.find((p) => p.partCode === code?.toUpperCase())
+      const text = (cells[quantityAt] ?? '').trim().replaceAll(',', '')
+      const after = /^[+-]?\d+(\.\d*)?$/.test(text) ? Number(text) : null
+      const same = part != null && after === part.onHand
+      const error = !code
+        ? '표준코드가 비어 있습니다.'
+        : seen.has(code.toUpperCase())
+          ? '앞 줄과 같은 표준코드입니다.'
+          : !part
+            ? '등록되지 않은 표준코드입니다.'
+            : after == null
+              ? '수량이 비어 있거나 숫자가 아닙니다.'
+              : after < 0 && !same
+                ? '수량은 0 이상으로 입력하세요.'
+                : null
+      if (code) seen.add(code.toUpperCase())
+      return {
+        lineNo: i + 2,
+        code: part?.partCode ?? code,
+        partId: part?.partId ?? null,
+        name: part?.partName ?? null,
+        unit: part?.unit ?? null,
+        before: part?.onHand ?? null,
+        after,
+        reason: reasonAt < 0 ? null : cells[reasonAt]?.trim() || null,
+        status: error ? 'ERROR' : same ? 'SAME' : 'CHANGE',
+        error,
+      }
+    })
+    const count = (status: StockImportRow['status']) => rows.filter((r) => r.status === status).length
+    return HttpResponse.json({
+      fileName: file.name,
+      changed: count('CHANGE'),
+      same: count('SAME'),
+      errors: count('ERROR'),
+      rows,
+    } satisfies StockImportPreview)
+  }),
+
+  // 여러 품목 한꺼번에 조정. 하나라도 안 되면 모두 저장하지 않음
+  http.post(`${API}/stock/adjustments`, async ({ request }) => {
+    await delay(400)
+    const user = users.find((u) => u.id === me())
+    if (user?.role !== 'SERVER_ADMIN') return serverAdminRequired()
+    const { items } = (await request.json()) as {
+      items: { partId: number; onHand: number; expectedOnHand: number; reason: string }[]
+    }
+    for (const i of items) {
+      const part = partById(i.partId)
+      if (!part) return fail(404, 'NOT_FOUND', '표준코드를 찾을 수 없습니다.')
+      if (!i.reason?.trim()) return fail(400, 'REASON_REQUIRED', `${part.partCode}: 재고를 수정하는 사유를 입력하세요.`)
+      if (i.expectedOnHand !== part.onHand)
+        return fail(409, 'STOCK_CHANGED', `${part.partCode}: 그사이 재고가 ${part.onHand}(으)로 바뀌었습니다.`)
+    }
+    for (const i of items) {
+      const part = partById(i.partId)!
+      const quantity = i.onHand - part.onHand
+      stockAdjustments.push({
+        partId: part.partId,
+        quantity,
+        before: part.onHand,
+        after: i.onHand,
+        reason: i.reason.trim(),
+        adjustedBy: user.name,
+        adjustedAt: new Date().toISOString(),
+      })
+      part.adjusted += quantity
+      part.onHand = i.onHand
+      part.status = stockStatus(part.onHand, part.safetyStock)
+    }
+    return HttpResponse.json({ adjusted: items.length })
   }),
 
   // 재고 수정 이력(모든 품목, 최근 것부터)

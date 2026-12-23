@@ -58,6 +58,7 @@ import type {
   StockRow,
   StockHistoryDto,
   StockAdjustmentPage,
+  StockImportPreview,
   FilePreview,
   ImportResult,
   MasterCsvType,
@@ -611,6 +612,23 @@ export function useAdjustStockMutation() {
   return useMutation({
     mutationFn: ({ partId, ...body }: StockAdjust) => api.post<StockRow>(`/stock/${partId}/adjustments`, body),
     // 실패해도(그사이 재고가 바뀜) 새 재고를 보여 주려고 다시 불러옴
+    onSettled: () => {
+      client.invalidateQueries({ queryKey: ['stocks'] })
+      client.invalidateQueries({ queryKey: keys.dashboard })
+      client.invalidateQueries({ queryKey: ['settlement'] })
+    },
+  })
+}
+
+/** 재고 파일 미리보기(서버 관리자만). 저장하지 않음 */
+export const useStockImportPreviewMutation = () =>
+  useMutation({ mutationFn: (file: File) => api.post<StockImportPreview>('/stock/import/preview', fileForm(file)) })
+
+/** 여러 품목 재고를 한꺼번에 조정. 하나라도 안 되면 서버가 모두 저장하지 않음 */
+export function useAdjustStocksMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (items: StockAdjust[]) => api.post<{ adjusted: number }>('/stock/adjustments', { items }),
     onSettled: () => {
       client.invalidateQueries({ queryKey: ['stocks'] })
       client.invalidateQueries({ queryKey: keys.dashboard })
