@@ -262,7 +262,8 @@ public class DocumentQueryService {
                     i.getQuantity(), i.getUnitPrice(), i.getMappingMethod(),
                     !i.isNotPart() && i.getMappingMethod() != null && i.getMappingMethod().needsCheck(),
                     i.isNotPart(), snapshot.kind(i.getPartKindId()).map(MasterSnapshot.KindInfo::name)
-                    .orElse(null), part.map(p -> p.code()).orElse(null), part.map(p -> p.name()).orElse(null));
+                    .orElse(null), part.map(p -> p.code()).orElse(null), part.map(p -> p.name()).orElse(null),
+                    i.getRawUnit(), i.getUnitKind(), i.getUnitsPerSet(), i.amount());
         }).toList();
     }
 

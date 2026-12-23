@@ -257,6 +257,34 @@ class SetUnitConversionTest extends ApiTest {
         assertThat(item(doc, 1).get("amount").decimalValue()).isEqualByComparingTo("330000");
     }
 
+    // ───── 정비원 화면 ─────
+
+    /** 정비원은 화면의 수량을 서류와 비교해 확인하거나 취소한다. 20개만 보이면 "2SET"을 잘못 읽은 줄 안다 */
+    @Test
+    void 정비원_서류에도_적힌_단위와_SET당_개수와_줄_금액이_내려간다() throws Exception {
+        MockHttpSession mech = mechanic(); // 정비원은 본인 서류만 볼 수 있다
+        JsonNode doc = read(mech, "/api/documents/mine/" + registerIn(mech, IN_DOC));
+
+        JsonNode set = item(doc, 1); // 휠너트 2SET 30,000원
+        assertThat(set.get("quantity").decimalValue()).isEqualByComparingTo("20");
+        assertThat(set.get("rawUnit").asText()).isEqualTo("SET");
+        assertThat(set.get("unit").asText()).isEqualTo("SET");
+        assertThat(set.get("unitsPerSet").asInt()).isEqualTo(10);
+        assertThat(set.get("amount").decimalValue()).isEqualByComparingTo("60000");
+
+        JsonNode unknown = item(doc, 3); // 단위 없는 휠너트: SET인지 모름
+        assertThat(unknown.get("unit").isNull()).isTrue();
+        assertThat(unknown.get("unitsPerSet").asInt()).isEqualTo(10);
+
+        JsonNode grease = item(doc, 4); // SET로 관리하지 않는 부품: 적힌 "세트"만 그대로
+        assertThat(grease.get("rawUnit").asText()).isEqualTo("세트");
+        assertThat(grease.get("unitsPerSet").isNull()).isTrue();
+        assertThat(grease.get("amount").decimalValue()).isEqualByComparingTo("36000");
+
+        JsonNode medal = item(read(mech, "/api/documents/mine/" + registerIn(mech, medalDoc("새한상사"))), 1);
+        assertThat(medal.get("amount").decimalValue()).isEqualByComparingTo("330000"); // 330,000.02원이 아니다
+    }
+
     // ───── V14 ─────
 
     @Test
@@ -286,14 +314,18 @@ class SetUnitConversionTest extends ApiTest {
 
     /** 정비원이 입고로 올리고 확인까지 해서 관리팀 검토 대기로 보낸다 */
     private long registerIn() throws Exception {
-        return registerIn(IN_DOC);
+        return registerIn(mechanic(), IN_DOC);
     }
 
     /** 커민스 대메달 1SET 330,000원 한 줄짜리 거래명세서 */
     private long registerMedal(String vendor) throws Exception {
-        return registerIn("{\"문서종류\":\"거래명세서\",\"거래처\":\"" + vendor + "\",\"일자\":\"" + today()
+        return registerIn(mechanic(), medalDoc(vendor));
+    }
+
+    private String medalDoc(String vendor) {
+        return "{\"문서종류\":\"거래명세서\",\"거래처\":\"" + vendor + "\",\"일자\":\"" + today()
                 + "\",\"차량번호\":null,\"판독상태\":\"성공\",\"품목\":[{\"원문품명\":\"커민스 대메달\",\"품번\":\"3945917\","
-                + "\"단위\":\"SET\",\"수량\":1,\"단가\":330000}]}");
+                + "\"단위\":\"SET\",\"수량\":1,\"단가\":330000}]}";
     }
 
     private String today() {
@@ -309,9 +341,8 @@ class SetUnitConversionTest extends ApiTest {
         throw new AssertionError("결산에 문서 " + id + " 없음");
     }
 
-    private long registerIn(String reading) throws Exception {
+    private long registerIn(MockHttpSession mech, String reading) throws Exception {
         setting(SettingKey.SIMULATION_RESULT_IN, reading);
-        MockHttpSession mech = mechanic();
         long id = register(mech, "IN");
         call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
         return id;

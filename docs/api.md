@@ -44,7 +44,7 @@
 | 주소 | 설명 |
 |---|---|
 | `POST /documents/mine` | 사진 등록. form `direction`(IN/OUT), `photo`. 판독은 백그라운드 |
-| `GET /documents/mine` · `/documents/mine/{id}` | 내 최근 15건 · 내 문서 상세 |
+| `GET /documents/mine` · `/documents/mine/{id}` | 내 최근 15건 · 내 문서 상세. 품목 줄에 `rawUnit`·`unit`·`unitsPerSet`·`amount`가 있음(뜻은 관리팀 서류 상세와 같음). `quantity`는 낱개로 바꾼 값이라 서류의 2SET이 20으로 내려감 |
 | `POST /documents/mine/{id}/confirm` · `/cancel` · `/direction` | 확인 → 검토 대기 · 취소 `{reason}` · 입고/출고 바꾸기 `{direction}` |
 | `POST /documents/mine/{id}/reread` | 재판독. 같은 사진을 다시 읽음(확인 대기 문서만). 읽는 동안 확인 기한을 비우고 끝나면 다시 정함 |
 | `GET /documents/mine/rejected` | 다시 찍어야 할 문서: 처리할 반려 문서 + AI 재촬영 요구 문서(`retakeReason` 있음) |

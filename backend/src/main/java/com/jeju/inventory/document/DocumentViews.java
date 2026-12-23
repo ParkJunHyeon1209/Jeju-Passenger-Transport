@@ -34,10 +34,17 @@ public final class DocumentViews {
     public record PartRef(Long id, String code, String name) {
     }
 
-    /** 정비원 화면: 판독 결과를 사진과 비교해 확인하고, 내 등록 내역에서 연결된 부품을 본다(M-04·M-06). */
+    /**
+     * 정비원 화면: 판독 결과를 사진과 비교해 확인하고, 내 등록 내역에서 연결된 부품을 본다(M-04·M-06).
+     * quantity·unitPrice는 낱개로 환산한 값이라 서류의 "2SET"과 다르게 보인다. 정비원이 잘못 읽은 줄 알고 취소하지 않게
+     * 적힌 단위와 SET당 개수를 함께 준다(뜻은 {@link AdminItemView}와 같음).
+     *
+     * @param amount 줄 금액(서류에 적힌 금액). 수량이나 단가가 없으면 null
+     */
     public record MechanicItemView(Long id, int lineNo, String rawName, String rawPartNo, BigDecimal quantity,
                                    BigDecimal unitPrice, MappingMethod mappingMethod, boolean needsCheck,
-                                   boolean notPart, String kindName, String partCode, String partName) {
+                                   boolean notPart, String kindName, String partCode, String partName,
+                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount) {
     }
 
     /**
