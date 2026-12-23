@@ -18,6 +18,12 @@ describe('대시보드', () => {
     const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent('음수')
   })
+
+  it('재고 부족·음수 품목의 전체 단추는 재고 현황의 부족·음수 탭을 연다', async () => {
+    await openPage('/admin', ADMIN)
+    await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
+    await waitFor(() => expect(currentUrl()).toContain('/admin/stock?view=LOW'))
+  })
 })
 
 it('정비원별 현황은 미확인 근무조를 마감률에 반영한다', async () => {
