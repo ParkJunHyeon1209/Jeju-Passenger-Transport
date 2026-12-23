@@ -18,6 +18,7 @@
 | 클라이언트 상태 | Zustand 5 (`persist`로 로그인 정보 저장) |
 | 가짜 API | MSW 3 |
 | 린트 | oxlint |
+| 테스트 | Vitest 5, Testing Library (jsdom) |
 
 ## 시작하기
 
@@ -35,6 +36,8 @@ http://localhost:5173 에서 열립니다.
 | `npm run dev` | 개발 서버 실행 |
 | `npm run build` | 타입 검사(`tsc -b`) 후 `dist/`로 빌드 |
 | `npm run lint` | oxlint 검사 |
+| `npm test` | 자동 테스트 한 번 실행 |
+| `npm run test:watch` | 파일을 고칠 때마다 관련 테스트 다시 실행 |
 | `npm run preview` | 빌드 결과 미리 보기 |
 
 > 개발 서버는 프로젝트당 하나만 띄울 수 있습니다. `Found another Vite dev process` 오류가 나면 이미 켜진 서버를 먼저 끄세요.
@@ -56,10 +59,10 @@ http://localhost:5173 에서 열립니다.
 
 | 역할 | 이름 | 이메일 |
 | --- | --- | --- |
-| 정비원 (주간) | 고동현 | `donghyun.ko@jejubus.example` |
-| 정비원 (야간) | 김태훈 | `taehoon.kim@jejubus.example` |
-| 관리팀 | 현은지 | `eunji.hyun@jejubus.example` |
-| 관리팀 (서버 관리자) | 오상우 | `sangwoo.oh@jejubus.example` |
+| 정비원 (주간) | 고동현 | `mech.a@example.com` |
+| 정비원 (야간) | 김태훈 | `mech.d@example.com` |
+| 관리팀 | 현은지 | `admin.b@example.com` |
+| 관리팀 (서버 관리자) | 오상우 | `admin.a@example.com` |
 
 - 데이터는 메모리에만 있어서 새로고침하면 처음 상태로 돌아갑니다.
 - 가짜 데이터는 `src/mocks/data/db.ts`, API 응답은 `src/mocks/handlers.ts`에 있습니다. 실제 API와 맞출 때 이 두 파일을 기준으로 비교하면 됩니다.
@@ -124,10 +127,19 @@ src/
 ├── router/       # 라우트 정의
 ├── stores/       # Zustand 저장소 (useAuthStore)
 ├── styles/       # 테마, 전역 스타일
+├── test/         # 테스트 공통 설정, 시험용 기본 데이터(fixtures.ts), 테마를 씌워 그리는 함수(render.tsx), 페이지 테스트 도구(app.ts)
 └── types/        # 도메인 타입
 ```
 
 `@/`는 `src/`를 가리킵니다. (예: `import { Button } from '@/components/ui/Button'`)
+
+## 테스트
+
+- 테스트 파일은 대상 파일 옆에 `이름.test.ts`(화면은 `.test.tsx`)로 둡니다. (예: `src/lib/ledger.ts` → `src/lib/ledger.test.ts`)
+- 데이터는 `src/test/fixtures.ts`의 기본값에서 확인하려는 값만 바꿔 씁니다. 화면은 `renderWithTheme`으로 그립니다.
+- 페이지 테스트는 `src/test/app.ts`의 `openPage(주소, 계정)`으로 실제 앱(라우터·권한 확인 포함)을 그립니다. 서버는 목업 서버(`src/mocks/handlers.ts`)가 대신하고, 테스트마다 데이터가 처음으로 돌아갑니다. 시각은 2026-12-10 13:30으로 고정되어 있고 `setNow`로 바꿉니다.
+- 백엔드나 개발 서버를 켜지 않아도 됩니다. 서버와 실제로 맞물리는지는 이 테스트로 확인되지 않으므로 실제 백엔드에 붙여 따로 봅니다.
+- 날짜는 한국 시간으로 고정되어 있습니다(`vite.config.ts`).
 
 ## 개발 규칙
 
