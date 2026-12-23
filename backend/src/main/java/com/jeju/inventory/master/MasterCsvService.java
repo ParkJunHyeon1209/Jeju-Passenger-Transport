@@ -204,7 +204,7 @@ public class MasterCsvService {
                         .findFirst().orElseThrow(() -> invalid("차종코드", c)).getId();
                 int year = whole(c, "연식", true);
                 Long id = vehicles.findAll().stream().filter(v -> v.getPlateNo().equals(plate)).findFirst()
-                        .map(v -> admin.updateVehicle(me, v.getId(), typeId, year).id())
+                        .map(v -> admin.updateVehicle(me, v.getId(), null, typeId, year).id())
                         .orElseGet(() -> admin.createVehicle(me, plate, typeId, year).id());
                 admin.setVehicleActive(me, id, active);
             }

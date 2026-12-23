@@ -34,17 +34,22 @@ public class Vehicle {
     private boolean active;
 
     public Vehicle(String plateNo, VehicleType vehicleType, int modelYear) {
-        // 차량번호는 공백을 지우고 저장한다(PRD 9장 다 vehicles)
-        this.plateNo = plateNo.replaceAll("\\s+", "");
+        this.plateNo = withoutSpaces(plateNo);
         this.vehicleType = vehicleType;
         this.modelYear = modelYear;
         this.active = true;
     }
 
     /** 차종·연식을 바꿔도 확정 문서의 코드는 그대로다(7장 바). 검토 대기 문서만 "코드 다시 정하기"로 반영. */
-    public void change(VehicleType vehicleType, int modelYear) {
+    public void change(String plateNo, VehicleType vehicleType, int modelYear) {
+        this.plateNo = withoutSpaces(plateNo);
         this.vehicleType = vehicleType;
         this.modelYear = modelYear;
+    }
+
+    /** 차량번호는 공백을 지우고 저장한다(PRD 9장 다 vehicles) */
+    private static String withoutSpaces(String plateNo) {
+        return plateNo.replaceAll("\\s+", "");
     }
 
     public void changeActive(boolean active) {
