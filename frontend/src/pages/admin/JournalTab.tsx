@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { formatJournalDate, formatShortDate, type JournalDay, type JournalLine } from '@/lib/journal'
+import { formatJournalDate, formatShortDate, type JournalDay, type JournalLine, pickJournalDay } from '@/lib/journal'
 import { shortPlate } from '@/lib/ledger'
 import { thinScrollbar } from '@/styles/scrollbar'
 import { POWERTRAIN_LABEL, type Vehicle } from '@/types/domain'
@@ -332,7 +332,7 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
       </Card>
     )
 
-  const current = days.find((d) => d.day === value) ?? days[days.length - 1]
+  const current = pickJournalDay(days, value)!
   const at = days.indexOf(current)
 
   return (
@@ -695,85 +695,83 @@ const Paper = styled.section`
   }
 `
 
-/** 기간 안 기록일을 하루 한 장씩(현장 정비일지처럼) */
-export function JournalReport({ days }: { days: JournalDay[] }) {
+/** 화면에 펼친 하루(현장 정비일지 양식) */
+export function JournalReport({ day }: { day: JournalDay }) {
   return createPortal(
     <div className="journal-report">
       <Global styles={printOnly} />
-      {days.map((day) => (
-        <Paper key={day.day}>
-          <header>
-            <h1>자동차 정비일지</h1>
-            <div className="sign">
-              <div className="label">결재</div>
-              <div className="role">담당</div>
-              <div className="role">검토</div>
-              <div className="role">승인</div>
-              <div className="box" />
-              <div className="box" />
-              <div className="box" />
-            </div>
-          </header>
-          <table>
-            <tbody>
-              <tr>
-                <th>일자</th>
-                <td>{formatJournalDate(day.day)}</td>
-                <th>정비대수</th>
-                <td>{day.vehicles.length}대</td>
-              </tr>
-              <tr>
-                <th>근무자</th>
-                <td>{day.workers.join(', ')}</td>
-                <th>휴무자</th>
-                <td>{day.offs?.join(', ') ?? ''}</td>
-              </tr>
-            </tbody>
-          </table>
-          <table>
-            <thead>
-              <tr>
-                <th>차량번호</th>
-                <th>담당자</th>
-                <th>정비내역 및 사용부품</th>
-                <th>수량</th>
-                <th>구입처</th>
-                <th>품번</th>
-                <th>문서번호</th>
-              </tr>
-            </thead>
-            <tbody>
-              {day.vehicles.map((v) =>
-                v.lines.map((l, i) => (
-                  <tr key={l.key} className={i === 0 ? 'first' : undefined}>
-                    {i === 0 && (
-                      <>
-                        <td className="merged" rowSpan={v.lines.length}>
-                          {shortPlate(v.plateNo)}
-                        </td>
-                        <td className="merged" rowSpan={v.lines.length}>
-                          {v.mechanics.join(', ')}
-                        </td>
-                      </>
-                    )}
-                    <td>{l.name}</td>
-                    <td className="num">{l.quantity ?? ''}</td>
-                    <td>{l.source}</td>
-                    <td>{l.partNo}</td>
-                    {i === 0 && (
+      <Paper>
+        <header>
+          <h1>자동차 정비일지</h1>
+          <div className="sign">
+            <div className="label">결재</div>
+            <div className="role">담당</div>
+            <div className="role">검토</div>
+            <div className="role">승인</div>
+            <div className="box" />
+            <div className="box" />
+            <div className="box" />
+          </div>
+        </header>
+        <table>
+          <tbody>
+            <tr>
+              <th>일자</th>
+              <td>{formatJournalDate(day.day)}</td>
+              <th>정비대수</th>
+              <td>{day.vehicles.length}대</td>
+            </tr>
+            <tr>
+              <th>근무자</th>
+              <td>{day.workers.join(', ')}</td>
+              <th>휴무자</th>
+              <td>{day.offs?.join(', ') ?? ''}</td>
+            </tr>
+          </tbody>
+        </table>
+        <table>
+          <thead>
+            <tr>
+              <th>차량번호</th>
+              <th>담당자</th>
+              <th>정비내역 및 사용부품</th>
+              <th>수량</th>
+              <th>구입처</th>
+              <th>품번</th>
+              <th>문서번호</th>
+            </tr>
+          </thead>
+          <tbody>
+            {day.vehicles.map((v) =>
+              v.lines.map((l, i) => (
+                <tr key={l.key} className={i === 0 ? 'first' : undefined}>
+                  {i === 0 && (
+                    <>
                       <td className="merged" rowSpan={v.lines.length}>
-                        {v.documents.map((d) => (
-                          <div key={d.id}>{d.docNo}</div>
-                        ))}
+                        {shortPlate(v.plateNo)}
                       </td>
-                    )}
-                  </tr>
-                )),
-              )}
-            </tbody>
-          </table>
-        </Paper>
-      ))}
+                      <td className="merged" rowSpan={v.lines.length}>
+                        {v.mechanics.join(', ')}
+                      </td>
+                    </>
+                  )}
+                  <td>{l.name}</td>
+                  <td className="num">{l.quantity ?? ''}</td>
+                  <td>{l.source}</td>
+                  <td>{l.partNo}</td>
+                  {i === 0 && (
+                    <td className="merged" rowSpan={v.lines.length}>
+                      {v.documents.map((d) => (
+                        <div key={d.id}>{d.docNo}</div>
+                      ))}
+                    </td>
+                  )}
+                </tr>
+              )),
+            )}
+          </tbody>
+        </table>
+      </Paper>
     </div>,
     document.body,
   )

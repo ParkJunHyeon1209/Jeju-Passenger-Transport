@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { adjustment, documentDetail, documentItem, settlementData, settlementDocument, settlementRow } from '@/test/fixtures'
 import type { SettlementAdjustment } from '@/types/domain'
-import { buildLedger, csvCell, formatPlates, formatUseDays, groupLedgerRows, ledgerCsv, ledgerTotals, splitPrice } from './ledger'
+import { buildLedger, csvCell, formatPlates, formatUseDays, groupLedgerRows, LEDGER_FILTER, ledgerCsv, type LedgerFilter, ledgerTotals, splitPrice } from './ledger'
 
 interface Doc {
   id: number
@@ -163,9 +163,25 @@ describe('CSV', () => {
   })
 
   it('모든 줄의 칸 수가 제목과 같다', () => {
-    const csv = ledgerCsv(ledger([{ id: 1, direction: 'IN', day: '2026-12-01', quantity: 5, who: '가상사' }]))
-    const lines = csv.trimEnd().split('\r\n')
-    expect(lines).toHaveLength(3)
-    expect(new Set(lines.map((l) => l.split(',').length))).toEqual(new Set([23]))
+    const result = ledger([
+      { id: 1, direction: 'IN', day: '2026-12-01', quantity: 5, who: '가상사' },
+      { id: 2, direction: 'OUT', day: '2026-12-02', quantity: 5, who: '70자1' },
+      { id: 3, direction: 'IN', day: '2026-12-03', quantity: 2, who: '나상사' },
+    ])
+    const lines = (filter: Partial<LedgerFilter>) =>
+      ledgerCsv(result, { ...LEDGER_FILTER, ...filter }).trimEnd().split('\r\n')
+
+    const all = lines({})
+    expect(all).toHaveLength(5)
+    expect(new Set(all.map((l) => l.split(',').length))).toEqual(new Set([23]))
+    // 고른 보기와 상관없이 수량·금액·사용처 열이 모두 있음
+    expect(lines({ view: 'price' })).toEqual(all)
+
+    // 부품 합계는 화면처럼 기간 전체, 맨 아래는 보이는 줄만
+    const found = lines({ stockOnly: true })
+    expect(found).toHaveLength(4)
+    expect(found[1]).toMatch(/,0,7,5,0,2,/)
+    expect(found[2]).toContain('나상사')
+    expect(found[3]).toMatch(/^,찾은 결과 합계,.*,0,2,0,0,2,/)
   })
 })
