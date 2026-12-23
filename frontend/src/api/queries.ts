@@ -242,7 +242,7 @@ export const useMechanicDirectionMutation = (id: number) =>
 
 /**
  * 정비원 재판독: 취소하지 않고 이미 찍은 사진을 AI가 다시 읽게 함(판독 중으로 돌아감).
- * 백엔드 POST /api/documents/mine/{id}/reread가 필요함(아직 없음: 관리팀 /documents/{id}/reread만 있음).
+ * 확인 기한은 서버가 비웠다가 판독이 끝나면 다시 정함.
  */
 export const useMechanicRereadMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/reread`))

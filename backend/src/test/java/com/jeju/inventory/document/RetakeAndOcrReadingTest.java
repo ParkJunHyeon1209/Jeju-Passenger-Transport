@@ -399,6 +399,9 @@ class RetakeAndOcrReadingTest extends ApiTest {
 
         assertThat(call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 409).get("code").asText())
                 .isEqualTo("RETAKE_REQUIRED");
+        // 같은 사진을 다시 읽어도 결과가 같으므로 재판독도 받지 않는다
+        assertThat(call(post("/api/documents/mine/" + id + "/reread"), mech, Map.of(), 409).get("code").asText())
+                .isEqualTo("RETAKE_REQUIRED");
         JsonNode list = read(mech, "/api/documents/mine/rejected");
         assertThat(list).hasSize(1);
         assertThat(list.get(0).get("id").asLong()).isEqualTo(id);

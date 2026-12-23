@@ -30,6 +30,22 @@ it('취소하면 같은 구분의 촬영 화면으로 간다', async () => {
   expect(seedDoc(PENDING).status).toBe('MECHANIC_CANCELLED')
 })
 
+it('재판독하면 취소하지 않고 다시 읽고, 끝나면 확인 시간을 새로 잰다', async () => {
+  await open(PENDING)
+  await click('취소 · 다시 찍기')
+  const ask = await dialog('이 문서를 취소하고 다시 찍을까요?')
+  await userEvent.click(ask.getByRole('button', { name: '재판독' }))
+  expect(await screen.findByText('AI가 사진을 다시 읽고 있습니다.')).toBeInTheDocument()
+  await waitFor(() => expect(screen.queryByRole('button', { name: '확인' })).not.toBeInTheDocument())
+  expect(screen.queryByText(/남음/)).not.toBeInTheDocument()
+  expect(currentUrl()).toBe(`/mechanic/documents/${seedDoc(PENDING).id}`)
+  expect(seedDoc(PENDING)).toMatchObject({ status: 'MECHANIC_PENDING', mechanicDeadlineAt: null })
+
+  setNow('2026-12-10T13:32:00+09:00')
+  expect(await screen.findByText('3:00 남음')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '확인' })).toBeInTheDocument()
+})
+
 it('확인 기한 3분이 지나면 관리팀으로 넘어간 상태로 바뀐다', async () => {
   await open(PENDING)
   await screen.findByText('3:00 남음')

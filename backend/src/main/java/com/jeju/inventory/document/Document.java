@@ -215,7 +215,7 @@ public class Document {
         touch(now);
     }
 
-    /** 판독이 끝난 순간부터 정비원 확인 기한을 잰다(R-37). 이미 관리팀으로 넘어간 문서의 재판독에는 기한이 없다. */
+    /** 판독이 끝난 순간부터 정비원 확인 기한을 잰다(R-37). 이미 관리팀으로 넘어간 문서의 재판독에는 기한이 없다. null이면 기한을 비운다. */
     public void startMechanicDeadline(Instant deadline) {
         if (status == DocumentStatus.MECHANIC_PENDING) {
             this.mechanicDeadlineAt = deadline;
