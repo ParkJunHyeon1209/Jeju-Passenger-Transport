@@ -1,8 +1,10 @@
+import { ThemeProvider } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
+import type { AppTheme } from '@/styles/theme'
 import type { StockItem } from '@/types/domain'
 import { StockTable } from './StockTable'
 
@@ -16,6 +18,32 @@ export const GroupLayout = styled.div`
     grid-template-columns: minmax(0, 1fr);
   }
 `
+
+/** 목록 + 표가 놓인 폭을 재는 상자 */
+const Area = styled.div`
+  container: stock-area / inline-size;
+`
+
+/** 오른쪽 표가 놓인 폭을 재는 상자 */
+const Detail = styled.section`
+  min-width: 0;
+  container: stock-detail / inline-size;
+`
+
+/**
+ * 메뉴를 펼치거나 나란히 보기를 하면 창은 넓어도 표 자리는 좁아서, 창 폭(@media) 대신 놓인 폭으로 배치를 바꿈.
+ * stack: 목록과 표를 위아래로 쌓음. tablet: 표의 부품종류·단위·표준코드 열을 품명 아래로 옮김
+ */
+const withAreaBreakpoints =
+  (showKind: boolean) =>
+  (theme: AppTheme): AppTheme => ({
+    ...theme,
+    breakpoints: {
+      ...theme.breakpoints,
+      stack: '@container stock-area (max-width: 819px)',
+      tablet: `@container stock-detail (max-width: ${showKind ? 899 : 799}px)`,
+    } as unknown as AppTheme['breakpoints'],
+  })
 
 /** 왼쪽 묶음(부품종류·거래처) 목록. 장부 > 차량별 정비일지의 차량 목록과 같은 색. 길면 목록만 스크롤 */
 export const KindList = styled.ul`
@@ -163,65 +191,70 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
   const location = useLocation()
 
   const groups = useMemo(() => orderGroups(input), [input])
+  const areaTheme = useMemo(() => withAreaBreakpoints(showKind), [showKind])
 
   if (groups.length === 0) return <EmptyState>해당하는 품목이 없습니다.</EmptyState>
 
   const current = pickGroup(groups, selected)!
 
   return (
-    <GroupLayout>
-      <KindList aria-label={listLabel}>
-        {groups.map((g) => (
-          <li key={g.name}>
-            <KindButton
-              type="button"
-              $active={g === current}
-              aria-pressed={g === current}
-              onClick={() => onSelect(g.name)}
-            >
-              <span className="name">
-                {g.name}
-                {g.sub && <small>{g.sub}</small>}
+    <ThemeProvider theme={areaTheme}>
+      <Area>
+        <GroupLayout>
+          <KindList aria-label={listLabel}>
+            {groups.map((g) => (
+              <li key={g.name}>
+                <KindButton
+                  type="button"
+                  $active={g === current}
+                  aria-pressed={g === current}
+                  onClick={() => onSelect(g.name)}
+                >
+                  <span className="name">
+                    {g.name}
+                    {g.sub && <small>{g.sub}</small>}
+                  </span>
+                  {g.negative > 0 && (
+                    <Pill $tone="danger" title={`음수 ${g.negative}개`}>
+                      음 {g.negative}
+                    </Pill>
+                  )}
+                  {g.shortage > 0 && (
+                    <Pill $tone="warning" title={`부족 ${g.shortage}개`}>
+                      부 {g.shortage}
+                    </Pill>
+                  )}
+                  <span className="count">{formatNumber(g.items.length)}개</span>
+                </KindButton>
+              </li>
+            ))}
+          </KindList>
+          <Detail aria-label={`${current.name} 부품`}>
+            <Head>
+              <h3>{current.name}</h3>
+              <span>
+                품목 {formatNumber(current.items.length)}개
+                {current.negative > 0 && ` · 음수 ${current.negative}`}
+                {current.shortage > 0 && ` · 부족 ${current.shortage}`}
+                {current.items.length > 0 && ' · 부품을 누르면 입출고 전체 내역으로 이동합니다.'}
               </span>
-              {g.negative > 0 && (
-                <Pill $tone="danger" title={`음수 ${g.negative}개`}>
-                  음 {g.negative}
-                </Pill>
-              )}
-              {g.shortage > 0 && (
-                <Pill $tone="warning" title={`부족 ${g.shortage}개`}>
-                  부 {g.shortage}
-                </Pill>
-              )}
-              <span className="count">{formatNumber(g.items.length)}개</span>
-            </KindButton>
-          </li>
-        ))}
-      </KindList>
-      <section aria-label={`${current.name} 부품`}>
-        <Head>
-          <h3>{current.name}</h3>
-          <span>
-            품목 {formatNumber(current.items.length)}개
-            {current.negative > 0 && ` · 음수 ${current.negative}`}
-            {current.shortage > 0 && ` · 부족 ${current.shortage}`}
-            {current.items.length > 0 && ' · 부품을 누르면 입출고 전체 내역으로 이동합니다.'}
-          </span>
-        </Head>
-        {current.items.length === 0 ? (
-          <EmptyState>승인된 입고 부품이 없습니다.</EmptyState>
-        ) : (
-          <StockTable
-            rows={current.items}
-            caption={`${current.name} 부품`}
-            detailed
-            showKind={showKind}
-            onSelect={(p) =>
-              navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
-            }
-          />
-        )}
-      </section>
-    </GroupLayout>
+            </Head>
+            {current.items.length === 0 ? (
+              <EmptyState>승인된 입고 부품이 없습니다.</EmptyState>
+            ) : (
+              <StockTable
+                rows={current.items}
+                caption={`${current.name} 부품`}
+                detailed
+                showKind={showKind}
+                onSelect={(p) =>
+                  navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
+                }
+              />
+            )}
+          </Detail>
+        </GroupLayout>
+      </Area>
+    </ThemeProvider>
   )
 }

@@ -46,6 +46,7 @@ const Footer = styled.div`
  * 모달이 떠 있는 동안 뒤 화면(body)이 스크롤되지 않게 막음.
  * 창이 겹쳐 열릴 수 있어 열린 개수를 세고, 마지막 창이 닫힐 때 원래대로 돌림.
  * 스크롤바가 사라지며 화면이 옆으로 밀리지 않게 그 너비만큼 오른쪽 여백을 채움.
+ * 관리팀 화면은 스크롤바 자리를 늘 비워 두므로(scrollbar-gutter) 채우지 않음.
  */
 let lockCount = 0
 let saved: { overflow: string; paddingRight: string } | null = null
@@ -54,7 +55,9 @@ function lockBodyScroll() {
   const { body } = document
   if (lockCount++ === 0) {
     saved = { overflow: body.style.overflow, paddingRight: body.style.paddingRight }
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth
+    const root = document.documentElement
+    const reserved = getComputedStyle(root).scrollbarGutter?.includes('stable')
+    const scrollbar = reserved ? 0 : window.innerWidth - root.clientWidth
     if (scrollbar > 0) {
       const current = parseFloat(getComputedStyle(body).paddingRight) || 0
       body.style.paddingRight = `${current + scrollbar}px`
