@@ -308,7 +308,7 @@ const withParams = (values: Record<string, string | null>) => (prev: URLSearchPa
  * - 월 결산: 표준코드·거래처별 집계 / 차량별 정비일지: 차량 하나의 출고 기록(?vehicle=) / 증빙 문서: 승인 문서 목록
  * - 입출고 대장: 승인 입고 품목 한 줄씩, 출고를 선입선출로 붙임(lib/ledger). CSV·A4 가로 인쇄
  * - 정비일지 일자별: 하루 1장 양식(?day=, 전체는 ?day=all). 출고 품목을 차량별로, 구입처는 대장 선입선출 결과(lib/journal). CSV·A4 세로 인쇄(하루 한 장)
- * - 내려받기('엑셀')와 인쇄는 탭마다 화면에 보이는 내용만(고른 날·차량, 찾기·거르기). 대장의 열은 고른 보기와 상관없이 모두. 서버의 7시트 파일은 월 결산의 '전체 장부'
+ * - '내보내기'(CSV)와 인쇄는 탭마다 화면에 보이는 내용만(고른 날·차량, 찾기·거르기). 대장의 열은 고른 보기와 상관없이 모두. 서버의 7시트 파일은 월 결산의 '전체 내보내기'
  * 결산 API는 차량을 받지 않아서, 차량별 부품은 그 차량 정비일지 상세를 모아 화면에서 더함.
  */
 export function BooksPage() {
@@ -456,12 +456,12 @@ export function BooksPage() {
     }
   })()
 
-  /** 전체 장부: 서버가 만드는 7시트 엑셀(품목·사진 주소·수정이력 포함) */
+  /** 전체 내보내기: 서버가 만드는 7시트 엑셀(품목·사진 주소·수정이력 포함) */
   const exportWorkbook = async () => {
     setExporting(true)
     try {
       await downloadSettlementExcel(from, to)
-      toast(`${periodLabel} 전체 장부를 내려받았습니다.`, 'success')
+      toast(`${periodLabel} 장부 전체를 내려받았습니다.`, 'success')
     } catch (e) {
       toast(errorMessage(e), 'danger')
     } finally {
@@ -501,14 +501,14 @@ export function BooksPage() {
               <Button
                 icon="download"
                 loading={exporting}
-                title="품목·사진 주소·수정이력까지 담긴 엑셀(시트 7개)"
+                title="고른 기간의 품목·사진 주소·수정 이력까지 모두 담은 엑셀(시트 7개)"
                 onClick={exportWorkbook}
               >
-                전체 장부
+                전체 내보내기
               </Button>
             )}
             <Button icon="download" disabled={!view} title="화면에 보이는 내용만 내려받습니다" onClick={() => view && saveCsv(view)}>
-              엑셀
+              내보내기
             </Button>
             <Button icon="printer" disabled={!view} onClick={() => setPrinting(true)}>
               인쇄
