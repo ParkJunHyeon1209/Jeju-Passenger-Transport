@@ -6,10 +6,14 @@ import com.jeju.inventory.audit.AuditTarget;
 import com.jeju.inventory.auth.LoginUser;
 import com.jeju.inventory.common.ApiException;
 import com.jeju.inventory.common.Texts;
+import com.jeju.inventory.setting.SettingKey;
+import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -30,6 +34,7 @@ public class StockAdjustService {
     private final JdbcClient jdbc;
     private final StockQueryService stockQueryService;
     private final AuditService audit;
+    private final SettingService settings;
     private final Clock clock;
 
     /**
@@ -41,15 +46,60 @@ public class StockAdjustService {
 
     @Transactional
     public StockQueryService.StockRow adjust(LoginUser me, Long partId, AdjustRequest request) {
+        save(me, partId, request);
+        return stockQueryService.get(partId);
+    }
+
+    /** 파일 불러오기에서 확인한 품목 하나. 뜻은 {@link AdjustRequest}와 같다. */
+    public record BulkItem(Long partId, BigDecimal onHand, BigDecimal expectedOnHand, String reason) {
+    }
+
+    public record BulkRequest(List<BulkItem> items) {
+    }
+
+    public record BulkResult(int adjusted) {
+    }
+
+    /** 여러 품목을 한꺼번에 조정한다. 하나라도 저장할 수 없으면 아무것도 저장하지 않는다. */
+    @Transactional
+    public BulkResult adjustAll(LoginUser me, BulkRequest request) {
+        List<BulkItem> items = request.items();
+        if (items == null || items.isEmpty()
+                || items.stream().anyMatch(i -> i == null || i.partId() == null)) {
+            throw ApiException.badRequest("INVALID_INPUT", "반영할 품목이 없습니다.");
+        }
+        int max = settings.getInt(SettingKey.IMPORT_MAX_ROWS);
+        if (items.size() > max) {
+            throw ApiException.badRequest("TOO_MANY_ROWS", "한 번에 " + max + "개까지 반영할 수 있습니다.");
+        }
+        // 동시에 두 번 반영해도 서로 기다리다 멈추지 않게 늘 같은 순서로 부품 줄을 잠근다
+        items.stream().sorted(Comparator.comparing(BulkItem::partId)).forEach(i -> {
+            try {
+                save(me, i.partId(), new AdjustRequest(i.onHand(), i.expectedOnHand(), i.reason()));
+            } catch (ApiException e) {
+                String code = jdbc.sql("SELECT code FROM parts WHERE id = :id").param("id", i.partId())
+                        .query(String.class).optional().orElse("번호 " + i.partId());
+                throw new ApiException(e.getStatus(), e.getCode(), code + ": " + e.getMessage());
+            }
+        });
+        return new BulkResult(items.size());
+    }
+
+    /** 맞출 수 있는 현재고인지. 파일 미리보기도 같은 기준을 쓴다. */
+    static void checkQuantity(BigDecimal onHand) {
+        if (onHand.signum() < 0) {
+            throw ApiException.badRequest("NEGATIVE_VALUE", "수량은 0 이상으로 입력하세요.");
+        }
+        if (onHand.stripTrailingZeros().scale() > 2 || onHand.compareTo(MAX) > 0) {
+            throw ApiException.badRequest("INVALID_INPUT", "수량은 1,000,000 이하, 소수 둘째 자리까지 입력하세요.");
+        }
+    }
+
+    private void save(LoginUser me, Long partId, AdjustRequest request) {
         if (request.onHand() == null || request.expectedOnHand() == null) {
             throw ApiException.badRequest("INVALID_INPUT", "수량을 입력하세요.");
         }
-        if (request.onHand().signum() < 0) {
-            throw ApiException.badRequest("NEGATIVE_VALUE", "수량은 0 이상으로 입력하세요.");
-        }
-        if (request.onHand().stripTrailingZeros().scale() > 2 || request.onHand().compareTo(MAX) > 0) {
-            throw ApiException.badRequest("INVALID_INPUT", "수량은 1,000,000 이하, 소수 둘째 자리까지 입력하세요.");
-        }
+        checkQuantity(request.onHand());
         if (Texts.isBlank(request.reason())) {
             throw ApiException.badRequest("REASON_REQUIRED", "재고를 수정하는 사유를 입력하세요.");
         }
@@ -76,6 +126,5 @@ public class StockAdjustService {
                 .param("by", me.id()).param("at", Timestamp.from(Instant.now(clock))).update();
         audit.entry(AuditAction.STOCK_ADJUST, AuditTarget.PART, partId).label(code)
                 .field("onHand", before, request.onHand()).reason(reason).by(me.id()).save();
-        return stockQueryService.get(partId);
     }
 }

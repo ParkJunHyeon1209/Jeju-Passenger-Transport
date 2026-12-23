@@ -80,6 +80,8 @@
 | `GET /stock?vehicleId=` · `/stock/excel` | 재고 현황(차량을 주면 맞는 코드만) · 엑셀 |
 | `GET /stock/{partId}/history?from=&to=&page=0&size=50` | 품목 하나의 입출고 내역. 승인한 문서와 재고 조정, 최근 것부터. 재고 조정 줄은 `documentId`·`docNo`·`direction`이 null이고 `reason`·`adjustedBy`가 있으며 `quantity`는 줄었으면 음수. 기간은 승인일·조정일(한국 시간), `size`는 200까지. 합계·시작/끝 재고는 기간 전체 값. `inAmount`는 부가세를 뺀 금액, `inAmountWithVat`·줄의 `amountWithVat`는 포함 금액, 줄의 `vatIncluded`는 적힌 단가에 부가세가 들어 있는지. 기간이 거꾸로면 `400 INVALID_PERIOD` |
 | `POST /stock/{partId}/adjustments` | 재고 수량 고치기(서버 관리자만) `{onHand, expectedOnHand, reason}`. `expectedOnHand`는 화면에 보이던 현재고로, 그사이 바뀌었으면 `409 STOCK_CHANGED`. 고친 뒤의 재고 한 줄을 돌려줌 |
+| `POST /stock/import/preview` | 재고 파일 미리보기(서버 관리자만, multipart `file`). 엑셀·CSV의 `표준코드`·`수량`(없으면 `현재고`)·`사유`(선택) 열을 읽어 지금 현재고와 견줌. 저장하지 않음. `{fileName, changed, same, errors, rows}`, 줄은 `lineNo`·`code`·`partId`·`name`·`unit`·`before`·`after`·`reason`·`status`(`CHANGE` `SAME` `ERROR`)·`error`. 열이 없으면 `400 COLUMNS_MISSING` |
+| `POST /stock/adjustments` | 여러 품목 재고 한꺼번에 고치기(서버 관리자만) `{items: [{partId, onHand, expectedOnHand, reason}]}` → `{adjusted}`. 줄마다 `/stock/{partId}/adjustments`와 같은 규칙이고, 하나라도 안 되면 모두 저장하지 않음(메시지 앞에 표준코드) |
 | `GET /stock/adjustments?from=&to=&keyword=&page=0&size=50` | 재고 수정 이력(모든 품목), 최근 것부터. 기간은 조정일(한국 시간), `keyword`는 표준코드·품명·사유·수정한 사람, `size`는 200까지. 줄은 `before`·`after`(고칠 때의 재고 그대로, 알 수 없는 옛 기록만 null)·`quantity`(줄었으면 음수)·`reason`·`adjustedBy`·`adjustedAt`. 기간이 거꾸로면 `400 INVALID_PERIOD` |
 | `GET /report/settlement?from=&to=` · `/report/settlement/excel` | 기간 정산 · 엑셀. `amount`는 부가세를 뺀 금액, `amountWithVat`·`totalInAmountWithVat`는 부가세 포함 금액, `vatIncluded`는 적힌 금액에 부가세가 들어 있는 서류(영수증). `adjustments`는 기간 안 재고 조정(조정일 한국 시간, `quantity`는 줄었으면 음수, `reason`·`adjustedBy`) |
 | `GET /audit` | 최근 수정이력 200줄 |

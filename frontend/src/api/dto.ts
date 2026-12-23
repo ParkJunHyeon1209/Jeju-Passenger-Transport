@@ -391,6 +391,33 @@ export interface StockAdjustmentEntry {
   adjustedBy: string
 }
 
+/** 재고 파일 미리보기 한 줄. lineNo는 엑셀에서 보이는 줄 번호(열 이름이 1번 줄) */
+export interface StockImportRow {
+  lineNo: number
+  code: string | null
+  /** 등록되지 않은 표준코드면 partId·name·unit·before가 null */
+  partId: number | null
+  name: string | null
+  unit: string | null
+  /** 지금 현재고 */
+  before: number | null
+  /** 파일의 수량. 읽지 못하면 null */
+  after: number | null
+  /** 파일의 '사유' 열 */
+  reason: string | null
+  status: 'CHANGE' | 'SAME' | 'ERROR'
+  error: string | null
+}
+
+/** POST /api/stock/import/preview. 저장하지 않고 달라질 품목만 알려 줌 */
+export interface StockImportPreview {
+  fileName: string
+  changed: number
+  same: number
+  errors: number
+  rows: StockImportRow[]
+}
+
 /* ---------- 기준 정보 파일 가져오기 (master/csv/{type}) ---------- */
 
 export type MasterCsvType = 'vehicles' | 'vendors' | 'parts' | 'aliases'
