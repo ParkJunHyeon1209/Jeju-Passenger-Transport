@@ -91,7 +91,7 @@ flowchart LR
 | `part_vehicle_types` | 부품의 적용 차종 | 화면 없음 |
 | `synonyms` | 표기묶기규칙(줄임말) | 화면 없음 (관리팀 [DB 관리] → 기존 기록 정리에서 표기를 묶을 때 씀) |
 | `vehicles` | 차량 | 관리팀 [DB 관리] → 차량 |
-| `vehicle_types` | 차종 | 관리팀 [DB 관리] → 차량의 차종 이름 |
+| `vehicle_types` | 차종 | 관리팀 [DB 관리] → 차량의 차종 이름. 새 차종은 차량 추가·수정 창의 차종 목록 맨 위 [목록에 없는 차종 추가] |
 | `vendors` | 거래처 | 관리팀 [DB 관리] → 거래처 |
 | `vendor_aliases` | 거래처 다른 표기 | 관리팀 [DB 관리] → 거래처 |
 | `import_candidates` | 기존 기록 정리 후보 | 서버 관리자 [DB 관리] → 기존 기록 정리 |
