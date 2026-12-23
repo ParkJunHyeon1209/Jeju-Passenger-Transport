@@ -1,8 +1,9 @@
 import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
+import { toYmd } from '@/lib/format'
+import { docs, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 describe('대시보드', () => {
   it('처리할 일의 수가 검토 목록·마감 현황과 맞는다', async () => {
@@ -24,6 +25,25 @@ it('정비원별 현황은 미확인 근무조를 마감률에 반영한다', as
   const table = within(await screen.findByRole('table', { name: '정비원별 마감 요약' }))
   expect(table.getByRole('row', { name: /김태훈/ })).toHaveTextContent('80%')
   expect(table.getByRole('row', { name: /고동현/ })).toHaveTextContent('100%')
+})
+
+it('정비원별 기록은 고른 기간에 등록한 문서만 보여 주고 정비원을 골라도 기간이 유지된다', async () => {
+  await openPage('/admin/mechanics?tab=documents', ADMIN)
+  await screen.findByRole('table', { name: '정비원 목록' })
+  expect(await button('최근 1개월')).toHaveAttribute('aria-pressed', 'true')
+
+  const mechanic = docs.find((d) => d.registeredBy === '김태훈')!
+  const day = toYmd(new Date(mechanic.registeredAt))
+  fireEvent.change(screen.getByLabelText('시작일'), { target: { value: day } })
+  fireEvent.change(screen.getByLabelText('종료일'), { target: { value: day } })
+  await waitFor(() => expect(currentUrl()).toContain(`from=${day}&to=${day}`))
+
+  const expected = docs.filter((d) => d.registeredBy === '김태훈' && toYmd(new Date(d.registeredAt)) === day)
+  await userEvent.click(await screen.findByText('김태훈'))
+  const table = await screen.findByRole('table', { name: '김태훈 정비원이 등록한 문서' })
+  expect(within(table).getAllByRole('row')).toHaveLength(expected.length + 1)
+  expect(screen.getByLabelText('시작일')).toHaveValue(day)
+  expect(screen.getByLabelText('종료일')).toHaveValue(day)
 })
 
 describe('DB 관리', () => {
