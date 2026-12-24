@@ -10,7 +10,8 @@ import doc04 from '../assets/doc04.jpg'
 import doc05 from '../assets/doc05.jpg'
 import doc06 from '../assets/doc06.jpg'
 import { toYmd } from '@/lib/format'
-import { supplyTotal, VAT_RATE, withVat } from '@/lib/money'
+import { amountTotal, VAT_RATE, withVat } from '@/lib/money'
+import { lineAmount, unitFactor } from '@/lib/units'
 import type {
   SettingGroup,
   Alias,
@@ -123,11 +124,11 @@ export const vehicles: Vehicle[] = [
   active: true,
 }))
 
-export const vendors = [
-  { id: 1, name: '한라부품상사', aliases: '(주)한라부품상사, 한라부품', active: true },
-  { id: 2, name: '제일모터스', aliases: '(주)제일모터스, 제일모타스', active: true },
-  { id: 3, name: '탐라오토파츠', aliases: '탐라오토', active: true },
-  { id: 4, name: '대성유압', aliases: '대성유압상사', active: true },
+export const vendors: { id: number; name: string; aliases: string; vatIncluded: boolean | null; active: boolean }[] = [
+  { id: 1, name: '한라부품상사', aliases: '(주)한라부품상사, 한라부품', vatIncluded: null, active: true },
+  { id: 2, name: '제일모터스', aliases: '(주)제일모터스, 제일모타스', vatIncluded: null, active: true },
+  { id: 3, name: '탐라오토파츠', aliases: '탐라오토', vatIncluded: null, active: true },
+  { id: 4, name: '대성유압', aliases: '대성유압상사', vatIncluded: null, active: true },
 ]
 export const vendorByName = (name: string | null) => vendors.find((v) => v.name === name)
 
@@ -396,6 +397,11 @@ export function buildItems(seeds: ItemSeed[], direction: Direction, plateNo: str
       issue: null,
       quantity: s.qty,
       unitPrice: direction === 'IN' ? (s.price === undefined ? (part?.price ?? null) : s.price) : null,
+      // SET로 관리하는 부품은 목업에 없음. 시험에서 줄 값을 직접 바꿔 씀
+      amount: null,
+      rawUnit: null,
+      unit: null,
+      unitsPerSet: null,
       notPart: s.notPart ?? false,
       warnings: [],
       checkCodes: [],
@@ -418,7 +424,7 @@ function nextDocNo(date: Date) {
 /** 백엔드와 같이 공급가액 합계(부가세 제외)로 들고 있음. 부가세는 화면(api/adapters.ts)이 더함 */
 export function docAmount(doc: Pick<DocumentDetail, 'direction' | 'items'>) {
   if (doc.direction !== 'IN') return null
-  return supplyTotal(doc.items)
+  return amountTotal(doc.items)
 }
 
 /**
@@ -536,6 +542,7 @@ export const CHECK_LABEL: Record<string, string> = {
   CODE_MISSING: '표준코드 없음',
   QUANTITY_MISSING: '수량 누락',
   PRICE_MISSING: '단가 누락',
+  UNIT_CHECK_REQUIRED: '단위 확인 필요',
   DATE_CHECK: '일자 확인',
   PLATE_LAST_DIGITS: '차량번호 끝 4자리만 일치',
   YEAR_FILLED: '연도 보완',
@@ -582,6 +589,7 @@ export function itemCheck(item: DocumentItem, direction: Direction): string | nu
   }
   if (!item.partCode) return 'CODE_MISSING'
   if (item.quantity == null) return 'QUANTITY_MISSING'
+  if (item.unitsPerSet != null && item.unit == null) return 'UNIT_CHECK_REQUIRED'
   if (direction === 'IN' && item.unitPrice == null) return 'PRICE_MISSING'
   return null
 }
@@ -599,6 +607,7 @@ export function refreshDerived(doc: DocRecord) {
   for (const item of doc.items) {
     const code = itemCheck(item, doc.direction)
     item.issue = code ? CHECK_LABEL[code] : null
+    item.amount = lineAmount(item, unitFactor(item))
   }
   doc.documentIssues = documentChecks(doc).map((code) => CHECK_LABEL[code])
   doc.documentWarnings = documentWarningsOf(doc)

@@ -45,6 +45,7 @@ import type {
   CandidateGroup,
   CandidateStatus,
   Dashboard,
+  DocumentPageDto,
   DocumentSummaryDto,
   LoginResponse,
   LoginStep,
@@ -68,6 +69,8 @@ import type {
   VendorView,
 } from './dto'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { PAGE_SIZE } from '@/lib/pagination'
+import type { UnitKind } from '@/lib/units'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
@@ -269,6 +272,7 @@ export function useRegisterDocumentMutation() {
 
 const statusParam = (status: DocStatus | 'ALL') => (status === 'ALL' ? ALL_DOC_STATUSES : [status])
 
+/** 상태별 문서 전체(최근 500건까지). 건수를 세거나 새 문서를 알아챌 때 씀. 목록 화면은 useDocumentPageQuery */
 export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
   useQuery({
     queryKey: keys.documents(status),
@@ -277,6 +281,36 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
         .get<DocumentSummaryDto[]>('/documents', { query: { status: statusParam(status), limit: 500 } })
         .then((list) => list.map(toDocumentSummary)),
     refetchInterval: REFETCH_INTERVAL.reviewList,
+  })
+
+export interface DocumentPageParams {
+  status: DocStatus | 'ALL'
+  direction: Direction | 'ALL'
+  /** 문서번호·서류·거래처·차량번호·등록자. 비우면 전체 */
+  keyword: string
+  /** 0부터 */
+  page: number
+}
+
+/** 검토 목록의 한 페이지. 거르기·검색도 서버가 하므로 문서가 많아져도 빠지지 않음 */
+export const useDocumentPageQuery = ({ status, direction, keyword, page }: DocumentPageParams) =>
+  useQuery({
+    queryKey: [...keys.documents(status), 'page', { direction, keyword, page }] as const,
+    queryFn: () =>
+      api
+        .get<DocumentPageDto>('/documents/page', {
+          query: {
+            status: statusParam(status),
+            direction: direction === 'ALL' ? undefined : direction,
+            keyword,
+            page,
+            size: PAGE_SIZE,
+          },
+        })
+        .then((p) => ({ ...p, entries: p.entries.map(toDocumentSummary) })),
+    refetchInterval: REFETCH_INTERVAL.reviewList,
+    // 쪽을 넘기거나 검색하는 동안 이전 표를 보여 줌(다른 상태 탭 것은 안 씀)
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === status ? prev : undefined),
   })
 
 /** 문서 목록 API가 한 번에 주는 최대 건수 */
@@ -383,6 +417,8 @@ export interface ItemPatch {
   partId?: number
   /** 이 표기를 별칭으로 기억 */
   remember?: boolean
+  /** 단위 고르기. SET로 관리하는 부품만(아니면 400 NOT_SET_PART). 수량·단가가 서버에서 다시 환산됨 */
+  unit?: UnitKind
   values?: { quantity: number | null; unitPrice: number | null }
 }
 
@@ -397,6 +433,13 @@ async function patchItem(id: number, patch: ItemPatch) {
   if (patch.notPart !== undefined) {
     await run((v) => api.put(`${base}/not-part`, { version: v, notPart: patch.notPart }))
   }
+  // 부품이 바뀌면 서버가 SET당 개수로 수량·단가를 다시 환산하므로, 화면에서 본 부품 기준으로 고친 단위·수량을 먼저 보냄
+  if (patch.unit) {
+    await run((v) => api.put(`${base}/unit`, { version: v, unit: patch.unit }))
+  }
+  if (patch.values) {
+    await run((v) => api.put(`${base}/values`, { version: v, ...patch.values }))
+  }
   if (patch.recommendedKind) {
     await run((v) => api.post(`${base}/recommendation`, { version: v, kindName: patch.recommendedKind }))
   }
@@ -407,9 +450,6 @@ async function patchItem(id: number, patch: ItemPatch) {
   }
   if (patch.partId != null) {
     await run((v) => api.put(`${base}/part`, { version: v, partId: patch.partId, remember: patch.remember ?? false }))
-  }
-  if (patch.values) {
-    await run((v) => api.put(`${base}/values`, { version: v, ...patch.values }))
   }
   return doc ?? api.get<AdminDocumentDetail>(`/documents/${id}`)
 }
@@ -789,7 +829,7 @@ export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
   | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
-  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[] }
+  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
 
 const invalidateMaster = (client: QueryClient) => {
   client.invalidateQueries({ queryKey: ['master'] })
@@ -801,7 +841,7 @@ const invalidateMaster = (client: QueryClient) => {
  * 이름을 바꾸면 서버가 옛 이름을 표기로 남기므로, 이름 저장 응답의 표기를 기준으로 비교함.
  * 중간에 실패해도 다시 저장하면 남은 것만 보냄.
  */
-async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<MasterUpdate, { type: 'vendors' }>) {
+async function updateVendor({ id, name, aliases, removedAliasIds, vatIncluded }: Extract<MasterUpdate, { type: 'vendors' }>) {
   const saved = await api.put<VendorView>(`/master/vendors/${id}`, { name })
   for (const alias of new Set(aliases)) {
     if (!saved.aliases.some((a) => a.alias === alias)) await api.post<VendorView>(`/master/vendors/${id}/aliases`, { alias })
@@ -809,6 +849,7 @@ async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<Mast
   for (const a of saved.aliases) {
     if (removedAliasIds.includes(a.id) && !aliases.includes(a.alias)) await api.delete<VendorView>(`/master/vendors/aliases/${a.id}`)
   }
+  if (vatIncluded !== undefined) await api.put<VendorView>(`/master/vendors/${id}/vat-included`, { vatIncluded })
 }
 
 export function useUpdateMasterMutation() {
@@ -820,7 +861,11 @@ export function useUpdateMasterMutation() {
       return api.put<unknown>(`/master/${type}/${id}`, body)
     },
     // 거래처는 일부만 저장된 채 실패할 수 있어 실패해도 목록을 다시 받음
-    onSettled: () => invalidateMaster(client),
+    onSettled: (_data, _error, update) => {
+      invalidateMaster(client)
+      // 거래처의 부가세 구분이 바뀌면 지난 서류·결산 금액도 새로 계산됨
+      if (update.type === 'vendors' && update.vatIncluded !== undefined) invalidateAfterDocumentChange(client)
+    },
   })
 }
 

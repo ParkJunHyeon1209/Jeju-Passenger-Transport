@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -29,6 +30,25 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
             """)
     List<Document> findForAdmin(Collection<DocumentStatus> statuses, Collection<Direction> directions,
                                 Long registeredBy, Instant from, Instant until, Pageable pageable);
+
+    /**
+     * 검토 목록의 한 페이지. 검색어는 화면에 보이는 값(문서번호·서류·거래처·차량번호·등록자)에서 찾고 빈 글자면 거르지 않는다.
+     * 검색어의 %·_가 와일드카드로 쓰이지 않게 like 대신 locate로 찾는다.
+     */
+    @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
+    @Query("""
+            select d from Document d left join d.vendor v left join d.vehicle c join d.registeredBy u
+            where d.status in :statuses and d.direction in :directions
+              and (:keyword = ''
+                or locate(:keyword, lower(d.docNo)) > 0
+                or locate(:keyword, lower(coalesce(v.name, d.rawVendor, ''))) > 0
+                or locate(:keyword, lower(coalesce(c.plateNo, d.rawPlate, ''))) > 0
+                or locate(:keyword, lower(u.name)) > 0
+                or locate(:keyword, lower(coalesce(d.docType, ''))) > 0)
+            order by d.registeredAt desc, d.id desc
+            """)
+    Page<Document> findPageForAdmin(Collection<DocumentStatus> statuses, Collection<Direction> directions,
+                                    String keyword, Pageable pageable);
 
     @EntityGraph(attributePaths = {"vendor", "vehicle", "registeredBy"})
     List<Document> findByRegisteredBy_IdAndStatusAndRejectResolutionIsNullOrderByRejectedAtDesc(

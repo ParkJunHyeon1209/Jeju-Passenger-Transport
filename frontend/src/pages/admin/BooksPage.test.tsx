@@ -96,8 +96,8 @@ describe('내려받기', () => {
     await openPage('/admin/books?tab=daily', ADMIN)
     await click(/^전체 ?\d+일$/)
     expect(new URLSearchParams(currentUrl().split('?')[1]).get('day')).toBe('all')
-    expect(await screen.findByText('2026년 12월 9일 수요일')).toBeInTheDocument()
-    expect(screen.getByText('2026년 12월 10일 목요일')).toBeInTheDocument()
+    // 화면은 20줄씩 나눠 보여 주지만 파일에는 모든 날이 들어감
+    expect(await screen.findByRole('navigation', { name: '페이지' })).toBeInTheDocument()
     await click('내보내기')
     expect(file!.name).toBe('정비일지_2026-12-01_2026-12-31.csv')
     const csv = await lines()
@@ -164,7 +164,8 @@ describe('인쇄', () => {
 
   it("일자별 정비일지 '전체'는 하루 한 장씩 나온다", async () => {
     await openPage('/admin/books?tab=daily&day=all', ADMIN)
-    const days = (await screen.findAllByRole('article')).length
+    // 화면은 20줄씩 나눠 보여 주지만 인쇄는 모든 날
+    const days = parseInt((await button(/^전체 ?\d+일$/)).textContent!.replace('전체', ''))
     const { title, text } = await print()
     expect(title).toBe('정비일지_2026-12-01_2026-12-31')
     expect(days).toBeGreaterThan(1)

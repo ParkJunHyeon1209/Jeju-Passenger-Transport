@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { partByCode } from '@/mocks/data/db'
+import { partByCode, refreshDerived } from '@/mocks/data/db'
 
 /** 승인할 수 있는 입고 · 확인할 줄이 2개인 입고(영수증) · 승인하면 재고가 음수가 되는 출고 */
 const READY_IN = 'D261210-005'
@@ -167,5 +167,51 @@ describe('줄 고치기', () => {
     const ask = await dialog(/저장할까요/)
     expect(ask.getByRole('alert')).toHaveTextContent('맞지 않는 부품입니다')
     expect(ask.getByRole('button', { name: '그래도 저장' })).toBeInTheDocument()
+  })
+})
+
+describe('단위 고르기', () => {
+  /** 1번 줄을 SET당 7개인 부품으로 바꿈(서류에는 단위 없이 1, 330,000원) */
+  const makeSetLine = () => {
+    const doc = seedDoc(READY_IN)
+    Object.assign(doc.items[0], { quantity: 1, unitPrice: 330_000, unitsPerSet: 7, unit: null })
+    doc.items.splice(1)
+    refreshDerived(doc)
+  }
+  const save = async () => {
+    await click('저장')
+    await screen.findByText('1건을 저장했습니다.')
+  }
+
+  it('단위를 모르면 승인이 막히고, SET를 골라 저장하면 낱개로 바뀌어 승인할 수 있다', async () => {
+    makeSetLine()
+    await open(READY_IN)
+    expect(await button('승인')).toBeDisabled()
+    await click('1번 줄 판단 근거 펼치기')
+    expect(screen.getByText(/SET인지 낱개인지 알 수 없어요/)).toBeInTheDocument()
+    await click('SET')
+    expect(await quantity(1)).toHaveValue(7)
+    expect(screen.getByText('1 SET = 7개')).toBeInTheDocument()
+    // 47,142.86원 × 7이 아니라 적힌 금액 그대로
+    expect(screen.getByText('330,000원')).toBeInTheDocument()
+    expect(seedDoc(READY_IN).items[0].unit).toBeNull()
+
+    await save()
+    expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'SET', quantity: 7, unitPrice: 47_142.86, amount: 330_000 })
+    await waitFor(async () => expect(await button('승인')).toBeEnabled())
+  })
+
+  it('수량을 고친 뒤 단위를 고르면 고친 수량을 환산해 저장한다', async () => {
+    makeSetLine()
+    await open(READY_IN)
+    await setQuantity(1, '2')
+    await click('1번 줄 판단 근거 펼치기')
+    await click('SET')
+    expect(await quantity(1)).toHaveValue(14)
+    await click('낱개')
+    expect(await quantity(1)).toHaveValue(2)
+    await click('SET')
+    await save()
+    expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'SET', quantity: 14, unitPrice: 47_142.86, amount: 660_000 })
   })
 })

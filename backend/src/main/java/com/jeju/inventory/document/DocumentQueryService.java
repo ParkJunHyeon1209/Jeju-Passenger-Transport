@@ -3,6 +3,7 @@ package com.jeju.inventory.document;
 import com.jeju.inventory.audit.AuditLog;
 import com.jeju.inventory.audit.AuditLogRepository;
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AdminItemView;
@@ -10,6 +11,7 @@ import com.jeju.inventory.document.DocumentViews.AuditLogView;
 import com.jeju.inventory.document.DocumentViews.Basis;
 import com.jeju.inventory.document.DocumentViews.Candidate;
 import com.jeju.inventory.document.DocumentViews.CheckView;
+import com.jeju.inventory.document.DocumentViews.DocumentPage;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
 import com.jeju.inventory.document.DocumentViews.IdName;
 import com.jeju.inventory.document.DocumentViews.MechanicDocumentView;
@@ -33,6 +35,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +50,8 @@ public class DocumentQueryService {
 
     /** 정비원 홈의 최근 등록 목록 건수(M-02). */
     static final int MECHANIC_RECENT = 15;
+
+    private static final int MAX_PAGE_SIZE = 200;
 
     /** 기간을 안 정했을 때의 처음과 끝. 모든 등록일이 들어간다. */
     private static final LocalDate EARLIEST = LocalDate.of(2000, 1, 1);
@@ -113,6 +118,20 @@ public class DocumentQueryService {
                         filter.registeredBy(), from.atStartOfDay(TimeConfig.KST).toInstant(),
                         to.plusDays(1).atStartOfDay(TimeConfig.KST).toInstant(), PageRequest.of(0, limit))
                 .stream().map(this::toSummary).toList();
+    }
+
+    /** 검토 목록의 한 페이지(A-01). 문서가 아무리 많아도 잘리지 않게 거르기·검색·세기를 모두 DB에서 한다. */
+    @Transactional(readOnly = true)
+    public DocumentPage adminPage(Collection<DocumentStatus> statuses, Direction direction, String keyword,
+                                  int page, int size) {
+        int pageNo = Math.max(0, page);
+        int pageSize = Math.min(Math.max(1, size), MAX_PAGE_SIZE);
+        var found = documentRepository.findPageForAdmin(statuses,
+                direction == null ? EnumSet.allOf(Direction.class) : EnumSet.of(direction),
+                Texts.isBlank(keyword) ? "" : keyword.trim().toLowerCase(Locale.ROOT),
+                PageRequest.of(pageNo, pageSize));
+        return new DocumentPage(found.getTotalElements(), pageNo, pageSize,
+                found.stream().map(this::toSummary).toList());
     }
 
     @Transactional(readOnly = true)

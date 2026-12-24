@@ -15,9 +15,12 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Input, Label, Textarea, Toolbar } from '@/components/ui/Field'
+import { ItemName } from '@/components/ui/ItemName'
+import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { TabCount } from '@/components/ui/Tabs'
+import { usePagination } from '@/hooks/usePagination'
 import { toast } from '@/components/ui/Toast'
 import { Icon } from '@/components/ui/Icon'
 import { formatNumber } from '@/lib/format'
@@ -424,7 +427,7 @@ function UploadCard() {
                           key={`${c}-${i}`}
                           data-picked={c === nameColumn ? 'name' : c === partNoColumn ? 'partNo' : undefined}
                         >
-                          {row[i] ?? ''}
+                          {c === nameColumn ? <ItemName name={row[i] ?? ''} /> : (row[i] ?? '')}
                         </td>
                       ))}
                     </tr>
@@ -485,7 +488,8 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
   const chosen = groups.filter((g) => selected.has(g.groupKey))
   const noKind = chosen.filter((g) => !kindOf(g)).length
   const unasked = groups.filter((g) => g.suggestedKind == null).length
-  const allChecked = rows.length > 0 && rows.every((g) => selected.has(g.groupKey))
+  const paging = usePagination(rows, keyword)
+  const allChecked = rows.length > 0 && paging.items.every((g) => selected.has(g.groupKey))
 
   const toggle = (key: string) =>
     setSelected((s) => {
@@ -598,114 +602,116 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
         </Selection>
       )}
 
-      <TableWrap>
-        <PendingTable>
-          <thead>
-            <tr>
-              <th scope="col" style={{ width: 36 }}>
-                <Check
-                  type="checkbox"
-                  aria-label="보이는 묶음 모두 선택"
-                  checked={allChecked}
-                  onChange={() =>
-                    setSelected((s) => {
-                      const next = new Set(s)
-                      rows.forEach((g) => (allChecked ? next.delete(g.groupKey) : next.add(g.groupKey)))
-                      return next
-                    })
-                  }
-                />
-              </th>
-              <th scope="col">대장 표기</th>
-              <th scope="col" style={{ textAlign: 'right' }}>
-                나온 횟수
-              </th>
-              <th scope="col" className="col-wide">AI 제안</th>
-              <th scope="col" className="kind">
-                연결할 부품종류
-              </th>
-              <th scope="col" />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((g) => {
-              const kind = kindOf(g)
-              return (
-                <tr key={g.groupKey}>
-                  <td>
-                    <Check
-                      type="checkbox"
-                      aria-label={`${g.items[0].rawText} 묶음 선택`}
-                      checked={selected.has(g.groupKey)}
-                      onChange={() => toggle(g.groupKey)}
-                    />
-                  </td>
-                  <td>
-                    <Texts>
-                      {g.items.map((i) => (
-                        <TextChip key={i.id}>
-                          {i.rawText}
-                          {g.items.length > 1 && <small>×{i.count}</small>}
-                          {i.rawPartNo && <small>{i.rawPartNo}</small>}
-                          {g.items.length > 1 && (
-                            <ChipRemove
-                              type="button"
-                              aria-label={`‘${i.rawText}’ 표기만 제외`}
-                              title="이 표기만 제외"
-                              disabled={action.isPending}
-                              onClick={() => excludeOne(i)}
-                            >
-                              <Icon name="x" size={12} />
-                            </ChipRemove>
-                          )}
-                        </TextChip>
-                      ))}
-                    </Texts>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
-                  <td className="col-wide">
-                    {g.suggestedKind ? (
-                      <span>{g.suggestedKind}</span>
-                    ) : g.suggestedKind === '' ? (
-                      <Muted>제안 없음</Muted>
-                    ) : (
-                      <Muted>-</Muted>
-                    )}
-                  </td>
-                  <td>
-                    <Dropdown
-                      value={kind ?? 0}
-                      onChange={(id) => setPicked((p) => ({ ...p, [g.groupKey]: id }))}
-                      aria-label={`${g.items[0].rawText} 부품종류`}
-                      placeholder="부품종류 선택"
-                      block
-                      options={(kinds ?? []).map((k) => ({ value: k.id, label: k.name }))}
-                    />
-                    {g.suggestedKind && <span className="narrow-sub">AI 제안: {g.suggestedKind}</span>}
-                  </td>
-                  <td>
-                    <RowActions>
-                      <Button size="sm" variant="ghost" onClick={() => setExcluding([g])}>
-                        제외
-                      </Button>
-                      <Button size="sm" variant="primary" disabled={!kind || action.isPending} onClick={() => register([g])}>
-                        등록
-                      </Button>
-                    </RowActions>
+      <PaginatedView paging={paging}>
+        <TableWrap>
+          <PendingTable>
+            <thead>
+              <tr>
+                <th scope="col" style={{ width: 36 }}>
+                  <Check
+                    type="checkbox"
+                    aria-label="이 페이지의 묶음 모두 선택"
+                    checked={allChecked}
+                    onChange={() =>
+                      setSelected((s) => {
+                        const next = new Set(s)
+                        paging.items.forEach((g) => (allChecked ? next.delete(g.groupKey) : next.add(g.groupKey)))
+                        return next
+                      })
+                    }
+                  />
+                </th>
+                <th scope="col">대장 표기</th>
+                <th scope="col" style={{ textAlign: 'right' }}>
+                  나온 횟수
+                </th>
+                <th scope="col" className="col-wide">AI 제안</th>
+                <th scope="col" className="kind">
+                  연결할 부품종류
+                </th>
+                <th scope="col" />
+              </tr>
+            </thead>
+            <tbody>
+              {paging.items.map((g) => {
+                const kind = kindOf(g)
+                return (
+                  <tr key={g.groupKey}>
+                    <td>
+                      <Check
+                        type="checkbox"
+                        aria-label={`${g.items[0].rawText} 묶음 선택`}
+                        checked={selected.has(g.groupKey)}
+                        onChange={() => toggle(g.groupKey)}
+                      />
+                    </td>
+                    <td>
+                      <Texts>
+                        {g.items.map((i) => (
+                          <TextChip key={i.id}>
+                            <ItemName name={i.rawText} />
+                            {g.items.length > 1 && <small>×{i.count}</small>}
+                            {i.rawPartNo && <small>{i.rawPartNo}</small>}
+                            {g.items.length > 1 && (
+                              <ChipRemove
+                                type="button"
+                                aria-label={`‘${i.rawText}’ 표기만 제외`}
+                                title="이 표기만 제외"
+                                disabled={action.isPending}
+                                onClick={() => excludeOne(i)}
+                              >
+                                <Icon name="x" size={12} />
+                              </ChipRemove>
+                            )}
+                          </TextChip>
+                        ))}
+                      </Texts>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
+                    <td className="col-wide">
+                      {g.suggestedKind ? (
+                        <span>{g.suggestedKind}</span>
+                      ) : g.suggestedKind === '' ? (
+                        <Muted>제안 없음</Muted>
+                      ) : (
+                        <Muted>-</Muted>
+                      )}
+                    </td>
+                    <td>
+                      <Dropdown
+                        value={kind ?? 0}
+                        onChange={(id) => setPicked((p) => ({ ...p, [g.groupKey]: id }))}
+                        aria-label={`${g.items[0].rawText} 부품종류`}
+                        placeholder="부품종류 선택"
+                        block
+                        options={(kinds ?? []).map((k) => ({ value: k.id, label: k.name }))}
+                      />
+                      {g.suggestedKind && <span className="narrow-sub">AI 제안: {g.suggestedKind}</span>}
+                    </td>
+                    <td>
+                      <RowActions>
+                        <Button size="sm" variant="ghost" onClick={() => setExcluding([g])}>
+                          제외
+                        </Button>
+                        <Button size="sm" variant="primary" disabled={!kind || action.isPending} onClick={() => register([g])}>
+                          등록
+                        </Button>
+                      </RowActions>
+                    </td>
+                  </tr>
+                )
+              })}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', padding: 24 }}>
+                    찾는 표기가 없습니다.
                   </td>
                 </tr>
-              )
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} style={{ textAlign: 'center', padding: 24 }}>
-                  찾는 표기가 없습니다.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </PendingTable>
-      </TableWrap>
+              )}
+            </tbody>
+          </PendingTable>
+        </TableWrap>
+      </PaginatedView>
 
       <ConfirmDialog
         open={excluding != null}
@@ -761,56 +767,60 @@ function DoneList({ status, groups }: { status: Exclude<CandidateStatus, 'PENDIN
           </Muted>
         )}
       </Toolbar>
-      <TableWrap>
-        <Table>
-          <thead>
-            <tr>
-              <th scope="col">대장 표기</th>
-              <th scope="col" style={{ textAlign: 'right' }}>
-                나온 횟수
-              </th>
-              <th scope="col">{isRegistered ? '연결한 부품종류' : '제외 사유'}</th>
-              {!isRegistered && <th scope="col" />}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((g) => (
-              <tr key={g.groupKey}>
-                <td>
-                  <Texts>
-                    {g.items.map((i) => (
-                      <TextChip key={i.id}>
-                        {i.rawText}
-                        {g.items.length > 1 && <small>×{i.count}</small>}
-                      </TextChip>
-                    ))}
-                  </Texts>
-                </td>
-                <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
-                <td>
-                  {isRegistered ? (
-                    <Registered>
-                      <Icon name="check" size={14} />
-                      {g.partKindName}
-                    </Registered>
-                  ) : (
-                    (g.excludeReason ?? <Muted>-</Muted>)
-                  )}
-                </td>
-                {!isRegistered && (
-                  <td>
-                    <RowActions>
-                      <Button size="sm" variant="ghost" icon="refresh" disabled={action.isPending} onClick={() => restore(g)}>
-                        되돌리기
-                      </Button>
-                    </RowActions>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </TableWrap>
+      <Paginated items={rows} resetKey={`${status}|${keyword}`}>
+        {(pageRows) => (
+          <TableWrap>
+            <Table>
+              <thead>
+                <tr>
+                  <th scope="col">대장 표기</th>
+                  <th scope="col" style={{ textAlign: 'right' }}>
+                    나온 횟수
+                  </th>
+                  <th scope="col">{isRegistered ? '연결한 부품종류' : '제외 사유'}</th>
+                  {!isRegistered && <th scope="col" />}
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((g) => (
+                  <tr key={g.groupKey}>
+                    <td>
+                      <Texts>
+                        {g.items.map((i) => (
+                          <TextChip key={i.id}>
+                            <ItemName name={i.rawText} />
+                            {g.items.length > 1 && <small>×{i.count}</small>}
+                          </TextChip>
+                        ))}
+                      </Texts>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{formatNumber(g.count)}</td>
+                    <td>
+                      {isRegistered ? (
+                        <Registered>
+                          <Icon name="check" size={14} />
+                          {g.partKindName}
+                        </Registered>
+                      ) : (
+                        (g.excludeReason ?? <Muted>-</Muted>)
+                      )}
+                    </td>
+                    {!isRegistered && (
+                      <td>
+                        <RowActions>
+                          <Button size="sm" variant="ghost" icon="refresh" disabled={action.isPending} onClick={() => restore(g)}>
+                            되돌리기
+                          </Button>
+                        </RowActions>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableWrap>
+        )}
+      </Paginated>
     </>
   )
 }

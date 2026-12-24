@@ -1,4 +1,3 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -17,18 +16,20 @@ import {
   type MasterTarget,
 } from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
+import { ItemName } from '@/components/ui/ItemName'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { formatNumber } from '@/lib/format'
+import { toastNoPermission } from '@/lib/noPermission'
 import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
-import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
-import { POWERTRAIN_LABEL } from '@/types/domain'
+import { POWERTRAIN_LABEL, vendorVatLabel } from '@/types/domain'
 
 type MasterTab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
 /** import = 기존 기록 정리(엑셀 대장 표기 → 별칭) */
@@ -47,23 +48,15 @@ function Active({ active }: { active: boolean }) {
   return active ? <span>사용</span> : <span className="muted">중지</span>
 }
 
-const DeleteButton = styled(Button)`
-  color: ${({ theme }) => theme.colors.danger};
-`
-
 /** 줄 끝 수정·삭제(중지된 줄은 복구) 버튼 */
 function RowActions({ target, onEdit, onDelete }: { target: MasterTarget; onEdit: () => void; onDelete: () => void }) {
   return (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-      <Button size="sm" variant="ghost" icon="edit" onClick={onEdit} disabled={!target.row.active}>
-        수정
-      </Button>
+      <EditButton size="sm" onClick={onEdit} disabled={!target.row.active} />
       {target.row.active ? (
-        <DeleteButton size="sm" variant="ghost" icon="x" onClick={onDelete}>
-          삭제
-        </DeleteButton>
+        <DeleteButton size="sm" onClick={onDelete} />
       ) : (
-        <Button size="sm" variant="ghost" icon="refresh" onClick={onDelete}>
+        <Button size="sm" icon="refresh" onClick={onDelete}>
           복구
         </Button>
       )}
@@ -77,7 +70,6 @@ export function DbPage() {
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
   const canImport = useIsServerAdmin()
-  const showNoPermission = useNoPermissionStore((s) => s.show)
   const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<MasterTarget | null>(null)
@@ -113,7 +105,7 @@ export function DbPage() {
         label="기준 정보"
         value={tab}
         onChange={(v) => {
-          if (v === 'import' && !canImport) return showNoPermission()
+          if (v === 'import' && !canImport) return toastNoPermission()
           setKeyword('')
           setParams(v === 'aliases' ? {} : { tab: v })
         }}
@@ -156,153 +148,171 @@ export function DbPage() {
                   (aliasRows.length === 0 ? (
                     <EmptyState>별칭이 없습니다.</EmptyState>
                   ) : (
-                    <Table>
-                      <caption className="sr-only">별칭</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">서류 표기(별칭)</th>
-                          <th scope="col">부품종류</th>
-                          <th scope="col" className="col-wide">고정 코드</th>
-                          <th scope="col" className="col-wide">고정 거래처</th>
-                          <th scope="col" className="col-wide">출처</th>
-                          <th scope="col">상태</th>
-                          <th scope="col" className="num">
-                            관리
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {aliasRows.map((a) => (
-                          <tr key={a.id}>
-                            <td>
-                              <b>{a.alias}</b>
-                              <span className="narrow-sub">
-                                {[a.fixedCode, a.fixedVendor, a.source === 'OPERATION' ? '운영 중 추가' : '초기 등록']
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </span>
-                            </td>
-                            <td>{a.partKind}</td>
-                            <td className="code col-wide">{a.fixedCode ?? '-'}</td>
-                            <td className="muted col-wide">{a.fixedVendor ?? '-'}</td>
-                            <td className="col-wide">
-                              {a.source === 'OPERATION' ? '운영 중 추가' : <span className="muted">초기 등록</span>}
-                            </td>
-                            <td>
-                              <Active active={a.active} />
-                            </td>
-                            {actions({ type: 'aliases', row: a })}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </Table>
+                    <Paginated items={aliasRows} resetKey={keyword}>
+                      {(rows) => (
+                        <Table>
+                          <caption className="sr-only">별칭</caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">서류 표기(별칭)</th>
+                              <th scope="col">부품종류</th>
+                              <th scope="col" className="col-wide">고정 코드</th>
+                              <th scope="col" className="col-wide">고정 거래처</th>
+                              <th scope="col" className="col-wide">출처</th>
+                              <th scope="col">상태</th>
+                              <th scope="col" className="num">
+                                관리
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map((a) => (
+                              <tr key={a.id}>
+                                <td>
+                                  <b><ItemName name={a.alias} /></b>
+                                  <span className="narrow-sub">
+                                    {[a.fixedCode, a.fixedVendor, a.source === 'OPERATION' ? '운영 중 추가' : '초기 등록']
+                                      .filter(Boolean)
+                                      .join(' · ')}
+                                  </span>
+                                </td>
+                                <td>{a.partKind}</td>
+                                <td className="code col-wide">{a.fixedCode ?? '-'}</td>
+                                <td className="muted col-wide">{a.fixedVendor ?? '-'}</td>
+                                <td className="col-wide">
+                                  {a.source === 'OPERATION' ? '운영 중 추가' : <span className="muted">초기 등록</span>}
+                                </td>
+                                <td>
+                                  <Active active={a.active} />
+                                </td>
+                                {actions({ type: 'aliases', row: a })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </Table>
+                      )}
+                    </Paginated>
                   ))}
 
                 {tab === 'parts' && (
-                  <Table>
-                    <caption className="sr-only">부품목록</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col" className="col-wide">표준코드</th>
-                        <th scope="col">표준품명</th>
-                        <th scope="col">부품종류</th>
-                        <th scope="col" className="col-wide">단위</th>
-                        <th scope="col" className="num">
-                          안전재고
-                        </th>
-                        <th scope="col">상태</th>
-                        <th scope="col" className="num">
-                          관리
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {partRows.map((p) => (
-                        <tr key={p.partCode}>
-                          <td className="code col-wide">{p.partCode}</td>
-                          <td>
-                            {p.partName}
-                            <span className="narrow-sub">
-                              {p.partCode} · {p.unit}
-                            </span>
-                          </td>
-                          <td>{p.partKind}</td>
-                          <td className="muted col-wide">{p.unit}</td>
-                          <td className="num">{formatNumber(p.safetyStock)}</td>
-                          <td>
-                            <Active active={p.active} />
-                          </td>
-                          {actions({ type: 'parts', row: p })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
+                  <Paginated items={partRows} resetKey={keyword}>
+                    {(rows) => (
+                      <Table>
+                        <caption className="sr-only">부품목록</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col" className="col-wide">표준코드</th>
+                            <th scope="col">표준품명</th>
+                            <th scope="col">부품종류</th>
+                            <th scope="col" className="col-wide">단위</th>
+                            <th scope="col" className="num">
+                              안전재고
+                            </th>
+                            <th scope="col">상태</th>
+                            <th scope="col" className="num">
+                              관리
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((p) => (
+                            <tr key={p.partCode}>
+                              <td className="code col-wide">{p.partCode}</td>
+                              <td>
+                                <ItemName name={p.partName} />
+                                <span className="narrow-sub">
+                                  {p.partCode} · {p.unit}
+                                </span>
+                              </td>
+                              <td>{p.partKind}</td>
+                              <td className="muted col-wide">{p.unit}</td>
+                              <td className="num">{formatNumber(p.safetyStock)}</td>
+                              <td>
+                                <Active active={p.active} />
+                              </td>
+                              {actions({ type: 'parts', row: p })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </Table>
+                    )}
+                  </Paginated>
                 )}
 
                 {tab === 'vehicles' && (
-                  <Table>
-                    <caption className="sr-only">차량</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">차량번호</th>
-                        <th scope="col">차종</th>
-                        <th scope="col">동력</th>
-                        <th scope="col" className="num">
-                          연식
-                        </th>
-                        <th scope="col">상태</th>
-                        <th scope="col" className="num">
-                          관리
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vehicleRows.map((v) => (
-                        <tr key={v.plateNo}>
-                          <td>
-                            <b>{v.plateNo}</b>
-                          </td>
-                          <td>{v.vehicleType}</td>
-                          <td>{POWERTRAIN_LABEL[v.powertrain]}</td>
-                          <td className="num">{v.modelYear}</td>
-                          <td>
-                            <Active active={v.active} />
-                          </td>
-                          {actions({ type: 'vehicles', row: v })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
+                  <Paginated items={vehicleRows} resetKey={keyword}>
+                    {(rows) => (
+                      <Table>
+                        <caption className="sr-only">차량</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">차량번호</th>
+                            <th scope="col">차종</th>
+                            <th scope="col">동력</th>
+                            <th scope="col" className="num">
+                              연식
+                            </th>
+                            <th scope="col">상태</th>
+                            <th scope="col" className="num">
+                              관리
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((v) => (
+                            <tr key={v.plateNo}>
+                              <td>
+                                <b>{v.plateNo}</b>
+                              </td>
+                              <td>{v.vehicleType}</td>
+                              <td>{POWERTRAIN_LABEL[v.powertrain]}</td>
+                              <td className="num">{v.modelYear}</td>
+                              <td>
+                                <Active active={v.active} />
+                              </td>
+                              {actions({ type: 'vehicles', row: v })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </Table>
+                    )}
+                  </Paginated>
                 )}
 
                 {tab === 'vendors' && (
-                  <Table>
-                    <caption className="sr-only">거래처</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">거래처</th>
-                        <th scope="col">다른 표기</th>
-                        <th scope="col">상태</th>
-                        <th scope="col" className="num">
-                          관리
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vendorRows.map((v) => (
-                        <tr key={v.name}>
-                          <td>
-                            <b>{v.name}</b>
-                          </td>
-                          <td className="muted">{v.aliases || '-'}</td>
-                          <td>
-                            <Active active={v.active} />
-                          </td>
-                          {actions({ type: 'vendors', row: v })}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
+                  <Paginated items={vendorRows} resetKey={keyword}>
+                    {(rows) => (
+                      <Table>
+                        <caption className="sr-only">거래처</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">거래처</th>
+                            <th scope="col">다른 표기</th>
+                            <th scope="col">단가 부가세</th>
+                            <th scope="col">상태</th>
+                            <th scope="col" className="num">
+                              관리
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((v) => (
+                            <tr key={v.name}>
+                              <td>
+                                <b>{v.name}</b>
+                              </td>
+                              <td className="muted">{v.aliases || '-'}</td>
+                              <td className={v.vatIncluded == null ? 'muted' : undefined}>{vendorVatLabel(v.vatIncluded)}</td>
+                              <td>
+                                <Active active={v.active} />
+                              </td>
+                              {actions({ type: 'vendors', row: v })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </Table>
+                    )}
+                  </Paginated>
                 )}
               </TableWrap>
             )}

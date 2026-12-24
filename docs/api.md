@@ -58,6 +58,7 @@
 | 주소 | 본문 | 설명 |
 |---|---|---|
 | `GET /documents?status=&direction=&registeredBy=&from=&to=&limit=200` | | 목록. `registeredBy`는 등록한 정비원 id, `from`·`to`는 등록일(한국 시간, `YYYY-MM-DD`, 끝일 포함). `status` 말고는 비우면 거르지 않음. `limit`은 최대 500이고 조건으로 거른 뒤에 자름. `totalAmount`는 부가세를 뺀 금액, `totalAmountWithVat`는 포함 금액 |
+| `GET /documents/page?status=&direction=&keyword=&page=0&size=20` | | 검토 목록의 한 페이지 `{totalCount, page, size, entries}`. `keyword`는 문서번호·서류·거래처·차량번호·등록자에서 찾음. `page`는 0부터, `size`는 최대 200. `entries`의 줄은 위 목록과 같음 |
 | `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·`CONTAINER`(통·드럼)·`AMOUNT`(L·KG 같은 쓴 양)·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null), `unitChoices`는 이 줄에서 고를 수 있는 단위(비어 있으면 고르지 않는 부품), `stockApplied`는 승인하면 재고에 반영하는 줄인지. **입출고 대장처럼 화면에서 재고를 계산할 때는 `stockApplied`가 false인 줄을 빼야** 서버의 현재고와 같음. `containerCapacity`는 입고 서류의 L·KG를 통·드럼 수로 바꿀 때 나눈 용기당 용량(안 바꿨으면 null)이고, `quantity` × 이 값이 서류에 적힌 양(수량 2, 용량 200, `rawUnit` L → 서류에는 400L. 정비원 서류에도 있음). `quantity`·`unitPrice`는 낱개(용기 소진은 통·드럼)로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |

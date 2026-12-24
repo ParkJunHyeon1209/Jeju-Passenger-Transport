@@ -5,9 +5,21 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
+import { ItemName } from '@/components/ui/ItemName'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { ALL_DAYS, formatJournalDate, formatShortDate, type JournalDay, type JournalLine, pickJournalDays } from '@/lib/journal'
+import {
+  ALL_DAYS,
+  formatJournalDate,
+  formatShortDate,
+  groupJournalEntries,
+  type JournalDay,
+  type JournalLine,
+  type JournalVehicle,
+  journalEntries,
+  pickJournalDays,
+} from '@/lib/journal'
 import { shortPlate } from '@/lib/ledger'
 import { thinScrollbar } from '@/styles/scrollbar'
 import { POWERTRAIN_LABEL, type Vehicle } from '@/types/domain'
@@ -21,18 +33,19 @@ const Split = styled.div`
   gap: 16px;
   align-items: start;
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     grid-template-columns: minmax(0, 1fr);
   }
 `
 
+/** 표를 내려도 따라오게 기간 바(BooksPage StickyBar) 바로 아래에 붙임 */
 const DayList = styled.ul`
   position: sticky;
-  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
+  top: calc(var(--books-bar-height, 118px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
   margin: 0;
   padding: 4px;
   list-style: none;
-  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
+  max-height: calc(100vh - var(--books-bar-height, 118px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow-y: auto;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   box-shadow: ${({ theme }) => theme.shadow.card};
@@ -40,7 +53,7 @@ const DayList = styled.ul`
   background: #fff;
   ${thinScrollbar}
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     position: static;
     max-height: 240px;
   }
@@ -371,11 +384,15 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
       </DayList>
 
       {all && (
-        <Sheets>
-          {picked.map((d) => (
-            <JournalSheet key={d.day} day={d} />
-          ))}
-        </Sheets>
+        <Paginated items={journalEntries(picked)} resetKey={periodLabel}>
+          {(entries) => (
+            <Sheets>
+              {groupJournalEntries(entries).map(({ day, vehicles }) => (
+                <JournalSheet key={day.day} day={day} vehicles={vehicles} />
+              ))}
+            </Sheets>
+          )}
+        </Paginated>
       )}
       {current && (
         <JournalSheet
@@ -406,7 +423,8 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
   )
 }
 
-function JournalSheet({ day, nav }: { day: JournalDay; nav?: ReactNode }) {
+/** vehicles: '전체'에서 쪽을 나눠 이 쪽에 나올 줄만. 머리의 정비대수는 늘 그날 전체 */
+function JournalSheet({ day, vehicles = day.vehicles, nav }: { day: JournalDay; vehicles?: JournalVehicle[]; nav?: ReactNode }) {
   return (
     <Sheet aria-label={`${formatJournalDate(day.day)} 정비일지`}>
       <SheetHead>
@@ -425,18 +443,24 @@ function JournalSheet({ day, nav }: { day: JournalDay; nav?: ReactNode }) {
         <dd>{day.offs ? day.offs.join(', ') || '없음' : '-'}</dd>
       </Info>
 
-      <GroupedLines
-        firstLabel="차량번호"
-        firstWidth={76}
-        groups={day.vehicles.map((v) => ({
-          key: v.plateNo,
-          first: <b>{shortPlate(v.plateNo)}</b>,
-          firstTitle: `${v.plateNo}${v.vehicleLabel ? ` · ${v.vehicleLabel}` : ''}`,
-          mechanics: v.mechanics,
-          lines: v.lines,
-          documents: v.documents,
-        }))}
-      />
+      <Paginated items={journalEntries([{ ...day, vehicles }])} resetKey={day.day}>
+        {(entries) => (
+          <GroupedLines
+            firstLabel="차량번호"
+            firstWidth={76}
+            groups={groupJournalEntries(entries).flatMap((d) =>
+              d.vehicles.map((v) => ({
+                key: v.plateNo,
+                first: <b>{shortPlate(v.plateNo)}</b>,
+                firstTitle: `${v.plateNo}${v.vehicleLabel ? ` · ${v.vehicleLabel}` : ''}`,
+                mechanics: v.mechanics,
+                lines: v.lines,
+                documents: v.documents,
+              })),
+            )}
+          />
+        )}
+      </Paginated>
     </Sheet>
   )
 }
@@ -483,20 +507,21 @@ export function VehicleJournalSheet({ days, isPending, error, plateNo, vehicle, 
           {periodLabel}에 {plateNo}의 승인된 출고가 없습니다.
         </EmptyState>
       ) : (
-        <GroupedLines
-          firstLabel="날짜"
-          firstWidth={112}
-          groups={days.map((d) => {
-            const v = d.vehicles[0]
-            return {
-              key: d.day,
-              first: formatShortDate(d.day),
-              mechanics: v.mechanics,
-              lines: d.vehicles.flatMap((x) => x.lines),
-              documents: d.vehicles.flatMap((x) => x.documents),
-            }
-          })}
-        />
+        <Paginated items={journalEntries(days)} resetKey={`${plateNo}|${periodLabel}`}>
+          {(entries) => (
+            <GroupedLines
+              firstLabel="날짜"
+              firstWidth={112}
+              groups={groupJournalEntries(entries).map(({ day, vehicles }) => ({
+                key: day.day,
+                first: formatShortDate(day.day),
+                mechanics: vehicles[0].mechanics,
+                lines: vehicles.flatMap((x) => x.lines),
+                documents: vehicles.flatMap((x) => x.documents),
+              }))}
+            />
+          )}
+        </Paginated>
       )}
     </Sheet>
   )
@@ -559,7 +584,7 @@ function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; 
                 )}
                 <div role="cell" className="name" style={{ gridRow: i + 1 }}>
                   <div>
-                    {l ? l.name : '품목 없음'}
+                    {l ? <ItemName name={l.name} /> : '품목 없음'}
                     {(l?.source || l?.partNo) && (
                       <small className="narrow-sub">{[l.source, l.partNo].filter(Boolean).join(' · ')}</small>
                     )}

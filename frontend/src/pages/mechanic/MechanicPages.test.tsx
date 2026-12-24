@@ -29,6 +29,19 @@ describe('부족 재고', () => {
     expect(await rows()).toHaveLength(1)
   })
 
+  it('줄인 품명을 누르면 전체 품명이 펼쳐지고, 다시 누르면 접힌다', async () => {
+    const full = '에어스프링 일렉시티Ⅱ EV·뉴 E-화이버드 EV'
+    const list = (await (await fetch('/api/stock/alerts')).json()) as { name: string }[]
+    server.use(http.get('/api/stock/alerts', () => HttpResponse.json([{ ...list[0], name: full }])))
+    await openPage('/mechanic/stock', MECHANIC)
+    const toggle = await screen.findByRole('button', { name: '에어스프링 일렉시티Ⅱ EV…' })
+    await userEvent.click(toggle)
+    expect(toggle).toHaveTextContent(full)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.click(toggle)
+    expect(toggle).not.toHaveTextContent(full)
+  })
+
   it('불러오지 못하면 알리고, 다시 시도하면 보여 준다', async () => {
     server.use(http.get('/api/stock/alerts', () => HttpResponse.json({ message: '점검 중입니다.' }, { status: 400 })))
     await openPage('/mechanic/stock', MECHANIC)

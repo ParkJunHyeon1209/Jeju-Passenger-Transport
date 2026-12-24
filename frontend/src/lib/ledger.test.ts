@@ -55,6 +55,15 @@ describe('buildLedger', () => {
     expect(result.unmatchedQty).toBe(0)
   })
 
+  it('SET로 산 줄의 금액은 단가를 다시 곱하지 않고 줄 금액으로 계산한다', () => {
+    const settled = settlementData({ rows: [settlementRow({ inQty: 7 })], documents: [settlementDocument({ id: 1 })] })
+    const item = documentItem({ quantity: 7, unitPrice: 47_142.86, amount: 330_000, unit: 'SET', unitsPerSet: 7 })
+    const amounts = (vatIncluded: boolean) =>
+      buildLedger(settled, [documentDetail({ id: 1, vatIncluded, items: [item] })]).rows.map((r) => [r.inAmount, r.stockAmount])
+    expect(amounts(false)).toEqual([[363_000, 363_000]])
+    expect(amounts(true)).toEqual([[330_000, 330_000]])
+  })
+
   it('이전 재고를 기간 안 입고보다 먼저 쓰고, 금액은 비운다', () => {
     const result = ledger(
       [

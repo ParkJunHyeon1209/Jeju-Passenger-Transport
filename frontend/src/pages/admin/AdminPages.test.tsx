@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { formatWon, toYmd } from '@/lib/format'
+import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
 import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 describe('대시보드', () => {
@@ -106,6 +107,19 @@ describe('DB 관리', () => {
     expect(vendors[0]).toMatchObject({ name: '한라부품상사', aliases: '한라상사, 한라상사2' })
   })
 
+  it('거래처의 부가세 구분을 바꾸면 목록에 나온다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    const row = await screen.findByRole('row', { name: /제일모터스/ })
+    expect(row).toHaveTextContent('모름')
+    await userEvent.click(within(row).getByRole('button', { name: /수정/ }))
+    const form = await dialog('거래처 수정')
+    await userEvent.click(form.getByRole('combobox', { name: '서류 단가의 부가세' }))
+    await userEvent.click(await screen.findByRole('option', { name: '포함' }))
+    expect(form.getByText(/지난 서류와 결산 금액도/)).toBeInTheDocument()
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(screen.getByRole('row', { name: /제일모터스/ })).toHaveTextContent('포함'))
+  })
+
   it('거래처명을 옛 표기로 바꿔도 예전 이름이 다른 표기로 남는다', async () => {
     await openPage('/admin/db?tab=vendors', ADMIN)
     const row = await screen.findByRole('row', { name: /대성유압/ })
@@ -185,9 +199,8 @@ describe('DB 관리', () => {
   it.each(['탭', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
     await openPage(how === '주소' ? '/admin/db?tab=import' : '/admin/db', ADMIN)
     if (how === '탭') await userEvent.click(await screen.findByRole('tab', { name: '기존 기록 정리' }))
-    expect(await screen.findByRole('dialog', { name: '권한 없음' })).toBeInTheDocument()
-    await click('확인')
-    expect(currentUrl()).toBe('/admin/db')
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
+    await waitFor(() => expect(currentUrl()).toBe('/admin/db'))
     expect(screen.queryByText('대장 파일 올리기')).not.toBeInTheDocument()
   })
 

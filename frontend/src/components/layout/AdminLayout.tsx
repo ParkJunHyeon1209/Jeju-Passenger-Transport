@@ -15,7 +15,6 @@ import {
 } from 'react'
 import { Link, Navigate, ScrollRestoration, useLocation, useMatches, useNavigate } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
-import { NoPermissionDialog } from '@/components/domain/NoPermissionDialog'
 import { PageTabBar } from '@/components/layout/PageTabBar'
 import { PageTabOutlet } from '@/components/layout/PageTabOutlet'
 import { SplitPane } from '@/components/layout/SplitPane'
@@ -23,9 +22,9 @@ import { TabDropZone } from '@/components/layout/TabDropZone'
 import { Icon } from '@/components/ui/Icon'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { SCROLL_GUARD, useScrollGuard } from '@/hooks/useScrollGuard'
+import { toastNoPermission } from '@/lib/noPermission'
 import { IN_PANE, listenToOther, sendToOther, type PaneMessage } from '@/lib/pageWindow'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
 import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
@@ -152,6 +151,8 @@ const BrandLink = styled(Link)`
   display: flex;
   align-items: center;
   gap: 10px;
+  /* 메뉴를 많이 펼쳐 자리가 모자라도 로고가 눌리지 않게. 넘치는 만큼은 메뉴(Nav)가 스크롤됨 */
+  flex-shrink: 0;
   height: 36px;
   margin-bottom: 16px;
   /* 로고 가운데를 아래 메뉴 아이콘 가운데(약 24px)에 맞춤 */
@@ -676,7 +677,7 @@ function PageArea({ tabs, activeKey }: { tabs: PageTab[]; activeKey: string | nu
   }, [splitting])
 
   // 폭이 1px 바뀔 때마다 모든 화면을 다시 그리지 않게, 배치가 바뀌는 폭을 넘을 때만 테마를 바꿈
-  const step = !splitting ? Infinity : ([767, 960, 1023].find((w) => width <= w) ?? Infinity)
+  const step = !splitting ? Infinity : ([719, 767, 960, 1023].find((w) => width <= w) ?? Infinity)
   const contentTheme = useMemo(() => themeForWidth(step), [step])
 
   return (
@@ -702,15 +703,13 @@ export function AdminLayout() {
     <ThemeProvider theme={adminTheme}>
       <Global styles={stableScrollbar} />
       {blocked ? <BlockedPage group={page.group} /> : IN_PANE ? <PaneLayout /> : <FullLayout />}
-      <NoPermissionDialog />
     </ThemeProvider>
   )
 }
 
-/** 권한이 없는 탭에 주소로 들어오면 그 메뉴의 첫 탭으로 보내고 ‘권한 없음’ 창을 띄움 */
+/** 권한이 없는 탭에 주소로 들어오면 그 메뉴의 첫 탭으로 보내고 권한이 없다고 토스트로 안내함 */
 function BlockedPage({ group }: { group: string }) {
-  const show = useNoPermissionStore((s) => s.show)
-  useEffect(() => show(), [show])
+  useEffect(() => toastNoPermission(), [])
   return <Navigate to={group} replace />
 }
 
@@ -741,7 +740,6 @@ function FullLayout() {
   const collapsed = narrow || collapsedPref
   const { menu, tabs, activeKey, activeGroup } = usePages()
   const isServerAdmin = useIsServerAdmin()
-  const showNoPermission = useNoPermissionStore((s) => s.show)
 
   // 나란히 보기의 오른쪽 화면이 보내는 말
   const navigate = useNavigate()
@@ -779,6 +777,22 @@ function FullLayout() {
   useEffect(() => {
     navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
   }, [activeKey])
+
+  // 직접 펼친 목록이 메뉴 아래로 넘치면, 목록 끝까지 보이게 메뉴를 내림. 목록이 메뉴보다 길면 메뉴 이름이 맨 위에 오는 데까지만
+  const justOpened = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const nav = navRef.current
+    const group = justOpened.current
+    justOpened.current = null
+    if (!nav || !group) return
+    const n = nav.getBoundingClientRect()
+    const g = group.getBoundingClientRect()
+    const above = g.top - n.top
+    const delta = above < 0 ? above : Math.max(0, Math.min(above, g.bottom - n.bottom))
+    if (delta === 0) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    nav.scrollBy({ top: delta, behavior: reduced ? 'auto' : 'smooth' })
+  }, [openGroups])
 
   /** 접은 메뉴에서 옆에 뜬 목록 */
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null)
@@ -830,7 +844,7 @@ function FullLayout() {
               setFlyout(null)
               if (!c.serverAdminOnly || isServerAdmin) return
               e.preventDefault()
-              showNoPermission()
+              toastNoPermission()
             }}
           >
             {c.label}
@@ -871,7 +885,11 @@ function FullLayout() {
                     type="button"
                     className={[active && 'active', open && 'is-open'].filter(Boolean).join(' ') || undefined}
                     aria-expanded={open || (collapsed && flyout?.group === m.to)}
-                    onClick={(e) => (collapsed ? goToFirstTab(m)(e) : setGroupOpen(m.to, !open))}
+                    onClick={(e) => {
+                      if (collapsed) return goToFirstTab(m)(e)
+                      justOpened.current = open ? null : e.currentTarget.parentElement
+                      setGroupOpen(m.to, !open)
+                    }}
                   >
                     <Icon name={m.icon} size={19} />
                     <span className="label">{m.label}</span>

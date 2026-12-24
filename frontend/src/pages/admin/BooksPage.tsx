@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -63,11 +65,35 @@ const StickyBar = styled.div`
   }
 `
 
+/**
+ * 기간 바 높이를 --books-bar-height로 알려 줌. 바 아래에 붙는 날짜·차량 목록이 씀.
+ * 좁은 폭에서는 안내·탭이 아랫줄로 넘어가 바가 높아지므로 고정값 대신 잼
+ */
+function measureBar(bar: HTMLDivElement | null) {
+  const page = bar?.parentElement
+  if (!bar || !page) return
+  const observer = new ResizeObserver(() => page.style.setProperty('--books-bar-height', `${bar.offsetHeight}px`))
+  observer.observe(bar)
+  return () => observer.disconnect()
+}
+
 const PeriodRow = styled.div`
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+`
+
+/**
+ * 월 이동(또는 날짜 두 칸)과 전환 단추. '기간 직접 지정'을 켜고 꺼도 아래 내용이 밀리지 않게,
+ * 월 단위일 때도 날짜 두 칸이 들어갈 폭을 잡아 두어 미승인 안내가 줄을 바꾸는 지점을 같게 함
+ */
+const PeriodControl = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: min(100%, 484px);
 `
 
 const MonthNav = styled.div`
@@ -84,13 +110,20 @@ const MonthNav = styled.div`
 `
 
 const RangeInputs = styled.div`
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
+  /* 자리가 모자라면(메뉴를 펼친 좁은 화면) 전환 단추를 아랫줄로 넘기지 않고 날짜 칸을 줄임 */
+  flex: 1 1 250px;
+  min-width: 250px;
+  max-width: 348px;
   color: ${({ theme }) => theme.colors.textMuted};
 
+  /* 높이는 월 이동 단추(sm)와 같게. 다르면 켤 때 기간 바가 높아져 아래 내용이 밀림 */
   input {
-    width: 160px;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
   }
 `
 
@@ -174,20 +207,25 @@ const Split = styled.div`
   align-items: start;
 
   ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     grid-template-columns: minmax(0, 1fr);
   }
 `
 
+/** 표를 내려도 따라오게 기간 바(StickyBar) 바로 아래에 붙임 */
 const VehicleList = styled.div`
   position: sticky;
-  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
+  top: calc(var(--books-bar-height, 118px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
   display: flex;
   flex-direction: column;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   border-radius: ${({ theme }) => theme.radius.md};
   background: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
-  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
+  max-height: calc(100vh - var(--books-bar-height, 118px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow: hidden;
 
   .search {
@@ -202,7 +240,7 @@ const VehicleList = styled.div`
     overflow-y: auto;
   }
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     position: static;
     max-height: 320px;
   }
@@ -517,48 +555,50 @@ export function BooksPage() {
         }
       />
 
-      <StickyBar>
+      <StickyBar ref={measureBar}>
         <PeriodRow>
-          {custom ? (
-            <RangeInputs>
-              <Input
-                type="date"
-                aria-label="시작일"
-                value={from}
-                max={to}
-                onChange={(e) => setRange(e.target.value, to)}
-              />
-              ~
-              <Input type="date" aria-label="종료일" value={to} min={from} onChange={(e) => setRange(from, e.target.value)} />
-            </RangeInputs>
-          ) : (
-            <MonthNav>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="chevronLeft"
-                aria-label="이전 달"
-                onClick={() => setMonth(shiftMonth(month, -1))}
-              />
-              <strong aria-live="polite">{monthLabel(month)}</strong>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="chevronRight"
-                aria-label="다음 달"
-                disabled={month >= thisMonth()}
-                onClick={() => setMonth(shiftMonth(month, 1))}
-              />
-              {month !== thisMonth() && (
-                <Button size="sm" variant="ghost" onClick={() => setMonth(thisMonth())}>
-                  이번 달
-                </Button>
-              )}
-            </MonthNav>
-          )}
-          <Button size="sm" variant="ghost" icon={custom ? 'x' : 'clock'} onClick={custom ? closeCustom : openCustom}>
-            {custom ? '월 단위로 보기' : '기간 직접 지정'}
-          </Button>
+          <PeriodControl>
+            {custom ? (
+              <RangeInputs>
+                <Input
+                  type="date"
+                  aria-label="시작일"
+                  value={from}
+                  max={to}
+                  onChange={(e) => setRange(e.target.value, to)}
+                />
+                ~
+                <Input type="date" aria-label="종료일" value={to} min={from} onChange={(e) => setRange(from, e.target.value)} />
+              </RangeInputs>
+            ) : (
+              <MonthNav>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="chevronLeft"
+                  aria-label="이전 달"
+                  onClick={() => setMonth(shiftMonth(month, -1))}
+                />
+                <strong aria-live="polite">{monthLabel(month)}</strong>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="chevronRight"
+                  aria-label="다음 달"
+                  disabled={month >= thisMonth()}
+                  onClick={() => setMonth(shiftMonth(month, 1))}
+                />
+                {month !== thisMonth() && (
+                  <Button size="sm" variant="ghost" onClick={() => setMonth(thisMonth())}>
+                    이번 달
+                  </Button>
+                )}
+              </MonthNav>
+            )}
+            <Button size="sm" variant="ghost" icon={custom ? 'x' : 'clock'} onClick={custom ? closeCustom : openCustom}>
+              {custom ? '월 단위로 보기' : '기간 직접 지정'}
+            </Button>
+          </PeriodControl>
           {data && data.unapprovedCount > 0 && (
             <Warn role="status" title="승인 전 문서는 장부에 빠집니다.">
               <Icon name="alert" size={14} />
@@ -585,7 +625,7 @@ export function BooksPage() {
       ) : error || !data ? (
         <ErrorState error={error} onRetry={refetch} />
       ) : tab === 'summary' ? (
-        <SummaryTab data={data} />
+        <SummaryTab data={data} periodKey={`${from}|${to}`} />
       ) : tab === 'ledger' ? (
         <LedgerTab
           ledger={ledger.data}
@@ -688,7 +728,7 @@ export function SettlementRedirect() {
 
 /* ---------- 월 결산 ---------- */
 
-function SummaryTab({ data }: { data: SettlementData }) {
+function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: string }) {
   const { inQty, outQty, hasAdjusted } = settlementSummary(data)
   return (
     <>
@@ -718,54 +758,58 @@ function SummaryTab({ data }: { data: SettlementData }) {
             {data.rows.length === 0 ? (
               <EmptyState>기간 안에 승인된 문서가 없습니다.</EmptyState>
             ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">표준코드별 입출고</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">품명 / 표준코드</th>
-                      <th scope="col" className="num">
-                        시작
-                      </th>
-                      <th scope="col" className="num">
-                        입고
-                      </th>
-                      <th scope="col" className="num">
-                        출고
-                      </th>
-                      {hasAdjusted && (
-                        <th scope="col" className="num">
-                          조정
-                        </th>
-                      )}
-                      <th scope="col" className="num">
-                        끝
-                      </th>
-                      <th scope="col" className="num">
-                        입고 금액
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((r) => (
-                      <tr key={r.partCode}>
-                        <td>
-                          {r.partName}
-                          <div className="muted">{r.partCode}</div>
-                        </td>
-                        <td className="num muted">{formatNumber(r.startQty)}</td>
-                        <td className="num">{formatNumber(r.inQty)}</td>
-                        <td className="num">{formatNumber(r.outQty)}</td>
-                        {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
-                        <td className="num">
-                          <b>{formatNumber(r.endQty)}</b>
-                        </td>
-                        <td className="num">{formatWon(r.inAmount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={data.rows} resetKey={periodKey}>
+                {(rows) => (
+                  <TableWrap>
+                    <Table>
+                      <caption className="sr-only">표준코드별 입출고</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">품명 / 표준코드</th>
+                          <th scope="col" className="num">
+                            시작
+                          </th>
+                          <th scope="col" className="num">
+                            입고
+                          </th>
+                          <th scope="col" className="num">
+                            출고
+                          </th>
+                          {hasAdjusted && (
+                            <th scope="col" className="num">
+                              조정
+                            </th>
+                          )}
+                          <th scope="col" className="num">
+                            끝
+                          </th>
+                          <th scope="col" className="num">
+                            입고 금액
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.partCode}>
+                            <td>
+                              <ItemName name={r.partName} />
+                              <div className="muted">{r.partCode}</div>
+                            </td>
+                            <td className="num muted">{formatNumber(r.startQty)}</td>
+                            <td className="num">{formatNumber(r.inQty)}</td>
+                            <td className="num">{formatNumber(r.outQty)}</td>
+                            {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
+                            <td className="num">
+                              <b>{formatNumber(r.endQty)}</b>
+                            </td>
+                            <td className="num">{formatWon(r.inAmount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )}
           </CardBody>
         </Card>
@@ -776,31 +820,35 @@ function SummaryTab({ data }: { data: SettlementData }) {
             {data.vendors.length === 0 ? (
               <EmptyState>입고 문서가 없습니다.</EmptyState>
             ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">거래처별 입고 금액</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">거래처</th>
-                      <th scope="col" className="num">
-                        문서
-                      </th>
-                      <th scope="col" className="num">
-                        금액
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.vendors.map((v) => (
-                      <tr key={v.vendor}>
-                        <td>{v.vendor}</td>
-                        <td className="num">{v.count}건</td>
-                        <td className="num">{formatWon(v.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={data.vendors} resetKey={periodKey}>
+                {(vendors) => (
+                  <TableWrap>
+                    <Table>
+                      <caption className="sr-only">거래처별 입고 금액</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">거래처</th>
+                          <th scope="col" className="num">
+                            문서
+                          </th>
+                          <th scope="col" className="num">
+                            금액
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vendors.map((v) => (
+                          <tr key={v.vendor}>
+                            <td>{v.vendor}</td>
+                            <td className="num">{v.count}건</td>
+                            <td className="num">{formatWon(v.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )}
           </CardBody>
         </Card>

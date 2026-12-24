@@ -100,6 +100,10 @@ public final class DocumentViews {
                                   RejectResolution rejectResolution) {
     }
 
+    /** @param totalCount 이 페이지가 아니라 조건에 맞는 전체 건수 */
+    public record DocumentPage(long totalCount, int page, int size, List<DocumentSummary> entries) {
+    }
+
     public record Candidate(Long partId, String code, String name, PartScope scope, Boolean fitsVehicle) {
     }
 

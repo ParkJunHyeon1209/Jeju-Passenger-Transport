@@ -4,8 +4,10 @@ import { Link } from 'react-router'
 import { useMyDocumentQuery, useMyDocumentsQuery } from '@/api/queries'
 import { DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
-import { formatDateTime, formatNumber } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
+import { quantityText } from '@/lib/units'
 import { MAPPING_METHOD_LABEL, type DocumentSummary } from '@/types/domain'
 import { MobileLead, MobileTitle, Panel, Stack } from './mobileUi'
 
@@ -71,6 +73,10 @@ const Detail = styled.div`
     gap: 8px;
   }
 
+  li > b {
+    white-space: nowrap;
+  }
+
   span {
     color: ${({ theme }) => theme.colors.textBody};
   }
@@ -101,7 +107,7 @@ function DocItems({ id }: { id: number }) {
                   {item.partName ?? '연결된 부품 없음'} · {MAPPING_METHOD_LABEL[item.mappingMethod]}
                 </span>
               </div>
-              <b>{item.quantity == null ? '-' : formatNumber(item.quantity)}</b>
+              <b>{quantityText(item)}</b>
             </li>
           ))}
         </ul>
@@ -151,11 +157,15 @@ export function HistoryPage() {
         ) : !data?.length ? (
           <EmptyState icon="list">등록한 문서가 없습니다.</EmptyState>
         ) : (
-          <ul>
-            {data.map((doc) => (
-              <HistoryRow key={doc.id} doc={doc} />
-            ))}
-          </ul>
+          <Paginated items={data}>
+            {(docs) => (
+              <ul>
+                {docs.map((doc) => (
+                  <HistoryRow key={doc.id} doc={doc} />
+                ))}
+              </ul>
+            )}
+          </Paginated>
         )}
       </Panel>
     </Stack>

@@ -195,3 +195,36 @@ export function vehicleJournalCsv(days: JournalDay[], plateNo: string, vehicleLa
     ...days.flatMap((d) => d.vehicles.flatMap((v) => vehicleLines(d.day, v))),
   ])
 }
+
+/** 화면에서 쪽을 나눌 때의 한 줄(부품 한 줄). 품목이 없는 서류도 한 줄이라 line이 null */
+export interface JournalEntry {
+  day: JournalDay
+  vehicle: JournalVehicle
+  line: JournalLine | null
+}
+
+export const journalEntries = (days: JournalDay[]): JournalEntry[] =>
+  days.flatMap((day) =>
+    day.vehicles.flatMap((vehicle): JournalEntry[] =>
+      vehicle.lines.length > 0
+        ? vehicle.lines.map((line) => ({ day, vehicle, line }))
+        : [{ day, vehicle, line: null }],
+    ),
+  )
+
+/** 한 쪽의 줄을 다시 날짜 → 차량으로 묶음. 두 쪽에 걸친 차량은 쪽마다 차량 칸이 다시 나옴 */
+export function groupJournalEntries(entries: JournalEntry[]) {
+  const days: { day: JournalDay; vehicles: JournalVehicle[] }[] = []
+  let source: JournalVehicle | undefined
+  for (const { day, vehicle, line } of entries) {
+    if (days.at(-1)?.day !== day) {
+      days.push({ day, vehicles: [] })
+      source = undefined
+    }
+    const { vehicles } = days.at(-1)!
+    if (source !== vehicle) vehicles.push({ ...vehicle, lines: [] })
+    source = vehicle
+    if (line) vehicles.at(-1)!.lines.push(line)
+  }
+  return days
+}

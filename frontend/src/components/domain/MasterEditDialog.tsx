@@ -16,14 +16,14 @@ import {
   type MasterUpdate,
   type PartScope,
 } from '@/api/queries'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { POWERTRAIN_LABEL, type Alias, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
+import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
 
 /** 수정·삭제할 기준 정보 한 줄 */
 export type MasterTarget =
@@ -451,10 +451,15 @@ const AliasRow = styled.div`
   }
 `
 
+type VatChoice = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN'
+const VAT_VALUE: Record<VatChoice, boolean | null> = { INCLUDED: true, EXCLUDED: false, UNKNOWN: null }
+const vatChoiceOf = (v: boolean | null): VatChoice => (v == null ? 'UNKNOWN' : v ? 'INCLUDED' : 'EXCLUDED')
+
 function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
   const [name, setName] = useState(row.name)
   /** key는 화면에서 줄을 구분하는 값. 이미 저장된 표기는 그 id, 새 줄은 음수 */
   const [aliases, setAliases] = useState(() => row.aliasList.map((a) => ({ key: a.id, text: a.alias })))
+  const [vat, setVat] = useState(vatChoiceOf(row.vatIncluded))
   const nextKey = useRef(-1)
   const addRef = useRef<HTMLButtonElement>(null)
 
@@ -469,6 +474,7 @@ function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
       name: name.trim(),
       aliases: texts,
       removedAliasIds: row.aliasList.filter((a) => !texts.includes(a.alias)).map((a) => a.id),
+      vatIncluded: vat === vatChoiceOf(row.vatIncluded) ? undefined : VAT_VALUE[vat],
     }
   }
 
@@ -477,6 +483,21 @@ function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </Field>
+      <Field label="서류 단가의 부가세">
+        <Dropdown
+          value={vat}
+          aria-label="서류 단가의 부가세"
+          block
+          options={(['INCLUDED', 'EXCLUDED', 'UNKNOWN'] as const).map((value) => ({
+            value,
+            label: value === 'UNKNOWN' ? '모름 (서류 이름으로 판단)' : vendorVatLabel(VAT_VALUE[value]),
+          }))}
+          onChange={setVat}
+        />
+      </Field>
+      {vat !== vatChoiceOf(row.vatIncluded) && (
+        <Hint>저장하면 이 거래처의 지난 서류와 결산 금액도 새 기준으로 다시 계산됩니다.</Hint>
+      )}
       <AliasFields>
         <legend>다른 표기</legend>
         {aliases.map((a, i) => (
@@ -489,16 +510,13 @@ function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
               autoFocus={a.key < 0}
               onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
             />
-            <Button
-              variant="ghost"
+            <DeleteButton
               aria-label={`다른 표기 ${i + 1} 삭제`}
               onClick={() => {
                 setAliases((list) => list.filter((x) => x.key !== a.key))
                 addRef.current?.focus()
               }}
-            >
-              삭제
-            </Button>
+            />
           </AliasRow>
         ))}
         <Button
@@ -937,7 +955,7 @@ function VendorCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       <Field label="거래처명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
       </Field>
-      <Hint>서류에 다르게 적히는 이름(다른 표기)은 거래처를 추가한 뒤 ‘수정’에서 넣을 수 있습니다.</Hint>
+      <Hint>서류에 다르게 적히는 이름(다른 표기)과 단가의 부가세 포함 여부는 거래처를 추가한 뒤 ‘수정’에서 넣을 수 있습니다.</Hint>
     </Form>
   )
 }

@@ -17,7 +17,9 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
+import { shortenItemName } from '@/lib/itemName'
+import { quantityText, unitPriceText } from '@/lib/units'
 import {
   DIRECTION_LABEL,
   DOC_STATUS_LABEL,
@@ -25,7 +27,7 @@ import {
   type DocumentDetail,
   type SamePhotoDocument,
 } from '@/types/domain'
-import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
+import { BackLink, MobileLead, MobileTitle, NameToggle, Notice, Panel, Stack } from './mobileUi'
 import { RetakeRequest } from './RetakeRequest'
 
 /** 차량 슬라이드 사이 간격(px). 넘긴 자리 계산에도 씀 */
@@ -1007,21 +1009,41 @@ function VehicleCard({ slide, badge }: { slide: VehicleSlide; badge?: ReactNode 
   )
 }
 
+/** 읽은 부품 한 줄. 품명을 줄였으면 줄 어디를 눌러도 전체 품명을 펼치고 접음 */
+function ItemRow({ item, isIn }: { item: DocumentDetail['items'][number]; isIn: boolean }) {
+  const [open, setOpen] = useState(false)
+  const name = item.partName ?? item.partKind ?? item.rawName
+  const short = shortenItemName(name)
+  const shortRaw = shortenItemName(item.rawName)
+  const canOpen = short !== name || shortRaw !== item.rawName
+  return (
+    <Item onClick={canOpen ? () => setOpen((v) => !v) : undefined} style={canOpen ? { cursor: 'pointer' } : undefined}>
+      <div>
+        {canOpen ? (
+          // 누르면 줄(Item)의 onClick으로 이어짐
+          <NameToggle type="button" aria-expanded={open}>
+            <strong>{open ? name : short}</strong>
+            <Icon name="chevronDown" size={16} />
+          </NameToggle>
+        ) : (
+          <strong>{name}</strong>
+        )}
+        <small>
+          서류 표기: {open ? item.rawName : shortRaw}
+          {isIn && ` · 단가 ${unitPriceText(item)}`}
+        </small>
+      </div>
+      <b>{item.quantity == null ? '수량 ?' : quantityText(item)}</b>
+    </Item>
+  )
+}
+
 /** AI가 읽은 부품 목록 */
 function ItemList({ items, isIn }: { items: DocumentDetail['items']; isIn: boolean }) {
   return (
     <Items aria-label="AI가 읽은 부품">
       {items.map((item) => (
-        <Item key={item.id}>
-          <div>
-            <strong>{item.partName ?? item.partKind ?? item.rawName}</strong>
-            <small>
-              서류 표기: {item.rawName}
-              {isIn && ` · 단가 ${formatWon(item.unitPrice)}`}
-            </small>
-          </div>
-          <b>{item.quantity == null ? '수량 ?' : `${formatNumber(item.quantity)}`}</b>
-        </Item>
+        <ItemRow key={item.id} item={item} isIn={isIn} />
       ))}
       {items.length === 0 && (
         <Item>
