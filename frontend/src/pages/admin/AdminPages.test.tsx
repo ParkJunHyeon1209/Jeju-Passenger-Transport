@@ -188,17 +188,17 @@ describe('DB 관리', () => {
     expect(type).toHaveTextContent(before!)
   })
 
-  it('검색어는 탭을 옮기면 지워진다', async () => {
+  it('검색어는 다른 하위 메뉴로 이어지지 않는다', async () => {
     await openPage('/admin/db?tab=vendors', ADMIN)
     await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '대성')
     expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(2)
-    await userEvent.click(screen.getByRole('tab', { name: /차량/ }))
+    await userEvent.click(screen.getByRole('link', { name: '차량 관리' }))
     expect(await screen.findByRole('searchbox', { name: '검색' })).toHaveValue('')
   })
 
-  it.each(['탭', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
+  it.each(['메뉴', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
     await openPage(how === '주소' ? '/admin/db?tab=import' : '/admin/db', ADMIN)
-    if (how === '탭') await userEvent.click(await screen.findByRole('tab', { name: '기존 기록 정리' }))
+    if (how === '메뉴') await userEvent.click(await screen.findByRole('link', { name: '기존 기록 정리' }))
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
     await waitFor(() => expect(currentUrl()).toBe('/admin/db'))
     expect(screen.queryByText('대장 파일 올리기')).not.toBeInTheDocument()

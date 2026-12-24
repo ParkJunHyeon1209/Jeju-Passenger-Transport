@@ -12,7 +12,7 @@ import { GroupedStockTable, orderGroups, pickGroup, type StockGroup } from '@/co
 import { ImportButton } from '@/components/domain/ImportButton'
 import { StockImportDialog } from '@/components/domain/StockImportDialog'
 import { StockTable } from '@/components/domain/StockTable'
-import { Button, LinkButton } from '@/components/ui/Button'
+import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
 import { FilterChips, FilterGroup } from '@/components/ui/FilterChips'
@@ -204,9 +204,6 @@ export function StockPage() {
         title="재고 현황"
         actions={
           <>
-            <LinkButton icon="clock" to="/admin/stock/adjustments">
-              수정 이력
-            </LinkButton>
             <ImportButton label="재고 불러오기" onClick={() => setImporting(true)} disabled={!base.data} />
             <Button icon="download" onClick={exportStock} disabled={source.isPending}>
               내보내기

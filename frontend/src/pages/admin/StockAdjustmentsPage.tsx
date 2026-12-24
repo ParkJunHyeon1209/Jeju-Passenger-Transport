@@ -1,12 +1,12 @@
 import styled from '@emotion/styled'
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useStockAdjustmentsQuery } from '@/api/queries'
 import { AdjustQty } from '@/components/domain/Move'
 import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
-import { Card, CardBody, PageHeader } from '@/components/ui/Card'
+import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
+import { Card, CardBody } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
-import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
 import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
@@ -14,15 +14,6 @@ import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, toYmd } from '@/lib/format'
 import { PAGE_SIZE } from '@/lib/pagination'
 import { monthsAgo } from '@/lib/period'
-
-const Back = styled(Link)`
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-bottom: 12px;
-  ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-`
 
 const Search = styled.div`
   margin-bottom: 12px;
@@ -86,11 +77,7 @@ export function StockAdjustmentsPage() {
 
   return (
     <>
-      <Back to="/admin/stock">
-        <Icon name="chevronLeft" size={18} />
-        재고 현황
-      </Back>
-      <PageHeader title="재고 수정 이력" description="재고 수량을 직접 고친 기록을 모든 품목에서 모아 최근 것부터 보여 줍니다." />
+      <MenuPageHeader description="재고 수량을 직접 고친 기록을 모든 품목에서 모아 최근 것부터 보여 줍니다." />
       <Card>
         <CardBody>
           <PeriodToolbar from={from} to={to} today={today} onChange={setPeriod} />

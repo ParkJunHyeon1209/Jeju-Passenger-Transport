@@ -16,18 +16,17 @@ import {
   type MasterTarget,
 } from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
+import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
-import { Card, CardBody, PageHeader } from '@/components/ui/Card'
+import { Card, CardBody } from '@/components/ui/Card'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { formatNumber } from '@/lib/format'
-import { toastNoPermission } from '@/lib/noPermission'
 import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
 import { POWERTRAIN_LABEL, vendorVatLabel } from '@/types/domain'
 
@@ -66,7 +65,7 @@ function RowActions({ target, onEdit, onDelete }: { target: MasterTarget; onEdit
 
 /** A-08 부품목록·별칭, A-13 차량·거래처 관리, A-09 기존 기록 정리. 파일로 가져오기와 기존 기록 정리는 서버 관리자만 */
 export function DbPage() {
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
   const canImport = useIsServerAdmin()
@@ -84,6 +83,7 @@ export function DbPage() {
   const vehicles = useVehiclesQuery()
   const vendors = useVendorsQuery()
   const candidates = useCandidatesQuery('PENDING', canImport)
+  const count = { aliases, parts, vehicles, vendors, import: candidates }[tab].data?.length
 
   const loading =
     (tab === 'aliases' && aliases.isPending) ||
@@ -98,31 +98,11 @@ export function DbPage() {
 
   return (
     <>
-      <PageHeader
-        title="DB 관리"
-      />
-      <Tabs
-        label="기준 정보"
-        value={tab}
-        onChange={(v) => {
-          if (v === 'import' && !canImport) return toastNoPermission()
-          setKeyword('')
-          setParams(v === 'aliases' ? {} : { tab: v })
-        }}
-        items={[
-          { value: 'aliases', label: '별칭', count: aliases.data?.length },
-          { value: 'parts', label: '부품목록', count: parts.data?.length },
-          { value: 'vehicles', label: '차량', count: vehicles.data?.length },
-          { value: 'vendors', label: '거래처', count: vendors.data?.length },
-          { value: 'import', label: '기존 기록 정리', count: candidates.data?.length },
-        ]}
-      />
+      <MenuPageHeader count={count} />
       {tab === 'import' ? (
-        <div style={{ marginTop: 16 }}>
-          <LegacyImportPanel />
-        </div>
+        <LegacyImportPanel />
       ) : (
-        <Card style={{ marginTop: 16 }}>
+        <Card>
           <CardBody>
             <Toolbar>
               <ToolbarSearch>
