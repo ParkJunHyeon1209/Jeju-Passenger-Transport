@@ -71,10 +71,10 @@ const StickyKindList = styled(KindList)`
   max-height: min(640px, calc(100vh - 32px - ${({ theme }) => theme.layout.pageTabsHeight}));
   ${thinScrollbar}
 
-  /* 위아래로 쌓일 때: 표를 많이 가리지 않게 낮춰서 위에 붙임 */
+  /* 위아래로 쌓일 때: 표를 가리지 않게 따라오지 않음 */
   ${({ theme }) => theme.breakpoints.stack} {
-    top: ${({ theme }) => theme.layout.pageTabsHeight};
-    max-height: min(168px, 30vh);
+    position: static;
+    max-height: 240px;
   }
 `
 
