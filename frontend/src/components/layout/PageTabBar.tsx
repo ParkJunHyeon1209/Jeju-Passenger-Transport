@@ -16,7 +16,7 @@ const Bar = styled.nav`
   z-index: 10;
   display: flex;
   height: ${({ theme }) => theme.layout.pageTabsHeight};
-  background: ${({ theme }) => theme.colors.surface};
+  background: ${({ theme }) => theme.colors.background};
   box-shadow: inset 0 -1px 0 ${({ theme }) => theme.colors.border};
 `
 

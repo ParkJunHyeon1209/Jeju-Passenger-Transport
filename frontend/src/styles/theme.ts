@@ -96,7 +96,7 @@ export const theme = {
     primary: '#14274e',
     primaryDark: '#0c1a36',
     primarySoft: '#e7ebf3',
-    /** 노랑 포인트. 남색 위 글자(선택된 메뉴)·막대에만. 흰 바탕 위 글자로는 쓰지 않음(1.7:1) */
+    /** 노랑 포인트. 막대에만. 흰 바탕 위 글자로는 쓰지 않음(1.7:1) */
     accent: '#e3c25e',
     /**
      * 글자 색은 3단계만 쓴다. 중요한 글일수록 진하게, 덜 중요할수록 색을 뺀다.
@@ -119,8 +119,20 @@ export const theme = {
     surfaceSoft: '#efeeeb',
     /** 남색 바탕 위 글자·아이콘(관리팀 왼쪽 메뉴, 정비원 상단 띠). 남색 위 12.9:1 */
     sidebarText: '#f2f0ea',
-    /** 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕. 노랑 글자 6.3:1 */
-    navActiveBg: '#313d50',
+    /** 관리팀 왼쪽 메뉴에서 선택되지 않은 메뉴 글자. 남색 위 7.8:1 */
+    navText: '#b3bdd3',
+    /** 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕. 흰 글자 12.2:1 */
+    navActiveBg: '#1b326d',
+    /** 파랑 포인트. 대시보드 큰 숫자·막대·카드 머리의 이동 링크. 흰 바탕 5.2:1, 표 머리 회색 위 4.6:1 */
+    point: '#265bff',
+    /** 파랑 포인트의 옅은 바탕(오늘 처리할 일 상자, 막대 빈 칸) */
+    pointSoft: '#e8eeff',
+    /** pointSoft 상자의 테두리·안쪽 구분선 */
+    pointBorder: '#d3defb',
+    /** pointSoft 위 보조 글자 5.4:1 */
+    pointMuted: '#4e5f93',
+    /** 날짜별 마감 표의 완료 체크(✓) */
+    closingDone: '#141414',
     danger: '#a4493d',
     warning: '#86672e',
   },
@@ -136,6 +148,12 @@ export const theme = {
     neutral: { fg: '#55524c', bg: '#dedbd4', border: '#cfcbc2', solid: '#55524c' },
     /** 다른 상태와 겹치지 않는 보라. 정비원 미확인(자동 전달) 표시 */
     notice: { fg: '#6b4fa8', bg: '#efeaf8', border: '#cbbde8', solid: '#6b4fa8' },
+  },
+  /** 대시보드 할 일 카드(흰 바탕 3:1 이상). line: 왼쪽 선 / value: 큰 숫자 */
+  todo: {
+    danger: { line: '#e5484d', value: '#e5484d' },
+    warning: { line: '#c88400', value: '#c88400' },
+    success: { line: '#16a34a', value: '#16a34a' },
   },
   /** 숫자 칩(CountBadge)의 바탕·글자. alert는 ‘확인 필요’ 글자색으로도 씀(흰 바탕 4.7:1) */
   count: {
@@ -186,15 +204,43 @@ export const theme = {
   },
 } as const
 
-export type AppTheme = typeof theme
+/** 값(색·크기)은 테마마다 다를 수 있으므로 글자·숫자로 넓힘 */
+type Widen<T> = T extends string ? string : T extends number ? number : { readonly [K in keyof T]: Widen<T[K]> }
+
+export type AppTheme = Widen<typeof theme>
 export type StatusTone = keyof AppTheme['status']
 
-/** 관리팀 화면용 테마. 글씨 크기만 한 단계 큼 */
+/** 관리팀 화면용 테마. 글씨가 한 단계 크고 왼쪽 메뉴 글자가 흰색 */
 export const adminTheme: AppTheme = {
   ...theme,
   typography: toTypography(ADMIN_TYPE_SCALE),
   typeScale: ADMIN_TYPE_SCALE,
+  colors: { ...theme.colors, sidebarText: '#ffffff' },
 }
+
+/**
+ * 대시보드 본문용 테마. 글자·선·상태 색만 시안(2026-12-24)의 차가운 회색 계열로 바꿈.
+ * 글씨 크기·화면 폭 기준은 바깥 테마(나란히 보기 포함)를 그대로 따름
+ */
+export const dashboardTheme = (outer: AppTheme): AppTheme => ({
+  ...outer,
+  colors: {
+    ...outer.colors,
+    text: '#1a2033',
+    textBody: '#1a2033',
+    /** 흰 바탕 5.9:1, 표 머리(surface) 위 5.2:1 */
+    textMuted: '#5b6478',
+    border: '#e8e8e6',
+    surface: '#f0f0ee',
+    closingDone: '#0e7e42',
+  },
+  status: {
+    ...outer.status,
+    success: { fg: '#0e7e42', bg: '#e6f5ec', border: '#c3e6d1', solid: '#16a34a' },
+    warning: { fg: '#a06000', bg: '#fff3d6', border: '#f7e0a8', solid: '#c88400' },
+    danger: { fg: '#d1262c', bg: '#fdecec', border: '#f6cccd', solid: '#e5484d' },
+  },
+})
 
 /**
  * 나란히 보기의 왼쪽 본문용 테마. @media는 창 전체 폭만 보므로, 본문이 좁아지면 좁은 화면 배치를 늘 켬.

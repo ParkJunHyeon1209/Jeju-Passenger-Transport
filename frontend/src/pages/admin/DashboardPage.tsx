@@ -1,4 +1,4 @@
-import { useTheme } from "@emotion/react";
+import { ThemeProvider, useTheme } from "@emotion/react";
 import styled from "@emotion/styled";
 import { Link } from "react-router";
 import {
@@ -19,7 +19,7 @@ import {
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
 import { formatNumber, formatWon, formatWonShort, toYmd } from "@/lib/format";
-import type { AppTheme } from "@/styles/theme";
+import { dashboardTheme, type AppTheme } from "@/styles/theme";
 import type {
   CheckReasonCount,
   DashboardData,
@@ -27,10 +27,37 @@ import type {
   VehicleSummary,
 } from "@/types/domain";
 
+/** 대시보드 글자색. 전역 제목 색은 덮되 상자 안에서 따로 정한 색은 건드리지 않게 :where로 약하게 */
+const Page = styled.div`
+  color: ${({ theme }) => theme.colors.textBody};
+
+  & :where(h1, h2) {
+    color: ${({ theme }) => theme.colors.text};
+  }
+`;
+
 const Stack = styled.div`
   display: flex;
   flex-direction: column;
   gap: 16px;
+
+  .code {
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`;
+
+/** 카드 머리 오른쪽의 이동 링크. 파랑 포인트 글자 */
+const MoreLink = styled(LinkButton)`
+  && {
+    color: ${({ theme }) => theme.colors.point};
+  }
+`;
+
+/** 확인할 것이 없을 때의 초록 체크 */
+const AllClear = styled.div`
+  && svg {
+    color: ${({ theme }) => theme.status.success.fg};
+  }
 `;
 
 /** 카드 두 개를 나란히. 좁으면 한 줄에 하나 */
@@ -70,14 +97,15 @@ const Hero = styled.section`
   justify-content: space-between;
   gap: 20px 40px;
   padding: 28px 32px;
+  border: 1px solid ${({ theme }) => theme.colors.pointBorder};
   border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme }) => theme.colors.primary};
-  color: ${({ theme }) => theme.colors.sidebarText};
+  background: ${({ theme }) => theme.colors.pointSoft};
+  color: ${({ theme }) => theme.colors.primary};
 
   p {
     margin: 0 0 4px;
     ${({ theme }) => theme.typography.body}
-    color: rgba(255, 255, 255, 0.72);
+    color: ${({ theme }) => theme.colors.pointMuted};
   }
 
   h2 {
@@ -88,7 +116,7 @@ const Hero = styled.section`
 
   h2 b {
     font-weight: inherit;
-    color: ${({ theme }) => theme.colors.accent};
+    color: ${({ theme }) => theme.colors.point};
   }
 
   h2 small {
@@ -103,9 +131,14 @@ const Stats = styled.dl`
   gap: 12px 28px;
   margin: 0;
 
+  > div {
+    padding-left: 20px;
+    border-left: 1px solid ${({ theme }) => theme.colors.pointBorder};
+  }
+
   dt {
     ${({ theme }) => theme.typography.bodySub}
-    color: rgba(255, 255, 255, 0.72);
+    color: ${({ theme }) => theme.colors.pointMuted};
   }
 
   dd {
@@ -116,10 +149,10 @@ const Stats = styled.dl`
   }
 `;
 
-/** 할 일 카드 묶음. 바로 승인할 문서가 있을 때만 세 번째 카드가 생김 */
-const Todos = styled.ul<{ $count: number }>`
+/** 할 일 카드 묶음 */
+const Todos = styled.ul`
   display: grid;
-  grid-template-columns: repeat(${({ $count }) => $count}, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin: 0;
   padding: 0;
@@ -130,12 +163,13 @@ const Todos = styled.ul<{ $count: number }>`
   }
 `;
 
-type TodoTone = "danger" | "warning" | "success" | "neutral";
+type TodoTone = keyof AppTheme["todo"];
 
-/** 카드 전체가 이동 링크. 0건이면 회색으로 가라앉힘 */
+/** 카드 전체가 이동 링크. 흰 카드에 왼쪽 선(::before)과 숫자만 상태 색 */
 const Todo = styled(Link, {
   shouldForwardProp: (prop) => prop !== "$tone",
 })<{ $tone: TodoTone }>`
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -143,16 +177,26 @@ const Todo = styled(Link, {
   height: 100%;
   min-height: 108px;
   padding: 20px 28px;
-  border: 1px solid transparent;
+  border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.md};
-  background: ${({ theme, $tone }) =>
-    $tone === "neutral" ? theme.colors.surfaceSoft : theme.status[$tone].bg};
-  color: ${({ theme, $tone }) => theme.status[$tone].fg};
+  background: ${({ theme }) => theme.colors.background};
+  color: ${({ theme }) => theme.colors.text};
   text-decoration: none;
   transition: border-color 0.15s;
 
+  &::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    bottom: 18px;
+    left: 0;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
+    background: ${({ theme, $tone }) => theme.todo[$tone].line};
+  }
+
   &:hover {
-    border-color: ${({ theme, $tone }) => theme.status[$tone].fg};
+    border-color: ${({ theme, $tone }) => theme.todo[$tone].line};
   }
 
   &:focus-visible {
@@ -170,10 +214,12 @@ const Todo = styled(Link, {
     align-items: center;
     gap: 2px;
     ${({ theme }) => theme.typography.bodySub}
+    color: ${({ theme }) => theme.colors.textMuted};
   }
 
   b {
     ${({ theme }) => theme.typography.display}
+    color: ${({ theme, $tone }) => theme.todo[$tone].value};
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -193,13 +239,13 @@ interface TodoItem {
   to: string;
 }
 
-/** 급한 순서: 승인 막힌 문서 → 마감 안 한 근무조 → 바로 승인할 수 있는 문서(있을 때만) */
+/** 급한 순서: 승인 막힌 문서 → 마감 안 한 근무조 → 바로 승인할 수 있는 문서 */
 function todosOf(data: DashboardData): TodoItem[] {
   const { blocked, approvable } = data.reviewPending;
-  const items: TodoItem[] = [
+  return [
     {
       key: "blocked",
-      tone: blocked > 0 ? "danger" : "neutral",
+      tone: "danger",
       count: blocked,
       title: "확인이 필요한 문서",
       go:
@@ -210,23 +256,21 @@ function todosOf(data: DashboardData): TodoItem[] {
     },
     {
       key: "unclosed",
-      tone: data.unclosedShifts > 0 ? "warning" : "neutral",
+      tone: "warning",
       count: data.unclosedShifts,
       title: "마감하지 않은 근무조",
       go: "정비원별 현황으로 이동",
       to: "/admin/mechanics",
     },
-  ];
-  if (approvable > 0)
-    items.push({
+    {
       key: "approvable",
       tone: "success",
       count: approvable,
       title: "바로 승인할 수 있는 문서",
       go: "검토 목록으로 이동",
       to: "/admin/review",
-    });
-  return items;
+    },
+  ];
 }
 
 /* ---------- 재고 부족 ---------- */
@@ -251,7 +295,7 @@ function topLowStocks(rows: StockItem[], limit = LOW_STOCK_LIMIT): StockItem[] {
 /** 따로 보여 줄 까닭과 색. 까닭마다 색을 고정해 순서가 바뀌어도 같은 색. 나머지는 "기타"로 묶음 */
 const REASON_COLOR: Record<string, (theme: AppTheme) => string> = {
   UNREGISTERED_NAME: (t) => t.status.danger.solid,
-  VEHICLE_UNKNOWN: (t) => t.colors.accent,
+  VEHICLE_UNKNOWN: (t) => t.status.warning.solid,
   QUANTITY_MISSING: (t) => t.status.info.solid,
   CANDIDATE_REQUIRED: (t) => t.status.notice.solid,
   NO_TYPE_CODE: (t) => t.colors.borderStrong,
@@ -296,7 +340,7 @@ function reasonSlices(reasons: CheckReasonCount[], theme: AppTheme) {
       key: "REST",
       label: "기타",
       value: rest,
-      color: theme.colors.border,
+      color: theme.colors.textMuted,
     });
   return slices;
 }
@@ -309,7 +353,12 @@ function CheckReasonsCard({ blocked }: { blocked: number }) {
   const hint = topReasonHint(slices);
 
   let body;
-  if (blocked === 0) body = <EmptyState>확인할 문서가 없습니다.</EmptyState>;
+  if (blocked === 0)
+    body = (
+      <AllClear>
+        <EmptyState>확인할 문서가 없습니다.</EmptyState>
+      </AllClear>
+    );
   else if (data)
     body =
       total === 0 ? (
@@ -371,7 +420,7 @@ const BarRow = styled.li`
 const BarTrack = styled.span`
   height: 12px;
   border-radius: 999px;
-  background: ${({ theme }) => theme.colors.surfaceSoft};
+  background: ${({ theme }) => theme.colors.pointSoft};
   overflow: hidden;
 `;
 
@@ -380,7 +429,7 @@ const BarFill = styled.span<{ $ratio: number }>`
   width: ${({ $ratio }) => $ratio * 100}%;
   height: 100%;
   border-radius: 999px;
-  background: ${({ theme }) => theme.colors.primary};
+  background: ${({ theme }) => theme.colors.point};
 `;
 
 /** 정비일지가 많은 차량 순. 같으면 부품 줄이 많은 순. 차량 없는 공용소모품 출고는 뺌 */
@@ -444,7 +493,11 @@ export function DashboardPage() {
   if (isPending) return <Loading />;
   if (error || !data) return <ErrorState error={error} onRetry={refetch} />;
 
-  return <DashboardView data={data} updatedAt={dataUpdatedAt} />;
+  return (
+    <ThemeProvider theme={dashboardTheme}>
+      <DashboardView data={data} updatedAt={dataUpdatedAt} />
+    </ThemeProvider>
+  );
 }
 
 function DashboardView({
@@ -465,7 +518,7 @@ function DashboardView({
   const monthOut = month?.documents.filter((x) => x.direction === "OUT").length;
 
   return (
-    <>
+    <Page>
       <PageHeader title="대시보드" />
 
       <Stack>
@@ -499,7 +552,7 @@ function DashboardView({
           </Stats>
         </Hero>
 
-        <Todos $count={todos.length}>
+        <Todos>
           {todos.map((t) => (
             <li key={t.key}>
               <Todo to={t.to} $tone={t.tone}>
@@ -530,10 +583,10 @@ function DashboardView({
             actions={
               <>
                 <Meta>부족 수량 큰 순 · 음수 먼저</Meta>
-                <LinkButton to="/admin/stock?status=LOW" size="sm" variant="ghost">
+                <MoreLink to="/admin/stock?status=LOW" size="sm" variant="ghost">
                   부족·음수 전체
                   <Icon name="chevronRight" size={16} />
-                </LinkButton>
+                </MoreLink>
               </>
             }
           />
@@ -559,10 +612,10 @@ function DashboardView({
             id="closing-title"
             title="정비원별 최근 7일 마감"
             actions={
-              <LinkButton to="/admin/mechanics" size="sm" variant="ghost">
+              <MoreLink to="/admin/mechanics" size="sm" variant="ghost">
                 정비원별 현황
                 <Icon name="chevronRight" size={16} />
-              </LinkButton>
+              </MoreLink>
             }
           />
           <CardBody>
@@ -570,6 +623,6 @@ function DashboardView({
           </CardBody>
         </Card>
       </Stack>
-    </>
+    </Page>
   );
 }
