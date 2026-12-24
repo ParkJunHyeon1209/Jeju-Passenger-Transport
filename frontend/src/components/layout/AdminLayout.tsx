@@ -776,6 +776,22 @@ function FullLayout() {
     navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
   }, [activeKey])
 
+  // 직접 펼친 목록이 메뉴 아래로 넘치면, 목록 끝까지 보이게 메뉴를 내림. 목록이 메뉴보다 길면 메뉴 이름이 맨 위에 오는 데까지만
+  const justOpened = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const nav = navRef.current
+    const group = justOpened.current
+    justOpened.current = null
+    if (!nav || !group) return
+    const n = nav.getBoundingClientRect()
+    const g = group.getBoundingClientRect()
+    const above = g.top - n.top
+    const delta = above < 0 ? above : Math.max(0, Math.min(above, g.bottom - n.bottom))
+    if (delta === 0) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    nav.scrollBy({ top: delta, behavior: reduced ? 'auto' : 'smooth' })
+  }, [openGroups])
+
   /** 접은 메뉴에서 옆에 뜬 목록 */
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null)
   const flyoutTimer = useRef<number | undefined>(undefined)
@@ -867,7 +883,11 @@ function FullLayout() {
                     type="button"
                     className={[active && 'active', open && 'is-open'].filter(Boolean).join(' ') || undefined}
                     aria-expanded={open || (collapsed && flyout?.group === m.to)}
-                    onClick={(e) => (collapsed ? goToFirstTab(m)(e) : setGroupOpen(m.to, !open))}
+                    onClick={(e) => {
+                      if (collapsed) return goToFirstTab(m)(e)
+                      justOpened.current = open ? null : e.currentTarget.parentElement
+                      setGroupOpen(m.to, !open)
+                    }}
                   >
                     <Icon name={m.icon} size={19} />
                     <span className="label">{m.label}</span>
