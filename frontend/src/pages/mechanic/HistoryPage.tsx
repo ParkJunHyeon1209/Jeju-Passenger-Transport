@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useMyDocumentQuery, useMyDocumentsQuery } from '@/api/queries'
 import { DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { MAPPING_METHOD_LABEL, type DocumentSummary } from '@/types/domain'
@@ -151,11 +152,15 @@ export function HistoryPage() {
         ) : !data?.length ? (
           <EmptyState icon="list">등록한 문서가 없습니다.</EmptyState>
         ) : (
-          <ul>
-            {data.map((doc) => (
-              <HistoryRow key={doc.id} doc={doc} />
-            ))}
-          </ul>
+          <Paginated items={data}>
+            {(docs) => (
+              <ul>
+                {docs.map((doc) => (
+                  <HistoryRow key={doc.id} doc={doc} />
+                ))}
+              </ul>
+            )}
+          </Paginated>
         )}
       </Panel>
     </Stack>

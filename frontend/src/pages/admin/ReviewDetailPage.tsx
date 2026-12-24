@@ -35,6 +35,7 @@ import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
+import { Paginated } from "@/components/ui/Pagination";
 import { Table, TableWrap } from "@/components/ui/Table";
 import {
   ErrorState,
@@ -3010,30 +3011,34 @@ export function ReviewDetailPage() {
         ) : audit.error ? (
           <p>{errorMessage(audit.error)}</p>
         ) : audit.data.length > 0 ? (
-          <AuditList>
-            {audit.data.map((log) => (
-              <li key={log.id}>
-                <div className="line">
-                  <time dateTime={log.at}>{formatDateTime(log.at)}</time>
-                  <span>{log.user?.name ?? "시스템"}</span>
-                  <b>{log.actionLabel}</b>
-                  {log.targetLabel && (
-                    <span className="target" title={log.targetLabel}>
-                      · {log.targetLabel}
-                    </span>
-                  )}
-                </div>
-                {log.before != null && log.after != null && (
-                  <small className="detail">
-                    {log.before} → {log.after}
-                  </small>
-                )}
-                {log.reason && (
-                  <small className="detail">사유: {log.reason}</small>
-                )}
-              </li>
-            ))}
-          </AuditList>
+          <Paginated items={audit.data}>
+            {(logs) => (
+              <AuditList>
+                {logs.map((log) => (
+                  <li key={log.id}>
+                    <div className="line">
+                      <time dateTime={log.at}>{formatDateTime(log.at)}</time>
+                      <span>{log.user?.name ?? "시스템"}</span>
+                      <b>{log.actionLabel}</b>
+                      {log.targetLabel && (
+                        <span className="target" title={log.targetLabel}>
+                          · {log.targetLabel}
+                        </span>
+                      )}
+                    </div>
+                    {log.before != null && log.after != null && (
+                      <small className="detail">
+                        {log.before} → {log.after}
+                      </small>
+                    )}
+                    {log.reason && (
+                      <small className="detail">사유: {log.reason}</small>
+                    )}
+                  </li>
+                ))}
+              </AuditList>
+            )}
+          </Paginated>
         ) : (
           <p>아직 수정한 기록이 없습니다.</p>
         )}

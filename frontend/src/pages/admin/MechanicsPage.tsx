@@ -8,6 +8,7 @@ import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -177,76 +178,80 @@ function ClosingTab() {
               title="정비원별 마감 요약 · 최근 7일"
             />
             <CardBody>
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">정비원별 마감 요약</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">정비원</th>
-                      <th scope="col" className="col-wide">근무조</th>
-                      <th scope="col" className="num">
-                        등록 완료
-                      </th>
-                      <th scope="col" className="num">
-                        사용 없음
-                      </th>
-                      <th scope="col" className="num">
-                        관리팀 처리
-                      </th>
-                      <th scope="col" className="num">
-                        휴무
-                      </th>
-                      <th scope="col" className="num">
-                        미확인
-                      </th>
-                      <th scope="col" className="num">
-                        마감률
-                      </th>
-                      <th scope="col" className="num">
-                        출고 등록
-                      </th>
-                      <th scope="col" className="col-wide" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.map((row) => {
-                      const s = summarize(row)
-                      return (
-                        <tr key={row.mechanicId}>
-                          <th scope="row" style={{ textAlign: 'left' }}>
-                            {row.mechanic}
-                            <span className="narrow-sub">
-                              {SHIFT_LABEL[row.shiftType]} · <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
-                            </span>
+              <Paginated items={data}>
+                {(rows) => (
+                  <TableWrap>
+                    <Table>
+                      <caption className="sr-only">정비원별 마감 요약</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">정비원</th>
+                          <th scope="col" className="col-wide">근무조</th>
+                          <th scope="col" className="num">
+                            등록 완료
                           </th>
-                          <td className="col-wide">{SHIFT_LABEL[row.shiftType]}</td>
-                          <td className="num">{s.done}</td>
-                          <td className="num">{s.noUse}</td>
-                          <td className="num">{s.admin}</td>
-                          <td className="num muted">{s.dayOff}</td>
-                          <td className="num">
-                            {s.missing > 0 ? (
-                              <Count $tone="danger">{s.missing}</Count>
-                            ) : (
-                              <span className="muted">0</span>
-                            )}
-                          </td>
-                          <td className="num">
-                            <Rate $value={s.rate}>
-                              <i aria-hidden />
-                              <b>{s.rate}%</b>
-                            </Rate>
-                          </td>
-                          <td className="num">{formatNumber(s.out)}건</td>
-                          <td className="num col-wide">
-                            <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
-                          </td>
+                          <th scope="col" className="num">
+                            사용 없음
+                          </th>
+                          <th scope="col" className="num">
+                            관리팀 처리
+                          </th>
+                          <th scope="col" className="num">
+                            휴무
+                          </th>
+                          <th scope="col" className="num">
+                            미확인
+                          </th>
+                          <th scope="col" className="num">
+                            마감률
+                          </th>
+                          <th scope="col" className="num">
+                            출고 등록
+                          </th>
+                          <th scope="col" className="col-wide" />
                         </tr>
-                      )
-                    })}
-                  </tbody>
-                </Table>
-              </TableWrap>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => {
+                          const s = summarize(row)
+                          return (
+                            <tr key={row.mechanicId}>
+                              <th scope="row" style={{ textAlign: 'left' }}>
+                                {row.mechanic}
+                                <span className="narrow-sub">
+                                  {SHIFT_LABEL[row.shiftType]} · <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
+                                </span>
+                              </th>
+                              <td className="col-wide">{SHIFT_LABEL[row.shiftType]}</td>
+                              <td className="num">{s.done}</td>
+                              <td className="num">{s.noUse}</td>
+                              <td className="num">{s.admin}</td>
+                              <td className="num muted">{s.dayOff}</td>
+                              <td className="num">
+                                {s.missing > 0 ? (
+                                  <Count $tone="danger">{s.missing}</Count>
+                                ) : (
+                                  <span className="muted">0</span>
+                                )}
+                              </td>
+                              <td className="num">
+                                <Rate $value={s.rate}>
+                                  <i aria-hidden />
+                                  <b>{s.rate}%</b>
+                                </Rate>
+                              </td>
+                              <td className="num">{formatNumber(s.out)}건</td>
+                              <td className="num col-wide">
+                                <NameLink to={recordsLink(row.mechanicId)}>기록 보기</NameLink>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             </CardBody>
           </Card>
 
@@ -343,77 +348,81 @@ function MechanicList({ period, today, onChange }: DocumentsTabProps) {
           ) : error || !data ? (
             <ErrorState error={error} onRetry={refetch} />
           ) : (
-            <TableWrap>
-              <Table>
-                <caption className="sr-only">정비원 목록</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">정비원</th>
-                    <th scope="col" className="col-wide">근무조</th>
-                    <th scope="col" className="num">
-                      등록 문서
-                    </th>
-                    <th scope="col" className="num col-wide">
-                      입고
-                    </th>
-                    <th scope="col" className="num col-wide">
-                      출고
-                    </th>
-                    <th scope="col" className="num">
-                      정비원 확인 대기
-                    </th>
-                    <th scope="col" className="num">
-                      관리팀 검토 대기
-                    </th>
-                    <th scope="col" className="num">
-                      취소
-                    </th>
-                    <th scope="col">최근 등록</th>
-                    <th scope="col" className="col-wide" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {mechanics.map((m) => {
-                    const c = countDocs(data.filter((d) => d.registeredBy === m.name))
-                    return (
-                      <ClickableRow
-                        key={m.id}
-                        tabIndex={0}
-                        onClick={() => open(m.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') open(m.id)
-                        }}
-                      >
-                        <td>
-                          <b>{m.name}</b>
-                          {m.shiftType && <span className="narrow-sub">{SHIFT_LABEL[m.shiftType]}</span>}
-                        </td>
-                        <td className="col-wide">{m.shiftType ? SHIFT_LABEL[m.shiftType] : '-'}</td>
-                        <td className="num">
-                          <b>{c.total}건</b>
-                          <span className="narrow-sub">
-                            입고 {c.in} · 출고 {c.out}
-                          </span>
-                        </td>
-                        <td className="num col-wide">{c.in}</td>
-                        <td className="num col-wide">{c.out}</td>
-                        <td className="num">
-                          {c.mechanicPending > 0 ? <Count $tone="warning">{c.mechanicPending}</Count> : <span className="muted">0</span>}
-                        </td>
-                        <td className="num">
-                          {c.reviewPending > 0 ? <Count $tone="info">{c.reviewPending}</Count> : <span className="muted">0</span>}
-                        </td>
-                        <td className="num muted">{c.canceled}</td>
-                        <td className="muted nowrap">{c.last ? formatDateTime(c.last) : '-'}</td>
-                        <td className="num col-wide">
-                          <Icon name="chevronRight" size={16} />
-                        </td>
-                      </ClickableRow>
-                    )
-                  })}
-                </tbody>
-              </Table>
-            </TableWrap>
+            <Paginated items={mechanics}>
+              {(rows) => (
+                <TableWrap>
+                  <Table>
+                    <caption className="sr-only">정비원 목록</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">정비원</th>
+                        <th scope="col" className="col-wide">근무조</th>
+                        <th scope="col" className="num">
+                          등록 문서
+                        </th>
+                        <th scope="col" className="num col-wide">
+                          입고
+                        </th>
+                        <th scope="col" className="num col-wide">
+                          출고
+                        </th>
+                        <th scope="col" className="num">
+                          정비원 확인 대기
+                        </th>
+                        <th scope="col" className="num">
+                          관리팀 검토 대기
+                        </th>
+                        <th scope="col" className="num">
+                          취소
+                        </th>
+                        <th scope="col">최근 등록</th>
+                        <th scope="col" className="col-wide" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((m) => {
+                        const c = countDocs(data.filter((d) => d.registeredBy === m.name))
+                        return (
+                          <ClickableRow
+                            key={m.id}
+                            tabIndex={0}
+                            onClick={() => open(m.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') open(m.id)
+                            }}
+                          >
+                            <td>
+                              <b>{m.name}</b>
+                              {m.shiftType && <span className="narrow-sub">{SHIFT_LABEL[m.shiftType]}</span>}
+                            </td>
+                            <td className="col-wide">{m.shiftType ? SHIFT_LABEL[m.shiftType] : '-'}</td>
+                            <td className="num">
+                              <b>{c.total}건</b>
+                              <span className="narrow-sub">
+                                입고 {c.in} · 출고 {c.out}
+                              </span>
+                            </td>
+                            <td className="num col-wide">{c.in}</td>
+                            <td className="num col-wide">{c.out}</td>
+                            <td className="num">
+                              {c.mechanicPending > 0 ? <Count $tone="warning">{c.mechanicPending}</Count> : <span className="muted">0</span>}
+                            </td>
+                            <td className="num">
+                              {c.reviewPending > 0 ? <Count $tone="info">{c.reviewPending}</Count> : <span className="muted">0</span>}
+                            </td>
+                            <td className="num muted">{c.canceled}</td>
+                            <td className="muted nowrap">{c.last ? formatDateTime(c.last) : '-'}</td>
+                            <td className="num col-wide">
+                              <Icon name="chevronRight" size={16} />
+                            </td>
+                          </ClickableRow>
+                        )
+                      })}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              )}
+            </Paginated>
           )}
         </CardBody>
       </Card>
@@ -495,57 +504,61 @@ function MechanicRecords({ mechanicId, direction, period, today, onChange }: Doc
               {data.length === 0 ? (
                 <EmptyState icon="file">기간 안에 등록한 문서가 없습니다.</EmptyState>
               ) : (
-                <TableWrap>
-                  <Table>
-                    <caption className="sr-only">{mechanic?.name} 정비원이 등록한 문서</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">등록 일시</th>
-                        <th scope="col">문서번호</th>
-                        <th scope="col">구분</th>
-                        <th scope="col" className="col-wide">서류</th>
-                        <th scope="col">거래처 / 차량</th>
-                        <th scope="col" className="num col-wide">
-                          품목
-                        </th>
-                        <th scope="col" className="num">
-                          입고 금액
-                        </th>
-                        <th scope="col">상태</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.map((d) => (
-                        <ClickableRow
-                          key={d.id}
-                          tabIndex={0}
-                          onClick={() => navigate(`/admin/review/${d.id}`)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') navigate(`/admin/review/${d.id}`)
-                          }}
-                        >
-                          <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
-                          <td>
-                            <span className="code">{d.docNo}</span>
-                            <span className="narrow-sub">
-                              {d.docType} · {d.itemCount}줄
-                            </span>
-                          </td>
-                          <td>
-                            <DirectionLabel direction={d.direction} />
-                          </td>
-                          <td className="col-wide">{d.docType}</td>
-                          <td>{d.direction === 'IN' ? (d.vendorName ?? '-') : (d.plateNo ?? '-')}</td>
-                          <td className="num col-wide">{d.itemCount}</td>
-                          <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
-                          <td>
-                            <DocStatusBadge status={d.status} />
-                          </td>
-                        </ClickableRow>
-                      ))}
-                    </tbody>
-                  </Table>
-                </TableWrap>
+                <Paginated items={data} resetKey={`${mechanicId}|${direction}|${period.from}|${period.to}`}>
+                  {(rows) => (
+                    <TableWrap>
+                      <Table>
+                        <caption className="sr-only">{mechanic?.name} 정비원이 등록한 문서</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">등록 일시</th>
+                            <th scope="col">문서번호</th>
+                            <th scope="col">구분</th>
+                            <th scope="col" className="col-wide">서류</th>
+                            <th scope="col">거래처 / 차량</th>
+                            <th scope="col" className="num col-wide">
+                              품목
+                            </th>
+                            <th scope="col" className="num">
+                              입고 금액
+                            </th>
+                            <th scope="col">상태</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((d) => (
+                            <ClickableRow
+                              key={d.id}
+                              tabIndex={0}
+                              onClick={() => navigate(`/admin/review/${d.id}`)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') navigate(`/admin/review/${d.id}`)
+                              }}
+                            >
+                              <td className="muted nowrap">{formatDateTime(d.registeredAt)}</td>
+                              <td>
+                                <span className="code">{d.docNo}</span>
+                                <span className="narrow-sub">
+                                  {d.docType} · {d.itemCount}줄
+                                </span>
+                              </td>
+                              <td>
+                                <DirectionLabel direction={d.direction} />
+                              </td>
+                              <td className="col-wide">{d.docType}</td>
+                              <td>{d.direction === 'IN' ? (d.vendorName ?? '-') : (d.plateNo ?? '-')}</td>
+                              <td className="num col-wide">{d.itemCount}</td>
+                              <td className="num">{d.direction === 'IN' ? formatWon(d.amount) : '-'}</td>
+                              <td>
+                                <DocStatusBadge status={d.status} />
+                              </td>
+                            </ClickableRow>
+                          ))}
+                        </tbody>
+                      </Table>
+                    </TableWrap>
+                  )}
+                </Paginated>
               )}
             </>
           )}

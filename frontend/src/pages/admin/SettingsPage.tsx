@@ -7,6 +7,7 @@ import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from
 import { Badge } from '@/components/ui/Badge'
 import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Paginated } from '@/components/ui/Pagination'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -96,47 +97,51 @@ function UsersCard() {
         ) : users.error ? (
           <ErrorState error={users.error} onRetry={() => users.refetch()} />
         ) : (
-          <TableWrap>
-            <Table>
-              <caption className="sr-only">사용자</caption>
-              <thead>
-                <tr>
-                  <th scope="col">이름</th>
-                  <th scope="col">역할</th>
-                  <th scope="col">계정 상태</th>
-                  <th scope="col">
-                    <span className="sr-only">계정 관리</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.data.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <b>{u.name}</b>
-                      <div className="muted">{u.email}</div>
-                    </td>
-                    <td>
-                      {u.role === 'SERVER_ADMIN' ? (
-                        <Badge tone="warning" icon="settings">
-                          {ROLE_LABEL[u.role]}
-                        </Badge>
-                      ) : (
-                        ROLE_LABEL[u.role]
-                      )}
-                      {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
-                    </td>
-                    <td>
-                      <AccountStatus user={u} />
-                    </td>
-                    <td>
-                      <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </TableWrap>
+          <Paginated items={users.data}>
+            {(rows) => (
+              <TableWrap>
+                <Table>
+                  <caption className="sr-only">사용자</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">이름</th>
+                      <th scope="col">역할</th>
+                      <th scope="col">계정 상태</th>
+                      <th scope="col">
+                        <span className="sr-only">계정 관리</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <b>{u.name}</b>
+                          <div className="muted">{u.email}</div>
+                        </td>
+                        <td>
+                          {u.role === 'SERVER_ADMIN' ? (
+                            <Badge tone="warning" icon="settings">
+                              {ROLE_LABEL[u.role]}
+                            </Badge>
+                          ) : (
+                            ROLE_LABEL[u.role]
+                          )}
+                          {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
+                        </td>
+                        <td>
+                          <AccountStatus user={u} />
+                        </td>
+                        <td>
+                          <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            )}
+          </Paginated>
         )}
       </CardBody>
       {adding && <UserFormDialog onClose={() => setAdding(false)} />}

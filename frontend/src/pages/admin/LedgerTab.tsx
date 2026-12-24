@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Segmented } from "@/components/ui/Segmented";
+import { Paginated } from "@/components/ui/Pagination";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
 import { Table, TableWrap } from "@/components/ui/Table";
 import { formatNumber, formatWon } from "@/lib/format";
@@ -520,40 +521,44 @@ function AdjustmentsCard({ adjustments }: { adjustments: SettlementAdjustment[] 
         description="서버 관리자가 재고 현황에서 고친 기록입니다. 위 대장의 조정 칸에 들어 있습니다."
       />
       <CardBody>
-        <TableWrap>
-          <Table>
-            <caption className="sr-only">재고 조정 내역</caption>
-            <thead>
-              <tr>
-                <th scope="col">조정일</th>
-                <th scope="col">품명</th>
-                <th scope="col" className="num">
-                  조정 수량
-                </th>
-                <th scope="col">사유</th>
-                <th scope="col">고친 사람</th>
-              </tr>
-            </thead>
-            <tbody>
-              {adjustments.map((a) => (
-                <tr key={a.id}>
-                  <td style={{ whiteSpace: "nowrap" }}>{a.day}</td>
-                  <td>
-                    <b>{a.partName}</b>
-                    <div className="muted">{a.partCode}</div>
-                  </td>
-                  <td className="num">
-                    <AdjustQty value={a.quantity} />
-                  </td>
-                  <td>{a.reason}</td>
-                  <td className="muted" style={{ whiteSpace: "nowrap" }}>
-                    {a.adjustedBy}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </TableWrap>
+        <Paginated items={adjustments}>
+          {(rows) => (
+            <TableWrap>
+              <Table>
+                <caption className="sr-only">재고 조정 내역</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">조정일</th>
+                    <th scope="col">품명</th>
+                    <th scope="col" className="num">
+                      조정 수량
+                    </th>
+                    <th scope="col">사유</th>
+                    <th scope="col">고친 사람</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((a) => (
+                    <tr key={a.id}>
+                      <td style={{ whiteSpace: "nowrap" }}>{a.day}</td>
+                      <td>
+                        <b>{a.partName}</b>
+                        <div className="muted">{a.partCode}</div>
+                      </td>
+                      <td className="num">
+                        <AdjustQty value={a.quantity} />
+                      </td>
+                      <td>{a.reason}</td>
+                      <td className="muted" style={{ whiteSpace: "nowrap" }}>
+                        {a.adjustedBy}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </TableWrap>
+          )}
+        </Paginated>
       </CardBody>
     </Card>
   );
@@ -724,79 +729,83 @@ export function LedgerTab({
               </CardBody>
             </Card>
           ) : (
-            <Scroll tabIndex={0}>
-              <Grid
-                $columns={columns}
-                role="table"
-                aria-label={`입출고 대장 ${periodLabel} ${LEDGER_VIEW_LABEL[view]}`}
-                aria-rowcount={rows.length + groups.length + 2}
-              >
-                <div className="row head" role="row">
-                  {columns.map((c) => (
-                    <Cell
-                      key={c.key}
-                      role="columnheader"
-                      className={cellClass(c)}
-                      title={c.hint}
-                    >
-                      {c.label}
-                    </Cell>
-                  ))}
-                </div>
-                {groups.map((g) => {
-                  const cells: Record<string, ReactNode> = {
-                    day: "부품 합계",
-                    name: (
-                      <>
-                        <span>{g.name}</span>
-                        <small className="code">{g.codes || "표준코드 없음"}</small>
-                      </>
-                    ),
-                    ...totalCells(g.total),
-                  };
-                  return (
-                    <Fragment key={g.key}>
-                      <div className="row group" role="row">
-                        {columns.map((c) => (
-                          <Cell
-                            key={c.key}
-                            role="cell"
-                            className={cellClass(c)}
-                          >
-                            {cells[c.key]}
-                          </Cell>
-                        ))}
-                      </div>
-                      {g.rows.map((r) => (
-                        <div key={r.key} className="row body" role="row">
-                          {columns.map((c) => (
-                            <Cell
-                              key={c.key}
-                              role="cell"
-                              className={cellClass(c)}
-                              title={c.cellTitle?.(r)}
-                            >
-                              {c.cell(r)}
-                            </Cell>
-                          ))}
-                        </div>
+            <Paginated items={groups.flatMap((g) => g.rows)} resetKey={`${periodLabel}|${query}|${stockOnly}`}>
+              {(pageRows) => (
+                <Scroll tabIndex={0}>
+                  <Grid
+                    $columns={columns}
+                    role="table"
+                    aria-label={`입출고 대장 ${periodLabel} ${LEDGER_VIEW_LABEL[view]}`}
+                    aria-rowcount={rows.length + groups.length + 2}
+                  >
+                    <div className="row head" role="row">
+                      {columns.map((c) => (
+                        <Cell
+                          key={c.key}
+                          role="columnheader"
+                          className={cellClass(c)}
+                          title={c.hint}
+                        >
+                          {c.label}
+                        </Cell>
                       ))}
-                    </Fragment>
-                  );
-                })}
-                <div className="row foot" role="row">
-                  {columns.map((c) => (
-                    <Cell
-                      key={c.key}
-                      role="cell"
-                      className={cellClass(c)}
-                    >
-                      {footer[c.key]}
-                    </Cell>
-                  ))}
-                </div>
-              </Grid>
-            </Scroll>
+                    </div>
+                    {visibleLedgerGroups(ledger.rows, pageRows).map((g) => {
+                      const cells: Record<string, ReactNode> = {
+                        day: "부품 합계",
+                        name: (
+                          <>
+                            <span>{g.name}</span>
+                            <small className="code">{g.codes || "표준코드 없음"}</small>
+                          </>
+                        ),
+                        ...totalCells(g.total),
+                      };
+                      return (
+                        <Fragment key={g.key}>
+                          <div className="row group" role="row">
+                            {columns.map((c) => (
+                              <Cell
+                                key={c.key}
+                                role="cell"
+                                className={cellClass(c)}
+                              >
+                                {cells[c.key]}
+                              </Cell>
+                            ))}
+                          </div>
+                          {g.rows.map((r) => (
+                            <div key={r.key} className="row body" role="row">
+                              {columns.map((c) => (
+                                <Cell
+                                  key={c.key}
+                                  role="cell"
+                                  className={cellClass(c)}
+                                  title={c.cellTitle?.(r)}
+                                >
+                                  {c.cell(r)}
+                                </Cell>
+                              ))}
+                            </div>
+                          ))}
+                        </Fragment>
+                      );
+                    })}
+                    <div className="row foot" role="row">
+                      {columns.map((c) => (
+                        <Cell
+                          key={c.key}
+                          role="cell"
+                          className={cellClass(c)}
+                        >
+                          {footer[c.key]}
+                        </Cell>
+                      ))}
+                    </div>
+                  </Grid>
+                </Scroll>
+              )}
+            </Paginated>
           )}
         </div>
       )}

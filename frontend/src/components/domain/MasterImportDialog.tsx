@@ -5,6 +5,7 @@ import { downloadMasterCsv, MASTER_CSV_COLUMNS, useMasterImportMutation } from '
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { Paginated } from '@/components/ui/Pagination'
 import { errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
@@ -189,43 +190,47 @@ export function MasterImportDialog({ type, onClose }: Props) {
             <Notice $tone="info">바뀌는 내용이 없습니다. 모든 줄이 지금 등록된 것과 같습니다.</Notice>
           ) : null}
           {shownRows.length > 0 && (
-            <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
-              <Table>
-                <caption className="sr-only">가져오기 미리보기</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className="num">
-                      줄
-                    </th>
-                    <th scope="col">{MASTER_CSV_COLUMNS[type][0]}</th>
-                    <th scope="col">결과</th>
-                    <th scope="col">내용</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownRows.map((r) => (
-                    <tr key={r.lineNo}>
-                      <td className="num muted">{r.lineNo}</td>
-                      <td>{r.name ?? '-'}</td>
-                      <td>
-                        <Badge tone={ACTION[r.action].tone}>{ACTION[r.action].label}</Badge>
-                      </td>
-                      <td>
-                        {r.error ? (
-                          r.error
-                        ) : (
-                          <Changes>
-                            {r.changes.map((c) => (
-                              <li key={c}>{c}</li>
-                            ))}
-                          </Changes>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            </TableWrap>
+            <Paginated items={shownRows} resetKey={preview.fileName}>
+              {(rows) => (
+                <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
+                  <Table>
+                    <caption className="sr-only">가져오기 미리보기</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" className="num">
+                          줄
+                        </th>
+                        <th scope="col">{MASTER_CSV_COLUMNS[type][0]}</th>
+                        <th scope="col">결과</th>
+                        <th scope="col">내용</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => (
+                        <tr key={r.lineNo}>
+                          <td className="num muted">{r.lineNo}</td>
+                          <td>{r.name ?? '-'}</td>
+                          <td>
+                            <Badge tone={ACTION[r.action].tone}>{ACTION[r.action].label}</Badge>
+                          </td>
+                          <td>
+                            {r.error ? (
+                              r.error
+                            ) : (
+                              <Changes>
+                                {r.changes.map((c) => (
+                                  <li key={c}>{c}</li>
+                                ))}
+                              </Changes>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              )}
+            </Paginated>
           )}
           {preview.same > 0 && <p style={{ marginTop: 8 }}>바뀌지 않는 {preview.same}줄은 목록에서 뺐습니다.</p>}
         </Section>

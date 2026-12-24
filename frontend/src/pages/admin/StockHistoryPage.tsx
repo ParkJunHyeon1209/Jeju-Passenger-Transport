@@ -6,17 +6,17 @@ import { AdjustQty } from '@/components/domain/Move'
 import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { StockAdjustDialog } from '@/components/domain/StockAdjustDialog'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
-import { Button, EditButton } from '@/components/ui/Button'
+import { EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
+import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { PAGE_SIZE } from '@/lib/pagination'
 import { monthsAgo } from '@/lib/period'
 import { usePageTab } from '@/hooks/usePageTab'
 import { useAuthStore } from '@/stores/useAuthStore'
-
-const PAGE_SIZE = 50
 
 const Back = styled(Link)`
   display: inline-flex;
@@ -102,13 +102,9 @@ const Neg = styled.span`
   font-weight: 700;
 `
 
-const Pager = styled.nav`
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-  ${({ theme }) => theme.typography.body}
+const Count = styled.p`
+  margin: 0 0 8px;
+  ${({ theme }) => theme.typography.bodySub}
   color: ${({ theme }) => theme.colors.textBody};
 `
 
@@ -116,7 +112,7 @@ const num = (n: number) => (n < 0 ? <Neg>{formatNumber(n)}</Neg> : formatNumber(
 
 /**
  * 품목 하나의 입출고 내역(재고 현황에서 품목을 눌러 들어옴).
- * 기록이 계속 쌓이므로 기간으로 거르고 서버에서 50건씩 나눠 받음. 기간·페이지는 주소에 남겨 새로고침·공유해도 유지.
+ * 기록이 계속 쌓이므로 기간으로 거르고 서버에서 20건씩 나눠 받음. 기간·페이지는 주소에 남겨 새로고침·공유해도 유지.
  */
 export function StockHistoryPage() {
   const partId = Number(useParams().partId)
@@ -153,9 +149,6 @@ export function StockHistoryPage() {
 
   const name = stock?.partName ?? data?.name
   usePageTab({ title: name && `${name} 입출고` })
-  const lastPage = data ? Math.max(0, Math.ceil(data.totalCount / data.size) - 1) : 0
-  const first = data && data.totalCount > 0 ? data.page * data.size + 1 : 0
-  const last = data ? Math.min(data.totalCount, (data.page + 1) * data.size) : 0
 
   return (
     <>
@@ -268,110 +261,99 @@ export function StockHistoryPage() {
                 <EmptyState>이 기간에 입출고가 없습니다.</EmptyState>
               ) : (
                 <>
-                  <TableWrap>
-                    <Table>
-                      <caption className="sr-only">
-                        {name} 입출고 내역 {from} ~ {to}
-                      </caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">반영 일시</th>
-                          <th scope="col">구분</th>
-                          <th scope="col">문서번호</th>
-                          <th scope="col">거래처 / 차량</th>
-                          <th scope="col" className="col-wide">서류 일자</th>
-                          <th scope="col" className="num">
-                            수량
-                          </th>
-                          <th scope="col" className="num" title="서류에 적힌 단가 그대로. 아래 총액은 부가세 포함">
-                            단가
-                          </th>
-                          <th scope="col" className="num">
-                            재고
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.movements.map((m, i) => {
-                          if (m.direction === null)
+                  <Count aria-live="polite">총 {formatNumber(data.totalCount)}건</Count>
+                  <PagedArea page={data.page} total={data.totalCount} size={data.size} onChange={setPage}>
+                    <TableWrap>
+                      <Table>
+                        <caption className="sr-only">
+                          {name} 입출고 내역 {from} ~ {to}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">반영 일시</th>
+                            <th scope="col">구분</th>
+                            <th scope="col">문서번호</th>
+                            <th scope="col">거래처 / 차량</th>
+                            <th scope="col" className="col-wide">서류 일자</th>
+                            <th scope="col" className="num">
+                              수량
+                            </th>
+                            <th scope="col" className="num" title="서류에 적힌 단가 그대로. 아래 총액은 부가세 포함">
+                              단가
+                            </th>
+                            <th scope="col" className="num">
+                              재고
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.movements.map((m, i) => {
+                            if (m.direction === null)
+                              return (
+                                <tr key={`adjust-${m.approvedAt}-${i}`}>
+                                  <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
+                                  <td>조정</td>
+                                  <td colSpan={2}>
+                                    {m.reason} <span className="muted">· {m.adjustedBy}</span>
+                                  </td>
+                                  <td className="col-wide" />
+                                  <td className="num">
+                                    <AdjustQty value={m.quantity} />
+                                  </td>
+                                  <td className="num">-</td>
+                                  <td className="num">
+                                    <b>{num(m.balance)}</b>
+                                  </td>
+                                </tr>
+                              )
+                            const isIn = m.direction === 'IN'
+                            const open = () => navigate(`/admin/review/${m.documentId}`)
                             return (
-                              <tr key={`adjust-${m.approvedAt}-${i}`}>
+                              <ClickableRow
+                                key={`${m.documentId}-${i}`}
+                                tabIndex={0}
+                                onClick={open}
+                                onKeyDown={(e) => e.key === 'Enter' && open()}
+                              >
                                 <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
-                                <td>조정</td>
-                                <td colSpan={2}>
-                                  {m.reason} <span className="muted">· {m.adjustedBy}</span>
+                                <td>
+                                  <DirectionLabel direction={m.direction} />
                                 </td>
-                                <td className="col-wide" />
+                                <td>
+                                  <span className="code">{m.docNo}</span>
+                                  {m.docDate && <span className="narrow-sub">서류 {m.docDate}</span>}
+                                </td>
+                                <td>{(isIn ? m.vendorName : m.plateNo) ?? '-'}</td>
+                                <td className="muted col-wide">{m.docDate ?? '-'}</td>
                                 <td className="num">
-                                  <AdjustQty value={m.quantity} />
+                                  <Qty $in={isIn}>
+                                    {isIn ? '+' : '−'}
+                                    {formatNumber(m.quantity)}
+                                  </Qty>
                                 </td>
-                                <td className="num">-</td>
+                                <td className="num">
+                                  {m.unitPrice != null ? (
+                                    <>
+                                      <b>{formatWon(m.unitPrice)}</b>
+                                      <PriceSub>
+                                        <span>{m.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
+                                        {m.amount != null && <span>총액 {formatWon(m.amount)}</span>}
+                                      </PriceSub>
+                                    </>
+                                  ) : (
+                                    '-'
+                                  )}
+                                </td>
                                 <td className="num">
                                   <b>{num(m.balance)}</b>
                                 </td>
-                              </tr>
+                              </ClickableRow>
                             )
-                          const isIn = m.direction === 'IN'
-                          const open = () => navigate(`/admin/review/${m.documentId}`)
-                          return (
-                            <ClickableRow
-                              key={`${m.documentId}-${i}`}
-                              tabIndex={0}
-                              onClick={open}
-                              onKeyDown={(e) => e.key === 'Enter' && open()}
-                            >
-                              <td className="muted nowrap">{formatDateTime(m.approvedAt)}</td>
-                              <td>
-                                <DirectionLabel direction={m.direction} />
-                              </td>
-                              <td>
-                                <span className="code">{m.docNo}</span>
-                                {m.docDate && <span className="narrow-sub">서류 {m.docDate}</span>}
-                              </td>
-                              <td>{(isIn ? m.vendorName : m.plateNo) ?? '-'}</td>
-                              <td className="muted col-wide">{m.docDate ?? '-'}</td>
-                              <td className="num">
-                                <Qty $in={isIn}>
-                                  {isIn ? '+' : '−'}
-                                  {formatNumber(m.quantity)}
-                                </Qty>
-                              </td>
-                              <td className="num">
-                                {m.unitPrice != null ? (
-                                  <>
-                                    <b>{formatWon(m.unitPrice)}</b>
-                                    <PriceSub>
-                                      <span>{m.vatIncluded ? '부가세 포함' : '부가세 별도'}</span>
-                                      {m.amount != null && <span>총액 {formatWon(m.amount)}</span>}
-                                    </PriceSub>
-                                  </>
-                                ) : (
-                                  '-'
-                                )}
-                              </td>
-                              <td className="num">
-                                <b>{num(m.balance)}</b>
-                              </td>
-                            </ClickableRow>
-                          )
-                        })}
-                      </tbody>
-                    </Table>
-                  </TableWrap>
-                  <Pager aria-label="페이지">
-                    <span>
-                      {formatNumber(data.totalCount)}건 중 {formatNumber(first)}–{formatNumber(last)}
-                    </span>
-                    <Button size="sm" variant="ghost" disabled={data.page <= 0} onClick={() => setPage(data.page - 1)}>
-                      <Icon name="chevronLeft" size={16} /> 이전
-                    </Button>
-                    <span>
-                      {data.page + 1} / {lastPage + 1}
-                    </span>
-                    <Button size="sm" variant="ghost" disabled={data.page >= lastPage} onClick={() => setPage(data.page + 1)}>
-                      다음 <Icon name="chevronRight" size={16} />
-                    </Button>
-                  </Pager>
+                          })}
+                        </tbody>
+                      </Table>
+                    </TableWrap>
+                  </PagedArea>
                 </>
               )}
             </>

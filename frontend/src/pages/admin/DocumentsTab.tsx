@@ -6,6 +6,7 @@ import { Link } from 'react-router'
 import { Card, CardBody } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Segmented } from '@/components/ui/Segmented'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
 import {
@@ -255,101 +256,105 @@ export function DocumentsTab({ documents, periodLabel, filter, onFilterChange }:
         <span className="count">{formatNumber(rows.length)}건</span>
       </Filters>
 
-      <Scroll>
-        <Grid role="table" aria-label={`${periodLabel} 증빙 문서`}>
-          <div className="row head" role="row">
-            <div role="columnheader" title="누르면 원본 서류가 열립니다">
-              문서번호
-            </div>
-            <div role="columnheader" className="roomy-only">
-              일자
-            </div>
-            <div role="columnheader" className="center roomy-only">
-              구분
-            </div>
-            <div role="columnheader">
-              거래처<span className="narrow-only">&nbsp;/ 차량번호</span>
-            </div>
-            <div role="columnheader" className="wide-only">
-              차량번호
-            </div>
-            <div role="columnheader" className="right wide-only" title="부가세 별도 금액">
-              공급가액
-            </div>
-            <div role="columnheader" className="right wide-only">
-              부가세
-            </div>
-            <div role="columnheader" className="right" title="부가세 포함 총액">
-              입고 금액
-            </div>
-          </div>
-
-          {rows.length === 0 ? (
-            <div className="row" role="row">
-              <div role="cell" style={{ gridColumn: '1 / -1', justifyContent: 'center', padding: 32 }}>
-                찾는 문서가 없습니다.
+      <Paginated items={rows} resetKey={`${periodLabel}|${kind}|${query}`}>
+        {(pageRows) => (
+          <Scroll>
+            <Grid role="table" aria-label={`${periodLabel} 증빙 문서`}>
+              <div className="row head" role="row">
+                <div role="columnheader" title="누르면 원본 서류가 열립니다">
+                  문서번호
+                </div>
+                <div role="columnheader" className="roomy-only">
+                  일자
+                </div>
+                <div role="columnheader" className="center roomy-only">
+                  구분
+                </div>
+                <div role="columnheader">
+                  거래처<span className="narrow-only">&nbsp;/ 차량번호</span>
+                </div>
+                <div role="columnheader" className="wide-only">
+                  차량번호
+                </div>
+                <div role="columnheader" className="right wide-only" title="부가세 별도 금액">
+                  공급가액
+                </div>
+                <div role="columnheader" className="right wide-only">
+                  부가세
+                </div>
+                <div role="columnheader" className="right" title="부가세 포함 총액">
+                  입고 금액
+                </div>
               </div>
-            </div>
-          ) : (
-            rows.map((d) => (
-              <div key={d.id} className="row body" role="row">
-                <div role="cell">
-                  <div>
-                    <Link to={`/admin/review/${d.id}`}>{d.docNo}</Link>
-                    <small className="tight-only">
-                      {d.day} {d.direction === 'IN' ? '입고' : '출고'}
-                    </small>
+
+              {rows.length === 0 ? (
+                <div className="row" role="row">
+                  <div role="cell" style={{ gridColumn: '1 / -1', justifyContent: 'center', padding: 32 }}>
+                    찾는 문서가 없습니다.
                   </div>
                 </div>
-                <div role="cell" className="roomy-only">
-                  {d.day}
-                </div>
-                <div role="cell" className="center roomy-only">
-                  {d.direction === 'IN' ? '입고' : '출고'}
-                </div>
-                <div role="cell" title={d.vendorName ?? undefined}>
-                  <span className="ellipsis">
-                    {d.vendorName}
-                    <span className="narrow-only">
-                      {d.vendorName && d.plateNo && ' / '}
+              ) : (
+                pageRows.map((d) => (
+                  <div key={d.id} className="row body" role="row">
+                    <div role="cell">
+                      <div>
+                        <Link to={`/admin/review/${d.id}`}>{d.docNo}</Link>
+                        <small className="tight-only">
+                          {d.day} {d.direction === 'IN' ? '입고' : '출고'}
+                        </small>
+                      </div>
+                    </div>
+                    <div role="cell" className="roomy-only">
+                      {d.day}
+                    </div>
+                    <div role="cell" className="center roomy-only">
+                      {d.direction === 'IN' ? '입고' : '출고'}
+                    </div>
+                    <div role="cell" title={d.vendorName ?? undefined}>
+                      <span className="ellipsis">
+                        {d.vendorName}
+                        <span className="narrow-only">
+                          {d.vendorName && d.plateNo && ' / '}
+                          {d.plateNo}
+                        </span>
+                      </span>
+                    </div>
+                    <div role="cell" className="wide-only">
                       {d.plateNo}
-                    </span>
-                  </span>
-                </div>
-                <div role="cell" className="wide-only">
-                  {d.plateNo}
+                    </div>
+                    <div role="cell" className="right wide-only">
+                      {money(d.supply)}
+                    </div>
+                    <div role="cell" className="right wide-only">
+                      {money(vatOf(d))}
+                    </div>
+                    <div role="cell" className="right amount">
+                      {money(d.amount)}
+                      <AmountParts supply={d.supply} vat={vatOf(d)} />
+                    </div>
+                  </div>
+                ))
+              )}
+
+              <div className="row foot" role="row">
+                <div role="cell" className="label">
+                  {filtered ? '찾은 결과 합계' : '합계'}
                 </div>
                 <div role="cell" className="right wide-only">
-                  {money(d.supply)}
+                  {formatNumber(sum.supply)}
                 </div>
                 <div role="cell" className="right wide-only">
-                  {money(vatOf(d))}
+                  {formatNumber(sum.vat)}
                 </div>
                 <div role="cell" className="right amount">
-                  {money(d.amount)}
-                  <AmountParts supply={d.supply} vat={vatOf(d)} />
+                  {formatNumber(sum.amount)}
+                  <AmountParts supply={sum.supply} vat={sum.vat} />
                 </div>
               </div>
-            ))
-          )}
-
-          <div className="row foot" role="row">
-            <div role="cell" className="label">
-              {filtered ? '찾은 결과 합계' : '합계'}
-            </div>
-            <div role="cell" className="right wide-only">
-              {formatNumber(sum.supply)}
-            </div>
-            <div role="cell" className="right wide-only">
-              {formatNumber(sum.vat)}
-            </div>
-            <div role="cell" className="right amount">
-              {formatNumber(sum.amount)}
-              <AmountParts supply={sum.supply} vat={sum.vat} />
-            </div>
-          </div>
-        </Grid>
-      </Scroll>
+            </Grid>
+          </Scroll>
+        )}
+      </Paginated>
     </>
   )
 }

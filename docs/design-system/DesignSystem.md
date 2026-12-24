@@ -334,6 +334,7 @@ const Title = styled.h2`
 | **카드** `Card` · `CardHeader` · `CardBody` | 관리팀 화면의 기본 구역 | `components/ui/Card.tsx` |
 | **페이지 머리** `PageHeader` | 페이지 제목 · 설명 · 행동 버튼 | `components/ui/Card.tsx` |
 | **표** `Table` · `TableWrap` · `ClickableRow` | 목록 표, 누를 수 있는 줄 | `components/ui/Table.tsx` |
+| **쪽 나누기** `Paginated` · `PagedArea` | 목록을 20건씩 나눔. 한 쪽에 다 들어가면 쪽 번호를 숨기고, 넘기면 목록 맨 위로 올라감. 받아 둔 목록은 `Paginated`, 서버가 나눠 주는 목록은 `PagedArea` | `components/ui/Pagination.tsx` |
 | **검색 · 필터 줄** `Toolbar` | 표 위 검색칸 · 필터 | `components/ui/Field.tsx` |
 
 </details>

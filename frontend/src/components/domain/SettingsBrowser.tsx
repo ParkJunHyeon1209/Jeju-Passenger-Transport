@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/States'
 import { SETTING_GROUPS, type SettingGroup, type SettingItem } from '@/types/domain'
 import { GroupLayout, KindButton, KindList } from './GroupedStockTable'
@@ -190,11 +191,15 @@ export function SettingsBrowser({ settings, selected, onSelect, onEdit }: Settin
           <Card>
             <CardHeader title={current.label} />
             <CardBody>
-              <List>
-                {current.items.map((s) => (
-                  <SettingRow key={s.key} setting={s} onEdit={() => onEdit(s)} />
-                ))}
-              </List>
+              <Paginated items={current.items} resetKey={`${current.value}|${word}`}>
+                {(items) => (
+                  <List>
+                    {items.map((s) => (
+                      <SettingRow key={s.key} setting={s} onEdit={() => onEdit(s)} />
+                    ))}
+                  </List>
+                )}
+              </Paginated>
             </CardBody>
           </Card>
         </GroupLayout>

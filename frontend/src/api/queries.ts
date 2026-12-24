@@ -45,6 +45,7 @@ import type {
   CandidateGroup,
   CandidateStatus,
   Dashboard,
+  DocumentPageDto,
   DocumentSummaryDto,
   LoginResponse,
   LoginStep,
@@ -68,6 +69,7 @@ import type {
   VendorView,
 } from './dto'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { PAGE_SIZE } from '@/lib/pagination'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
@@ -269,6 +271,7 @@ export function useRegisterDocumentMutation() {
 
 const statusParam = (status: DocStatus | 'ALL') => (status === 'ALL' ? ALL_DOC_STATUSES : [status])
 
+/** 상태별 문서 전체(최근 500건까지). 건수를 세거나 새 문서를 알아챌 때 씀. 목록 화면은 useDocumentPageQuery */
 export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
   useQuery({
     queryKey: keys.documents(status),
@@ -277,6 +280,36 @@ export const useDocumentsQuery = (status: DocStatus | 'ALL') =>
         .get<DocumentSummaryDto[]>('/documents', { query: { status: statusParam(status), limit: 500 } })
         .then((list) => list.map(toDocumentSummary)),
     refetchInterval: REFETCH_INTERVAL.reviewList,
+  })
+
+export interface DocumentPageParams {
+  status: DocStatus | 'ALL'
+  direction: Direction | 'ALL'
+  /** 문서번호·서류·거래처·차량번호·등록자. 비우면 전체 */
+  keyword: string
+  /** 0부터 */
+  page: number
+}
+
+/** 검토 목록의 한 페이지. 거르기·검색도 서버가 하므로 문서가 많아져도 빠지지 않음 */
+export const useDocumentPageQuery = ({ status, direction, keyword, page }: DocumentPageParams) =>
+  useQuery({
+    queryKey: [...keys.documents(status), 'page', { direction, keyword, page }] as const,
+    queryFn: () =>
+      api
+        .get<DocumentPageDto>('/documents/page', {
+          query: {
+            status: statusParam(status),
+            direction: direction === 'ALL' ? undefined : direction,
+            keyword,
+            page,
+            size: PAGE_SIZE,
+          },
+        })
+        .then((p) => ({ ...p, entries: p.entries.map(toDocumentSummary) })),
+    refetchInterval: REFETCH_INTERVAL.reviewList,
+    // 쪽을 넘기거나 검색하는 동안 이전 표를 보여 줌(다른 상태 탭 것은 안 씀)
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === status ? prev : undefined),
   })
 
 /** 문서 목록 API가 한 번에 주는 최대 건수 */

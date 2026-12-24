@@ -10,9 +10,13 @@ const rows = async () => within(await screen.findByRole('table', { name: '재고
 describe('재고 현황', () => {
   it('검색어에 맞는 품목만 보여 준다', async () => {
     await openPage('/admin/stock', ADMIN)
-    expect(await rows()).toHaveLength(56)
+    expect(await rows()).toHaveLength(20)
+    expect(screen.getByText('56건 중 1–20')).toBeInTheDocument()
+    await click('3페이지')
+    expect(await rows()).toHaveLength(16)
     await userEvent.type(screen.getByRole('searchbox'), PART)
     await waitFor(async () => expect(await rows()).toHaveLength(1))
+    expect(screen.queryByRole('navigation', { name: '페이지' })).not.toBeInTheDocument()
   })
 
   it('부족·음수 탭은 정상 품목을 뺀다', async () => {

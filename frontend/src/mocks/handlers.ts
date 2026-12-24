@@ -769,6 +769,24 @@ export const handlers = [
     return HttpResponse.json(result.map(toSummaryDto))
   }),
 
+  // 검토 목록의 한 페이지
+  http.get(`${API}/documents/page`, async ({ request }) => {
+    await delay(250)
+    const params = new URL(request.url).searchParams
+    const wanted = params.getAll('status').flatMap((s) => s.split(',')) as DocStatus[]
+    const direction = params.get('direction')
+    const keyword = (params.get('keyword') ?? '').trim().toLowerCase()
+    const page = Math.max(0, Number(params.get('page') ?? 0))
+    const size = Math.min(Math.max(1, Number(params.get('size') ?? 20)), 200)
+    const found = docs
+      .filter((d) => wanted.includes(d.status) && (!direction || d.direction === direction))
+      .filter((d) => [d.docNo, d.vendorName, d.plateNo, d.registeredBy, d.docType].some((v) => v?.toLowerCase().includes(keyword)))
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt) || b.id - a.id)
+    const entries = found.slice(page * size, (page + 1) * size)
+    entries.forEach(advanceReading)
+    return HttpResponse.json({ totalCount: found.length, page, size, entries: entries.map(toSummaryDto) })
+  }),
+
   http.get(`${API}/documents/:id`, async ({ params }) => {
     await delay(200)
     const doc = findDoc(params.id)

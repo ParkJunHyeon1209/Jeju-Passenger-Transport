@@ -4,6 +4,7 @@ import { useStockAlertsQuery } from '@/api/queries'
 import { REFETCH_INTERVAL } from '@/api/queryClient'
 import { StockStatusBadge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -105,38 +106,42 @@ export function MechanicStockPage() {
         ) : rows.length === 0 ? (
           <EmptyState>해당하는 품목이 없습니다.</EmptyState>
         ) : (
-          <Compact>
-            <caption className="sr-only">부족·음수 재고 품목</caption>
-            <thead>
-              <tr>
-                <th scope="col">품목</th>
-                <th scope="col" className="num">
-                  현재고
-                </th>
-                <th scope="col" className="num">
-                  안전
-                </th>
-                <th scope="col">상태</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.partCode}>
-                  <td>
-                    <Name>
-                      <strong>{s.partName}</strong>
-                      <small>{s.partCode}</small>
-                    </Name>
-                  </td>
-                  <td className={`num${s.onHand < 0 ? ' neg' : ''}`}>{formatNumber(s.onHand)}</td>
-                  <td className="num muted">{formatNumber(s.safetyStock)}</td>
-                  <td>
-                    <StockStatusBadge status={s.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Compact>
+          <Paginated items={rows} resetKey={filter}>
+            {(pageRows) => (
+              <Compact>
+                <caption className="sr-only">부족·음수 재고 품목</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">품목</th>
+                    <th scope="col" className="num">
+                      현재고
+                    </th>
+                    <th scope="col" className="num">
+                      안전
+                    </th>
+                    <th scope="col">상태</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((s) => (
+                    <tr key={s.partCode}>
+                      <td>
+                        <Name>
+                          <strong>{s.partName}</strong>
+                          <small>{s.partCode}</small>
+                        </Name>
+                      </td>
+                      <td className={`num${s.onHand < 0 ? ' neg' : ''}`}>{formatNumber(s.onHand)}</td>
+                      <td className="num muted">{formatNumber(s.safetyStock)}</td>
+                      <td>
+                        <StockStatusBadge status={s.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Compact>
+            )}
+          </Paginated>
         )}
       </Panel>
     </Stack>

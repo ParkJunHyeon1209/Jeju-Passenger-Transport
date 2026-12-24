@@ -168,6 +168,15 @@ export interface DocumentSummaryDto {
   rejectResolution: RejectResolution | null
 }
 
+/** 검토 목록의 한 페이지(GET /documents/page). totalCount는 조건에 맞는 전체 건수 */
+export interface DocumentPageDto {
+  totalCount: number
+  /** 0부터 */
+  page: number
+  size: number
+  entries: DocumentSummaryDto[]
+}
+
 export interface Candidate {
   partId: number
   code: string
