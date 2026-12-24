@@ -7,7 +7,7 @@ export interface MenuLeaf {
   /** 위쪽 열린 탭에 보이는 이름. 메뉴 없이 봐도 어느 화면인지 알 수 있게(‘전체’ → ‘재고 전체’) */
   title: string
   to: string
-  /** 주소의 탭 값(?tab=, ?view=, ?status=). 첫 줄은 값이 없을 때의 기본 탭 */
+  /** 주소의 탭 값(?tab=, ?view=). 첫 줄은 값이 없을 때의 기본 탭 */
   value?: string
   /** 모두에게 보이지만 서버 관리자가 아니면 권한 안내 토스트만 뜸 */
   serverAdminOnly?: boolean
@@ -27,19 +27,8 @@ export interface MenuGroup {
 /** 관리팀 왼쪽 메뉴. 페이지에 탭을 더하거나 이름을 바꾸면 여기도 같이 고침 */
 export const ADMIN_MENU: MenuGroup[] = [
   { to: '/admin', label: '대시보드', icon: 'chart' },
-  {
-    to: '/admin/review',
-    label: '검토',
-    icon: 'clipboard',
-    countKey: 'review',
-    param: 'status',
-    children: [
-      { label: '검토 대기', title: '검토 대기', to: '/admin/review', value: 'REVIEW_PENDING' },
-      { label: '확정', title: '확정 문서', to: '/admin/review?status=CONFIRMED', value: 'CONFIRMED' },
-      { label: '반려', title: '반려 문서', to: '/admin/review?status=REJECTED', value: 'REJECTED' },
-      { label: '전체', title: '전체 문서', to: '/admin/review?status=ALL', value: 'ALL' },
-    ],
-  },
+  // 상태(검토 대기·확정·반려·전체)는 같은 목록을 좁히는 조건이라 메뉴로 나누지 않고 화면 안에서 고름
+  { to: '/admin/review', label: '문서 검토', icon: 'clipboard', countKey: 'review' },
   {
     to: '/admin/stock',
     label: '재고 현황',

@@ -18,6 +18,12 @@ describe('pageOf', () => {
     expect(pageOf('/admin/books', '?tab=ledger&from=2026-12-01')?.key).toBe('/admin/books?tab=ledger')
   })
 
+  it('문서 검토는 하위 메뉴가 없고, 상태를 바꿔도 같은 탭이다', () => {
+    expect(ADMIN_MENU.find((g) => g.to === '/admin/review')?.children).toBeUndefined()
+    for (const search of ['', '?status=CONFIRMED', '?status=REJECTED', '?status=ALL'])
+      expect(pageOf('/admin/review', search)).toEqual({ key: '/admin/review', group: '/admin/review', title: '문서 검토' })
+  })
+
   it('상세 화면은 문서마다 탭이 따로 열린다', () => {
     expect(pageOf('/admin/review/12', '')).toEqual({ key: '/admin/review/12', group: '/admin/review', title: '문서 상세' })
   })

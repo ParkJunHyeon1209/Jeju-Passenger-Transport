@@ -49,6 +49,7 @@ import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
 import { negativeAfterOut, type NegativeStock } from "@/lib/stock";
 import { usePageTab } from "@/hooks/usePageTab";
+import { usePageTabsStore } from "@/stores/usePageTabsStore";
 import { StatusIcon } from "@/components/ui/StatusIcon";
 import { amountTotal, vatOf, withVat } from "@/lib/money";
 import {
@@ -1858,6 +1859,11 @@ export function ReviewDetailPage() {
       (doc?.items.some((i) => isDirty(i, drafts[i.id])) ?? false),
   });
 
+  /** 검토 목록에서 고른 상태·구분으로 돌아감. 목록 탭을 닫았으면 기본 목록 */
+  const listUrl = usePageTabsStore(
+    (s) => s.tabs.find((t) => t.key === "/admin/review")?.url ?? "/admin/review",
+  );
+
   if (isPending) return <Loading />;
   if (error || !doc) return <ErrorState error={error} onRetry={refetch} />;
 
@@ -2393,7 +2399,7 @@ export function ReviewDetailPage() {
 
   return (
     <>
-      <Back to="/admin/review">
+      <Back to={listUrl}>
         <Icon name="chevronLeft" size={18} />
         검토 목록
       </Back>

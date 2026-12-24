@@ -33,7 +33,7 @@ import { usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
 import { adminTheme, themeForWidth } from '@/styles/theme'
 import { ROLE_LABEL } from '@/types/domain'
 
-/** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
+/** 관리팀 화면: PC 기준. 왼쪽 메뉴(PRD 6장: 대시보드, 문서 검토, 재고 현황, 정비원별 현황, 장부, DB 관리, 설정) */
 /** 본문 최대 폭(여백 포함 1440px). 더 넓은 화면에서는 가운데 정렬. 입력·설정처럼 읽고 쓰는 화면용 */
 const CONTENT_MAX = 1440
 /** 넓게 쓰는 화면(라우트 handle.wide)의 본문 좌우 여백. 재고 표처럼 여러 열을 비교하는 화면용 */
@@ -195,7 +195,7 @@ const Nav = styled.nav`
   }
 `
 
-/** 메뉴 한 줄. 대시보드는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼(접은 메뉴에서는 첫 탭으로 가는 버튼) */
+/** 메뉴 한 줄. 대시보드·문서 검토는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼(접은 메뉴에서는 첫 탭으로 가는 버튼) */
 const itemStyle = ({ theme }: { theme: Theme }) => css`
   ${rowBase}
   border-radius: ${theme.radius.sm};
@@ -242,10 +242,6 @@ const ItemButton = styled.button`
     margin-left: auto;
     margin-right: 12px;
     transition: transform 150ms ease;
-  }
-
-  .count ~ .chevron {
-    margin-left: 0;
   }
 
   &[aria-expanded='true'] .chevron {
@@ -893,6 +889,17 @@ function FullLayout() {
                   >
                     <Icon name={m.icon} size={19} />
                     <span className="label">{m.label}</span>
+                    {!collapsed && <Icon name="chevronDown" size={16} className="chevron" />}
+                  </ItemButton>
+                ) : (
+                  <ItemLink
+                    {...linkTo(m.to)}
+                    className={active ? 'active' : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    {...tipProps(m.label, m.countKey === 'review' && reviewTotal > 0 ? `대기 ${reviewTotal}건` : undefined)}
+                  >
+                    <Icon name={m.icon} size={19} />
+                    <span className="label">{m.label}</span>
                     {m.countKey === 'review' && data && reviewTotal > 0 && (
                       <>
                         <Count
@@ -905,27 +912,13 @@ function FullLayout() {
                         <CountDot aria-hidden="true" />
                       </>
                     )}
-                    {!collapsed && <Icon name="chevronDown" size={16} className="chevron" />}
-                  </ItemButton>
-                ) : (
-                  <ItemLink
-                    {...linkTo(m.to)}
-                    className={active ? 'active' : undefined}
-                    aria-current={active ? 'page' : undefined}
-                    {...tipProps(m.label)}
-                  >
-                    <Icon name={m.icon} size={19} />
-                    <span className="label">{m.label}</span>
                   </ItemLink>
                 )}
                 {open && subList(m)}
                 {collapsed && flyout?.group === m.to && (
                   <Flyout data-menu-flyout style={{ top: flyout.top }}>
                     <div>
-                      <strong>
-                        {m.label}
-                        {m.countKey === 'review' && reviewTotal > 0 && ` · 대기 ${reviewTotal}건`}
-                      </strong>
+                      <strong>{m.label}</strong>
                       {subList(m)}
                     </div>
                   </Flyout>
