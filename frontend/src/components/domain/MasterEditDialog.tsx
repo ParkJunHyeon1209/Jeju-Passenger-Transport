@@ -21,6 +21,7 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
@@ -150,6 +151,17 @@ const prevent = (fn: () => void) => (e: FormEvent) => {
   fn()
 }
 
+/** 고정 코드 목록의 한 항목. 긴 품명은 줄여 보여 주고 마우스를 올리면 전체를 보여 줌 */
+const partOption = (p: { id: number; code: string; name: string }) => ({
+  value: p.id,
+  text: `${p.code} ${p.name}`,
+  label: (
+    <>
+      {p.code} <ItemName name={p.name} />
+    </>
+  ),
+})
+
 function AliasForm({ id, row, onSubmit }: FormProps<Alias>) {
   const kinds = usePartKindsQuery()
   const parts = usePartsQuery()
@@ -195,7 +207,7 @@ function AliasForm({ id, row, onSubmit }: FormProps<Alias>) {
           disabled={parts.isPending}
           options={[
             { value: 0, label: '고정 안 함 (AI가 차량에 맞춰 고름)' },
-            ...partOptions.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` })),
+            ...partOptions.map(partOption),
           ]}
           onChange={setPartId}
         />
@@ -725,7 +737,7 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
           disabled={parts.isPending || !kind}
           options={[
             { value: 0, label: '고정 안 함 (AI가 차량에 맞춰 고름)' },
-            ...partOptions.map((p) => ({ value: p.id, label: `${p.code} ${p.name}` })),
+            ...partOptions.map(partOption),
           ]}
           onChange={setPart}
         />
