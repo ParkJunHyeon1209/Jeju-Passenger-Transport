@@ -58,11 +58,11 @@
 | 주소 | 본문 | 설명 |
 |---|---|---|
 | `GET /documents?status=&direction=&registeredBy=&from=&to=&limit=200` | | 목록. `registeredBy`는 등록한 정비원 id, `from`·`to`는 등록일(한국 시간, `YYYY-MM-DD`, 끝일 포함). `status` 말고는 비우면 거르지 않음. `limit`은 최대 500이고 조건으로 거른 뒤에 자름. `totalAmount`는 부가세를 뺀 금액, `totalAmountWithVat`는 포함 금액 |
-| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null). `quantity`·`unitPrice`는 낱개로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
+| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·`CONTAINER`(통·드럼)·`AMOUNT`(L·KG 같은 쓴 양)·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null), `unitChoices`는 이 줄에서 고를 수 있는 단위(비어 있으면 고르지 않는 부품), `stockApplied`는 승인하면 재고에 반영하는 줄인지. **입출고 대장처럼 화면에서 재고를 계산할 때는 `stockApplied`가 false인 줄을 빼야** 서버의 현재고와 같음. `quantity`·`unitPrice`는 낱개로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
 | `PUT /{id}/items/{itemId}/values` · `/not-part` | `{version, quantity, unitPrice}` · `{version, notPart}` | 수량·단가 · 부품 아님 |
-| `PUT /{id}/items/{itemId}/unit` | `{version, unit}` | 단위 고르기. `unit`은 `SET`·`EA`(낱개). 확인 항목 `UNIT_CHECK_REQUIRED`(단위 확인 필요)를 푸는 방법. `SET`를 고르면 수량 × SET당 개수, 단가 ÷ SET당 개수로 바뀌고 `EA`로 되돌리면 적힌 값으로 돌아감. 답은 서류 상세. SET로 관리하지 않는 부품이면 `400 NOT_SET_PART` |
+| `PUT /{id}/items/{itemId}/unit` | `{version, unit}` | 단위 고르기. `unit`은 그 줄의 `unitChoices` 중 하나: SET로 관리하는 부품은 `SET`·`EA`(낱개), 용기 소진 부품은 출고 `CONTAINER`(재고에서 뺌)·`AMOUNT`(기록만), 입고 `CONTAINER`. 확인 항목 `UNIT_CHECK_REQUIRED`(단위 확인 필요)를 푸는 방법. `SET`를 고르면 수량 × SET당 개수, 단가 ÷ SET당 개수로 바뀌고 `EA`로 되돌리면 적힌 값으로 돌아감. 용기 소진은 숫자가 바뀌지 않음. 답은 서류 상세. 단위를 고르지 않는 부품이면 `400 NOT_SET_PART`, 고를 수 없는 단위면 `400 UNIT_NOT_ALLOWED` |
 | `POST /{id}/items` · `/{id}/items/{itemId}/remove` | `{version, rawName, …}` · `{version, reason}` | 줄 추가 · 줄 삭제 |
 | `PUT /{id}/vehicle` · `/header` · `/direction` | `{version, …}` | 차량 · 서류 일자·거래처 · 입고/출고 |
 | `POST /{id}/reresolve` · `/reread` | `{version}` | 코드 다시 찾기 · 재판독 |
@@ -95,6 +95,7 @@
 | `PUT /vendors/{id}/vat-included` | 거래처 단가에 부가세가 들어 있는지 `{vatIncluded}`: `true` 포함 · `false` 별도 · `null` 모름(서류 이름으로 판단). 목록의 `vatIncluded`로 보임. 바꾸면 지난 결산 금액도 새 기준으로 계산됨 |
 | `DELETE /part-numbers/{id}` · `/synonyms/{id}` · `/vendors/aliases/{aliasId}` | 품번·줄임말·거래처 표기 지우기 |
 | `GET /parts/next-code?prefix=` | 다음 표준코드 제안 |
+| `POST /parts` · `PUT /parts/{id}`의 `outMethod` · `sharedConsumable` | 출고 방식(`NORMAL` 일반 · `CONTAINER` 용기 소진)과 공용소모품 여부. 보내지 않으면 지금 값 그대로(추가할 때는 `NORMAL`·`false`). 목록에도 나옴 |
 | `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기(관리팀) · 미리보기 · 가져오기(서버 관리자만)(`vehicles` `vendors` `parts` `aliases`) |
 
 ### 기존 기록 정리 (`/import`, 서버 관리자만)
@@ -123,7 +124,8 @@
 | `STALE_VERSION` | 409 | 다른 사람이 먼저 고침 → 새로고침 |
 | `APPROVAL_BLOCKED` | 409 | 승인을 막는 확인 항목이 남음 |
 | `NOT_EDITABLE` | 409 | 검토 대기 문서만 고칠 수 있음 |
-| `NOT_SET_PART` | 400 | SET로 관리하는 부품이 아니라 단위를 고를 수 없음 |
+| `NOT_SET_PART` | 400 | SET로 관리하거나 용기 소진인 부품이 아니라 단위를 고를 수 없음 |
+| `UNIT_NOT_ALLOWED` | 400 | 이 줄에서 고를 수 없는 단위(메시지에 고를 수 있는 단위가 나옴) |
 | `READ_NOT_FINISHED` | 409 | 판독이 아직 안 끝남 |
 | `REASON_REQUIRED` | 400 | 사유 필요 |
 | `ACCOUNT_LOCKED` | 423 | 기준 횟수(기본 5)만큼 틀려 잠김. 관리팀이 풂 |

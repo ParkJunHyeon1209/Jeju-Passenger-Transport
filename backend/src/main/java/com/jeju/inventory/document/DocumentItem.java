@@ -1,6 +1,8 @@
 package com.jeju.inventory.document;
 
+import com.jeju.inventory.master.OutMethod;
 import com.jeju.inventory.resolve.MappingMethod;
+import com.jeju.inventory.resolve.PartInfo;
 import com.jeju.inventory.resolve.ResolveResult;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -62,7 +64,7 @@ public class DocumentItem {
     /** 서류에 적힌 단위 글자 그대로(SET, 세트, 개 등). 증빙이라 고치지 않는다 */
     private String rawUnit;
 
-    /** 이 줄을 SET로 볼지 낱개로 볼지. 모르면 null이고, SET로 관리하는 부품이면 관리팀이 고른다(단위 확인 필요) */
+    /** 이 줄의 단위. 모르면 null이고, SET로 관리하거나 용기 소진인 부품이면 관리팀이 고른다(단위 확인 필요) */
     @Enumerated(EnumType.STRING)
     private UnitKind unitKind;
 
@@ -71,6 +73,13 @@ public class DocumentItem {
      * 부품의 값이 나중에 바뀌어도 이 줄은 그때 값으로 남는다(규칙 값은 그 줄에 남긴다)
      */
     private Integer unitsPerSet;
+
+    /**
+     * 표준코드를 정한 그때 그 부품의 출고 방식(부품이 없으면 null). 부품의 값이 나중에 바뀌어도 승인한 줄의 재고가
+     * 달라지지 않게 줄에 남긴다. DB의 stock_applied가 이 값과 단위로 계산된다(V16)
+     */
+    @Enumerated(EnumType.STRING)
+    private OutMethod outMethod;
 
     public DocumentItem(int lineNo, String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
         this(lineNo, rawName, rawPartNo, quantity, unitPrice, null);
@@ -102,13 +111,14 @@ public class DocumentItem {
     /**
      * 표준코드를 정한다. 부품이 바뀌면 SET당 개수도 바뀌므로 수량·단가를 그 부품 기준으로 다시 환산한다.
      *
-     * @param partUnitsPerSet 정한 부품의 SET당 개수(부품이 없거나 SET로 관리하지 않으면 null)
+     * @param part 정한 부품(코드를 정하지 못했으면 null)
      */
-    public void applyResolution(ResolveResult result, Integer partUnitsPerSet) {
+    public void applyResolution(ResolveResult result, PartInfo part) {
         this.mappingMethod = result.method();
         this.partKindId = result.kindId();
         this.partId = result.partId();
-        convertUnits(unitKind, result.partId() == null ? null : partUnitsPerSet);
+        this.outMethod = part == null ? null : part.outMethod();
+        convertUnits(unitKind, part == null ? null : part.unitsPerSet());
     }
 
     /** 관리팀이 단위를 고른다(단위 확인 필요). 수량·단가를 고른 단위 기준으로 다시 환산한다 */
@@ -116,9 +126,29 @@ public class DocumentItem {
         convertUnits(kind, unitsPerSet);
     }
 
-    /** SET로 관리하는 부품인데 SET인지 낱개인지 모르는 줄. 승인을 막는다 */
+    /**
+     * 관리팀이 이 줄에서 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품이다.
+     * 용기 소진 부품의 입고는 "200L"처럼 적혀 있어도 몇 통인지 알아야 재고에 더할 수 있어 쓴 양을 고를 수 없다.
+     */
+    public List<UnitKind> unitChoices() {
+        if (outMethod == OutMethod.CONTAINER) {
+            return document.getDirection() == Direction.IN ? List.of(UnitKind.CONTAINER)
+                    : List.of(UnitKind.CONTAINER, UnitKind.AMOUNT);
+        }
+        return unitsPerSet == null ? List.of() : List.of(UnitKind.SET, UnitKind.EA);
+    }
+
+    /** 단위에 따라 재고가 달라지는 부품인데 단위를 모르는 줄. 승인을 막는다 */
     public boolean unitCheckRequired() {
-        return unitsPerSet != null && unitKind == null;
+        List<UnitKind> choices = unitChoices();
+        // 통으로 세는 부품의 "1개"는 한 통이다
+        boolean oneContainer = outMethod == OutMethod.CONTAINER && unitKind == UnitKind.EA;
+        return !choices.isEmpty() && !oneContainer && (unitKind == null || !choices.contains(unitKind));
+    }
+
+    /** 승인하면 재고에 반영하는 줄인지. 용기 소진 부품의 쓴 양이면 false(기록만). DB의 stock_applied와 같은 규칙 */
+    public boolean stockApplied() {
+        return !(outMethod == OutMethod.CONTAINER && unitKind == UnitKind.AMOUNT);
     }
 
     /** 지금 수량·단가에 곱해진 개수(SET 줄이면 SET당 개수, 아니면 1) */

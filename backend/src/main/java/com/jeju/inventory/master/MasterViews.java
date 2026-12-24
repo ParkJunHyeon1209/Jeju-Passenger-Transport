@@ -52,13 +52,14 @@ public final class MasterViews {
                            Powertrain powertrain, Integer yearFrom, Integer yearTo, List<Long> vehicleTypeIds,
                            List<String> vehicleTypeCodes,
                            String unit, BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice,
-                           boolean active) {
+                           boolean active, OutMethod outMethod, boolean sharedConsumable) {
         static PartView of(Part p) {
             return new PartView(p.getId(), p.getCode(), p.getName(), p.getPartKind().getId(),
                     p.getPartKind().getName(), p.getScope(), p.getPowertrain(), p.getYearFrom(), p.getYearTo(),
                     p.getVehicleTypes().stream().map(VehicleType::getId).sorted().toList(),
                     p.getVehicleTypes().stream().map(VehicleType::getCode).sorted().toList(), p.getUnit(),
-                    p.getSafetyStock(), p.getOpeningStock(), p.getLastPrice(), p.isActive());
+                    p.getSafetyStock(), p.getOpeningStock(), p.getLastPrice(), p.isActive(), p.getOutMethod(),
+                    p.isSharedConsumable());
         }
     }
 

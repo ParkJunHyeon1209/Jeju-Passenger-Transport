@@ -25,9 +25,9 @@ public final class CodeResolver {
 
     private final MasterSnapshot master;
 
-    /** 그 부품의 SET당 개수(DB v4.2). 부품이 없거나 SET로 관리하지 않으면 null */
-    public Integer unitsPerSet(Long partId) {
-        return master.part(partId).map(PartInfo::unitsPerSet).orElse(null);
+    /** 정한 코드의 부품. 코드를 정하지 못했으면(partId가 null) null */
+    public PartInfo part(Long partId) {
+        return master.part(partId).orElse(null);
     }
 
     public CodeResolver(MasterSnapshot master) {
@@ -79,8 +79,8 @@ public final class CodeResolver {
             }
             // 출고는 고정코드라도 차량 조건을 확인한다(예: 디젤용 배터리 표기가 전기버스 정비일지에 나오면 관리팀 확인)
             if (in.vehicle() == null) {
-                // 공통 부품(엔진세척제·가스켓 본드·그리스 등)은 어느 차량에나 맞아 차량 없이도 코드가 정해진다.
-                // 회사 대장도 공용소모품은 차량번호 없이 출고한다(비고 "공용소모품" 66줄, 2026-12-21)
+                // 공통 부품(엔진세척제·타이어 등)은 어느 차량에나 맞아 차량 없이도 코드가 정해진다.
+                // 차량 없이 승인해도 되는지는 공용소모품인지로 DocumentChecker가 따로 본다(2026-12-24)
                 return fixedPart.scope() == PartScope.ALL
                         ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, fixedPart.id())
                         : ResolveResult.of(MappingMethod.VEHICLE_UNKNOWN, kindId, null);
@@ -113,7 +113,7 @@ public final class CodeResolver {
         }
 
         if (vehicle == null) {
-            // 부품종류의 코드가 공통 하나뿐이면 차량을 몰라도 그 코드다(공용소모품 출고, 2026-12-21).
+            // 부품종류의 코드가 공통 하나뿐이면 차량을 몰라도 그 코드다(2026-12-21).
             // 코드가 여럿이면 차량을 알아야 고를 수 있으므로 지금처럼 차량 미확인
             return codes.size() == 1 && codes.get(0).scope() == PartScope.ALL
                     ? ResolveResult.of(MappingMethod.REGISTERED_MATCH, kindId, codes.get(0).id())

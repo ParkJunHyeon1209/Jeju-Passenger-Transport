@@ -110,9 +110,9 @@ public class SettlementExcel {
 
     private SheetData items(LocalDate from, LocalDate to) {
         return new SheetData("품목", List.of("문서번호", "구분", "줄", "원문 품명", "원문 품번", "표준코드", "품명", "수량",
-                "단가(서류 그대로)", "금액(서류 그대로)", "부가세", "부품 아님"), jdbc.sql("""
+                "단가(서류 그대로)", "금액(서류 그대로)", "부가세", "부품 아님", "적힌 단위", "재고"), jdbc.sql("""
                         SELECT d.doc_no, d.direction, di.line_no, di.raw_name, di.raw_part_no, p.code, p.name,
-                               di.quantity, di.unit_price, %3$s AS amount, di.not_part,
+                               di.quantity, di.unit_price, %3$s AS amount, di.not_part, di.raw_unit, di.stock_applied,
                                %2$s AS vat_included
                         FROM document_items di JOIN documents d ON d.id = di.document_id
                                                LEFT JOIN parts p ON p.id = di.part_id
@@ -125,7 +125,8 @@ public class SettlementExcel {
                         rs.getString("code"), rs.getString("name"), rs.getBigDecimal("quantity"),
                         rs.getBigDecimal("unit_price"), rs.getBigDecimal("amount"),
                         rs.getBigDecimal("unit_price") == null ? "" : rs.getBoolean("vat_included") ? "포함" : "별도",
-                        rs.getBoolean("not_part") ? "부품 아님" : "")).list());
+                        rs.getBoolean("not_part") ? "부품 아님" : "", rs.getString("raw_unit"),
+                        rs.getBoolean("stock_applied") ? "" : "쓴 양 기록만")).list());
     }
 
     private SheetData auditLogs(LocalDate from, LocalDate to) {

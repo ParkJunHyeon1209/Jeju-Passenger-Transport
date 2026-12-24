@@ -4,6 +4,7 @@ import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.master.Alias;
 import com.jeju.inventory.master.AliasRepository;
 import com.jeju.inventory.master.AliasSource;
+import com.jeju.inventory.master.OutMethod;
 import com.jeju.inventory.master.Part;
 import com.jeju.inventory.master.PartKind;
 import com.jeju.inventory.master.PartKindRepository;
@@ -121,12 +122,16 @@ public class SeedLoader implements ApplicationRunner {
                     PartScope.valueOf(r.get("scope")),
                     r.get("powertrain") == null ? null : Powertrain.valueOf(r.get("powertrain")),
                     toInt(r.get("year_from")), toInt(r.get("year_to")), r.get("unit"),
-                    // DB v4.3: 사 온 기록이 없는 부품(모터오일 등)은 안전재고·기초재고가 빈칸이다. DB는 빈칸을 받지 않아 화면에서 부품을
-                    // 추가할 때(MasterAdminService)처럼 0으로 넣는다. 단가 빈칸은 "모름"이라 0원으로 바꾸지 않고 비워 둔다
+                    // 안전재고·기초재고 빈칸은 화면에서 부품을 추가할 때(MasterAdminService)처럼 0으로 넣는다. 단가 빈칸은 "모름"이라
+                    // 0원으로 바꾸지 않고 비워 둔다. 모터오일·에어컴프 오일·에어컨 가스는 엑셀에 재고가 빈칸이라 개발용으로 1통씩 넣어
+                    // 두었다. 운영에 넣기 전에 창고에서 센 값으로 바꿔야 한다(2026-12-24)
                     orZero(toDecimal(r.get("safety_stock"))), orZero(toDecimal(r.get("opening_stock"))),
                     toDecimal(r.get("last_price")));
             // SET당 개수(DB v4.2 R열). 빈칸이면 SET로 관리하지 않는 부품
             p.changeUnitsPerSet(toInt(r.get("units_per_set")));
+            // 출고 방식(Q열)과 공용소모품(O열). DB v4.3
+            p.changeOutMethod(OutMethod.valueOf(r.get("out_method")));
+            p.changeSharedConsumable("true".equals(r.get("shared_consumable")));
             parts.put(p.getCode(), p);
         }
         for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {

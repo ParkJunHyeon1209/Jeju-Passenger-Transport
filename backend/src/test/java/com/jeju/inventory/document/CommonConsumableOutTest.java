@@ -2,6 +2,7 @@ package com.jeju.inventory.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.setting.SettingKey;
@@ -20,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * 공용소모품 출고(2026-12-21). 회사 대장은 엔진세척제·가스켓 본드·그리스 같은 공용소모품을 차량번호 없이 출고한다
- * (비고 "공용소모품" 66줄). 전에는 공통 부품이어도 차량이 없으면 "차량 미확인"으로 승인이 막혔다.
+ * 공용소모품 출고(2026-12-21, 2026-12-24 규칙 변경). 서류의 부품이 모두 공용소모품(엔진세척제·가스켓 본드)이면 차량번호가
+ * 없어도 승인되고, 하나라도 아닌 것이 섞이면 막힌다. 어느 차에나 맞는 부품(타이어·부동액)이라고 차량 없이 통과시키지 않는다.
  * 판독은 시뮬레이션 결과(출고)를 바꿔 실제 판독 → 코드 결정 → 승인 → 결산 흐름 그대로 확인한다.
  */
 class CommonConsumableOutTest extends ApiTest {
@@ -89,6 +90,26 @@ class CommonConsumableOutTest extends ApiTest {
         assertThat(doc.at("/items/0/checks").toString()).contains("VEHICLE_UNKNOWN");
         assertThat(doc.get("canApprove").asBoolean()).isFalse();
         assertThat(warningReasons(admin)).containsEntry(id, "VEHICLE_UNKNOWN");
+    }
+
+    @Test
+    void 공용소모품에_타이어가_섞이면_차량번호가_있어야_승인된다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerOut(CONSUMABLES.replace("가스켓 본드", "타이어"));
+
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.at("/items/0/checks").toString()).doesNotContain("VEHICLE_UNKNOWN"); // 엔진세척제
+        assertThat(doc.at("/items/1/part/code").asText()).isEqualTo("BDY-ALL-003"); // 타이어도 코드는 정해진다
+        assertThat(doc.at("/items/1/checks").toString()).contains("VEHICLE_UNKNOWN");
+        assertThat(doc.get("canApprove").asBoolean()).isFalse();
+        assertThat(warningReasons(admin)).containsEntry(id, "VEHICLE_UNKNOWN");
+
+        // 차량을 고르면 풀리고, 공용소모품도 그 차의 기록으로 남는다
+        long vehicle = count("SELECT id FROM vehicles WHERE plate_no = '79아3172'");
+        doc = call(put("/api/documents/" + id + "/vehicle"), admin,
+                Map.of("version", doc.get("version").asLong(), "vehicleId", vehicle), 200);
+        assertThat(doc.toString()).doesNotContain("VEHICLE_UNKNOWN");
+        assertThat(doc.get("canApprove").asBoolean()).isTrue();
     }
 
     /** 정비원이 출고로 올리고 확인까지 해서 관리팀 검토 대기로 보낸다 */

@@ -45,7 +45,7 @@ public class StockQueryService {
                                        LEFT JOIN vendors v ON v.id = d.vendor_id
                                        LEFT JOIN vehicles ve ON ve.id = d.vehicle_id
                 WHERE di.part_id = :partId AND d.status = 'CONFIRMED'
-                  AND di.not_part = false AND di.quantity IS NOT NULL
+                  AND di.not_part = false AND di.stock_applied AND di.quantity IS NOT NULL
                 UNION ALL
                 SELECT NULL, NULL, NULL, NULL, a.adjusted_at, a.id,
                        CAST((a.adjusted_at AT TIME ZONE 'Asia/Seoul') AS date),

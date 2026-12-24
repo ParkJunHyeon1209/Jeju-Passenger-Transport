@@ -100,17 +100,23 @@ flowchart LR
 | `stock_adjustments` | 재고 조정(고친 차이·고칠 때의 전·후 재고·사유·고친 사람) | 서버 관리자 [재고 현황] → 현재고 옆 연필. 모아 보기는 관리팀 [재고 현황] → 수정 이력 |
 | `login_history` | 접속기록 | 화면 없음 |
 
-아래 칼럼은 아직 화면에서 고칠 수 없습니다. SET와 부가세 계산에 쓰입니다.
+아래 칼럼은 아직 화면에서 고칠 수 없습니다. SET·부가세·출고 방식 계산에 쓰입니다.
 
 | 칼럼 | 뜻 |
 |---|---|
 | `parts.units_per_set` | 1SET에 든 개수(휠너트 10). 비어 있으면 SET로 관리하지 않는 부품 |
+| `parts.out_method` | 출고 방식. `NORMAL`(일반)은 적힌 수량만큼 빼고, `CONTAINER`(용기 소진)는 통·드럼을 다 썼다고 적은 줄만 뺌. 고치는 API는 있음 |
+| `parts.shared_consumable` | 공용소모품인지. `true`면 차량번호 없이 출고할 수 있음(엔진세척제·가스켓 본드). 고치는 API는 있음 |
 | `document_items.raw_unit` | 서류에 적힌 단위 글자 그대로 |
-| `document_items.unit_kind` | `SET`·`EA`(낱개). 비어 있으면 모름 |
+| `document_items.unit_kind` | `SET`·`EA`(낱개)·`CONTAINER`(통·드럼)·`AMOUNT`(L·KG 같은 쓴 양). 비어 있으면 모름 |
 | `document_items.units_per_set` | 코드를 정한 그때의 SET당 개수. 부품의 값이 나중에 바뀌어도 그대로 |
+| `document_items.out_method` | 코드를 정한 그때의 출고 방식. 부품의 값이 나중에 바뀌어도 그대로 |
+| `document_items.stock_applied` | 승인하면 재고에 반영하는 줄인지. DB가 위 두 칼럼으로 자동 계산하며 직접 고칠 수 없음 |
 | `vendors.vat_included` | 거래처가 단가에 부가세를 넣어 적는지. 비어 있으면 모름 |
 
 `document_items`의 `quantity`·`unit_price`는 **낱개로 바꾼 값**입니다. "휠너트 2SET, 30,000원"은 `20`과 `3000`으로 들어갑니다.
+
+모터오일(`OIL-EV-001`)·에어컴프 오일(`OIL-EV-002`)·에어컨 가스(`BDY-ALL-002`)는 기획 엑셀에 재고가 빈칸이라 `parts.csv`에 **기초재고 1통·안전재고 1통을 개발용으로** 넣어 두었습니다. 운영에 넣기 전에 창고에서 센 값으로 바꿔야 합니다.
 
 ## 5. 초기 데이터
 

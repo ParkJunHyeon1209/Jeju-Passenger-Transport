@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 승인 조건과 확인 항목 계산(PRD 7장 마 2·3). DB를 쓰지 않는 순수 규칙이라 단위 시험할 수 있다.
@@ -27,10 +28,11 @@ public final class DocumentChecker {
      * @param outDocNames           출고 서류 이름 목록 - 설정값
      * @param referencePrices       표준코드별 직전단가(가장 최근 확정 입고 단가, 없으면 초기 직전단가)
      * @param registeredDate        등록일(Asia/Seoul)
+     * @param sharedPartIds         공용소모품인 표준코드(차량 없는 출고에서만 채움)
      */
     public record Context(int priceTolerancePercent, int dateCheckDays, List<String> inDocNames,
                           List<String> outDocNames, Map<Long, BigDecimal> referencePrices,
-                          LocalDate registeredDate) {
+                          LocalDate registeredDate, Set<Long> sharedPartIds) {
     }
 
     public record Result(List<CheckCode> documentCodes, Map<Long, List<CheckCode>> itemCodes,
@@ -91,7 +93,7 @@ public final class DocumentChecker {
         Map<Long, List<CheckCode>> itemCodes = new LinkedHashMap<>();
         int blockingLines = 0;
         for (DocumentItem item : doc.getItems()) {
-            List<CheckCode> codes = checkItem(doc.getDirection(), item, ctx);
+            List<CheckCode> codes = checkItem(doc.getDirection(), doc.getVehicle() != null, item, ctx);
             itemCodes.put(item.getId(), codes);
             if (codes.stream().anyMatch(CheckCode::blocking)) {
                 blockingLines++;
@@ -108,7 +110,7 @@ public final class DocumentChecker {
                 && docDate.equals(written.resolve(ctx.registeredDate()));
     }
 
-    static List<CheckCode> checkItem(Direction direction, DocumentItem item, Context ctx) {
+    static List<CheckCode> checkItem(Direction direction, boolean hasVehicle, DocumentItem item, Context ctx) {
         List<CheckCode> codes = new ArrayList<>();
         // 부품 아님 줄은 확인 항목에서 뺀다
         if (item.isNotPart()) {
@@ -127,6 +129,10 @@ public final class DocumentChecker {
             codes.add(CheckCode.READ_FAILED);
         } else if (item.getPartId() == null) {
             codes.add(CheckCode.CODE_MISSING);
+        } else if (direction == Direction.OUT && !hasVehicle && !ctx.sharedPartIds().contains(item.getPartId())) {
+            // 코드는 정해졌어도 어느 차에 썼는지 모르면 막는다. 공용소모품만 적힌 서류는 걸리는 줄이 없어 차량 없이 승인되고,
+            // 다른 부품이 하나라도 섞이면 그 줄이 막는다(2026-12-24 결정)
+            codes.add(CheckCode.VEHICLE_UNKNOWN);
         }
         if (method == MappingMethod.READ_FAILED) {
             return codes;
@@ -134,7 +140,7 @@ public final class DocumentChecker {
         if (item.getQuantity() == null || item.getQuantity().signum() <= 0) {
             codes.add(CheckCode.QUANTITY_MISSING);
         }
-        // SET인지 낱개인지에 따라 재고가 SET당 개수만큼 달라지므로 모르면 승인을 막는다(DB v4.2)
+        // SET인지 낱개인지(DB v4.2), 통인지 쓴 양인지(DB v4.3)에 따라 재고가 달라지므로 모르면 승인을 막는다
         if (item.unitCheckRequired()) {
             codes.add(CheckCode.UNIT_CHECK_REQUIRED);
         }

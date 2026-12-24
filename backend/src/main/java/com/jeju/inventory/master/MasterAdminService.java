@@ -112,9 +112,11 @@ public class MasterAdminService {
 
     // ───────────── 부품(표준코드) ─────────────
 
+    /** outMethod·sharedConsumable: 비우면 추가할 때는 일반·false, 고칠 때는 지금 값 그대로 */
     public record PartInput(String code, String name, Long partKindId, PartScope scope, Powertrain powertrain,
                             Integer yearFrom, Integer yearTo, List<Long> vehicleTypeIds, String unit,
-                            BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice) {
+                            BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice,
+                            OutMethod outMethod, Boolean sharedConsumable) {
     }
 
     /** 다음 표준코드 제안: 같은 앞부분(BRK-D1)의 가장 큰 번호 + 1. */
@@ -148,6 +150,10 @@ public class MasterAdminService {
         Part part = new Part(code, in.name().trim(), kind, in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(),
                 in.unit().trim(), orZero(in.safetyStock()), orZero(in.openingStock()), in.lastPrice());
         part.changeApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
+        if (in.outMethod() != null) {
+            part.changeOutMethod(in.outMethod());
+        }
+        part.changeSharedConsumable(Boolean.TRUE.equals(in.sharedConsumable()));
         part = partRepository.save(part);
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("표준품명", part.getName());
@@ -155,6 +161,8 @@ public class MasterAdminService {
         detail.put("적용범위", part.getScope().name());
         detail.put("적용차종", types.stream().map(VehicleType::getCode).sorted().toList());
         detail.put("기초재고", part.getOpeningStock());
+        detail.put("출고방식", part.getOutMethod().name());
+        detail.put("공용소모품", part.isSharedConsumable());
         audit.entry(AuditAction.PART_CREATE, AuditTarget.PART, part.getId()).label(part.getCode()).detail(detail)
                 .by(me.id()).save();
         return PartView.of(part);
@@ -205,6 +213,18 @@ public class MasterAdminService {
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
                     .field("application", before, after).by(me.id()).saveIfChanged();
             part.changeApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
+        }
+        // 이미 승인한 줄의 재고는 그대로다(줄에 그때의 출고 방식이 남아 있음). 검토 대기 문서는 코드 다시 정하기로 반영한다
+        if (in.outMethod() != null) {
+            audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
+                    .field("outMethod", part.getOutMethod(), in.outMethod()).by(me.id()).saveIfChanged();
+            part.changeOutMethod(in.outMethod());
+        }
+        if (in.sharedConsumable() != null) {
+            audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
+                    .field("sharedConsumable", part.isSharedConsumable(), in.sharedConsumable()).by(me.id())
+                    .saveIfChanged();
+            part.changeSharedConsumable(in.sharedConsumable());
         }
         return PartView.of(part);
     }

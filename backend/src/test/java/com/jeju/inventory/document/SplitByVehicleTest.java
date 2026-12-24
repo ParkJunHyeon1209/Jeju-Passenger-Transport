@@ -168,11 +168,12 @@ class SplitByVehicleTest extends ApiTest {
                 SELECT COUNT(*) FROM document_items i JOIN documents d ON d.id = i.document_id
                 WHERE d.photo_id = %d AND i.quantity IS NULL""".formatted(photoOf(id)))).isEqualTo(5);
         // 관리팀 화면에서도 그리스 서류는 부품종류가 보인다. 차량은 미확인이지만 그리스는 공통 부품이라
-        // 차량 없이도 코드가 정해진다(공용소모품 출고, #76)
+        // 차량 없이도 코드가 정해진다(#76). 승인은 어느 차에 썼는지 알 때까지 막힌다(2026-12-24)
         JsonNode grease = read(admin(), "/api/documents/" + docIdOf(id, "3013"));
         assertThat(grease.at("/items/0/kind/name").asText()).isEqualTo("그리스");
         assertThat(grease.at("/items/0/mappingMethod").asText()).isEqualTo("REGISTERED_MATCH");
         assertThat(grease.at("/items/0/part/code").asText()).isNotEmpty();
+        assertThat(grease.at("/items/0/checks").toString()).contains("VEHICLE_UNKNOWN");
     }
 
     // ───── 3. AI가 번호를 고쳐 써도 다른 차량에 섞이지 않는다 ─────

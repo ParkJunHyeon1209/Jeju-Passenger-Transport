@@ -64,6 +64,13 @@ public class Part {
     /** SET당 개수(DB v4.2). 값이 있으면 SET로 적힌 입고·출고 줄을 이 수만큼 곱해 낱개로 재고에 넣는다. 비면 SET로 관리하지 않음 */
     private Integer unitsPerSet;
 
+    /** 출고 방식(DB v4.3). 용기 소진이면 통·드럼을 다 썼다고 적은 줄만 재고에서 뺀다 */
+    @Enumerated(EnumType.STRING)
+    private OutMethod outMethod;
+
+    /** 공용소모품인지(DB v4.3). true면 차량번호 없이 출고할 수 있다. 어느 차에 맞는지는 scope가 따로 정한다 */
+    private boolean sharedConsumable;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "part_vehicle_types",
             joinColumns = @JoinColumn(name = "part_id"),
@@ -85,6 +92,7 @@ public class Part {
         this.openingStock = openingStock;
         this.lastPrice = lastPrice;
         this.active = true;
+        this.outMethod = OutMethod.NORMAL;
     }
 
     public void changeName(String name) {
@@ -115,6 +123,14 @@ public class Part {
 
     public void changeActive(boolean active) {
         this.active = active;
+    }
+
+    public void changeOutMethod(OutMethod outMethod) {
+        this.outMethod = outMethod;
+    }
+
+    public void changeSharedConsumable(boolean sharedConsumable) {
+        this.sharedConsumable = sharedConsumable;
     }
 
     public void changeUnitsPerSet(Integer unitsPerSet) {

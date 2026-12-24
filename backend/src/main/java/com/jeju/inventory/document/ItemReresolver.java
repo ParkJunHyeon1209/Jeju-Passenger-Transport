@@ -7,6 +7,7 @@ import com.jeju.inventory.resolve.CodeResolver;
 import com.jeju.inventory.resolve.MappingMethod;
 import com.jeju.inventory.resolve.MasterSnapshot;
 import com.jeju.inventory.resolve.MasterSnapshotLoader;
+import com.jeju.inventory.resolve.PartInfo;
 import com.jeju.inventory.resolve.ResolveResult;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -76,7 +77,11 @@ class ItemReresolver {
                           String reason) {
         boolean codeChanged = !Objects.equals(item.getPartId(), r.partId());
         boolean methodChanged = item.getMappingMethod() != r.method();
-        if (!codeChanged && !methodChanged && Objects.equals(item.getPartKindId(), r.kindId())) {
+        PartInfo part = snapshot.part(r.partId()).orElse(null);
+        // 코드는 같아도 관리팀이 부품의 출고 방식을 바꿨으면 이 줄에 반영한다
+        boolean outMethodChanged = part != null && item.getOutMethod() != part.outMethod();
+        if (!codeChanged && !methodChanged && !outMethodChanged
+                && Objects.equals(item.getPartKindId(), r.kindId())) {
             return false;
         }
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -85,11 +90,15 @@ class ItemReresolver {
         detail.put("차량", doc.getVehicle() == null ? doc.getRawPlate() : doc.getVehicle().getPlateNo());
         // 무엇 때문에 다시 정했는지(차량번호 변경 등)는 사람이 입력한 사유가 아니므로 상세에 남긴다
         detail.put("작업", reason);
+        if (outMethodChanged) {
+            detail.put("출고방식_전", item.getOutMethod() == null ? null : item.getOutMethod().name());
+            detail.put("출고방식_후", part.outMethod().name());
+        }
         audit.entry(AuditAction.ITEM_RERESOLVE, AuditTarget.ITEM, item.getId())
                 .label(item.itemNo()).document(doc.getId())
                 .field("part", codeOf(snapshot, item.getPartId()), codeOf(snapshot, r.partId()))
                 .detail(detail).by(userId).save();
-        item.applyResolution(r, snapshot.part(r.partId()).map(p -> p.unitsPerSet()).orElse(null));
+        item.applyResolution(r, part);
         return true;
     }
 

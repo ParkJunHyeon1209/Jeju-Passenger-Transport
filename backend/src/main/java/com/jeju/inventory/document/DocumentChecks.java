@@ -1,6 +1,8 @@
 package com.jeju.inventory.document;
 
 import com.jeju.inventory.common.TimeConfig;
+import com.jeju.inventory.master.Part;
+import com.jeju.inventory.master.PartRepository;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
@@ -8,6 +10,8 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +22,7 @@ public class DocumentChecks {
 
     private final SettingService settings;
     private final ReferencePriceQuery referencePrices;
+    private final PartRepository partRepository;
 
     public record Evaluation(DocumentChecker.Context context, DocumentChecker.Result result,
                              Map<Long, ReferencePriceQuery.Reference> references) {
@@ -43,7 +48,7 @@ public class DocumentChecks {
                 settings.getList(SettingKey.IN_DOC_NAMES),
                 settings.getList(SettingKey.OUT_DOC_NAMES),
                 prices,
-                LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST));
+                LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST), sharedPartIds(doc));
         return new Evaluation(ctx, DocumentChecker.check(doc, ctx), refs);
     }
 
@@ -68,7 +73,17 @@ public class DocumentChecks {
                 settings.getList(SettingKey.IN_DOC_NAMES),
                 settings.getList(SettingKey.OUT_DOC_NAMES),
                 Map.of(),
-                LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST));
+                LocalDate.ofInstant(doc.getRegisteredAt(), TimeConfig.KST), sharedPartIds(doc));
         return DocumentChecker.check(doc, ctx);
+    }
+
+    /** 이 서류의 부품 중 공용소모품. 차량 없는 출고에서만 쓰므로 그때만 찾는다(목록에서 문서마다 조회하지 않게) */
+    private Set<Long> sharedPartIds(Document doc) {
+        if (doc.getDirection() != Direction.OUT || doc.getVehicle() != null) {
+            return Set.of();
+        }
+        var partIds = doc.getItems().stream().map(DocumentItem::getPartId).filter(Objects::nonNull).distinct().toList();
+        return partRepository.findAllById(partIds).stream().filter(Part::isSharedConsumable).map(Part::getId)
+                .collect(Collectors.toSet());
     }
 }

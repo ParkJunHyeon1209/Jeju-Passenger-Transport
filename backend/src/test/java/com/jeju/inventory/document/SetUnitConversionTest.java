@@ -31,16 +31,16 @@ import org.springframework.mock.web.MockHttpSession;
  */
 class SetUnitConversionTest extends ApiTest {
 
-    /** 휠너트 SET 2·전구 낱개 5·단위 없는 휠너트 1·SET로 관리하지 않는 구리스 "세트" 2 */
+    /** 휠너트 SET 2·전구 낱개 5·단위 없는 휠너트 1·SET로 관리하지 않는 엔진세척제 "세트" 2 */
     private static final String IN_DOC = "{\"문서종류\":\"거래명세서\",\"거래처\":\"제주새한상사\",\"일자\":null,"
             + "\"차량번호\":null,\"판독상태\":\"성공\",\"품목\":["
             + "{\"원문품명\":\"휠너트\",\"품번\":null,\"단위\":\"SET\",\"수량\":2,\"단가\":30000},"
             + "{\"원문품명\":\"전구 24V\",\"품번\":null,\"단위\":\"개\",\"수량\":5,\"단가\":1500},"
             + "{\"원문품명\":\"휠너트\",\"품번\":null,\"단위\":\"\",\"수량\":1,\"단가\":30000},"
-            + "{\"원문품명\":\"구리스\",\"품번\":null,\"단위\":\"세트\",\"수량\":2,\"단가\":18000}]}";
+            + "{\"원문품명\":\"엔진세척제\",\"품번\":null,\"단위\":\"세트\",\"수량\":2,\"단가\":18000}]}";
 
     /** V14 지시문 문장. 코드의 기본값(SettingKey)과 글자 하나까지 같아야 한다 */
-    private static final String UNIT_SENTENCE = "수량 바로 뒤나 단위 칸에 적힌 단위(예: SET, 세트, BOX, 개, EA)는 "
+    private static final String UNIT_SENTENCE = "수량 바로 뒤나 단위 칸에 적힌 단위(예: SET, 세트, BOX, 개, EA, 통, 드럼, L, KG)는 "
             + "품목의 단위에 적힌 그대로 쓰고, 적혀 있지 않으면 빈 문자열로 둡니다. 단위를 짐작해서 채우지 않습니다. ";
 
     @AfterEach
@@ -162,7 +162,7 @@ class SetUnitConversionTest extends ApiTest {
         long id = registerIn();
         JsonNode doc = read(admin, "/api/documents/" + id);
 
-        // 4줄 구리스 "세트" 2 → SET당 개수가 없는 부품이라 2 그대로, 단위 확인 필요도 아니다
+        // 4줄 엔진세척제 "세트" 2 → SET당 개수가 없는 부품이라 2 그대로, 단위 확인 필요도 아니다
         JsonNode grease = item(doc, 4);
         assertThat(grease.get("rawUnit").asText()).isEqualTo("세트");
         assertThat(grease.get("unitsPerSet").isNull()).isTrue();
@@ -288,9 +288,11 @@ class SetUnitConversionTest extends ApiTest {
     // ───── V14 ─────
 
     @Test
-    void 개발_DB에_저장된_예전_판독_지시문에도_V14가_코드와_같은_단위_문장을_넣는다() throws Exception {
+    void 개발_DB에_저장된_예전_판독_지시문에도_V14와_V16이_코드와_같은_단위_문장을_넣는다() throws Exception {
         String v14 = migration("V14__set_unit_conversion.sql");
-        String update = v14.substring(v14.indexOf("UPDATE settings"));
+        String v16 = migration("V16__out_method_and_shared_consumable.sql");
+        String update = v14.substring(v14.indexOf("UPDATE settings")) + "\n"
+                + v16.substring(v16.indexOf("UPDATE settings"));
         for (SettingKey key : List.of(SettingKey.AI_OCR_READ_PROMPT, SettingKey.AI_READ_PROMPT)) {
             String now = key.defaultValue();
             assertThat(now).as(key.key()).contains(UNIT_SENTENCE).contains("\"품번\":\"\",\"단위\":\"\",\"수량\":0,");

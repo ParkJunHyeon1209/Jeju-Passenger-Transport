@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -143,13 +144,19 @@ public class ReviewService {
      * 단위 고르기(단위 확인 필요, DB v4.2). SET로 관리하는 부품인데 서류만 보고 SET인지 낱개인지 모르는 줄에서
      * 관리팀이 고른다. SET를 고르면 수량·단가를 SET당 개수로 환산한다(휠너트 1SET → 10개). 환산한 숫자와 그때의
      * SET당 개수를 수정이력에 남긴다(부품의 SET당 개수가 나중에 바뀌어도 이 기록은 그때 값으로 보이게).
+     * 용기 소진 부품은 통(재고에서 뺌)과 쓴 양(기록만) 중에 고른다(DB v4.3).
      */
     @Transactional
     public AdminDocumentDetail chooseUnit(LoginUser me, Long docId, Long itemId, long version, UnitKind unit) {
         Document doc = loadEditable(docId, version);
         DocumentItem item = item(doc, itemId);
-        if (item.getUnitsPerSet() == null) {
-            throw ApiException.badRequest("NOT_SET_PART", "SET로 관리하는 부품이 아니라 단위를 고를 수 없습니다.");
+        List<UnitKind> choices = item.unitChoices();
+        if (choices.isEmpty()) {
+            throw ApiException.badRequest("NOT_SET_PART", "SET로 관리하거나 용기 소진인 부품이 아니라 단위를 고를 수 없습니다.");
+        }
+        if (!choices.contains(unit)) {
+            throw ApiException.badRequest("UNIT_NOT_ALLOWED", "이 줄에서 고를 수 있는 단위: "
+                    + choices.stream().map(UnitKind::label).collect(Collectors.joining(", ")));
         }
         UnitKind before = item.getUnitKind();
         BigDecimal quantityBefore = item.getQuantity();
@@ -158,6 +165,8 @@ public class ReviewService {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("SET당개수", item.getUnitsPerSet());
         detail.put("적힌단위", item.getRawUnit());
+        detail.put("출고방식", item.getOutMethod() == null ? null : item.getOutMethod().name());
+        detail.put("재고반영", item.stockApplied());
         detail.put("수량_전", quantityBefore);
         detail.put("수량_후", item.getQuantity());
         detail.put("단가_전", priceBefore);
@@ -209,7 +218,7 @@ public class ReviewService {
         doc.addItem(item);
         CodeResolver resolver = new CodeResolver(snapshotLoader.load());
         ResolveResult resolved = Resolutions.fresh(resolver, doc, item);
-        item.applyResolution(resolved, resolver.unitsPerSet(resolved.partId()));
+        item.applyResolution(resolved, resolver.part(resolved.partId()));
         documentRepository.flush();
         audit.entry(AuditAction.ITEM_ADD, AuditTarget.ITEM, item.getId()).label(item.itemNo())
                 .document(doc.getId()).field("item", null, name).detail(itemDetail(item)).by(me.id()).save();
@@ -462,7 +471,7 @@ public class ReviewService {
         String afterCode = snapshot.part(r.partId()).map(p -> p.code()).orElse(null);
         BigDecimal quantityBefore = item.getQuantity();
         BigDecimal priceBefore = item.getUnitPrice();
-        item.applyResolution(r, snapshot.part(r.partId()).map(p -> p.unitsPerSet()).orElse(null));
+        item.applyResolution(r, snapshot.part(r.partId()).orElse(null));
         // SET로 관리하는 부품으로(또는 그 부품에서) 바뀌면 수량·단가가 환산된다. 바뀐 숫자와 그때의 SET당 개수를 남긴다
         if (!Objects.equals(quantityBefore, item.getQuantity()) || !Objects.equals(priceBefore, item.getUnitPrice())) {
             detail.put("SET당개수_후", item.getUnitsPerSet());

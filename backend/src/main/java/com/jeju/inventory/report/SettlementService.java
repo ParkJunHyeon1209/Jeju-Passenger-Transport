@@ -38,6 +38,7 @@ public class SettlementService {
                             BigDecimal amountWithVat) {
     }
 
+    /** lineCount: 쓴 양만 적은 줄(부동액 10L)도 센다. quantity: 재고에서 뺀 수량이라 쓴 양은 들어가지 않는다 */
     public record VehicleRow(Long vehicleId, String plateNo, String typeName, int documentCount, int lineCount,
                              BigDecimal quantity) {
     }
@@ -76,7 +77,7 @@ public class SettlementService {
                                             THEN COALESCE(am.supply, 0) ELSE 0 END) AS in_amount
                             FROM document_items di JOIN documents d ON d.id = di.document_id
                                                    JOIN amounts am ON am.id = di.id
-                            WHERE d.status = 'CONFIRMED' AND di.not_part = false
+                            WHERE d.status = 'CONFIRMED' AND di.not_part = false AND di.stock_applied
                               AND di.part_id IS NOT NULL AND di.quantity IS NOT NULL
                             GROUP BY di.part_id
                         ), adj AS (
@@ -129,7 +130,7 @@ public class SettlementService {
         List<VehicleRow> byVehicle = jdbc.sql("""
                         SELECT ve.id, ve.plate_no, vt.name AS type_name, COUNT(DISTINCT d.id) AS docs,
                                COUNT(di.id) FILTER (WHERE di.not_part = false) AS lines,
-                               COALESCE(SUM(di.quantity) FILTER (WHERE di.not_part = false), 0) AS qty
+                               COALESCE(SUM(di.quantity) FILTER (WHERE di.not_part = false AND di.stock_applied), 0) AS qty
                         FROM documents d LEFT JOIN vehicles ve ON ve.id = d.vehicle_id
                                          LEFT JOIN vehicle_types vt ON vt.id = ve.vehicle_type_id
                                          LEFT JOIN document_items di ON di.document_id = d.id

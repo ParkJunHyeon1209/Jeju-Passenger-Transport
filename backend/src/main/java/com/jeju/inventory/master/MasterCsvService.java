@@ -260,7 +260,7 @@ public class MasterCsvService {
         BigDecimal lastPrice = decimal(c, "초기단가");
         var input = new MasterAdminService.PartInput(code, required(c, "품명"), kind.getId(), scope, powertrain,
                 whole(c, "연식시작", false), whole(c, "연식끝", false), types, required(c, "단위"), decimal(c, "안전재고"),
-                decimal(c, "기초재고"), lastPrice);
+                decimal(c, "기초재고"), lastPrice, null, null); // 출고 방식·공용소모품은 파일에 없는 열이라 지금 값 그대로 둔다
         Part found = parts.findByCode(code).orElse(null);
         Long id;
         if (found == null) {

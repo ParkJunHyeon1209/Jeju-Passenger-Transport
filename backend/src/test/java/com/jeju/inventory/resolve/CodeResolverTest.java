@@ -3,6 +3,7 @@ package com.jeju.inventory.resolve;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jeju.inventory.document.Direction;
+import com.jeju.inventory.master.OutMethod;
 import com.jeju.inventory.master.PartScope;
 import com.jeju.inventory.master.Powertrain;
 import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
@@ -151,7 +152,7 @@ class CodeResolverTest {
 
     @Test
     void 출고_차량을_몰라도_공통_코드_하나뿐인_부품종류는_그_코드다() {
-        // 공용소모품(그리스 등)은 회사 대장에서도 차량번호 없이 출고한다(2026-12-21)
+        // 코드만 정해진다. 차량 없이 승인해도 되는지는 공용소모품인지로 따로 본다(CommonConsumableOutTest, 2026-12-24)
         assertThat(resolver.resolve(out("구리스", null)))
                 .isEqualTo(new ResolveResult(MappingMethod.REGISTERED_MATCH, GREASE, 202L));
     }
@@ -228,7 +229,7 @@ class CodeResolverTest {
 
     private static PartInfo part(long id, String code, long kindId, PartScope scope, Powertrain powertrain,
                                  Integer from, Integer to, Set<Long> types) {
-        return new PartInfo(id, code, code, kindId, scope, powertrain, from, to, types, true, null);
+        return new PartInfo(id, code, code, kindId, scope, powertrain, from, to, types, true, null, OutMethod.NORMAL);
     }
 
     private static AliasInfo alias(long id, String text, long kindId, Long fixedPart, Long fixedVendor,

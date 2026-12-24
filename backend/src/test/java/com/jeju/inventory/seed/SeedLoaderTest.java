@@ -35,12 +35,13 @@ class SeedLoaderTest extends ApiTest {
     }
 
     @Test
-    void 재고가_빈칸인_부품은_0으로_들어가고_부족으로_보이지_않는다() throws Exception {
-        assertThat(jdbc.sql("SELECT code FROM parts WHERE safety_stock = 0 AND opening_stock = 0")
-                .query(String.class).list()).contains("OIL-EV-001", "OIL-EV-002", "BDY-ALL-002");
+    void 엑셀에_재고가_빈칸인_부품_3개는_개발용으로_1통씩_들어간다() throws Exception {
+        assertThat(jdbc.sql("""
+                SELECT code FROM parts WHERE code IN ('OIL-EV-001', 'OIL-EV-002', 'BDY-ALL-002')
+                  AND unit = '통' AND safety_stock = 1 AND opening_stock = 1""").query(String.class).list()).hasSize(3);
         for (JsonNode row : read(admin(), "/api/stock")) {
             if (row.get("code").asText().equals("OIL-EV-001")) {
-                assertThat(row.get("onHand").decimalValue()).isEqualByComparingTo("0");
+                assertThat(row.get("onHand").decimalValue()).isEqualByComparingTo("1");
                 assertThat(row.get("status").asText()).isEqualTo("NORMAL");
                 return;
             }

@@ -134,7 +134,8 @@ public class SampleDocumentLoader {
         readApplier.applyRead(doc.getId(), new ReadResult(row.get("doc_type"), in ? row.get("party") : null,
                 in ? null : row.get("party"), day.format(WRITTEN_DATE), ReadResult.Outcome.SUCCESS, null,
                 items.stream().map(i -> new ReadResult.Line(i.get("raw_name"), i.get("raw_part_no"),
-                        new BigDecimal(i.get("quantity")), decimal(i.get("unit_price")))).toList(), null, null),
+                        new BigDecimal(i.get("quantity")), decimal(i.get("unit_price")), null, null, false,
+                        i.get("raw_unit"))).toList(), null, null),
                 mechanic.getId());
         for (int i = 0; i < items.size(); i++) {
             doc.getItems().get(i).changeNotPart("true".equals(items.get(i).get("not_part")));

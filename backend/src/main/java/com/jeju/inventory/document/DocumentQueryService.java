@@ -197,7 +197,7 @@ public class DocumentQueryService {
                 item.getQuantity(), item.getUnitPrice(), item.amount(), item.isNotPart(),
                 ref == null ? null : ref.price(), ref == null ? null : ref.source(), diff,
                 eval.result().codesOf(item.getId()).stream().map(CheckView::of).toList(), candidates,
-                item.getRawUnit(), item.getUnitKind(), item.getUnitsPerSet());
+                item.getRawUnit(), item.getUnitKind(), item.getUnitsPerSet(), item.unitChoices(), item.stockApplied());
     }
 
     private DocumentSummary toSummary(Document doc) {

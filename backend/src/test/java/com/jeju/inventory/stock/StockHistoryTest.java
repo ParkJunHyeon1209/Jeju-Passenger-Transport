@@ -375,7 +375,7 @@ class StockHistoryTest extends ApiTest {
         jdbc.sql("UPDATE document_items SET not_part = true WHERE document_id = :id AND line_no <> 1")
                 .param("id", id).update();
         jdbc.sql("""
-                        UPDATE document_items SET part_id = :part, mapping_method = 'MANAGER_SELECTED',
+                        UPDATE document_items SET part_id = :part, out_method = 'NORMAL', mapping_method = 'MANAGER_SELECTED',
                                quantity = :quantity, unit_price = :price
                         WHERE document_id = :id AND line_no = 1""")
                 .param("part", partId).param("quantity", quantity).param("price", unitPrice).param("id", id).update();

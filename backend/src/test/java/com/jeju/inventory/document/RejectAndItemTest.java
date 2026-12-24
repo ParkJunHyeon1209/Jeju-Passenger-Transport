@@ -144,6 +144,9 @@ class RejectAndItemTest extends ApiTest {
         JsonNode doc = call(post("/api/documents/" + id + "/items"), admin, add, 200);
         assertThat(doc.get("items")).hasSize(1);
         assertThat(doc.get("readStatus").asText()).isEqualTo("DONE");
+        // 엔진오일은 용기 소진 부품이라 직접 넣은 줄도 통인지 쓴 양인지 고른 뒤 승인한다
+        doc = call(put("/api/documents/" + id + "/items/" + doc.at("/items/0/id").asLong() + "/unit"), admin,
+                body(doc, "unit", "CONTAINER"), 200);
         assertThat(doc.get("canApprove").asBoolean()).isTrue();
         call(post("/api/documents/" + id + "/approve"), admin, body(doc), 200);
         // 확정된 문서에는 줄을 넣을 수 없다
