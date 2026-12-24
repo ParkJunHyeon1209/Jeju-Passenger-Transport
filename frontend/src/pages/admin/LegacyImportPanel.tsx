@@ -32,7 +32,7 @@ const STATUS_LABEL: Record<CandidateStatus, string> = { PENDING: '처리 전', R
 /** 열 이름으로 품명·품번 열을 짐작 */
 const guess = (columns: string[], words: string[]) => columns.find((c) => words.some((w) => c.includes(w))) ?? ''
 
-/** 후보 상태 고르기. DB 관리 탭 안에 또 탭이 있어 보이지 않게 작은 단추 모양으로 */
+/** 후보 상태 고르기. 화면 안의 큰 탭처럼 보이지 않게 작은 단추 모양으로 */
 const Segments = styled.div`
   display: inline-flex;
   gap: 2px;
@@ -763,7 +763,7 @@ function DoneList({ status, groups }: { status: Exclude<CandidateStatus, 'PENDIN
         </Grow>
         {isRegistered && (
           <Muted>
-            등록한 표기는 <Link to="/admin/db">별칭</Link> 탭에 있습니다. 풀려면 거기서 사용 중지하세요.
+            등록한 표기는 <Link to="/admin/db">별칭 관리</Link>에 있습니다. 풀려면 거기서 사용 중지하세요.
           </Muted>
         )}
       </Toolbar>

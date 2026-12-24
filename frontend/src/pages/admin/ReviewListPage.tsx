@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
 import { FilterGroup } from '@/components/ui/FilterChips'
+import { FilterActions, ListSummary, SearchBox } from '@/components/ui/ListFilters'
 import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -39,24 +40,6 @@ const Who = styled.div`
   }
 `
 
-const Summary = styled.p`
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 12px;
-  ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-
-  b {
-    color: ${({ theme }) => theme.colors.text};
-  }
-
-  b.alert {
-    color: ${({ theme }) => theme.count.alert.bg};
-  }
-`
-
 /** 검토 열: 확인할 것이 있으면 빨간 ‘확인 N’, 없으면 초록 ‘승인 가능’(목록 위 요약과 같은 말) */
 const IssueText = styled.span`
   font-weight: 700;
@@ -73,20 +56,6 @@ const ReadyText = styled.span`
 const Sep = styled.span`
   margin: 0 4px;
   color: ${({ theme }) => theme.colors.borderStrong};
-`
-
-/** 구분 필터·버튼과 한 줄에 들어가도록 남는 폭만 씀. 넓은 화면에서는 480px까지 */
-const SearchBox = styled.div`
-  flex: 1 1 240px;
-  max-width: 480px;
-  margin-right: 12px;
-`
-
-/** 오른쪽 끝 버튼 묶음. 좁은 화면에서는 두 버튼이 함께 다음 줄로 내려감 */
-const Actions = styled.div`
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
 `
 
 /** 검색어를 다 칠 때까지 기다리는 시간(ms) */
@@ -194,30 +163,30 @@ export function ReviewListPage() {
               <span aria-hidden="true">구분</span>
               <DirectionFilter value={direction} onChange={(value) => setFilters({ direction: value })} />
             </FilterGroup>
-            <Actions>
+            <FilterActions>
               <Button onClick={resetFilters} disabled={!filtered}>
                 필터 초기화
               </Button>
               <Button icon="refresh" onClick={refreshAll}>
                 새로고침
               </Button>
-            </Actions>
+            </FilterActions>
           </Toolbar>
 
           {filter === 'REVIEW_PENDING' && shownPending.length > 0 && (
-            <Summary aria-label="검토 대기 내역">
+            <ListSummary aria-label="검토 대기 내역">
               검토 대기 <b>{shownPending.length}건</b>
               <Sep aria-hidden="true">·</Sep>
               확인 필요 <b className="alert">{blockedCount}건</b>
               <Sep aria-hidden="true">·</Sep>
               승인 가능 <b>{shownPending.length - blockedCount}건</b>
-            </Summary>
+            </ListSummary>
           )}
           {/* 상태·구분·검색어에 모두 맞는 전체 건수. 새 조건의 답이 오기 전에는 앞 조건의 숫자를 보이지 않음 */}
           {filter !== 'REVIEW_PENDING' && !error && (
-            <Summary aria-label="문서 건수">
+            <ListSummary aria-label="문서 건수">
               {FILTER_LABEL[filter]} {data && !isPlaceholderData && <b>{formatNumber(data.totalCount)}건</b>}
-            </Summary>
+            </ListSummary>
           )}
 
           {isPending ? (

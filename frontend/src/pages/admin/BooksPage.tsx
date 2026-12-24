@@ -9,15 +9,15 @@ import {
   useVehiclesQuery,
 } from '@/api/queries'
 import { SettlementReport } from '@/components/domain/SettlementReport'
+import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Button } from '@/components/ui/Button'
-import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { formatNumber, formatWon, toYmd } from '@/lib/format'
 import { DOCUMENT_FILTER, DOCUMENT_KIND_LABEL, documentsCsv, filterDocuments } from '@/lib/documents'
@@ -39,26 +39,17 @@ import { LedgerReport, LedgerTab } from '@/pages/admin/LedgerTab'
 import { POWERTRAIN_LABEL, type SettlementData, type Vehicle } from '@/types/domain'
 
 /**
- * 기간 바 + 탭. 화면 위에 붙어 있어서, 긴 표를 내려도 기간·탭이 보임.
- * 아래 카드들과 같은 폭의 흰 카드로 만들어, 회색 탭 목록이 바탕과 구분되게 함
+ * 기간 바. 화면 위에 붙어 있어서 긴 표를 내려도 기간이 보임
  */
 const StickyBar = styled.div`
   position: sticky;
   top: ${({ theme }) => theme.layout.pageTabsHeight};
   z-index: 5;
   margin: 0 0 24px;
-  padding: 12px 16px 16px;
+  padding: 12px 16px;
   background: #fff;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   border-radius: ${({ theme }) => theme.radius.md};
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-
-  /* 좁은 나란히 보기에서 탭을 옆으로 밀지 않고 아랫줄로 넘김 */
-  [role='tablist'] {
-    flex-wrap: wrap;
-  }
 
   @media print {
     display: none;
@@ -67,7 +58,7 @@ const StickyBar = styled.div`
 
 /**
  * 기간 바 높이를 --books-bar-height로 알려 줌. 바 아래에 붙는 날짜·차량 목록이 씀.
- * 좁은 폭에서는 안내·탭이 아랫줄로 넘어가 바가 높아지므로 고정값 대신 잼
+ * 좁은 폭에서는 안내가 아랫줄로 넘어가 바가 높아지므로 고정값 대신 잼
  */
 function measureBar(bar: HTMLDivElement | null) {
   const page = bar?.parentElement
@@ -218,14 +209,14 @@ const Split = styled.div`
 /** 표를 내려도 따라오게 기간 바(StickyBar) 바로 아래에 붙임 */
 const VehicleList = styled.div`
   position: sticky;
-  top: calc(var(--books-bar-height, 118px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
+  top: calc(var(--books-bar-height, 60px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
   display: flex;
   flex-direction: column;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   border-radius: ${({ theme }) => theme.radius.md};
   background: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
-  max-height: calc(100vh - var(--books-bar-height, 118px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
+  max-height: calc(100vh - var(--books-bar-height, 60px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow: hidden;
 
   .search {
@@ -290,14 +281,6 @@ const Stack = styled.div`
 const TABS = ['summary', 'ledger', 'daily', 'vehicle', 'documents'] as const
 type Tab = (typeof TABS)[number]
 
-const TAB_LABEL: Record<Tab, string> = {
-  summary: '월 결산',
-  ledger: '입출고 대장',
-  daily: '일자별 정비일지',
-  vehicle: '차량별 정비일지',
-  documents: '증빙 문서',
-}
-
 /** 지금 탭에 보이는 내용 */
 interface BookView {
   /** 내려받기·인쇄(PDF) 파일 이름. 확장자 없음 */
@@ -341,7 +324,7 @@ const withParams = (values: Record<string, string | null>) => (prev: URLSearchPa
 }
 
 /**
- * A-11 장부(옛 결산·증빙). 현장 엑셀 장부(부품입출고 통합관리대장, 정비일지)를 탭으로 모음.
+ * A-11 장부(옛 결산·증빙). 현장 엑셀 장부(부품입출고 통합관리대장, 정비일지)를 하위 메뉴로 모음.
  * - 기간은 월 단위가 기본(?month=2026-11). '기간 직접 지정'을 켜면 ?from=&to=. 장부의 모든 화면이 같은 기간을 씀(adminMenu의 shared)
  * - 월 결산: 표준코드·거래처별 집계 / 차량별 정비일지: 차량 하나의 출고 기록(?vehicle=) / 증빙 문서: 승인 문서 목록
  * - 입출고 대장: 승인 입고 품목 한 줄씩, 출고를 선입선출로 붙임(lib/ledger). CSV·A4 가로 인쇄
@@ -377,16 +360,6 @@ export function BooksPage() {
     setDocumentFilter(DOCUMENT_FILTER)
   }
 
-  // 고른 날(day)은 일자별, 고른 차량(vehicle)은 차량별 탭에서만 의미가 있으므로 다른 탭으로 가면 주소에서 뺌
-  const setTab = (v: Tab) =>
-    setParams(
-      withParams({
-        tab: v === 'summary' ? null : v,
-        day: v === 'daily' ? params.get('day') : null,
-        vehicle: v === 'vehicle' ? params.get('vehicle') : null,
-      }),
-      { replace: true },
-    )
   // 달을 바꾸면 고른 날은 그 달에 없으므로 뺌('전체'는 그대로)
   const setMonth = (m: string) =>
     setParams(withParams({ month: m === thisMonth() ? null : m, day: params.get('day') === ALL_DAYS ? ALL_DAYS : null }), { replace: true })
@@ -531,8 +504,7 @@ export function BooksPage() {
 
   return (
     <>
-      <PageHeader
-        title="장부"
+      <MenuPageHeader
         actions={
           <>
             {tab === 'summary' && (
@@ -607,17 +579,6 @@ export function BooksPage() {
             </Warn>
           )}
         </PeriodRow>
-
-        <Tabs
-          label="장부 보기"
-          value={tab}
-          onChange={setTab}
-          items={TABS.map((t) => ({
-            value: t,
-            label: TAB_LABEL[t],
-            count: t === 'documents' && data ? data.documents.length : undefined,
-          }))}
-        />
       </StickyBar>
 
       {isPending ? (
@@ -697,6 +658,7 @@ export function BooksPage() {
           periodLabel={periodLabel}
           filter={documentFilter}
           onFilterChange={setDocumentFilter}
+          onRefresh={refetch}
         />
       )}
 

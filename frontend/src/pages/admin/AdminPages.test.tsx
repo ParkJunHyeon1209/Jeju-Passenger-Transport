@@ -188,17 +188,17 @@ describe('DB 관리', () => {
     expect(type).toHaveTextContent(before!)
   })
 
-  it('검색어는 탭을 옮기면 지워진다', async () => {
+  it('검색어는 다른 하위 메뉴로 이어지지 않는다', async () => {
     await openPage('/admin/db?tab=vendors', ADMIN)
     await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '대성')
     expect(within(await screen.findByRole('table')).getAllByRole('row')).toHaveLength(2)
-    await userEvent.click(screen.getByRole('tab', { name: /차량/ }))
+    await userEvent.click(screen.getByRole('link', { name: '차량 관리' }))
     expect(await screen.findByRole('searchbox', { name: '검색' })).toHaveValue('')
   })
 
-  it.each(['탭', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
+  it.each(['메뉴', '주소'])('관리팀은 %s로 기존 기록 정리에 들어갈 수 없다', async (how) => {
     await openPage(how === '주소' ? '/admin/db?tab=import' : '/admin/db', ADMIN)
-    if (how === '탭') await userEvent.click(await screen.findByRole('tab', { name: '기존 기록 정리' }))
+    if (how === '메뉴') await userEvent.click(await screen.findByRole('link', { name: '기존 기록 정리' }))
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
     await waitFor(() => expect(currentUrl()).toBe('/admin/db'))
     expect(screen.queryByText('대장 파일 올리기')).not.toBeInTheDocument()
@@ -211,10 +211,28 @@ describe('DB 관리', () => {
 })
 
 describe('설정', () => {
-  it('관리팀에게는 열리지 않는다', async () => {
+  it('관리팀이 주소로 들어오면 권한이 없다고 알리고 대시보드로 보낸다', async () => {
     await openPage('/admin/settings', ADMIN)
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
     await waitFor(() => expect(currentUrl()).toBe('/admin'))
-    expect(screen.queryByRole('heading', { name: '설정' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '계정 관리' })).not.toBeInTheDocument()
+  })
+
+  it('관리팀에게도 메뉴는 보이고, 올리면 권한 없음으로 바뀌며, 눌러도 옮기지 않는다', async () => {
+    await openPage('/admin', ADMIN)
+    const group = await screen.findByRole('button', { name: '설정' })
+    await userEvent.click(group)
+    const list = within(screen.getByRole('list', { name: '설정 목록' }))
+    expect(list.getAllByRole('link').map((a) => a.textContent)).toEqual(['계정 관리권한 없음', '운영 설정권한 없음'])
+    await userEvent.click(list.getByRole('link', { name: '운영 설정' }))
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
+    expect(currentUrl()).toBe('/admin')
+  })
+
+  it('서버 관리자에게는 권한 없음이 붙지 않는다', async () => {
+    await openPage('/admin/settings', SERVER_ADMIN)
+    expect(await screen.findByRole('heading', { level: 1, name: '계정 관리' })).toBeInTheDocument()
+    expect(screen.queryByText('권한 없음')).not.toBeInTheDocument()
   })
 
   it('운영 설정을 고치면 바뀐 값이 보인다', async () => {

@@ -69,3 +69,11 @@ export const usePageTabsStore = create<PageTabsState>()(
 useAuthStore.subscribe((now, before) => {
   if (now.user?.id !== before.user?.id) usePageTabsStore.getState().reset()
 })
+
+/** 메뉴를 눌렀을 때 갈 곳. 이미 열린 탭이면 보던 주소(기간·검색)로, 아니면 기본 주소로. 공통 조건(장부의 기간)은 같은 메뉴에 열린 탭에서 이어받음 */
+export function menuLink(tabs: PageTab[], key: string, group = key): { to: string; state?: unknown } {
+  const tab = tabs.find((t) => t.key === key)
+  if (tab) return { to: tab.url, state: tab.state }
+  const sibling = tabs.find((t) => t.group === group)
+  return { to: sibling ? withShared(group, key, sibling.url) : key }
+}

@@ -37,12 +37,21 @@ it('차량별 정비일지는 차량을 골라야 인쇄할 수 있다', async (
   expect(new URLSearchParams(currentUrl().split('?')[1]).get('vehicle')).toBe('제주70자1234')
 })
 
-it('증빙 문서는 구분으로 나눠 본다', async () => {
+it('증빙 문서는 문서 검토처럼 구분·검색으로 거르고, 줄을 누르면 문서가 열린다', async () => {
   await openPage('/admin/books?tab=documents', ADMIN)
-  await click(/^입고 ?19$/)
+  await click('입고')
   const table = await screen.findByRole('table', { name: /증빙 문서/ })
   await waitFor(() => expect(within(table).queryByText('출고')).not.toBeInTheDocument())
-  expect(within(table).getAllByRole('link')).toHaveLength(19)
+  // 머리줄 + 19건 + 합계
+  expect(within(table).getAllByRole('row')).toHaveLength(21)
+  expect(screen.getByLabelText('문서 건수')).toHaveTextContent('입고 19건')
+
+  await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 검색' }), '없는문서')
+  expect(await screen.findByText('해당하는 문서가 없습니다.')).toBeInTheDocument()
+  await userEvent.clear(screen.getByRole('searchbox', { name: '증빙 문서 검색' }))
+
+  await userEvent.click(within(await screen.findByRole('table', { name: /증빙 문서/ })).getAllByRole('row')[1])
+  expect(currentUrl()).toMatch(/^\/admin\/review\/\d+$/)
 })
 
 describe('내려받기', () => {
@@ -117,7 +126,7 @@ describe('내려받기', () => {
 
   it('증빙 문서는 고른 구분만 받는다', async () => {
     await openPage('/admin/books?tab=documents', ADMIN)
-    await click(/^입고 ?19$/)
+    await click('입고')
     await click('내보내기')
     expect(file!.name).toBe('증빙문서_입고_2026-12-01_2026-12-31.csv')
     const csv = await lines()
@@ -174,11 +183,11 @@ describe('인쇄', () => {
 
   it('증빙 문서는 찾은 문서만 나오고, 없으면 인쇄할 수 없다', async () => {
     await openPage('/admin/books?tab=documents', ADMIN)
-    await click(/^입고 ?19$/)
+    await click('입고')
     const { text } = await print()
     expect(text).toContain('승인 문서 19건 · 입고')
     expect(text).toContain('찾은 결과 합계')
-    await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 찾기' }), '없는문서')
+    await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 검색' }), '없는문서')
     expect(await button('인쇄')).toBeDisabled()
   })
 })

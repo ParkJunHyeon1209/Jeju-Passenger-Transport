@@ -4,13 +4,13 @@ import { useSettingsQuery, useUsersQuery } from '@/api/queries'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
+import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Badge } from '@/components/ui/Badge'
 import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
-import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Paginated } from '@/components/ui/Pagination'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { Tabs } from '@/components/ui/Tabs'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/types/domain'
 
@@ -172,18 +172,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="설정" />
-      <div style={{ marginBottom: 16 }}>
-        <Tabs<Tab>
-          label="설정"
-          value={tab}
-          onChange={(v) => setParams({ tab: v }, { replace: true })}
-          items={[
-            { value: 'users', label: '계정 관리' },
-            { value: 'system', label: '운영 설정' },
-          ]}
-        />
-      </div>
+      <MenuPageHeader />
       {tab === 'users' ? (
         <UsersCard />
       ) : (

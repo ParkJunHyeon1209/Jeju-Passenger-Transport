@@ -19,6 +19,7 @@ import { PageTabBar } from '@/components/layout/PageTabBar'
 import { PageTabOutlet } from '@/components/layout/PageTabOutlet'
 import { SplitPane } from '@/components/layout/SplitPane'
 import { TabDropZone } from '@/components/layout/TabDropZone'
+import { DeniedLabel, deniedStyle } from '@/components/ui/Denied'
 import { Icon } from '@/components/ui/Icon'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { SCROLL_GUARD, useScrollGuard } from '@/hooks/useScrollGuard'
@@ -28,8 +29,8 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
-import { ADMIN_MENU, pageOf, withShared, type MenuGroup } from '@/lib/adminMenu'
-import { usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
+import { ADMIN_MENU, pageOf, type MenuGroup, type PageInfo } from '@/lib/adminMenu'
+import { menuLink, usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
 import { adminTheme, themeForWidth } from '@/styles/theme'
 import { ROLE_LABEL } from '@/types/domain'
 
@@ -316,6 +317,10 @@ const SubList = styled.ul`
   a:focus-visible {
     outline: 2px solid rgba(255, 255, 255, 0.6);
     outline-offset: -2px;
+  }
+
+  a[aria-disabled='true'] {
+    ${deniedStyle}
   }
 
   a.active {
@@ -667,15 +672,18 @@ const flyoutHeight = (rows: number) => 52 + rows * 36
 
 /** 지금 주소의 탭과 열어 둔 탭들. 들어온 화면은 탭으로 엶 */
 function usePages() {
-  const user = useAuthStore((s) => s.user)
+  const isServerAdmin = useIsServerAdmin()
   const location = useLocation()
   const page = pageOf(location.pathname, location.search)
-  const menu = ADMIN_MENU.filter((m) => !m.serverAdminOnly || user?.role === 'SERVER_ADMIN')
+  const canOpen = (p: PageInfo | null) => p !== null && (isServerAdmin || !p.serverAdminOnly)
   // 서버 관리자를 넘겨주면 볼 수 없게 된 화면의 탭도 숨김
-  const tabs = usePageTabsStore((s) => s.tabs).filter((t) => menu.some((m) => m.to === t.group))
-  const allowed = page !== null && menu.some((m) => m.to === page.group)
-  const activeKey = allowed ? page.key : null
-  const activeGroup = allowed ? page.group : null
+  const tabs = usePageTabsStore((s) => s.tabs).filter((t) => {
+    const [path, search = ''] = t.key.split('?')
+    return canOpen(pageOf(path, search))
+  })
+  const allowed = canOpen(page)
+  const activeKey = allowed && page ? page.key : null
+  const activeGroup = allowed && page ? page.group : null
 
   // 들어온 화면을 탭으로 열고, 그 안에서 바뀐 기간·검색 주소를 탭에 기억함
   const openTab = usePageTabsStore((s) => s.open)
@@ -685,7 +693,7 @@ function usePages() {
     if (activeKey && info) openTab({ ...info, url: pathname + search, state })
   }, [activeKey, pathname, search, state, openTab])
 
-  return { menu, tabs, activeKey, activeGroup }
+  return { tabs, activeKey, activeGroup }
 }
 
 /** 탭 띠와 본문. 왼쪽(전체) 화면과 나란히 보기의 오른쪽 화면이 같이 씀 */
@@ -736,10 +744,11 @@ export function AdminLayout() {
   )
 }
 
-/** 권한이 없는 탭에 주소로 들어오면 그 메뉴의 첫 탭으로 보내고 권한이 없다고 토스트로 안내함 */
+/** 권한이 없는 화면에 주소로 들어오면 그 메뉴의 첫 화면으로(메뉴 전체가 전용이면 대시보드로) 보내고 권한이 없다고 토스트로 안내함 */
 function BlockedPage({ group }: { group: string }) {
   useEffect(() => toastNoPermission(), [])
-  return <Navigate to={group} replace />
+  const wholeGroup = ADMIN_MENU.find((m) => m.to === group)?.serverAdminOnly
+  return <Navigate to={wholeGroup ? '/admin' : group} replace />
 }
 
 /** 나란히 보기의 오른쪽 화면(iframe 안). 메뉴는 왼쪽에만 있음 */
@@ -767,7 +776,7 @@ function FullLayout() {
   const narrow = useNarrow()
   const [collapsedPref, toggleCollapsed] = useCollapsedPreference()
   const collapsed = narrow || collapsedPref
-  const { menu, tabs, activeKey, activeGroup } = usePages()
+  const { tabs, activeKey, activeGroup } = usePages()
   const isServerAdmin = useIsServerAdmin()
 
   // 나란히 보기의 오른쪽 화면이 보내는 말
@@ -787,13 +796,9 @@ function FullLayout() {
   })
   useEffect(() => listenToOther((m) => onMessage(m)), [])
 
-  /** 이미 열린 탭이면 보던 주소(기간·검색)로, 아니면 기본 주소로. 공통 조건(장부의 기간)은 같은 메뉴에 열린 탭에서 이어받음 */
-  const linkTo = (key: string, group = key) => {
-    const tab = tabs.find((t) => t.key === key)
-    if (tab) return { to: tab.url, state: tab.state }
-    const sibling = tabs.find((t) => t.group === group)
-    return { to: sibling ? withShared(group, key, sibling.url) : key, state: undefined }
-  }
+  /** 권한이 없는 메뉴도 숨기지 않고, 마우스를 올리면 ‘권한 없음’으로 바꿔 보여 줌 */
+  const isBlocked = (item: { serverAdminOnly?: boolean }) => !!item.serverAdminOnly && !isServerAdmin
+  const linkTo = (key: string, group = key) => menuLink(tabs, key, group)
 
   // 메뉴 목록은 여러 개를 함께 펼쳐 둘 수 있음. 다른 메뉴로 옮기면 그 메뉴도 펼치고, 펼쳐 둔 것은 그대로 둠
   const [openGroups, setGroupOpen] = useOpenGroups()
@@ -840,6 +845,7 @@ function FullLayout() {
     openFlyout(m)(e)
     const first = m.children?.[0]
     if (!first || first.to === activeKey) return
+    if (isBlocked(m)) return toastNoPermission()
     const { to, state } = linkTo(first.to, m.to)
     navigate(to, { state })
   }
@@ -865,23 +871,28 @@ function FullLayout() {
 
   const subList = (m: MenuGroup) => (
     <SubList aria-label={`${m.label} 목록`}>
-      {m.children?.map((c) => (
-        <li key={c.to}>
-          <Link
-            {...linkTo(c.to, m.to)}
-            className={c.to === activeKey ? 'active' : undefined}
-            aria-current={c.to === activeKey ? 'page' : undefined}
-            onClick={(e) => {
-              setFlyout(null)
-              if (!c.serverAdminOnly || isServerAdmin) return
-              e.preventDefault()
-              toastNoPermission()
-            }}
-          >
-            {c.label}
-          </Link>
-        </li>
-      ))}
+      {m.children?.map((c) => {
+        const denied = isBlocked(m) || isBlocked(c)
+        return (
+          <li key={c.to}>
+            <Link
+              {...linkTo(c.to, m.to)}
+              className={c.to === activeKey ? 'active' : undefined}
+              aria-current={c.to === activeKey ? 'page' : undefined}
+              aria-disabled={denied || undefined}
+              onClick={(e) => {
+                setFlyout(null)
+                if (!denied) return
+                e.preventDefault()
+                toastNoPermission()
+              }}
+            >
+              {c.label}
+              {denied && <DeniedLabel />}
+            </Link>
+          </li>
+        )
+      })}
     </SubList>
   )
 
@@ -906,7 +917,7 @@ function FullLayout() {
           <span className="label">제주여객자동차</span>
         </BrandLink>
         <Nav ref={navRef} aria-label="관리팀 메뉴">
-          {menu.map((m) => {
+          {ADMIN_MENU.map((m) => {
             const active = m.to === activeGroup
             const open = !collapsed && !!m.children && openGroups.includes(m.to)
             const toggle = (e: { currentTarget: HTMLElement }) => {

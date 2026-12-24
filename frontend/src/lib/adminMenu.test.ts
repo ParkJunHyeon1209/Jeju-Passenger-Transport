@@ -5,7 +5,7 @@ describe('pageOf', () => {
   it('메뉴의 모든 탭 주소가 자기 자신을 가리킨다', () => {
     for (const leaf of ADMIN_MENU.flatMap((g) => g.children ?? [])) {
       const [path, search = ''] = leaf.to.split('?')
-      expect(pageOf(path, search)).toMatchObject({ key: leaf.to, title: leaf.title })
+      expect(pageOf(path, search)).toMatchObject({ key: leaf.to, title: leaf.label })
     }
   })
 
