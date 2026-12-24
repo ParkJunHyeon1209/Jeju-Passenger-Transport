@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
+import { thinScrollbar } from '@/styles/scrollbar'
 import type { AppTheme } from '@/styles/theme'
 import type { StockItem } from '@/types/domain'
 import { StockTable } from './StockTable'
@@ -59,6 +60,21 @@ export const KindList = styled.ul`
 
   ${({ theme }) => theme.breakpoints.stack} {
     max-height: 240px;
+  }
+`
+
+/** 재고 현황 목록: 표를 내려도 열린 탭 띠 아래에 붙어 따라옴 */
+const StickyKindList = styled(KindList)`
+  position: sticky;
+  top: calc(16px + ${({ theme }) => theme.layout.pageTabsHeight});
+  z-index: 2;
+  max-height: min(640px, calc(100vh - 32px - ${({ theme }) => theme.layout.pageTabsHeight}));
+  ${thinScrollbar}
+
+  /* 위아래로 쌓일 때: 표를 많이 가리지 않게 낮춰서 위에 붙임 */
+  ${({ theme }) => theme.breakpoints.stack} {
+    top: ${({ theme }) => theme.layout.pageTabsHeight};
+    max-height: min(168px, 30vh);
   }
 `
 
@@ -201,7 +217,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
     <ThemeProvider theme={areaTheme}>
       <Area>
         <GroupLayout>
-          <KindList aria-label={listLabel}>
+          <StickyKindList aria-label={listLabel}>
             {groups.map((g) => (
               <li key={g.name}>
                 <KindButton
@@ -228,7 +244,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
                 </KindButton>
               </li>
             ))}
-          </KindList>
+          </StickyKindList>
           <Detail aria-label={`${current.name} 부품`}>
             <Head>
               <h3>{current.name}</h3>

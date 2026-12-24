@@ -676,7 +676,7 @@ function PageArea({ tabs, activeKey }: { tabs: PageTab[]; activeKey: string | nu
   }, [splitting])
 
   // 폭이 1px 바뀔 때마다 모든 화면을 다시 그리지 않게, 배치가 바뀌는 폭을 넘을 때만 테마를 바꿈
-  const step = !splitting ? Infinity : ([767, 960, 1023].find((w) => width <= w) ?? Infinity)
+  const step = !splitting ? Infinity : ([719, 767, 960, 1023].find((w) => width <= w) ?? Infinity)
   const contentTheme = useMemo(() => themeForWidth(step), [step])
 
   return (

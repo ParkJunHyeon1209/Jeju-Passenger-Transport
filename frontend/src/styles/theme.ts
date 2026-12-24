@@ -157,6 +157,8 @@ export const theme = {
     tablet: '@media (max-width: 1023px)',
     /** 왼쪽 목록 + 오른쪽 표를 위아래로 쌓는 폭 */
     stack: '@media (max-width: 960px)',
+    /** 관리팀 화면 지원 폭(720px)보다 좁을 때. 나란히 보기의 오른쪽 화면 등 */
+    belowAdmin: '@media (max-width: 719px)',
   },
   layout: {
     maxWidth: '1200px',
@@ -192,11 +194,12 @@ export const adminTheme: AppTheme = {
  * 오른쪽 화면은 iframe이라 @media가 자기 폭을 봐서 필요 없음
  */
 export function themeForWidth(width: number): AppTheme {
-  const { mobile, tablet, stack } = adminTheme.breakpoints
+  const { mobile, tablet, stack, belowAdmin } = adminTheme.breakpoints
   const breakpoints: Record<keyof AppTheme['breakpoints'], string> = {
     mobile: width <= 767 ? '@media all' : mobile,
     tablet: width <= 1023 ? '@media all' : tablet,
     stack: width <= 960 ? '@media all' : stack,
+    belowAdmin: width <= 719 ? '@media all' : belowAdmin,
   }
   return { ...adminTheme, breakpoints: breakpoints as AppTheme['breakpoints'] }
 }
