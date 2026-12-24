@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
@@ -583,7 +584,7 @@ function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; 
                 )}
                 <div role="cell" className="name" style={{ gridRow: i + 1 }}>
                   <div>
-                    {l ? l.name : '품목 없음'}
+                    {l ? <ItemName name={l.name} /> : '품목 없음'}
                     {(l?.source || l?.partNo) && (
                       <small className="narrow-sub">{[l.source, l.partNo].filter(Boolean).join(' · ')}</small>
                     )}

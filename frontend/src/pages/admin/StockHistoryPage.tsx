@@ -13,6 +13,7 @@ import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
+import { shortenItemName } from '@/lib/itemName'
 import { PAGE_SIZE } from '@/lib/pagination'
 import { monthsAgo } from '@/lib/period'
 import { usePageTab } from '@/hooks/usePageTab'
@@ -34,9 +35,21 @@ const Head = styled.div`
     display: flex;
     align-items: center;
     gap: 8px;
-    flex-wrap: wrap;
     margin: 0 0 4px;
     ${({ theme }) => theme.typography.pageTitle}
+    white-space: nowrap;
+
+    > * {
+      flex-shrink: 0;
+    }
+  }
+
+  /* 제목은 늘 한 줄. 자리가 모자라면 품명만 더 줄이고 '입출고 내역'은 남김 */
+  h1 > .name {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   p {
@@ -159,7 +172,10 @@ export function StockHistoryPage() {
 
       <Head>
         <h1>
-          {name ?? '품목'} 입출고 내역
+          <span className="name" title={name}>
+            {name ? shortenItemName(name) : '품목'}
+          </span>
+          <span>입출고 내역</span>
           {stock && <StockStatusBadge status={stock.status} />}
           {stock && canAdjust && (
             <EditButton size="sm" onClick={() => setAdjusting(true)} style={{ marginLeft: 'auto' }}>

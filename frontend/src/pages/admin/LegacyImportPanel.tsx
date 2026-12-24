@@ -15,6 +15,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Input, Label, Textarea, Toolbar } from '@/components/ui/Field'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -426,7 +427,7 @@ function UploadCard() {
                           key={`${c}-${i}`}
                           data-picked={c === nameColumn ? 'name' : c === partNoColumn ? 'partNo' : undefined}
                         >
-                          {row[i] ?? ''}
+                          {c === nameColumn ? <ItemName name={row[i] ?? ''} /> : (row[i] ?? '')}
                         </td>
                       ))}
                     </tr>
@@ -648,7 +649,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                       <Texts>
                         {g.items.map((i) => (
                           <TextChip key={i.id}>
-                            {i.rawText}
+                            <ItemName name={i.rawText} />
                             {g.items.length > 1 && <small>×{i.count}</small>}
                             {i.rawPartNo && <small>{i.rawPartNo}</small>}
                             {g.items.length > 1 && (
@@ -787,7 +788,7 @@ function DoneList({ status, groups }: { status: Exclude<CandidateStatus, 'PENDIN
                       <Texts>
                         {g.items.map((i) => (
                           <TextChip key={i.id}>
-                            {i.rawText}
+                            <ItemName name={i.rawText} />
                             {g.items.length > 1 && <small>×{i.count}</small>}
                           </TextChip>
                         ))}

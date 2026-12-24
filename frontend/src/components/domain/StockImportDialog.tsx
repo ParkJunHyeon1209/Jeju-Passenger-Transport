@@ -6,6 +6,7 @@ import { useAdjustStocksMutation, useStockImportPreviewMutation } from '@/api/qu
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Field'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -284,7 +285,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                         {rows.map((r) => (
                           <tr key={r.lineNo}>
                             <td>
-                              {r.name}
+                              <ItemName name={r.name} />
                               <Code className="code">{r.code}</Code>
                             </td>
                             <td className="num">
@@ -346,7 +347,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                             />
                           </td>
                           <td>
-                            {r.name}
+                            <ItemName name={r.name} />
                             <Code className="code">{r.code}</Code>
                           </td>
                           <td className="num">{formatNumber(r.before!)}</td>

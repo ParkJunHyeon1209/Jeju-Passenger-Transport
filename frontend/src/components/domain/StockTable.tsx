@@ -2,6 +2,7 @@ import styled from '@emotion/styled'
 import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { StockStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -288,7 +289,7 @@ export function StockTable({
                       </td>
                       {!detailed && <td className="code col-wide">{s.partCode}</td>}
                       <td className="name">
-                        {s.partName}
+                        <ItemName name={s.partName} />
                         <span className="narrow-sub">
                           {[s.partCode, showKind && s.partKind, showUnit && s.unit].filter(Boolean).join(' · ')}
                         </span>
