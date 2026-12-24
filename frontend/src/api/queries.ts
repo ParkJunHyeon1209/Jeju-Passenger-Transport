@@ -70,6 +70,7 @@ import type {
 } from './dto'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { PAGE_SIZE } from '@/lib/pagination'
+import type { UnitKind } from '@/lib/units'
 import { REFETCH_INTERVAL } from './queryClient'
 
 export const keys = {
@@ -416,6 +417,8 @@ export interface ItemPatch {
   partId?: number
   /** 이 표기를 별칭으로 기억 */
   remember?: boolean
+  /** 단위 고르기. SET로 관리하는 부품만(아니면 400 NOT_SET_PART). 수량·단가가 서버에서 다시 환산됨 */
+  unit?: UnitKind
   values?: { quantity: number | null; unitPrice: number | null }
 }
 
@@ -430,6 +433,13 @@ async function patchItem(id: number, patch: ItemPatch) {
   if (patch.notPart !== undefined) {
     await run((v) => api.put(`${base}/not-part`, { version: v, notPart: patch.notPart }))
   }
+  // 부품이 바뀌면 서버가 SET당 개수로 수량·단가를 다시 환산하므로, 화면에서 본 부품 기준으로 고친 단위·수량을 먼저 보냄
+  if (patch.unit) {
+    await run((v) => api.put(`${base}/unit`, { version: v, unit: patch.unit }))
+  }
+  if (patch.values) {
+    await run((v) => api.put(`${base}/values`, { version: v, ...patch.values }))
+  }
   if (patch.recommendedKind) {
     await run((v) => api.post(`${base}/recommendation`, { version: v, kindName: patch.recommendedKind }))
   }
@@ -440,9 +450,6 @@ async function patchItem(id: number, patch: ItemPatch) {
   }
   if (patch.partId != null) {
     await run((v) => api.put(`${base}/part`, { version: v, partId: patch.partId, remember: patch.remember ?? false }))
-  }
-  if (patch.values) {
-    await run((v) => api.put(`${base}/values`, { version: v, ...patch.values }))
   }
   return doc ?? api.get<AdminDocumentDetail>(`/documents/${id}`)
 }
@@ -822,7 +829,7 @@ export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
   | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
-  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[] }
+  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
 
 const invalidateMaster = (client: QueryClient) => {
   client.invalidateQueries({ queryKey: ['master'] })
@@ -834,7 +841,7 @@ const invalidateMaster = (client: QueryClient) => {
  * 이름을 바꾸면 서버가 옛 이름을 표기로 남기므로, 이름 저장 응답의 표기를 기준으로 비교함.
  * 중간에 실패해도 다시 저장하면 남은 것만 보냄.
  */
-async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<MasterUpdate, { type: 'vendors' }>) {
+async function updateVendor({ id, name, aliases, removedAliasIds, vatIncluded }: Extract<MasterUpdate, { type: 'vendors' }>) {
   const saved = await api.put<VendorView>(`/master/vendors/${id}`, { name })
   for (const alias of new Set(aliases)) {
     if (!saved.aliases.some((a) => a.alias === alias)) await api.post<VendorView>(`/master/vendors/${id}/aliases`, { alias })
@@ -842,6 +849,7 @@ async function updateVendor({ id, name, aliases, removedAliasIds }: Extract<Mast
   for (const a of saved.aliases) {
     if (removedAliasIds.includes(a.id) && !aliases.includes(a.alias)) await api.delete<VendorView>(`/master/vendors/aliases/${a.id}`)
   }
+  if (vatIncluded !== undefined) await api.put<VendorView>(`/master/vendors/${id}/vat-included`, { vatIncluded })
 }
 
 export function useUpdateMasterMutation() {
@@ -853,7 +861,11 @@ export function useUpdateMasterMutation() {
       return api.put<unknown>(`/master/${type}/${id}`, body)
     },
     // 거래처는 일부만 저장된 채 실패할 수 있어 실패해도 목록을 다시 받음
-    onSettled: () => invalidateMaster(client),
+    onSettled: (_data, _error, update) => {
+      invalidateMaster(client)
+      // 거래처의 부가세 구분이 바뀌면 지난 서류·결산 금액도 새로 계산됨
+      if (update.type === 'vendors' && update.vatIncluded !== undefined) invalidateAfterDocumentChange(client)
+    },
   })
 }
 

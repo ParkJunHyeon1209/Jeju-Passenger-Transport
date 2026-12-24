@@ -6,7 +6,8 @@
  * (영수증은 적힌 금액에 이미 부가세가 들어 있어 화면에서 10%를 더하면 안 됨, PR #26),
  * 그 값이 없는 예전 응답일 때만 공급가액에 10%를 더함.
  */
-import { supplyTotal, withVat } from '@/lib/money'
+import { amountTotal, withVat } from '@/lib/money'
+import { lineAmount, unitFactor } from '@/lib/units'
 import { DOCUMENT_WARNING_CODES, POWERTRAIN_LABEL } from '@/types/domain'
 import type {
   UserAccount,
@@ -175,6 +176,12 @@ export const toDocumentSummary = (d: DocumentSummaryDto): DocumentSummary => ({
   rejectResolution: d.rejectResolution,
 })
 
+/** 단위 칸과 줄 금액. 금액을 안 주는 예전 응답일 때만 직접 계산함 */
+function toItemUnits(i: MechanicItemView | AdminItemView) {
+  const units = { rawUnit: i.rawUnit ?? null, unit: i.unit ?? null, unitsPerSet: i.unitsPerSet ?? null }
+  return { ...units, amount: i.amount !== undefined ? i.amount : lineAmount(i, unitFactor(units)) }
+}
+
 function toAdminItem(i: AdminItemView): DocumentItem {
   const blocking = i.checks.filter((c) => c.blocking)
   return {
@@ -191,6 +198,7 @@ function toAdminItem(i: AdminItemView): DocumentItem {
     candidates: i.candidates.map((c) => ({ partId: c.partId, code: c.code, name: c.name, fitsVehicle: c.fitsVehicle })),
     quantity: i.quantity,
     unitPrice: i.unitPrice,
+    ...toItemUnits(i),
     notPart: i.notPart,
     issue: i.notPart ? null : (blocking[0]?.label ?? null),
     warnings: i.checks.filter((c) => !c.blocking).map((c) => c.label),
@@ -224,7 +232,7 @@ export function toDocumentDetail(d: AdminDocumentDetail): DocumentDetail {
       d.direction !== 'IN'
         ? null
         : d.vatIncluded
-          ? supplyTotal(d.items.map((i) => ({ notPart: i.notPart, quantity: i.quantity, unitPrice: i.unitPrice })))
+          ? amountTotal(d.items)
           : toTotal(d.totalAmount),
     vatIncluded: d.vatIncluded ?? false,
     rejectReason: d.reject?.reason ?? d.cancelReason,
@@ -268,6 +276,7 @@ function toMechanicItem(i: MechanicItemView): DocumentItem {
     candidates: [],
     quantity: i.quantity,
     unitPrice: i.unitPrice,
+    ...toItemUnits(i),
     notPart: i.notPart,
     issue: i.needsCheck ? '관리팀 확인 필요' : null,
     warnings: [],
@@ -280,10 +289,6 @@ function toMechanicItem(i: MechanicItemView): DocumentItem {
 /** 정비원 본인 문서. 관리팀 상세와 같은 타입으로 바꿔 화면을 같이 씀 */
 export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
   const items = d.items.map(toMechanicItem)
-  const supply = items.reduce(
-    (sum, i) => sum + (i.notPart || i.quantity == null || i.unitPrice == null ? 0 : i.quantity * i.unitPrice),
-    0,
-  )
   return {
     id: d.id,
     docNo: d.docNo,
@@ -303,7 +308,7 @@ export function toMechanicDocument(d: MechanicDocumentView): DocumentDetail {
     canApprove: false,
     autoForwarded: d.autoForwarded,
     itemCount: items.length,
-    amount: d.direction === 'IN' ? toTotal(supply) : null,
+    amount: d.direction === 'IN' ? toTotal(amountTotal(items)) : null,
     rejectReason: d.reject?.reason ?? null,
     rejectResolution: d.reject?.resolution ?? null,
     retakeReason: d.retakeReason ?? null,
@@ -494,6 +499,7 @@ export const toVendor = (v: VendorView): Vendor => ({
   name: v.name,
   aliases: v.aliases.map((a) => a.alias).join(', '),
   aliasList: v.aliases,
+  vatIncluded: v.vatIncluded ?? null,
   active: v.active,
 })
 
