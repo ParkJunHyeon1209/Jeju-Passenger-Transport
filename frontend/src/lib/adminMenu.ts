@@ -97,7 +97,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     serverAdminOnly: true,
     param: 'tab',
     children: [
-      { label: '사용자', title: '사용자 관리', to: '/admin/settings', value: 'users' },
+      { label: '계정 관리', title: '계정 관리', to: '/admin/settings', value: 'users' },
       { label: '운영 설정', title: '운영 설정', to: '/admin/settings?tab=system', value: 'system' },
     ],
   },

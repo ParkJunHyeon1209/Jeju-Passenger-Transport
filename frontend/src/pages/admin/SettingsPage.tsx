@@ -74,7 +74,7 @@ const ACCOUNT_DIALOG = {
   delete: DeleteUserDialog,
 }
 
-/** A-14 사용자 */
+/** A-14 계정 관리 */
 function UsersCard() {
   const users = useUsersQuery()
   const [adding, setAdding] = useState(false)
@@ -84,7 +84,7 @@ function UsersCard() {
   return (
     <Card>
       <CardHeader
-        title="사용자"
+        title="계정 관리"
         actions={
           <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
             사용자 추가
@@ -101,7 +101,7 @@ function UsersCard() {
             {(rows) => (
               <TableWrap>
                 <Table>
-                  <caption className="sr-only">사용자</caption>
+                  <caption className="sr-only">계정 관리</caption>
                   <thead>
                     <tr>
                       <th scope="col">이름</th>
@@ -165,7 +165,7 @@ function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (gr
   )
 }
 
-/** 설정(서버 관리자 전용): 사용자, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+/** 설정(서버 관리자 전용): 계정 관리, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
@@ -179,7 +179,7 @@ export function SettingsPage() {
           value={tab}
           onChange={(v) => setParams({ tab: v }, { replace: true })}
           items={[
-            { value: 'users', label: '사용자' },
+            { value: 'users', label: '계정 관리' },
             { value: 'system', label: '운영 설정' },
           ]}
         />
