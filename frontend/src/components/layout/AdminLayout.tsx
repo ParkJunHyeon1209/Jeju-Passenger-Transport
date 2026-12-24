@@ -201,7 +201,7 @@ const itemStyle = ({ theme }: { theme: Theme }) => css`
   ${rowBase}
   border-radius: ${theme.radius.sm};
   ${theme.typography.body}
-  color: rgba(255, 255, 255, 0.72);
+  color: ${theme.colors.navText};
   transition:
     background-color 150ms ease,
     color 150ms ease;
@@ -213,7 +213,7 @@ const itemStyle = ({ theme }: { theme: Theme }) => css`
 
   &.active {
     background: ${theme.colors.navActiveBg};
-    color: ${theme.colors.accent};
+    color: ${theme.colors.sidebarText};
     font-weight: 700;
   }
 
@@ -267,7 +267,7 @@ const ToggleButton = styled.button`
   border: none;
   border-radius: ${({ theme }) => theme.radius.sm};
   background: transparent;
-  color: rgba(255, 255, 255, 0.72);
+  color: ${({ theme }) => theme.colors.navText};
   cursor: pointer;
 
   &:hover {
@@ -303,7 +303,7 @@ const SubList = styled.ul`
     ${({ theme }) => theme.typography.bodySub}
     line-height: 34px;
     white-space: nowrap;
-    color: rgba(255, 255, 255, 0.72);
+    color: ${({ theme }) => theme.colors.navText};
     transition:
       background-color 150ms ease,
       color 150ms ease;
@@ -325,7 +325,7 @@ const SubList = styled.ul`
 
   a.active {
     background: ${({ theme }) => theme.colors.navActiveBg};
-    color: ${({ theme }) => theme.colors.accent};
+    color: ${({ theme }) => theme.colors.sidebarText};
     font-weight: 700;
   }
 `
@@ -373,7 +373,7 @@ const Count = styled.span`
   padding: 0 6px;
   border-radius: 999px;
   background: ${({ theme }) => theme.colors.background};
-  color: ${({ theme }) => theme.colors.text};
+  color: ${({ theme }) => theme.colors.primary};
   ${({ theme }) => theme.typography.tag}
   line-height: 20px;
   text-align: center;
@@ -420,7 +420,7 @@ const FootButton = styled.button`
   border-radius: ${({ theme }) => theme.radius.sm};
   background: transparent;
   ${({ theme }) => theme.typography.body}
-  color: rgba(255, 255, 255, 0.72);
+  color: ${({ theme }) => theme.colors.navText};
   text-align: left;
   cursor: pointer;
   transition:
@@ -524,7 +524,7 @@ const UserLine = styled.div`
   ${rowBase}
   height: 36px;
   ${({ theme }) => theme.typography.body}
-  color: rgba(255, 255, 255, 0.72);
+  color: ${({ theme }) => theme.colors.navText};
 
   strong {
     color: ${({ theme }) => theme.colors.sidebarText};

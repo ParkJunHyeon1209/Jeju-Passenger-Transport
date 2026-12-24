@@ -45,9 +45,14 @@
 | 남색 `colors.primary` | `#14274E` | 관리팀 왼쪽 메뉴 바탕, 정비원 상단 띠, 주요 버튼, 선택된 탭·메뉴, 체크박스, 포커스 링(2px, 흰 바탕 14.7 : 1) |
 | 진한 남색 `colors.primaryDark` | `#0C1A36` | 주요 버튼에 마우스를 올렸을 때 |
 | 옅은 남색 `colors.primarySoft` | `#E7EBF3` | 선택된 줄 바탕, 열린 드롭다운 표시. 포커스 링으로는 쓰지 않습니다 |
-| 노랑 `colors.accent` | `#E3C25E` | 관리팀 선택된 메뉴 글자(남색 위 6.3 : 1), 막대. 흰 바탕 위 글자로 쓰지 않습니다(1.7 : 1) |
+| 노랑 `colors.accent` | `#E3C25E` | 막대. 흰 바탕 위 글자로 쓰지 않습니다(1.7 : 1) |
 | 메뉴 글자 `colors.sidebarText` | `#F2F0EA` | 남색 위 글자·아이콘(관리팀 왼쪽 메뉴, 정비원 상단 띠). 12.9 : 1 |
-| 선택 메뉴 바탕 `colors.navActiveBg` | `#313D50` | 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕 |
+| 메뉴 보통 글자 `colors.navText` | `#B3BDD3` | 관리팀 왼쪽 메뉴에서 선택되지 않은 메뉴. 남색 위 7.8 : 1 |
+| 선택 메뉴 바탕 `colors.navActiveBg` | `#1B326D` | 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕. 흰 글자 12.2 : 1 |
+| 파랑 포인트 `colors.point` | `#265BFF` | 대시보드 큰 숫자, 차량별 막대, 카드 머리 이동 링크. 흰 바탕 5.2 : 1 |
+| 옅은 파랑 `colors.pointSoft` · `pointBorder` · `pointMuted` | `#E8EEFF` · `#D3DEFB` · `#4E5F93` | 대시보드 오늘 처리할 일 상자의 바탕 · 선 · 보조 글자(5.4 : 1) |
+
+대시보드 본문은 글자 · 선 · 상태 색이 아래 표와 다릅니다. [2026-12-24 대시보드 색 변경](#2026-12-24-대시보드-색-변경-시안)을 봅니다.
 
 ### 글자 색
 
@@ -153,7 +158,8 @@
 | `colors.surfaceSoft` | `#EFEEEB` |
 | `colors.canvas` | `#F7F7F6` |
 | `colors.sidebarText` | `#F2F0EA` |
-| `colors.navActiveBg` | `#313D50` |
+| `colors.navText` / `colors.navActiveBg` | `#B3BDD3` / `#1B326D` |
+| `colors.point` / `pointSoft` / `pointBorder` / `pointMuted` | `#265BFF` / `#E8EEFF` / `#D3DEFB` / `#4E5F93` |
 | `colors.danger` | `#A4493D` |
 | `colors.warning` | `#86672E` |
 | `status.success` | fg `#2F6B3F` · bg `#E4EFE6` · border `#B9D5BD` · solid `#3D7A4C` |
@@ -500,3 +506,24 @@ UI 피드백(채도가 낮고 대비가 약함)을 받아 색을 새로 정했�
 | 정비원 화면 바탕 | `surface` | `canvas` | | 숫자 상자(`surfaceSoft`) · 흰 카드와 구분. PC 바깥 바탕은 `surface` |
 | 정비원 홈 출고 버튼 | `outStrong` + 흰 글자 | `chart.out` 노랑 + 먹색 글자 | 10.7 | 기획 시안 |
 | 정비원 홈 마감 버튼 | 둘 다 `outStrong` 채움 | 남색 채움 · 흰 바탕 남색 테두리 | 14.7 | 기획 시안 |
+
+## 2026-12-24 대시보드 색 변경 (시안)
+
+시안에서 뽑은 색을 우선 대시보드 본문에만 적용했습니다(`dashboardTheme`). 관리팀 왼쪽 메뉴와 탭 띠(흰 바탕)는 모든 관리팀 화면이 함께 쓰므로 같이 바뀌었고, 다른 관리팀 화면 본문과 정비원 화면은 그대로입니다. 대비는 흰 바탕 기준이며, 상태 `fg`는 자기 `bg` 위 값입니다.
+
+| 디자인 값 | 기본 | 대시보드 | 대비(대시보드) |
+| --- | --- | --- | --- |
+| `colors.text` · `textBody` | `#141414` | `#1A2033` | 16.2 |
+| `colors.textMuted` | `#55524C` | `#5B6478` | 5.9 (표 머리 위 5.2) |
+| `colors.border` | `#CFCBC2` | `#E8E8E6` | 장식선 |
+| `colors.surface` | `#E8E8E6` | `#F0F0EE` | |
+| `colors.closingDone` (마감 완료 ✓) | `#141414` | `#0E7E42` | 5.1 |
+| `colors.sidebarText` | `#F2F0EA` | `#FFFFFF` (관리팀 메뉴 전체) | 남색 위 14.7 |
+| `status.success` | | fg `#0E7E42` · bg `#E6F5EC` · border `#C3E6D1` · solid `#16A34A` | 4.6 |
+| `status.warning` | | fg `#A06000` · bg `#FFF3D6` · border `#F7E0A8` · solid `#C88400` | 4.6 |
+| `status.danger` | | fg `#D1262C` · bg `#FDECEC` · border `#F6CCCD` · solid `#E5484D` | 4.6 |
+
+- 시안 값 가운데 대비가 모자란 색은 색조를 지키고 조금 어둡게 했습니다(작은 글자 4.5 : 1, 큰 글자·선·막대 3 : 1 이상). 파랑 `#3B6BFF` → `#265BFF`, 초록 글자 `#0F8A48` → `#0E7E42`, 주황 글자 `#B76E00` → `#A06000`, 빨강 글자 `#D93036` → `#D1262C`, 주황 선 `#F2A60D` · 숫자 `#D18A00` → `#C88400`.
+- 확인이 필요한 이유 차트의 차량 미확인은 노랑(1.7 : 1) 대신 `status.warning.solid`, 기타는 `textMuted`를 씁니다.
+- 할 일 카드는 흰 바탕에 왼쪽 선(`::before`)과 숫자만 상태 색입니다(`theme.todo`). 선: 빨강 `#E5484D`, 주황 `#C88400`, 초록 `#16A34A`. 숫자도 같은 색입니다. 세 카드를 늘 보여 주고, 0건이어도 색을 유지합니다.
+- 선택된 메뉴는 왼쪽 선 없이 바탕(`navActiveBg`)과 흰 글자로 보여 줍니다.

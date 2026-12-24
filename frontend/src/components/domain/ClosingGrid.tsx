@@ -46,7 +46,7 @@ const MarkCell = styled.td<{ $tone: ClosingTone }>`
     text-align: center;
     background: ${({ theme, $tone }) => ($tone === 'missing' ? theme.status.danger.bg : 'transparent')};
     color: ${({ theme, $tone }) =>
-      $tone === 'missing' ? theme.status.danger.fg : $tone === 'ok' ? theme.colors.text : theme.colors.textMuted};
+      $tone === 'missing' ? theme.status.danger.fg : $tone === 'ok' ? theme.colors.closingDone : theme.colors.textMuted};
   }
 
   svg {
