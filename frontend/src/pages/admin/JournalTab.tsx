@@ -21,18 +21,19 @@ const Split = styled.div`
   gap: 16px;
   align-items: start;
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     grid-template-columns: minmax(0, 1fr);
   }
 `
 
+/** 표를 내려도 따라오게 기간 바(BooksPage StickyBar) 바로 아래에 붙임 */
 const DayList = styled.ul`
   position: sticky;
-  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
+  top: calc(var(--books-bar-height, 118px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
   margin: 0;
   padding: 4px;
   list-style: none;
-  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
+  max-height: calc(100vh - var(--books-bar-height, 118px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow-y: auto;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   box-shadow: ${({ theme }) => theme.shadow.card};
@@ -40,7 +41,7 @@ const DayList = styled.ul`
   background: #fff;
   ${thinScrollbar}
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     position: static;
     max-height: 240px;
   }

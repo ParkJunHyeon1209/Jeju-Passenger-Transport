@@ -63,6 +63,18 @@ const StickyBar = styled.div`
   }
 `
 
+/**
+ * 기간 바 높이를 --books-bar-height로 알려 줌. 바 아래에 붙는 날짜·차량 목록이 씀.
+ * 좁은 폭에서는 안내·탭이 아랫줄로 넘어가 바가 높아지므로 고정값 대신 잼
+ */
+function measureBar(bar: HTMLDivElement | null) {
+  const page = bar?.parentElement
+  if (!bar || !page) return
+  const observer = new ResizeObserver(() => page.style.setProperty('--books-bar-height', `${bar.offsetHeight}px`))
+  observer.observe(bar)
+  return () => observer.disconnect()
+}
+
 const PeriodRow = styled.div`
   display: flex;
   align-items: center;
@@ -174,20 +186,25 @@ const Split = styled.div`
   align-items: start;
 
   ${({ theme }) => theme.breakpoints.tablet} {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     grid-template-columns: minmax(0, 1fr);
   }
 `
 
+/** 표를 내려도 따라오게 기간 바(StickyBar) 바로 아래에 붙임 */
 const VehicleList = styled.div`
   position: sticky;
-  top: calc(132px + ${({ theme }) => theme.layout.pageTabsHeight});
+  top: calc(var(--books-bar-height, 118px) + 14px + ${({ theme }) => theme.layout.pageTabsHeight});
   display: flex;
   flex-direction: column;
   border: 1px solid ${({ theme }) => theme.status.neutral.border};
   border-radius: ${({ theme }) => theme.radius.md};
   background: #fff;
   box-shadow: ${({ theme }) => theme.shadow.card};
-  max-height: calc(100vh - 160px - ${({ theme }) => theme.layout.pageTabsHeight});
+  max-height: calc(100vh - var(--books-bar-height, 118px) - 42px - ${({ theme }) => theme.layout.pageTabsHeight});
   overflow: hidden;
 
   .search {
@@ -202,7 +219,7 @@ const VehicleList = styled.div`
     overflow-y: auto;
   }
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${({ theme }) => theme.breakpoints.belowAdmin} {
     position: static;
     max-height: 320px;
   }
@@ -517,7 +534,7 @@ export function BooksPage() {
         }
       />
 
-      <StickyBar>
+      <StickyBar ref={measureBar}>
         <PeriodRow>
           {custom ? (
             <RangeInputs>
