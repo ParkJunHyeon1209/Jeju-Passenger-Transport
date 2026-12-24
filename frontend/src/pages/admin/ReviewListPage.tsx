@@ -12,7 +12,7 @@ import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatNumber } from '@/lib/format'
 import { lastPageOf } from '@/lib/pagination'
 import type { Direction, DocStatus } from '@/types/domain'
 
@@ -26,9 +26,6 @@ const FILTER_LABEL: Record<Filter, string> = {
   REJECTED: '반려',
   ALL: '전체',
 }
-
-/** ‘확인 N’ 글자색: 기본 빨강(#d11a1a)보다 밝게. 흰 바탕 대비 4.72:1로 본문 기준(4.5:1)은 지킴 */
-const ISSUE_RED = '#e02424'
 
 const Who = styled.div`
   display: flex;
@@ -55,14 +52,14 @@ const Summary = styled.p`
   }
 
   b.alert {
-    color: ${ISSUE_RED};
+    color: ${({ theme }) => theme.count.alert.bg};
   }
 `
 
 /** 검토 열: 확인할 것이 있으면 빨간 ‘확인 N’, 없으면 초록 ‘승인 가능’(목록 위 요약과 같은 말) */
 const IssueText = styled.span`
   font-weight: 700;
-  color: ${ISSUE_RED};
+  color: ${({ theme }) => theme.count.alert.bg};
   white-space: nowrap;
 `
 
@@ -77,33 +74,18 @@ const Sep = styled.span`
   color: ${({ theme }) => theme.colors.borderStrong};
 `
 
-const Grow = styled.div`
-  flex: 1;
-
-  ${({ theme }) => theme.breakpoints.tablet} {
-    display: none;
-  }
-`
-
-/** 검색칸은 고정 폭. 남는 자리는 새로고침 버튼을 오른쪽으로 미는 데 씀. 좁은 화면에서는 버튼 옆을 모두 채움 */
+/** 검색칸은 고정 폭. 좁은 화면에서는 구분 필터 옆을 모두 채움 */
 const SearchBox = styled.div`
   flex: 0 1 480px;
   min-width: 240px;
+  margin-right: 12px;
 
   ${({ theme }) => theme.breakpoints.tablet} {
     flex: 1 1 240px;
   }
 `
 
-/** 상태·구분 필터 줄. 자리가 모자라면 구분이 아랫줄로 넘어감 */
-const FilterRow = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 28px;
-  margin-bottom: 16px;
-`
-
-/** 두 필터에 모두 ‘전체’가 있어, 무엇을 고르는지 앞에 이름을 붙임 */
+/** 필터 이름과 칩. 상태·구분에 모두 ‘전체’가 있어, 무엇을 고르는 칩인지 앞에 이름을 붙임 */
 const FilterGroup = styled.div`
   display: flex;
   align-items: center;
@@ -188,21 +170,6 @@ export function ReviewListPage() {
       <Card>
         <div style={{ padding: 16 }}>
           <Toolbar>
-            <SearchBox>
-              <Input
-                type="search"
-                placeholder="문서번호·거래처·차량번호·등록자 검색"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                aria-label="문서 검색"
-              />
-            </SearchBox>
-            <Grow />
-            <Button icon="refresh" onClick={refreshAll}>
-              새로고침
-            </Button>
-          </Toolbar>
-          <FilterRow>
             <FilterGroup>
               <span aria-hidden="true">상태</span>
               <FilterChips
@@ -216,11 +183,25 @@ export function ReviewListPage() {
                 }))}
               />
             </FilterGroup>
+            <Button icon="refresh" onClick={refreshAll} style={{ marginLeft: 'auto' }}>
+              새로고침
+            </Button>
+          </Toolbar>
+          <Toolbar>
+            <SearchBox>
+              <Input
+                type="search"
+                placeholder="문서번호·거래처·차량번호·등록자 검색"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                aria-label="문서 검색"
+              />
+            </SearchBox>
             <FilterGroup>
               <span aria-hidden="true">구분</span>
               <DirectionFilter value={direction} onChange={(value) => setFilters({ direction: value })} />
             </FilterGroup>
-          </FilterRow>
+          </Toolbar>
 
           {filter === 'REVIEW_PENDING' && shownPending.length > 0 && (
             <Summary aria-label="검토 대기 내역">
@@ -229,6 +210,12 @@ export function ReviewListPage() {
               확인 필요 <b className="alert">{blockedCount}건</b>
               <Sep aria-hidden="true">·</Sep>
               승인 가능 <b>{shownPending.length - blockedCount}건</b>
+            </Summary>
+          )}
+          {/* 상태·구분·검색어에 모두 맞는 전체 건수. 새 조건의 답이 오기 전에는 앞 조건의 숫자를 보이지 않음 */}
+          {filter !== 'REVIEW_PENDING' && !error && (
+            <Summary aria-label="문서 건수">
+              {FILTER_LABEL[filter]} {data && !isPlaceholderData && <b>{formatNumber(data.totalCount)}건</b>}
             </Summary>
           )}
 

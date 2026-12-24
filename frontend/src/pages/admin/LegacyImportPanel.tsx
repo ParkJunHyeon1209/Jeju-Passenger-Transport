@@ -19,7 +19,7 @@ import { ItemName } from '@/components/ui/ItemName'
 import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
-import { TabCount } from '@/components/ui/Tabs'
+import { CountBadge } from '@/components/ui/CountBadge'
 import { usePagination } from '@/hooks/usePagination'
 import { toast } from '@/components/ui/Toast'
 import { Icon } from '@/components/ui/Icon'
@@ -274,7 +274,7 @@ export function LegacyImportPanel() {
                 }
               >
                 {STATUS_LABEL[s]}
-                {queries[s].data && <TabCount>{queries[s].data.length}</TabCount>}
+                {queries[s].data && <CountBadge count={queries[s].data.length} active={s === status} />}
               </button>
             ))}
           </Segments>

@@ -65,6 +65,23 @@ it('상태와 구분을 함께 걸고, 하나를 바꿔도 다른 하나는 그�
   expect(currentUrl()).toBe('/admin/review?status=CONFIRMED')
 })
 
+it('확정·반려·전체에서는 구분과 검색어까지 맞는 문서 건수를 보여 준다', async () => {
+  const count = (test: (d: (typeof docs)[number]) => boolean) => docs.filter(test).length
+  await openPage('/admin/review?status=CONFIRMED', ADMIN)
+  const total = await screen.findByLabelText('문서 건수')
+  await waitFor(() => expect(total).toHaveTextContent(`확정 ${count((d) => d.status === 'CONFIRMED')}건`))
+
+  await filter('입고')
+  const confirmedIn = docs.filter((d) => d.status === 'CONFIRMED' && d.direction === 'IN')
+  await waitFor(() => expect(total).toHaveTextContent(`확정 ${confirmedIn.length}건`))
+  await userEvent.type(screen.getByRole('searchbox', { name: '문서 검색' }), confirmedIn[0].docNo)
+  await waitFor(() => expect(total).toHaveTextContent('확정 1건'))
+
+  await userEvent.clear(screen.getByRole('searchbox', { name: '문서 검색' }))
+  await filter('반려', '상태')
+  await waitFor(() => expect(total).toHaveTextContent(`반려 ${count((d) => d.status === 'REJECTED' && d.direction === 'IN')}건`))
+})
+
 it('확정에서는 상태·검토 열과 정비원 미확인을 숨기고, 판독 실패가 있으면 상태 열을 남긴다', async () => {
   const confirmed = docs.filter((d) => d.status === 'CONFIRMED')
   for (const d of confirmed) Object.assign(d, { readStatus: 'DONE', autoForwarded: true })

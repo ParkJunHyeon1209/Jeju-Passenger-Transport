@@ -302,7 +302,7 @@ const Title = styled.h2`
 파일 경로는 `frontend/src/` 기준입니다.
 
 <details>
-<summary><b>기초</b> 11개 · 여러 화면에서 쓰는 가장 작은 조각</summary>
+<summary><b>기초</b> 12개 · 여러 화면에서 쓰는 가장 작은 조각</summary>
 
 | 부품 | 하는 일 | 파일 |
 | --- | --- | --- |
@@ -315,7 +315,8 @@ const Title = styled.h2`
 | **입고 · 출고 표시** `DirectionLabel` | 색 점 + 글자 | `components/ui/Badge.tsx` |
 | **입력칸** `Input` · `Textarea` · `Checkbox` · `Label` | 글자 입력, 선택 | `components/ui/Field.tsx` |
 | **드롭다운** `Dropdown` | 목록에서 하나 고르기 | `components/ui/Dropdown.tsx` |
-| **탭** `Tabs` · `TabCount` | 같은 화면 안에서 묶음 바꾸기, 개수 표시 | `components/ui/Tabs.tsx` |
+| **탭** `Tabs` | 같은 화면 안에서 묶음 바꾸기 | `components/ui/Tabs.tsx` |
+| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3B6BFF`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
 | **아이콘** `Icon` | 선 아이콘 40여 개 | `components/ui/Icon.tsx` |
 
 </details>

@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import type { ReactNode } from 'react'
-import { TabCount } from '@/components/ui/Tabs'
+import { CountBadge } from '@/components/ui/CountBadge'
 
 const Group = styled.div`
   display: inline-flex;
@@ -61,7 +61,9 @@ export function FilterChips<T extends string>({ value, onChange, options, ...res
         <Chip key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           {option.mark}
           {option.label}
-          {option.alertCount !== undefined && <TabCount $alert={option.alertCount > 0}>{option.alertCount}</TabCount>}
+          {option.alertCount !== undefined && (
+            <CountBadge count={option.alertCount} variant="alert" active={value === option.value} />
+          )}
         </Chip>
       ))}
     </Group>
