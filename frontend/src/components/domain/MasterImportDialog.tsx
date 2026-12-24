@@ -5,6 +5,7 @@ import { downloadMasterCsv, MASTER_CSV_COLUMNS, useMasterImportMutation } from '
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -209,7 +210,7 @@ export function MasterImportDialog({ type, onClose }: Props) {
                       {rows.map((r) => (
                         <tr key={r.lineNo}>
                           <td className="num muted">{r.lineNo}</td>
-                          <td>{r.name ?? '-'}</td>
+                          <td>{type === 'aliases' && r.name ? <ItemName name={r.name} /> : (r.name ?? '-')}</td>
                           <td>
                             <Badge tone={ACTION[r.action].tone}>{ACTION[r.action].label}</Badge>
                           </td>

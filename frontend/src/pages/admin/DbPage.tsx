@@ -19,6 +19,7 @@ import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -168,7 +169,7 @@ export function DbPage() {
                             {rows.map((a) => (
                               <tr key={a.id}>
                                 <td>
-                                  <b>{a.alias}</b>
+                                  <b><ItemName name={a.alias} /></b>
                                   <span className="narrow-sub">
                                     {[a.fixedCode, a.fixedVendor, a.source === 'OPERATION' ? '운영 중 추가' : '초기 등록']
                                       .filter(Boolean)
@@ -218,7 +219,7 @@ export function DbPage() {
                             <tr key={p.partCode}>
                               <td className="code col-wide">{p.partCode}</td>
                               <td>
-                                {p.partName}
+                                <ItemName name={p.partName} />
                                 <span className="narrow-sub">
                                   {p.partCode} · {p.unit}
                                 </span>

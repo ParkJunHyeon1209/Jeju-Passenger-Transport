@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -770,7 +771,7 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
                         {rows.map((r) => (
                           <tr key={r.partCode}>
                             <td>
-                              {r.partName}
+                              <ItemName name={r.partName} />
                               <div className="muted">{r.partCode}</div>
                             </td>
                             <td className="num muted">{formatNumber(r.startQty)}</td>

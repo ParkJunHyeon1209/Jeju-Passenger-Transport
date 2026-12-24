@@ -7,6 +7,7 @@ import { AdjustQty } from "@/components/domain/Move";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { ItemName } from "@/components/ui/ItemName";
 import { Segmented } from "@/components/ui/Segmented";
 import { Paginated } from "@/components/ui/Pagination";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
@@ -170,8 +171,14 @@ const BASE_COLUMNS: Column[] = [
     wrap: true,
     cell: (r) => (
       <>
-        <span>{r.name}</span>
-        {r.rawName && <small>서류 이름: {r.rawName}</small>}
+        <span>
+          <ItemName name={r.name} />
+        </span>
+        {r.rawName && (
+          <small>
+            서류 이름: <ItemName name={r.rawName} />
+          </small>
+        )}
         {r.partNo && <small>품번 {r.partNo}</small>}
         {r.partCode && <small className="code">{r.partCode}</small>}
       </>
@@ -542,7 +549,9 @@ function AdjustmentsCard({ adjustments }: { adjustments: SettlementAdjustment[] 
                     <tr key={a.id}>
                       <td style={{ whiteSpace: "nowrap" }}>{a.day}</td>
                       <td>
-                        <b>{a.partName}</b>
+                        <b>
+                          <ItemName name={a.partName} />
+                        </b>
                         <div className="muted">{a.partCode}</div>
                       </td>
                       <td className="num">
@@ -755,7 +764,9 @@ export function LedgerTab({
                         day: "부품 합계",
                         name: (
                           <>
-                            <span>{g.name}</span>
+                            <span>
+                              <ItemName name={g.name} />
+                            </span>
                             <small className="code">{g.codes || "표준코드 없음"}</small>
                           </>
                         ),

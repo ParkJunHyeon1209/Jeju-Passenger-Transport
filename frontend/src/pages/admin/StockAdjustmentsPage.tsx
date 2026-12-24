@@ -7,6 +7,7 @@ import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
 import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -156,7 +157,7 @@ export function StockAdjustmentsPage() {
                               <span className="narrow-sub">{a.adjustedBy}</span>
                             </td>
                             <td>
-                              <b>{a.partName}</b>
+                              <b><ItemName name={a.partName} /></b>
                               <div className="code muted">{a.partCode}</div>
                             </td>
                             <td className="num">{a.before == null ? '-' : formatNumber(a.before)}</td>

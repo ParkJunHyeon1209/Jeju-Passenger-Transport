@@ -34,6 +34,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
+import { ItemName } from "@/components/ui/ItemName";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
 import { Paginated } from "@/components/ui/Pagination";
 import { Table, TableWrap } from "@/components/ui/Table";
@@ -1013,7 +1014,7 @@ function PartCell({
       label: (
         <>
           {mark(c.fitsVehicle)}
-          {c.name} <code>{c.code}</code>
+          <ItemName name={c.name} /> <code>{c.code}</code>
         </>
       ),
     })),
@@ -1026,7 +1027,7 @@ function PartCell({
             label: (
               <>
                 {partId != null && mark(fits(partId, null))}
-                {current.name} <code>{current.code}</code>
+                <ItemName name={current.name} /> <code>{current.code}</code>
               </>
             ),
           },
@@ -1067,7 +1068,7 @@ function PartCell({
             {currentFit ? "✓" : "✗"}
           </span>
         )}
-        {current.name}
+        <ItemName name={current.name} />
       </span>
       <small>
         {current.code}
@@ -1297,7 +1298,7 @@ function LineDetail({
                       setSearch("");
                     }}
                   >
-                    {p.name} <code>{p.code}</code>
+                    <ItemName name={p.name} /> <code>{p.code}</code>
                   </Choice>
                 ))}
               </Choices>
@@ -1711,7 +1712,7 @@ function AddLineDialog({
                   $selected={partId === p.id}
                   onClick={() => setPartId(partId === p.id ? null : p.id)}
                 >
-                  {p.name} <code>{p.code}</code>
+                  <ItemName name={p.name} /> <code>{p.code}</code>
                 </Choice>
               ))}
             </Choices>
@@ -1721,9 +1722,13 @@ function AddLineDialog({
           <p>
             선택한 코드:{" "}
             <b>
-              {selected
-                ? `${selected.name} (${selected.code})`
-                : "자동으로 찾기"}
+              {selected ? (
+                <>
+                  <ItemName name={selected.name} /> ({selected.code})
+                </>
+              ) : (
+                "자동으로 찾기"
+              )}
             </b>
           </p>
           {selected && rawName.trim() && (
@@ -2642,7 +2647,7 @@ export function ReviewDetailPage() {
                         <div className="c-no num muted">{item.lineNo}</div>
                         <div className="c-raw">
                           <Raw>
-                            {item.rawName}
+                            <ItemName name={item.rawName} />
                             {item.rawPartNo && <small>{item.rawPartNo}</small>}
                             {setText && <SetText>{setText}</SetText>}
                           </Raw>
@@ -2675,7 +2680,8 @@ export function ReviewDetailPage() {
                             <Raw>
                               {item.partCode ? (
                                 <span>
-                                  {item.partName} <code>{item.partCode}</code>
+                                  <ItemName name={item.partName} />{" "}
+                                  <code>{item.partCode}</code>
                                 </span>
                               ) : (
                                 <span className="muted">
@@ -2799,7 +2805,7 @@ export function ReviewDetailPage() {
                         <div className="c-no num muted">+{idx + 1}</div>
                         <div className="c-raw">
                           <Raw>
-                            {line.rawName}
+                            <ItemName name={line.rawName} />
                             {line.rawPartNo && <small>{line.rawPartNo}</small>}
                           </Raw>
                         </div>
@@ -2807,7 +2813,7 @@ export function ReviewDetailPage() {
                           <Raw>
                             {p ? (
                               <span>
-                                {p.name} <code>{p.code}</code>
+                                <ItemName name={p.name} /> <code>{p.code}</code>
                               </span>
                             ) : (
                               <span className="muted">
@@ -3077,7 +3083,7 @@ export function ReviewDetailPage() {
                 <tr key={n.partId}>
                   <td>
                     <Raw>
-                      {n.partName}
+                      <ItemName name={n.partName} />
                       <small>{n.partCode}</small>
                     </Raw>
                   </td>
