@@ -183,7 +183,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
         action: 'CREATE',
         changes: [`거래처 추가: ${name}${names.length ? ` (표기 ${names.join(', ')})` : ''}`],
         apply: () =>
-          vendors.push({ id: Math.max(0, ...vendors.map((v) => v.id)) + 1, name, aliases: names.join(', '), active }),
+          vendors.push({ id: Math.max(0, ...vendors.map((v) => v.id)) + 1, name, aliases: names.join(', '), vatIncluded: null, active }),
       }
     }
 

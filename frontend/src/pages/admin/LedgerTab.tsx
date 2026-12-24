@@ -238,7 +238,7 @@ const VIEW_COLUMNS: Record<LedgerView, Column[]> = {
       width: "104px",
       narrow: "76px",
       align: "right",
-      hint: "서류에 적힌 단가 그대로. 아래는 그 단가에 부가세가 들어 있는지",
+      hint: "서류에 적힌 단가(SET로 적힌 줄은 낱개로 나눈 값). 아래는 그 단가에 부가세가 들어 있는지",
       wrap: true,
       cell: (r) => (
         <>

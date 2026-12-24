@@ -1,4 +1,4 @@
-import { vatOf } from '@/lib/money'
+import { vatOf, withVat as addVat } from '@/lib/money'
 import type { DocumentDetail, SettlementAdjustment, SettlementData } from '@/types/domain'
 
 /**
@@ -43,9 +43,9 @@ export interface LedgerRow {
   /** 서류에 적힌 품명이 name과 다를 때만 */
   rawName: string | null
   partCode: string | null
-  /** 서류에 적힌 단가. 단가·금액은 이전 재고·조정 줄이면 null */
+  /** 서류에 적힌 단가(SET로 적힌 줄은 낱개로 나눈 값). 단가·금액은 이전 재고·조정 줄이면 null */
   inputPrice: number | null
-  /** 영수증처럼 적힌 단가에 부가세가 들어 있으면 true */
+  /** 영수증·부가세 포함 거래처처럼 적힌 단가에 부가세가 들어 있으면 true */
   vatIncluded: boolean | null
   supplyPrice: number | null
   vatPrice: number | null
@@ -175,7 +175,8 @@ export function buildLedger(data: SettlementData, details: DocumentDetail[]): Le
         outQty: 0,
         adjustedQty: 0,
         stockQty: item.quantity,
-        inAmount: withVat * item.quantity,
+        // 단가를 다시 곱하면 SET 줄에서 끝자리가 어긋나므로 줄 금액을 씀(330,000원이 330,000.02원이 됨)
+        inAmount: detail.vatIncluded ? (item.amount ?? 0) : addVat(item.amount ?? 0),
         stockAmount: 0,
         uses: [],
       })
@@ -319,7 +320,8 @@ export function buildLedger(data: SettlementData, details: DocumentDetail[]): Le
   rows.forEach((row, i) => {
     row.seq = i + 1
     row.stockQty = round2(row.carriedQty + row.inQty - row.outQty + row.adjustedQty)
-    if (row.priceWithVat != null) row.stockAmount = row.priceWithVat * row.stockQty
+    // 남은 수량만큼의 입고 금액(원 단위)
+    if (row.inAmount != null) row.stockAmount = Math.round((row.inAmount * row.stockQty) / row.inQty)
   })
   return { rows, adjustments, unmatchedQty, uncodedRows, outSources }
 }

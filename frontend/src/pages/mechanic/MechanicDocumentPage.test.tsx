@@ -158,3 +158,9 @@ describe('한 장에 차량이 여러 대인 출고 서류', () => {
     expect(confirmed).toEqual([first])
   })
 })
+
+it('SET로 적힌 줄은 서류의 수량과 낱개 수량을 함께 보여 준다', async () => {
+  Object.assign(seedDoc(PENDING).items[0], { quantity: 20, rawUnit: 'SET', unit: 'SET', unitsPerSet: 10 })
+  await open(PENDING)
+  expect(await screen.findByText('2 SET = 20개')).toBeInTheDocument()
+})

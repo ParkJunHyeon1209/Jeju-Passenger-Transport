@@ -28,7 +28,7 @@ import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { formatNumber } from '@/lib/format'
 import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
 import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
-import { POWERTRAIN_LABEL } from '@/types/domain'
+import { POWERTRAIN_LABEL, vendorVatLabel } from '@/types/domain'
 
 type MasterTab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
 /** import = 기존 기록 정리(엑셀 대장 표기 → 별칭) */
@@ -288,6 +288,7 @@ export function DbPage() {
                           <tr>
                             <th scope="col">거래처</th>
                             <th scope="col">다른 표기</th>
+                            <th scope="col">단가 부가세</th>
                             <th scope="col">상태</th>
                             <th scope="col" className="num">
                               관리
@@ -301,6 +302,7 @@ export function DbPage() {
                                 <b>{v.name}</b>
                               </td>
                               <td className="muted">{v.aliases || '-'}</td>
+                              <td className={v.vatIncluded == null ? 'muted' : undefined}>{vendorVatLabel(v.vatIncluded)}</td>
                               <td>
                                 <Active active={v.active} />
                               </td>

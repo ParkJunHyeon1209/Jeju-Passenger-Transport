@@ -2,7 +2,9 @@
  * 화면에서 쓰는 도메인 타입. 코드값(enum)은 백엔드와 같은 영문 코드를 쓰고, 화면 문구는 *_LABEL로 정함.
  * 서버 응답 모양(백엔드 record)은 `@/api/dto`에 있고, `@/api/adapters`가 이 타입으로 바꿈.
  */
+import type { UnitKind } from '@/lib/units'
 
+export type { UnitKind }
 export type Role = 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN'
 export const ROLE_LABEL: Record<Role, string> = { MECHANIC: '정비원', ADMIN: '관리팀', SERVER_ADMIN: '서버 관리자' }
 export type ShiftType = 'DAY' | 'NIGHT'
@@ -199,8 +201,17 @@ export interface DocumentItem {
   recommendations: string[]
   /** 정한 부품종류 안의 표준코드 후보 */
   candidates: CodeCandidate[]
+  /** 수량·단가는 낱개로 바꾼 값(서류의 2SET → 20) */
   quantity: number | null
   unitPrice: number | null
+  /** 서버가 계산한 줄 금액. 수량이나 단가가 없으면 null */
+  amount: number | null
+  /** 서류에 적힌 단위 글자 그대로 */
+  rawUnit: string | null
+  /** SET로 볼지 낱개로 볼지. 모르면 null */
+  unit: UnitKind | null
+  /** SET당 개수. SET로 관리하지 않는 부품이면 null */
+  unitsPerSet: number | null
   notPart: boolean
   /** 승인을 막는 까닭(서버 판단). 없으면 null */
   issue: string | null
@@ -208,7 +219,7 @@ export interface DocumentItem {
   warnings: string[]
   /** 서버 확인 항목 코드(판단 근거 문장에 씀) */
   checkCodes: string[]
-  /** 단가 오차를 판단한 직전 단가(입고, 공급가) */
+  /** 단가 오차를 판단한 직전 단가(입고). 부가세 포함 서류면 부가세를 더한 값, 아니면 공급가 */
   referencePrice: number | null
   /** 직전 단가와의 차이(%) */
   priceDiffPercent: number | null
@@ -257,7 +268,7 @@ export interface DocumentDetail extends DocumentSummary {
   items: DocumentItem[]
   /** 줄이 아니라 문서 전체가 승인을 막는 까닭(판독 실패, 차량 미확인 등) */
   documentIssues: string[]
-  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증). 그러면 10%를 더하지 않고 합계만 보여 줌 */
+  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증·부가세 포함 거래처). 그러면 10%를 더하지 않고 합계만 보여 줌 */
   vatIncluded: boolean
   /** 문서 단위 경고(승인은 막지 않음): 연도 보완·일자 확인·거래처 미등록·차량번호 끝 4자리만 일치. 서버 코드 그대로 */
   documentWarnings: DocumentWarningCode[]
@@ -451,8 +462,14 @@ export interface Vendor {
   /** 다른 표기를 쉼표로 이은 글(목록 표시·검색용) */
   aliases: string
   aliasList: { id: number; alias: string }[]
+  /** 서류 단가에 부가세가 들어 있는지. 모르면 null(서류 이름으로 판단) */
+  vatIncluded: boolean | null
   active: boolean
 }
+
+/** 거래처 서류의 단가에 부가세가 들어 있는지 */
+export const vendorVatLabel = (vatIncluded: boolean | null) =>
+  vatIncluded == null ? '모름' : vatIncluded ? '포함' : '별도'
 
 /* ---------- 결산 ---------- */
 
