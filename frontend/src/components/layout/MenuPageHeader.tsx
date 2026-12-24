@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/Card'
 import { CountBadge } from '@/components/ui/CountBadge'
+import { Dropdown } from '@/components/ui/Dropdown'
 import { Icon } from '@/components/ui/Icon'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { ADMIN_MENU, pageOf } from '@/lib/adminMenu'
@@ -31,16 +32,6 @@ const Path = styled.nav`
 
   a:hover {
     text-decoration: underline;
-  }
-
-  select {
-    height: 28px;
-    padding: 0 6px;
-    border: 1px solid ${({ theme }) => theme.colors.borderStrong};
-    border-radius: ${({ theme }) => theme.radius.sm};
-    background: ${({ theme }) => theme.colors.background};
-    color: inherit;
-    font: inherit;
   }
 `
 
@@ -83,17 +74,17 @@ export function MenuPageHeader({ count, description, actions }: MenuPageHeaderPr
           <li>
             <Icon name="chevronRight" size={14} />
             {IN_PANE && group.param ? (
-              <select aria-label={`${group.label} 화면 고르기`} value={page.key} onChange={(e) => open(e.target.value)}>
-                {group.children?.map((c) => {
-                  const denied = !!c.serverAdminOnly && !isServerAdmin
-                  return (
-                    <option key={c.to} value={c.to} disabled={denied}>
-                      {c.label}
-                      {denied && ' (권한 없음)'}
-                    </option>
-                  )
-                })}
-              </select>
+              <Dropdown
+                plain
+                aria-label={`${group.label} 화면 고르기`}
+                value={page.key}
+                options={(group.children ?? []).map((c) => ({
+                  value: c.to,
+                  label: c.label,
+                  denied: !!c.serverAdminOnly && !isServerAdmin,
+                }))}
+                onChange={open}
+              />
             ) : (
               <span aria-current="page">{page.title}</span>
             )}
