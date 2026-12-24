@@ -90,7 +90,7 @@ it('문서 검토 메뉴는 목록을 펼치지 않고 바로 화면을 연다',
   expect(link).toHaveAttribute('aria-current', 'page')
 
   // 상태를 바꿔도 위쪽 탭이 늘지 않음
-  await userEvent.click(screen.getByRole('button', { name: '확정' }))
+  await userEvent.click(screen.getByRole('tab', { name: '확정' }))
   const opened = screen.getByRole('navigation', { name: '열린 화면' })
   expect(within(opened).getAllByRole('link').map((a) => a.textContent)).toEqual(['대시보드', '문서 검토'])
 })

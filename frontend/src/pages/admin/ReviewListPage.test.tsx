@@ -6,8 +6,10 @@ import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 
 const rows = async () => within(await screen.findByRole('table')).getAllByRole('row').slice(1)
-const filter = async (name: string, group = '구분') =>
-  userEvent.click(within(screen.getByRole('group', { name: group })).getByRole('button', { name }))
+const filter = (name: string) =>
+  userEvent.click(within(screen.getByRole('group', { name: '구분' })).getByRole('button', { name }))
+const openTab = (name: string) =>
+  userEvent.click(within(screen.getByRole('tablist', { name: '상태' })).getByRole('tab', { name }))
 
 it('검토 대기 문서와 확인할 것이 남은 문서 수를 보여 준다', async () => {
   await openPage('/admin/review', ADMIN)
@@ -42,7 +44,7 @@ it('20건이 넘으면 나눠 보여 주고, 구분을 바꾸면 첫 쪽으로 �
 it('상태를 바꾸면 주소에 남고 그 상태의 문서만 나온다', async () => {
   await openPage('/admin/review', ADMIN)
   await rows()
-  await filter('반려', '상태')
+  await openTab('반려')
   expect(currentUrl()).toBe('/admin/review?status=REJECTED')
   expect(await screen.findByText('해당하는 문서가 없습니다.')).toBeInTheDocument()
 })
@@ -53,9 +55,9 @@ it('상태와 구분을 함께 걸고, 하나를 바꿔도 다른 하나는 그�
   await filter('입고')
   expect(currentUrl()).toBe('/admin/review?direction=IN')
   expect(screen.getByLabelText('검토 대기 내역')).toHaveTextContent('검토 대기 4건')
-  expect(screen.getByRole('button', { name: /^검토 대기/ })).toHaveTextContent('검토 대기4')
+  expect(screen.getByRole('tab', { name: /^검토 대기/ })).toHaveTextContent('검토 대기4')
 
-  await filter('확정', '상태')
+  await openTab('확정')
   expect(currentUrl()).toBe('/admin/review?status=CONFIRMED&direction=IN')
   const confirmedIn = docs.filter((d) => d.status === 'CONFIRMED' && d.direction === 'IN').length
   await waitFor(async () => expect(await rows()).toHaveLength(Math.min(confirmedIn, 20)))
@@ -78,8 +80,28 @@ it('확정·반려·전체에서는 구분과 검색어까지 맞는 문서 건�
   await waitFor(() => expect(total).toHaveTextContent('확정 1건'))
 
   await userEvent.clear(screen.getByRole('searchbox', { name: '문서 검색' }))
-  await filter('반려', '상태')
+  await openTab('반려')
   await waitFor(() => expect(total).toHaveTextContent(`반려 ${count((d) => d.status === 'REJECTED' && d.direction === 'IN')}건`))
+})
+
+it('필터 초기화는 상태·구분·검색어를 모두 처음으로 되돌린다', async () => {
+  await openPage('/admin/review', ADMIN)
+  expect(await rows()).toHaveLength(6)
+  const reset = screen.getByRole('button', { name: '필터 초기화' })
+  expect(reset).toBeDisabled()
+
+  await openTab('확정')
+  expect(reset).toBeEnabled()
+  await filter('입고')
+  await userEvent.type(screen.getByRole('searchbox', { name: '문서 검색' }), '없는문서')
+  expect(await screen.findByText('해당하는 문서가 없습니다.')).toBeInTheDocument()
+
+  await userEvent.click(reset)
+  expect(currentUrl()).toBe('/admin/review')
+  expect(screen.getByRole('tab', { name: /^검토 대기/ })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('searchbox', { name: '문서 검색' })).toHaveValue('')
+  await waitFor(async () => expect(await rows()).toHaveLength(6))
+  expect(reset).toBeDisabled()
 })
 
 it('확정에서는 상태·검토 열과 정비원 미확인을 숨기고, 판독 실패가 있으면 상태 열을 남긴다', async () => {
@@ -90,7 +112,7 @@ it('확정에서는 상태·검토 열과 정비원 미확인을 숨기고, 판�
   expect(screen.getByRole('columnheader', { name: '상태' })).toBeInTheDocument()
   expect(screen.getByRole('columnheader', { name: '검토' })).toBeInTheDocument()
 
-  await filter('확정', '상태')
+  await openTab('확정')
   await waitFor(() => expect(screen.queryByRole('columnheader', { name: '검토' })).not.toBeInTheDocument())
   expect(screen.queryByRole('columnheader', { name: '상태' })).not.toBeInTheDocument()
 

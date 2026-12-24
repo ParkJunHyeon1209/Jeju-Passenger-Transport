@@ -7,16 +7,16 @@ import { Badge, DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/compon
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
-import { FilterChips } from '@/components/ui/FilterChips'
 import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
+import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import { lastPageOf } from '@/lib/pagination'
 import type { Direction, DocStatus } from '@/types/domain'
 
-/** 상태 필터: 관리팀이 보는 상태만. 정비원 확인 대기·정비원 취소 문서는 ‘전체’에서 볼 수 있음 */
+/** 상태 탭: 관리팀이 보는 상태만. 정비원 확인 대기·정비원 취소 문서는 ‘전체’에서 볼 수 있음 */
 type Filter = Extract<DocStatus, 'REVIEW_PENDING' | 'CONFIRMED' | 'REJECTED'> | 'ALL'
 
 const FILTERS: Filter[] = ['REVIEW_PENDING', 'CONFIRMED', 'REJECTED', 'ALL']
@@ -74,18 +74,21 @@ const Sep = styled.span`
   color: ${({ theme }) => theme.colors.borderStrong};
 `
 
-/** 검색칸은 고정 폭. 좁은 화면에서는 구분 필터 옆을 모두 채움 */
+/** 구분 필터·버튼과 한 줄에 들어가도록 남는 폭만 씀. 넓은 화면에서는 480px까지 */
 const SearchBox = styled.div`
-  flex: 0 1 480px;
-  min-width: 240px;
+  flex: 1 1 240px;
+  max-width: 480px;
   margin-right: 12px;
-
-  ${({ theme }) => theme.breakpoints.tablet} {
-    flex: 1 1 240px;
-  }
 `
 
-/** 필터 이름과 칩. 상태·구분에 모두 ‘전체’가 있어, 무엇을 고르는 칩인지 앞에 이름을 붙임 */
+/** 오른쪽 끝 버튼 묶음. 좁은 화면에서는 두 버튼이 함께 다음 줄로 내려감 */
+const Actions = styled.div`
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+`
+
+/** 필터 이름과 칩. 상태 탭에도 ‘전체’가 있어, 무엇을 고르는 칩인지 앞에 이름을 붙임 */
 const FilterGroup = styled.div`
   display: flex;
   align-items: center;
@@ -110,7 +113,7 @@ export function ReviewListPage() {
   const pendingDocs = pending.data
   const directionParam = params.get('direction')
   const direction: Direction | 'ALL' = directionParam === 'IN' || directionParam === 'OUT' ? directionParam : 'ALL'
-  /** 고른 구분의 검토 대기 문서(상태 칩의 숫자와 목록 위 요약용) */
+  /** 고른 구분의 검토 대기 문서(상태 탭의 숫자와 목록 위 요약용) */
   const shownPending = (pendingDocs ?? []).filter((d) => direction === 'ALL' || d.direction === direction)
   const blockedCount = shownPending.filter((d) => !d.canApprove).length
   const [keyword, setKeyword] = useState('')
@@ -126,6 +129,14 @@ export function ReviewListPage() {
     const status = next.status ?? filter
     const dir = next.direction ?? direction
     setParams({ ...(status !== 'REVIEW_PENDING' && { status }), ...(dir !== 'ALL' && { direction: dir }) }, { replace: true })
+  }
+
+  /** 상태·구분·검색어를 모두 처음(검토 대기 전체)으로 되돌림 */
+  const filtered = filter !== 'REVIEW_PENDING' || direction !== 'ALL' || keyword !== ''
+  const resetFilters = () => {
+    setKeyword('')
+    setSearch('')
+    setFilters({ status: 'REVIEW_PENDING', direction: 'ALL' })
   }
 
   /** 상태·구분·검색어가 바뀌면 첫 쪽으로 */
@@ -167,26 +178,20 @@ export function ReviewListPage() {
     <>
       <PageHeader title="문서 검토" />
 
-      <Card>
+      <Tabs
+        label="상태"
+        value={filter}
+        onChange={(status) => setFilters({ status })}
+        items={FILTERS.map((f) => ({
+          value: f,
+          label: FILTER_LABEL[f],
+          count: f === 'REVIEW_PENDING' && pendingDocs ? shownPending.length : undefined,
+          alert: true,
+        }))}
+      />
+
+      <Card style={{ marginTop: 16 }}>
         <div style={{ padding: 16 }}>
-          <Toolbar>
-            <FilterGroup>
-              <span aria-hidden="true">상태</span>
-              <FilterChips
-                aria-label="상태"
-                value={filter}
-                onChange={(status) => setFilters({ status })}
-                options={FILTERS.map((f) => ({
-                  value: f,
-                  label: FILTER_LABEL[f],
-                  alertCount: f === 'REVIEW_PENDING' && pendingDocs ? shownPending.length : undefined,
-                }))}
-              />
-            </FilterGroup>
-            <Button icon="refresh" onClick={refreshAll} style={{ marginLeft: 'auto' }}>
-              새로고침
-            </Button>
-          </Toolbar>
           <Toolbar>
             <SearchBox>
               <Input
@@ -201,6 +206,14 @@ export function ReviewListPage() {
               <span aria-hidden="true">구분</span>
               <DirectionFilter value={direction} onChange={(value) => setFilters({ direction: value })} />
             </FilterGroup>
+            <Actions>
+              <Button onClick={resetFilters} disabled={!filtered}>
+                필터 초기화
+              </Button>
+              <Button icon="refresh" onClick={refreshAll}>
+                새로고침
+              </Button>
+            </Actions>
           </Toolbar>
 
           {filter === 'REVIEW_PENDING' && shownPending.length > 0 && (

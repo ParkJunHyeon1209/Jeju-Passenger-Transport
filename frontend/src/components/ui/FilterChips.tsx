@@ -1,6 +1,5 @@
 import styled from '@emotion/styled'
 import type { ReactNode } from 'react'
-import { CountBadge } from '@/components/ui/CountBadge'
 
 const Group = styled.div`
   display: inline-flex;
@@ -42,8 +41,6 @@ export interface FilterChipOption<T extends string> {
   label: string
   /** 글자 앞에 붙일 표시(예: 입고·출고 색 점) */
   mark?: ReactNode
-  /** 글자 뒤 개수. 0보다 크면 경고색(검토 대기처럼 처리할 것이 남은 수) */
-  alertCount?: number
 }
 
 interface FilterChipsProps<T extends string> {
@@ -61,9 +58,6 @@ export function FilterChips<T extends string>({ value, onChange, options, ...res
         <Chip key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
           {option.mark}
           {option.label}
-          {option.alertCount !== undefined && (
-            <CountBadge count={option.alertCount} variant="alert" active={value === option.value} />
-          )}
         </Chip>
       ))}
     </Group>
