@@ -50,6 +50,7 @@ import {
 } from './data/db'
 import { exportCsv, ImportError, importFile, parseCsv, toCsv } from './masterImport'
 import { vatOf, withVat } from '@/lib/money'
+import { convertValues, unitFactor, type UnitKind } from '@/lib/units'
 import * as legacy from './legacyImport'
 import { toDetailDto, toMechanicDto, toStockRow, toSummaryDto, toUserResponse } from './dto'
 
@@ -417,6 +418,7 @@ function auditLabel(url: string): string {
     [/\/items\/\d+\/kind$/, '부품종류 변경'],
     [/\/items\/\d+\/part$/, '표준코드 선택'],
     [/\/items\/\d+\/values$/, '수량·단가 수정'],
+    [/\/items\/\d+\/unit$/, '단위 고르기'],
     [/\/items\/\d+\/remove$/, '줄 삭제'],
     [/\/items$/, '줄 추가'],
     [/\/(header|direction|vehicle)$/, '문서 정보 수정'],
@@ -570,6 +572,7 @@ const vendorView = (v: (typeof vendors)[number]) => ({
   id: v.id,
   name: v.name,
   active: v.active,
+  vatIncluded: v.vatIncluded,
   aliases: vendorAliasNames(v).map((alias) => ({ id: vendorAliasId(v.id, alias), alias })),
 })
 
@@ -899,6 +902,16 @@ export const handlers = [
     editItem(params, request, (_doc, item, body) => {
       item.quantity = (body.quantity as number | null) ?? null
       item.unitPrice = (body.unitPrice as number | null) ?? null
+    }),
+  ),
+
+  http.put(`${API}/documents/:id/items/:itemId/unit`, ({ params, request }) =>
+    editItem(params, request, (_doc, item, body) => {
+      if (item.unitsPerSet == null)
+        return fail(400, 'NOT_SET_PART', 'SET로 관리하는 부품이 아니라 단위를 고를 수 없습니다.')
+      const before = unitFactor(item)
+      item.unit = body.unit as UnitKind
+      Object.assign(item, convertValues(item, before, unitFactor(item)))
     }),
   ),
 
@@ -1600,7 +1613,7 @@ export const handlers = [
     if (!n) return fail(400, 'VENDOR_REQUIRED', '거래처명을 입력하세요.')
     if (vendors.some((v) => v.name === n)) return fail(409, 'VENDOR_EXISTS', '이미 있는 거래처입니다.')
     const id = Math.max(0, ...vendors.map((v) => v.id)) + 1
-    vendors.push({ id, name: n, aliases: '', active: true })
+    vendors.push({ id, name: n, aliases: '', vatIncluded: null, active: true })
     return HttpResponse.json({ id, name: n })
   }),
 
@@ -1683,6 +1696,12 @@ export const handlers = [
     const names = vendorAliasNames(found)
     if (next !== found.name && !names.includes(found.name)) found.aliases = [...names, found.name].join(', ')
     found.name = next
+    return HttpResponse.json(vendorView(found))
+  }),
+  http.put(`${API}/master/vendors/:id/vat-included`, async ({ params, request }) => {
+    const found = vendors.find((v) => v.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '거래처를 찾을 수 없습니다.')
+    found.vatIncluded = ((await request.json()) as { vatIncluded: boolean | null }).vatIncluded
     return HttpResponse.json(vendorView(found))
   }),
   http.post(`${API}/master/vendors/:id/aliases`, async ({ params, request }) => {

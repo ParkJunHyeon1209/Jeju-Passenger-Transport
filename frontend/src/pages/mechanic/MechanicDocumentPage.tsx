@@ -17,7 +17,8 @@ import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState, errorMessage, Loading, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { formatDateTime, formatNumber, formatWon } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
+import { quantityText, unitPriceText } from '@/lib/units'
 import {
   DIRECTION_LABEL,
   DOC_STATUS_LABEL,
@@ -1017,10 +1018,10 @@ function ItemList({ items, isIn }: { items: DocumentDetail['items']; isIn: boole
             <strong>{item.partName ?? item.partKind ?? item.rawName}</strong>
             <small>
               서류 표기: {item.rawName}
-              {isIn && ` · 단가 ${formatWon(item.unitPrice)}`}
+              {isIn && ` · 단가 ${unitPriceText(item)}`}
             </small>
           </div>
-          <b>{item.quantity == null ? '수량 ?' : `${formatNumber(item.quantity)}`}</b>
+          <b>{item.quantity == null ? '수량 ?' : quantityText(item)}</b>
         </Item>
       ))}
       {items.length === 0 && (

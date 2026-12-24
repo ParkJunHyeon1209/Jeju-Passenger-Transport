@@ -13,6 +13,7 @@ import type {
   Role,
   ShiftType,
   StockStatus,
+  UnitKind,
 } from '@/types/domain'
 
 export interface IdName {
@@ -91,6 +92,11 @@ export interface MechanicItemView {
   kindName: string | null
   partCode: string | null
   partName: string | null
+  /** 아래 네 칸의 뜻은 AdminItemView와 같음(PR #116). 예전 응답에는 없음 */
+  rawUnit?: string | null
+  unit?: UnitKind | null
+  unitsPerSet?: number | null
+  amount?: number | null
 }
 
 export interface MechanicDocumentView {
@@ -196,8 +202,10 @@ export interface AdminItemView {
   mappingMethod: MappingMethod
   mappingLabel: string
   recommendations: IdName[]
+  /** 수량·단가는 낱개로 바꾼 값(2SET → 20) */
   quantity: number | null
   unitPrice: number | null
+  /** 줄 금액. SET 줄은 수량 × 단가와 다를 수 있어 이 값을 씀 */
   amount: number | null
   notPart: boolean
   referencePrice: number | null
@@ -205,6 +213,12 @@ export interface AdminItemView {
   priceDiffPercent: number | null
   checks: CheckView[]
   candidates: Candidate[]
+  /** 서류에 적힌 단위 글자 그대로(PR #116) */
+  rawUnit?: string | null
+  /** SET로 볼지 낱개로 볼지. 모르면 null */
+  unit?: UnitKind | null
+  /** SET당 개수. SET로 관리하지 않으면 null */
+  unitsPerSet?: number | null
 }
 
 export interface AdminDocumentDetail {
@@ -241,7 +255,7 @@ export interface AdminDocumentDetail {
   items: AdminItemView[]
   /** 공급가액 합계(부가세 제외) */
   totalAmount: number | null
-  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증, PR #26) */
+  /** 줄의 단가·금액에 부가세가 이미 들어 있는지(영수증·부가세 포함 거래처) */
   vatIncluded?: boolean
   reject: RejectView | null
   reshootOf: IdName | null
@@ -569,6 +583,8 @@ export interface VendorView {
   id: number
   name: string
   active: boolean
+  /** 서류 단가에 부가세가 들어 있는지. true 포함 · false 별도 · null 모름(PR #116) */
+  vatIncluded?: boolean | null
   aliases: { id: number; alias: string }[]
 }
 
