@@ -84,6 +84,18 @@ const PeriodRow = styled.div`
   gap: 8px;
 `
 
+/**
+ * 월 이동(또는 날짜 두 칸)과 전환 단추. '기간 직접 지정'을 켜고 꺼도 아래 내용이 밀리지 않게,
+ * 월 단위일 때도 날짜 두 칸이 들어갈 폭을 잡아 두어 미승인 안내가 줄을 바꾸는 지점을 같게 함
+ */
+const PeriodControl = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: min(100%, 484px);
+`
+
 const MonthNav = styled.div`
   display: inline-flex;
   align-items: center;
@@ -98,13 +110,20 @@ const MonthNav = styled.div`
 `
 
 const RangeInputs = styled.div`
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
+  /* 자리가 모자라면(메뉴를 펼친 좁은 화면) 전환 단추를 아랫줄로 넘기지 않고 날짜 칸을 줄임 */
+  flex: 1 1 250px;
+  min-width: 250px;
+  max-width: 348px;
   color: ${({ theme }) => theme.colors.textMuted};
 
+  /* 높이는 월 이동 단추(sm)와 같게. 다르면 켤 때 기간 바가 높아져 아래 내용이 밀림 */
   input {
-    width: 160px;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
   }
 `
 
@@ -538,46 +557,48 @@ export function BooksPage() {
 
       <StickyBar ref={measureBar}>
         <PeriodRow>
-          {custom ? (
-            <RangeInputs>
-              <Input
-                type="date"
-                aria-label="시작일"
-                value={from}
-                max={to}
-                onChange={(e) => setRange(e.target.value, to)}
-              />
-              ~
-              <Input type="date" aria-label="종료일" value={to} min={from} onChange={(e) => setRange(from, e.target.value)} />
-            </RangeInputs>
-          ) : (
-            <MonthNav>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="chevronLeft"
-                aria-label="이전 달"
-                onClick={() => setMonth(shiftMonth(month, -1))}
-              />
-              <strong aria-live="polite">{monthLabel(month)}</strong>
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="chevronRight"
-                aria-label="다음 달"
-                disabled={month >= thisMonth()}
-                onClick={() => setMonth(shiftMonth(month, 1))}
-              />
-              {month !== thisMonth() && (
-                <Button size="sm" variant="ghost" onClick={() => setMonth(thisMonth())}>
-                  이번 달
-                </Button>
-              )}
-            </MonthNav>
-          )}
-          <Button size="sm" variant="ghost" icon={custom ? 'x' : 'clock'} onClick={custom ? closeCustom : openCustom}>
-            {custom ? '월 단위로 보기' : '기간 직접 지정'}
-          </Button>
+          <PeriodControl>
+            {custom ? (
+              <RangeInputs>
+                <Input
+                  type="date"
+                  aria-label="시작일"
+                  value={from}
+                  max={to}
+                  onChange={(e) => setRange(e.target.value, to)}
+                />
+                ~
+                <Input type="date" aria-label="종료일" value={to} min={from} onChange={(e) => setRange(from, e.target.value)} />
+              </RangeInputs>
+            ) : (
+              <MonthNav>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="chevronLeft"
+                  aria-label="이전 달"
+                  onClick={() => setMonth(shiftMonth(month, -1))}
+                />
+                <strong aria-live="polite">{monthLabel(month)}</strong>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="chevronRight"
+                  aria-label="다음 달"
+                  disabled={month >= thisMonth()}
+                  onClick={() => setMonth(shiftMonth(month, 1))}
+                />
+                {month !== thisMonth() && (
+                  <Button size="sm" variant="ghost" onClick={() => setMonth(thisMonth())}>
+                    이번 달
+                  </Button>
+                )}
+              </MonthNav>
+            )}
+            <Button size="sm" variant="ghost" icon={custom ? 'x' : 'clock'} onClick={custom ? closeCustom : openCustom}>
+              {custom ? '월 단위로 보기' : '기간 직접 지정'}
+            </Button>
+          </PeriodControl>
           {data && data.unapprovedCount > 0 && (
             <Warn role="status" title="승인 전 문서는 장부에 빠집니다.">
               <Icon name="alert" size={14} />
