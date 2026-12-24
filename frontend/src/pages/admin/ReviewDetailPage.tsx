@@ -28,7 +28,7 @@ import {
   DocStatusBadge,
   ReadStatusBadge,
 } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, DeleteButton, EditButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
@@ -446,7 +446,7 @@ const InfoBar = styled.section`
 `;
 
 /** 기본 정보 수정: 흰 버튼보다 눈에 띄게 파란 테두리 */
-const EditInfoButton = styled(Button)`
+const EditInfoButton = styled(EditButton)`
   border-color: ${({ theme }) => theme.colors.primary};
   background: #fff;
   color: ${({ theme }) => theme.colors.primary};
@@ -1178,9 +1178,9 @@ function LineDetail({
               >
                 {notPart ? "부품 아님 해제" : "부품 아님"}
               </Button>
-              <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
+              <DeleteButton size="sm" onClick={onRemove}>
                 줄 삭제
-              </Button>
+              </DeleteButton>
             </BarButtons>
             {!notPart && search.trim() && results.length === 0 && (
               <BarNote className="results">
@@ -2444,7 +2444,6 @@ export function ReviewDetailPage() {
           {editable && (
             <EditInfoButton
               size="sm"
-              icon="edit"
               onClick={() => setEditingHeader(true)}
             >
               기본 정보 수정

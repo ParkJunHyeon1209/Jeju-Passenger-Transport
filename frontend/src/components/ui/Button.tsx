@@ -129,6 +129,26 @@ export function Button({
   )
 }
 
+type ActionButtonProps = Omit<ButtonProps, 'variant' | 'icon'>
+
+/** 수정 버튼(연필 · 진한 줄 테두리). 글자는 기본 ‘수정’이고 ‘재고 수량 수정’처럼 바꿀 수 있음 */
+export function EditButton({ children = '수정', ...props }: ActionButtonProps) {
+  return (
+    <Button {...props} variant="secondary" icon="edit">
+      {children}
+    </Button>
+  )
+}
+
+/** 삭제 버튼(휴지통 · 위험 글자와 테두리). 글자는 기본 ‘삭제’이고 ‘줄 삭제’처럼 바꿀 수 있음 */
+export function DeleteButton({ children = '삭제', ...props }: ActionButtonProps) {
+  return (
+    <Button {...props} variant="danger" icon="trash">
+      {children}
+    </Button>
+  )
+}
+
 interface LinkButtonProps extends LinkProps {
   variant?: ButtonVariant
   size?: ButtonSize
