@@ -44,7 +44,8 @@ public final class DocumentViews {
     public record MechanicItemView(Long id, int lineNo, String rawName, String rawPartNo, BigDecimal quantity,
                                    BigDecimal unitPrice, MappingMethod mappingMethod, boolean needsCheck,
                                    boolean notPart, String kindName, String partCode, String partName,
-                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount) {
+                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount,
+                                   BigDecimal containerCapacity) {
     }
 
     /**
@@ -116,6 +117,8 @@ public final class DocumentViews {
      * @param unitChoices      이 줄에서 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품
      * @param stockApplied     승인하면 재고에 반영하는 줄인지. 용기 소진 부품의 쓴 양(10L)이면 false이고 기록만 남는다.
      *                         입출고 대장처럼 화면에서 재고를 계산할 때는 false인 줄을 빼야 서버의 현재고와 같다
+     * @param containerCapacity 입고 서류의 L·KG를 통·드럼 수로 바꿀 때 나눈 용기당 용량(바꾸지 않았으면 null). 값이 있으면
+     *                         수량 × 이 값이 서류에 적힌 양이다(수량 2, 용량 200, rawUnit L → 서류에는 400L)
      */
     public record AdminItemView(Long id, String itemNo, int lineNo, String rawName, String rawPartNo,
                                 IdName kind, PartRef part, MappingMethod mappingMethod, String mappingLabel,
@@ -124,7 +127,7 @@ public final class DocumentViews {
                                 ReferencePriceQuery.Source referenceSource, BigDecimal priceDiffPercent,
                                 List<CheckView> checks, List<Candidate> candidates, String rawUnit,
                                 UnitKind unit, Integer unitsPerSet, List<UnitKind> unitChoices,
-                                boolean stockApplied) {
+                                boolean stockApplied, BigDecimal containerCapacity) {
     }
 
     /** 판단 근거: 그때 적용한 기준값과 계산에 쓴 날짜. */

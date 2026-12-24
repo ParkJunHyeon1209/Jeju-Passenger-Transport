@@ -77,6 +77,12 @@ public class Part {
             inverseJoinColumns = @JoinColumn(name = "vehicle_type_id"))
     private Set<VehicleType> vehicleTypes = new HashSet<>();
 
+    /** 용기당 용량(2026-12-24). 통·드럼 하나에 담긴 양. 입고 서류의 L·KG를 통·드럼 수로 바꿀 때 나눈다. 비면 바꾸지 않음 */
+    private BigDecimal containerCapacity;
+
+    @Enumerated(EnumType.STRING)
+    private CapacityUnit capacityUnit;
+
     public Part(String code, String name, PartKind partKind, PartScope scope, Powertrain powertrain,
                 Integer yearFrom, Integer yearTo, String unit, BigDecimal safetyStock, BigDecimal openingStock,
                 BigDecimal lastPrice) {
@@ -131,6 +137,12 @@ public class Part {
 
     public void changeSharedConsumable(boolean sharedConsumable) {
         this.sharedConsumable = sharedConsumable;
+    }
+
+    /** 용량과 단위는 둘 다 있거나 둘 다 비어 있어야 한다(단위 없는 20은 L인지 KG인지 알 수 없다) */
+    public void changeContainerCapacity(BigDecimal containerCapacity, CapacityUnit capacityUnit) {
+        this.containerCapacity = containerCapacity;
+        this.capacityUnit = capacityUnit;
     }
 
     public void changeUnitsPerSet(Integer unitsPerSet) {

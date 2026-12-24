@@ -112,11 +112,15 @@ public class MasterAdminService {
 
     // ───────────── 부품(표준코드) ─────────────
 
-    /** outMethod·sharedConsumable: 비우면 추가할 때는 일반·false, 고칠 때는 지금 값 그대로 */
+    /**
+     * outMethod·sharedConsumable: 비우면 추가할 때는 일반·false, 고칠 때는 지금 값 그대로.
+     * containerCapacity·capacityUnit: 용기당 용량과 단위. 함께 보낸다. 비우면 추가할 때는 빈칸, 고칠 때는 지금 값 그대로
+     */
     public record PartInput(String code, String name, Long partKindId, PartScope scope, Powertrain powertrain,
                             Integer yearFrom, Integer yearTo, List<Long> vehicleTypeIds, String unit,
                             BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice,
-                            OutMethod outMethod, Boolean sharedConsumable) {
+                            OutMethod outMethod, Boolean sharedConsumable,
+                            BigDecimal containerCapacity, CapacityUnit capacityUnit) {
     }
 
     /** 다음 표준코드 제안: 같은 앞부분(BRK-D1)의 가장 큰 번호 + 1. */
@@ -154,6 +158,8 @@ public class MasterAdminService {
             part.changeOutMethod(in.outMethod());
         }
         part.changeSharedConsumable(Boolean.TRUE.equals(in.sharedConsumable()));
+        checkCapacity(in);
+        part.changeContainerCapacity(in.containerCapacity(), in.capacityUnit());
         part = partRepository.save(part);
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("표준품명", part.getName());
@@ -163,6 +169,7 @@ public class MasterAdminService {
         detail.put("기초재고", part.getOpeningStock());
         detail.put("출고방식", part.getOutMethod().name());
         detail.put("공용소모품", part.isSharedConsumable());
+        detail.put("용기당용량", describeCapacity(part.getContainerCapacity(), part.getCapacityUnit()));
         audit.entry(AuditAction.PART_CREATE, AuditTarget.PART, part.getId()).label(part.getCode()).detail(detail)
                 .by(me.id()).save();
         return PartView.of(part);
@@ -226,7 +233,26 @@ public class MasterAdminService {
                     .saveIfChanged();
             part.changeSharedConsumable(in.sharedConsumable());
         }
+        // 이미 승인한 줄은 그때 용량으로 바꾼 수량이 남아 있어 달라지지 않는다. 검토 대기 문서는 코드 다시 정하기로 반영한다
+        checkCapacity(in);
+        if (in.containerCapacity() != null) {
+            audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
+                    .field("containerCapacity", describeCapacity(part.getContainerCapacity(), part.getCapacityUnit()),
+                            describeCapacity(in.containerCapacity(), in.capacityUnit())).by(me.id()).saveIfChanged();
+            part.changeContainerCapacity(in.containerCapacity(), in.capacityUnit());
+        }
         return PartView.of(part);
+    }
+
+    private static void checkCapacity(PartInput in) {
+        if ((in.containerCapacity() == null) != (in.capacityUnit() == null)
+                || in.containerCapacity() != null && in.containerCapacity().signum() <= 0) {
+            throw ApiException.badRequest("INVALID_CAPACITY", "용기당 용량은 0보다 큰 숫자와 단위(L 또는 KG)를 함께 입력하세요.");
+        }
+    }
+
+    private static String describeCapacity(BigDecimal capacity, CapacityUnit unit) {
+        return capacity == null ? null : capacity.stripTrailingZeros().toPlainString() + unit.label();
     }
 
     @Transactional

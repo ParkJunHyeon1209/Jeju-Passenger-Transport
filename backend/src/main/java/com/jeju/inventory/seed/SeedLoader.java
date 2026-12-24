@@ -4,6 +4,7 @@ import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.master.Alias;
 import com.jeju.inventory.master.AliasRepository;
 import com.jeju.inventory.master.AliasSource;
+import com.jeju.inventory.master.CapacityUnit;
 import com.jeju.inventory.master.OutMethod;
 import com.jeju.inventory.master.Part;
 import com.jeju.inventory.master.PartKind;
@@ -132,6 +133,9 @@ public class SeedLoader implements ApplicationRunner {
             // 출고 방식(Q열)과 공용소모품(O열). DB v4.3
             p.changeOutMethod(OutMethod.valueOf(r.get("out_method")));
             p.changeSharedConsumable("true".equals(r.get("shared_consumable")));
+            // 용기당 용량. 지금 값 20은 개발용 임시 값이라 운영에 넣기 전에 실제 용량으로 바꿔야 한다(2026-12-24)
+            p.changeContainerCapacity(toDecimal(r.get("container_capacity")),
+                    r.get("capacity_unit") == null ? null : CapacityUnit.valueOf(r.get("capacity_unit")));
             parts.put(p.getCode(), p);
         }
         for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {

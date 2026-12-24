@@ -137,6 +137,13 @@ public class ReviewService {
                 .saveIfChanged();
         item.changeQuantity(quantity);
         item.changeUnitPrice(unitPrice);
+        // 잘못 읽은 리터 수를 고친 줄(40L → 400L)은 단위가 아직 L이므로, 고친 수로 통·드럼 수를 다시 본다
+        if (item.getContainerCapacity() == null && item.getUnitKind() == UnitKind.AMOUNT) {
+            item.convertToContainers(snapshotLoader.load().part(item.getPartId()).orElse(null));
+            if (item.getContainerCapacity() != null) {
+                recordUnitChange(me, doc, item, UnitKind.AMOUNT, quantity, unitPrice);
+            }
+        }
         return touchAndView(doc);
     }
 
@@ -162,8 +169,15 @@ public class ReviewService {
         BigDecimal quantityBefore = item.getQuantity();
         BigDecimal priceBefore = item.getUnitPrice();
         item.chooseUnit(unit);
+        recordUnitChange(me, doc, item, before, quantityBefore, priceBefore);
+        return touchAndView(doc);
+    }
+
+    private void recordUnitChange(LoginUser me, Document doc, DocumentItem item, UnitKind before,
+                                  BigDecimal quantityBefore, BigDecimal priceBefore) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("SET당개수", item.getUnitsPerSet());
+        detail.put("용기당용량", item.getContainerCapacity());
         detail.put("적힌단위", item.getRawUnit());
         detail.put("출고방식", item.getOutMethod() == null ? null : item.getOutMethod().name());
         detail.put("재고반영", item.stockApplied());
@@ -172,8 +186,8 @@ public class ReviewService {
         detail.put("단가_전", priceBefore);
         detail.put("단가_후", item.getUnitPrice());
         audit.entry(AuditAction.ITEM_UPDATE, AuditTarget.ITEM, item.getId()).label(item.itemNo())
-                .document(doc.getId()).field("unit", before, unit).detail(detail).by(me.id()).saveIfChanged();
-        return touchAndView(doc);
+                .document(doc.getId()).field("unit", before, item.getUnitKind()).detail(detail).by(me.id())
+                .saveIfChanged();
     }
 
     /** 부품 아님 표시(운반비·공임 등). 재고·확인 항목에서 빠진다. */
@@ -450,6 +464,7 @@ public class ReviewService {
         detail.put("단가", item.getUnitPrice());
         detail.put("단위", item.getUnitKind() == null ? null : item.getUnitKind().name());
         detail.put("SET당개수", item.getUnitsPerSet());
+        detail.put("용기당용량", item.getContainerCapacity());
         detail.put("표준코드ID", item.getPartId());
         detail.put("매핑방법", item.getMappingMethod() == null ? null : item.getMappingMethod().name());
         return detail;

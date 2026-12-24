@@ -135,17 +135,144 @@ class ContainerStockTest extends ApiTest {
                 .containsExactly("AMOUNT false", "CONTAINER true");
     }
 
+    // ───── 용기당 용량: 입고의 L·KG를 통·드럼 수로 바꾼다 ─────
+
     @Test
-    void 입고에_쓴_양_단위가_적히면_통_수를_확인하기_전에는_승인할_수_없다() throws Exception {
+    void 용기_소진_부품에만_용기당_용량이_있다() {
+        assertThat(jdbc.sql("SELECT code FROM parts WHERE container_capacity IS NOT NULL ORDER BY code")
+                .query(String.class).list()).isEqualTo(jdbc.sql(
+                "SELECT code FROM parts WHERE out_method = 'CONTAINER' ORDER BY code").query(String.class).list());
+        // 20은 개발용 임시 값(2026-12-24). 가스만 KG다
+        assertThat(jdbc.sql("SELECT DISTINCT trim_scale(container_capacity) || capacity_unit FROM parts "
+                + "WHERE container_capacity IS NOT NULL").query(String.class).list())
+                .containsExactlyInAnyOrder("20L", "20KG");
+    }
+
+    @Test
+    void 입고_리터를_용기당_용량으로_나눠_드럼으로_더하고_금액은_그대로다() throws Exception {
         MockHttpSession admin = admin();
         BigDecimal stock = onHand(admin, ANTIFREEZE);
-        long id = registerIn("부동액", "L", 200, 3318);
+        long id = registerIn("부동액", "L", 400, 3318); // 400L ÷ 20L = 20드럼, 3,318원 × 20 = 66,360원
+        JsonNode line = read(admin, "/api/documents/" + id).at("/items/0");
+        assertThat(line.get("quantity").decimalValue()).isEqualByComparingTo("20");
+        assertThat(line.get("unitPrice").decimalValue()).isEqualByComparingTo("66360");
+        assertThat(line.get("amount").decimalValue()).isEqualByComparingTo("1327200"); // 400 × 3,318
+        assertThat(line.get("unit").asText()).isEqualTo("CONTAINER");
+        assertThat(line.get("rawUnit").asText()).isEqualTo("L"); // 적힌 단위는 그대로
+        assertThat(line.get("containerCapacity").decimalValue()).isEqualByComparingTo("20");
+        assertThat(line.get("checks").toString()).doesNotContain("UNIT_CHECK_REQUIRED");
+
+        JsonNode doc = approve(admin, id);
+        assertThat(onHand(admin, ANTIFREEZE)).isEqualByComparingTo(stock.add(BigDecimal.valueOf(20)));
+        call(post("/api/documents/" + id + "/unapprove"), admin,
+                Map.of("version", doc.get("version").asLong(), "reason", "시험"), 200);
+        assertThat(onHand(admin, ANTIFREEZE)).isEqualByComparingTo(stock);
+    }
+
+    @Test
+    void 가스는_KG로_나누고_적힌_단위가_용량_단위와_다르면_바꾸지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        JsonNode gas = read(admin, "/api/documents/" + registerIn("에어컨 가스", "KG", 40, 1000)).at("/items/0");
+        assertThat(gas.at("/part/code").asText()).isEqualTo("BDY-ALL-002");
+        assertThat(gas.get("quantity").decimalValue()).isEqualByComparingTo("2");
+
+        JsonNode wrong = read(admin, "/api/documents/" + registerIn("부동액", "KG", 40, 1000)).at("/items/0");
+        assertThat(wrong.get("quantity").decimalValue()).isEqualByComparingTo("40");
+        assertThat(wrong.get("checks").toString()).contains("UNIT_CHECK_REQUIRED");
+    }
+
+    @Test
+    void 출고_리터는_용량만큼_적혀_있어도_드럼으로_바꾸지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        JsonNode line = read(admin, "/api/documents/" + registerOut(DIESEL_BUS, item("부동액", "L", 20))).at("/items/0");
+        assertThat(line.get("quantity").decimalValue()).isEqualByComparingTo("20");
+        assertThat(line.get("stockApplied").asBoolean()).isFalse();
+        assertThat(line.path("containerCapacity").isNumber()).isFalse();
+    }
+
+    @Test
+    void 잘못_읽은_리터를_고치면_고친_수로_드럼을_다시_세고_수정이력에_남는다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerIn("부동액", "L", 30, 3000); // 20L들이로 나누어떨어지지 않아 막힌다
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.at("/items/0/checks").toString()).contains("UNIT_CHECK_REQUIRED");
+        assertThat(doc.at("/items/0/quantity").decimalValue()).isEqualByComparingTo("30");
+
+        doc = call(put("/api/documents/" + id + "/items/" + doc.at("/items/0/id").asLong() + "/values"), admin,
+                Map.of("version", doc.get("version").asLong(), "quantity", 60, "unitPrice", 3000), 200);
+        assertThat(doc.at("/items/0/quantity").decimalValue()).isEqualByComparingTo("3");
+        assertThat(doc.at("/items/0/unitPrice").decimalValue()).isEqualByComparingTo("60000");
+        assertThat(doc.get("canApprove").asBoolean()).isTrue();
+        assertThat(count("""
+                SELECT COUNT(*) FROM audit_logs WHERE document_id = %d AND field = 'unit'
+                  AND before_value = 'AMOUNT' AND after_value = 'CONTAINER'
+                  AND (detail ->> '용기당용량')::numeric = 20 AND (detail ->> '수량_전')::numeric = 60
+                  AND (detail ->> '수량_후')::numeric = 3""".formatted(id))).isEqualTo(1);
+    }
+
+    @Test
+    void 입고를_출고로_바꾸면_적힌_리터로_돌아가고_다시_입고로_바꾸면_드럼이_된다() throws Exception {
+        MockHttpSession admin = admin();
+        long id = registerIn("부동액", "L", 400, 3318);
+        JsonNode line = changeDirection(admin, id, "OUT").at("/items/0");
+        assertThat(line.get("quantity").decimalValue()).isEqualByComparingTo("400");
+        assertThat(line.get("unitPrice").decimalValue()).isEqualByComparingTo("3318");
+        assertThat(line.get("unit").asText()).isEqualTo("AMOUNT");
+        assertThat(line.get("stockApplied").asBoolean()).isFalse();
+        line = changeDirection(admin, id, "IN").at("/items/0");
+        assertThat(line.get("quantity").decimalValue()).isEqualByComparingTo("20");
+        assertThat(line.get("unit").asText()).isEqualTo("CONTAINER");
+    }
+
+    @Test
+    void 용량을_고치면_승인한_줄은_그대로이고_검토_대기_줄은_다시_정하면_바뀐다() throws Exception {
+        MockHttpSession admin = admin();
+        long approved = registerIn("부동액", "L", 400, 3318);
+        approve(admin, approved);
+        BigDecimal stock = onHand(admin, ANTIFREEZE);
+        long pending = registerIn("부동액", "L", 400, 3318);
+        long partId = count("SELECT id FROM parts WHERE code = '" + ANTIFREEZE + "'");
+        try {
+            // 단위 없이 숫자만 보내면 L인지 KG인지 알 수 없다
+            assertThat(call(put("/api/master/parts/" + partId), admin, Map.of("containerCapacity", 200), 400)
+                    .get("code").asText()).isEqualTo("INVALID_CAPACITY");
+            JsonNode part = call(put("/api/master/parts/" + partId), admin,
+                    Map.of("containerCapacity", 200, "capacityUnit", "L"), 200);
+            assertThat(part.get("containerCapacity").decimalValue()).isEqualByComparingTo("200");
+            assertThat(count("""
+                    SELECT COUNT(*) FROM audit_logs WHERE target_id = %d AND field = 'containerCapacity'
+                      AND before_value = '20L' AND after_value = '200L'""".formatted(partId))).isEqualTo(1);
+            assertThat(onHand(admin, ANTIFREEZE)).isEqualByComparingTo(stock);
+
+            JsonNode doc = read(admin, "/api/documents/" + pending);
+            doc = call(post("/api/documents/" + pending + "/reresolve"), admin,
+                    Map.of("version", doc.get("version").asLong()), 200);
+            assertThat(doc.at("/items/0/quantity").decimalValue()).isEqualByComparingTo("2");
+            assertThat(doc.at("/items/0/unitPrice").decimalValue()).isEqualByComparingTo("663600");
+        } finally {
+            jdbc.sql("UPDATE parts SET container_capacity = 20 WHERE id = :id").param("id", partId).update();
+        }
+    }
+
+    @Test
+    void 용량을_모르는_부품은_통_수를_확인하기_전에는_승인할_수_없다() throws Exception {
+        MockHttpSession admin = admin();
+        BigDecimal stock = onHand(admin, ANTIFREEZE);
+        long id;
+        jdbc.sql("UPDATE parts SET container_capacity = NULL, capacity_unit = NULL WHERE code = :c")
+                .param("c", ANTIFREEZE).update();
+        try {
+            id = registerIn("부동액", "L", 200, 3318);
+        } finally {
+            jdbc.sql("UPDATE parts SET container_capacity = 20, capacity_unit = 'L' WHERE code = :c")
+                    .param("c", ANTIFREEZE).update();
+        }
         JsonNode doc = read(admin, "/api/documents/" + id);
         assertThat(doc.at("/items/0/checks").toString()).contains("UNIT_CHECK_REQUIRED");
         assertThat(doc.at("/items/0/unitChoices").toString()).isEqualTo("[\"CONTAINER\"]");
         assertThat(chooseUnit(admin, doc, "AMOUNT", 400).get("code").asText()).isEqualTo("UNIT_NOT_ALLOWED");
 
-        // 200L = 1드럼이라 수량·단가를 고치고 통으로 고른다
+        // 관리팀이 1드럼인 것을 확인해 수량·단가를 고치고 통으로 고른다
         doc = call(put("/api/documents/" + id + "/items/" + doc.at("/items/0/id").asLong() + "/values"), admin,
                 Map.of("version", doc.get("version").asLong(), "quantity", 1, "unitPrice", 663600), 200);
         chooseUnit(admin, doc, "CONTAINER", 200);
@@ -238,6 +365,12 @@ class ContainerStockTest extends ApiTest {
     private JsonNode chooseUnit(MockHttpSession admin, JsonNode doc, String unit, int expected) throws Exception {
         return call(put("/api/documents/" + doc.get("id").asLong() + "/items/" + doc.at("/items/0/id").asLong()
                 + "/unit"), admin, Map.of("version", doc.get("version").asLong(), "unit", unit), expected);
+    }
+
+    private JsonNode changeDirection(MockHttpSession admin, long id, String direction) throws Exception {
+        long version = read(admin, "/api/documents/" + id).get("version").asLong();
+        return call(put("/api/documents/" + id + "/direction"), admin,
+                Map.of("version", version, "direction", direction), 200);
     }
 
     private BigDecimal onHand(MockHttpSession admin, String code) throws Exception {

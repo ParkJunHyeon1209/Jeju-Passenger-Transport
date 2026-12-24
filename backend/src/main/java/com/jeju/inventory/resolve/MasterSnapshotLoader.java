@@ -30,7 +30,8 @@ public class MasterSnapshotLoader {
                 .map(p -> new PartInfo(p.getId(), p.getCode(), p.getName(), p.getPartKind().getId(), p.getScope(),
                         p.getPowertrain(), p.getYearFrom(), p.getYearTo(),
                         p.getVehicleTypes().stream().map(VehicleType::getId).collect(Collectors.toSet()),
-                        p.isActive(), p.getUnitsPerSet(), p.getOutMethod()))
+                        p.isActive(), p.getUnitsPerSet(), p.getOutMethod(), p.getContainerCapacity(),
+                        p.getCapacityUnit()))
                 .toList();
         var aliases = aliasRepository.findAllWithRelations().stream()
                 .map(a -> new MasterSnapshot.AliasInfo(a.getId(), a.getNormalizedText(), a.getPartKind().getId(),

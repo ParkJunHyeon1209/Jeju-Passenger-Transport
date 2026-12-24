@@ -1,5 +1,6 @@
 package com.jeju.inventory.document;
 
+import com.jeju.inventory.master.CapacityUnit;
 import com.jeju.inventory.master.OutMethod;
 import com.jeju.inventory.resolve.MappingMethod;
 import com.jeju.inventory.resolve.PartInfo;
@@ -81,6 +82,12 @@ public class DocumentItem {
     @Enumerated(EnumType.STRING)
     private OutMethod outMethod;
 
+    /**
+     * 입고 줄의 L·KG를 통·드럼 수로 바꿀 때 쓴 용기당 용량(바꾸지 않은 줄은 null). 값이 있으면 수량·단가는 통·드럼 기준이고
+     * 수량 × 이 값이 서류에 적힌 양이다(400L, 200L들이 → 수량 2)
+     */
+    private BigDecimal containerCapacity;
+
     public DocumentItem(int lineNo, String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
         this(lineNo, rawName, rawPartNo, quantity, unitPrice, null);
     }
@@ -118,7 +125,43 @@ public class DocumentItem {
         this.partKindId = result.kindId();
         this.partId = result.partId();
         this.outMethod = part == null ? null : part.outMethod();
+        convertToContainers(part);
         convertUnits(unitKind, part == null ? null : part.unitsPerSet());
+    }
+
+    /**
+     * 입고 서류에 L·KG로 적힌 용기 소진 부품을 통·드럼 수로 바꾼다(400L ÷ 200L = 2드럼, 단가 3,318원 → 663,600원).
+     * 이미 바꾼 줄은 적힌 양으로 되돌린 뒤 지금 부품·구분에 맞게 다시 바꾼다. 줄 금액은 어느 쪽이든 같다.
+     */
+    public void convertToContainers(PartInfo part) {
+        BigDecimal capacity = capacityFor(part);
+        if (containerCapacity != null) {
+            quantity = quantity == null ? null : quantity.multiply(containerCapacity).setScale(2, RoundingMode.HALF_UP);
+            unitPrice = unitPrice == null ? null : unitPrice.divide(containerCapacity, 2, RoundingMode.HALF_UP);
+            unitKind = UnitKind.AMOUNT;
+            containerCapacity = null;
+        }
+        if (capacity != null) {
+            quantity = quantity.divide(capacity, 2, RoundingMode.HALF_UP);
+            unitPrice = unitPrice == null ? null : unitPrice.multiply(capacity).setScale(2, RoundingMode.HALF_UP);
+            unitKind = UnitKind.CONTAINER;
+            containerCapacity = capacity;
+        }
+    }
+
+    /**
+     * 이 부품이면 적힌 양을 나눌 용기당 용량. 바꿀 수 없으면 null이고, 그러면 단위 확인 필요로 승인을 막는다.
+     * 나누어떨어지지 않으면(200L들이에 300L) 잘못 읽었거나 용량이 다른 것이라 1.5드럼으로 넣지 않는다.
+     */
+    public BigDecimal capacityFor(PartInfo part) {
+        if (part == null || part.outMethod() != OutMethod.CONTAINER || part.containerCapacity() == null
+                || document.getDirection() != Direction.IN || quantity == null || quantity.signum() <= 0
+                || unitKind != UnitKind.AMOUNT && containerCapacity == null
+                || CapacityUnit.fromWritten(rawUnit) != part.capacityUnit()) {
+            return null;
+        }
+        BigDecimal written = containerCapacity == null ? quantity : quantity.multiply(containerCapacity);
+        return written.remainder(part.containerCapacity()).signum() == 0 ? part.containerCapacity() : null;
     }
 
     /** 관리팀이 단위를 고른다(단위 확인 필요). 수량·단가를 고른 단위 기준으로 다시 환산한다 */
@@ -128,7 +171,8 @@ public class DocumentItem {
 
     /**
      * 관리팀이 이 줄에서 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품이다.
-     * 용기 소진 부품의 입고는 "200L"처럼 적혀 있어도 몇 통인지 알아야 재고에 더할 수 있어 쓴 양을 고를 수 없다.
+     * 용기 소진 부품의 입고는 "200L"처럼 적혀 있어도 몇 통인지 알아야 재고에 더할 수 있어 쓴 양을 고를 수 없다
+     * (용기당 용량이 있고 나누어떨어지면 {@link #convertToContainers}가 이미 통으로 바꿔 놓는다).
      */
     public List<UnitKind> unitChoices() {
         if (outMethod == OutMethod.CONTAINER) {

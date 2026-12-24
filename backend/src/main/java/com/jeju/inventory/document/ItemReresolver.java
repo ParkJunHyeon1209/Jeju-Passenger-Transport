@@ -9,6 +9,7 @@ import com.jeju.inventory.resolve.MasterSnapshot;
 import com.jeju.inventory.resolve.MasterSnapshotLoader;
 import com.jeju.inventory.resolve.PartInfo;
 import com.jeju.inventory.resolve.ResolveResult;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -80,7 +81,11 @@ class ItemReresolver {
         PartInfo part = snapshot.part(r.partId()).orElse(null);
         // 코드는 같아도 관리팀이 부품의 출고 방식을 바꿨으면 이 줄에 반영한다
         boolean outMethodChanged = part != null && item.getOutMethod() != part.outMethod();
-        if (!codeChanged && !methodChanged && !outMethodChanged
+        // 입고·출고를 바꾸거나 용기당 용량을 고치면 코드는 그대로여도 통·드럼 수가 달라진다
+        BigDecimal capacity = item.capacityFor(part);
+        boolean capacityChanged = capacity == null ? item.getContainerCapacity() != null
+                : item.getContainerCapacity() == null || capacity.compareTo(item.getContainerCapacity()) != 0;
+        if (!codeChanged && !methodChanged && !outMethodChanged && !capacityChanged
                 && Objects.equals(item.getPartKindId(), r.kindId())) {
             return false;
         }
@@ -94,11 +99,20 @@ class ItemReresolver {
             detail.put("출고방식_전", item.getOutMethod() == null ? null : item.getOutMethod().name());
             detail.put("출고방식_후", part.outMethod().name());
         }
+        BigDecimal quantityBefore = item.getQuantity();
+        BigDecimal capacityBefore = item.getContainerCapacity();
+        String partBefore = codeOf(snapshot, item.getPartId());
+        item.applyResolution(r, part);
+        if (capacityChanged) {
+            detail.put("용기당용량_전", capacityBefore);
+            detail.put("용기당용량_후", item.getContainerCapacity());
+            detail.put("수량_전", quantityBefore);
+            detail.put("수량_후", item.getQuantity());
+        }
         audit.entry(AuditAction.ITEM_RERESOLVE, AuditTarget.ITEM, item.getId())
                 .label(item.itemNo()).document(doc.getId())
-                .field("part", codeOf(snapshot, item.getPartId()), codeOf(snapshot, r.partId()))
+                .field("part", partBefore, codeOf(snapshot, r.partId()))
                 .detail(detail).by(userId).save();
-        item.applyResolution(r, part);
         return true;
     }
 

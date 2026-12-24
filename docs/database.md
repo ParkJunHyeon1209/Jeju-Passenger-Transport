@@ -107,10 +107,12 @@ flowchart LR
 | `parts.units_per_set` | 1SET에 든 개수(휠너트 10). 비어 있으면 SET로 관리하지 않는 부품 |
 | `parts.out_method` | 출고 방식. `NORMAL`(일반)은 적힌 수량만큼 빼고, `CONTAINER`(용기 소진)는 통·드럼을 다 썼다고 적은 줄만 뺌. 고치는 API는 있음 |
 | `parts.shared_consumable` | 공용소모품인지. `true`면 차량번호 없이 출고할 수 있음(엔진세척제·가스켓 본드). 고치는 API는 있음 |
+| `parts.container_capacity` · `capacity_unit` | 용기당 용량(통·드럼 하나에 담긴 양)과 단위(`L`·`KG`). 입고 서류의 400L를 드럼 수로 바꿀 때 나눔. 비어 있으면 바꾸지 않고 승인을 막음. 초기 데이터의 20은 개발용 임시 값이라 운영 전에 실제 용량으로 바꿔야 함. 고치는 API는 있음 |
 | `document_items.raw_unit` | 서류에 적힌 단위 글자 그대로 |
 | `document_items.unit_kind` | `SET`·`EA`(낱개)·`CONTAINER`(통·드럼)·`AMOUNT`(L·KG 같은 쓴 양). 비어 있으면 모름 |
 | `document_items.units_per_set` | 코드를 정한 그때의 SET당 개수. 부품의 값이 나중에 바뀌어도 그대로 |
 | `document_items.out_method` | 코드를 정한 그때의 출고 방식. 부품의 값이 나중에 바뀌어도 그대로 |
+| `document_items.container_capacity` | L·KG를 통·드럼 수로 바꿀 때 쓴 용기당 용량. 비어 있으면 바꾸지 않은 줄. 부품의 값이 나중에 바뀌어도 그대로 |
 | `document_items.stock_applied` | 승인하면 재고에 반영하는 줄인지. DB가 위 두 칼럼으로 자동 계산하며 직접 고칠 수 없음 |
 | `vendors.vat_included` | 거래처가 단가에 부가세를 넣어 적는지. 비어 있으면 모름 |
 
