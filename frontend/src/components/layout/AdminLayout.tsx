@@ -151,6 +151,8 @@ const BrandLink = styled(Link)`
   display: flex;
   align-items: center;
   gap: 10px;
+  /* 메뉴를 많이 펼쳐 자리가 모자라도 로고가 눌리지 않게. 넘치는 만큼은 메뉴(Nav)가 스크롤됨 */
+  flex-shrink: 0;
   height: 36px;
   margin-bottom: 16px;
   /* 로고 가운데를 아래 메뉴 아이콘 가운데(약 24px)에 맞춤 */
