@@ -15,13 +15,16 @@ export interface PageTab {
   state?: unknown
 }
 
+/** 늘 맨 앞에 두고 닫지 않는 탭. 나란히 보기의 오른쪽에는 두지 않음 */
+export const DASHBOARD_TAB: PageTab = { key: '/admin', group: '/admin', title: '대시보드', url: '/admin' }
+
 interface PageTabsState {
   tabs: PageTab[]
   /** 저장하지 않은 내용이 있는 탭. 새로고침하면 그 내용도 사라지므로 저장하지 않음 */
   dirty: Record<string, boolean>
   /** 없으면 맨 뒤에 열고, 있으면 마지막 주소만 바꿈. 메뉴의 공통 조건(장부의 기간)은 같은 메뉴의 다른 탭 주소에도 맞춤 */
   open: (tab: PageTab) => void
-  close: (key: string) => void
+  close: (keys: string[]) => void
   setTitle: (key: string, title: string) => void
   setDirty: (key: string, dirty: boolean) => void
   reset: () => void
@@ -41,8 +44,11 @@ export const usePageTabsStore = create<PageTabsState>()(
           })
           return { tabs: tabs.some((t) => t.key === tab.key) ? tabs : [...tabs, tab] }
         }),
-      close: (key) =>
-        set((s) => ({ tabs: s.tabs.filter((t) => t.key !== key), dirty: { ...s.dirty, [key]: false } })),
+      close: (keys) =>
+        set((s) => ({
+          tabs: s.tabs.filter((t) => !keys.includes(t.key)),
+          dirty: Object.fromEntries(Object.entries(s.dirty).filter(([key]) => !keys.includes(key))),
+        })),
       setTitle: (key, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, title } : t)) })),
       setDirty: (key, dirty) => set((s) => ({ dirty: { ...s.dirty, [key]: dirty } })),
       reset: () => set({ tabs: [], dirty: {} }),

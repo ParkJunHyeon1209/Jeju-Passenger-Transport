@@ -30,7 +30,7 @@ import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
 import { ADMIN_MENU, pageOf, type MenuGroup, type PageInfo } from '@/lib/adminMenu'
-import { menuLink, usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
+import { DASHBOARD_TAB, menuLink, usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
 import { adminTheme, themeForWidth } from '@/styles/theme'
 import { ROLE_LABEL } from '@/types/domain'
 
@@ -677,10 +677,12 @@ function usePages() {
   const page = pageOf(location.pathname, location.search)
   const canOpen = (p: PageInfo | null) => p !== null && (isServerAdmin || !p.serverAdminOnly)
   // 서버 관리자를 넘겨주면 볼 수 없게 된 화면의 탭도 숨김
-  const tabs = usePageTabsStore((s) => s.tabs).filter((t) => {
+  const opened = usePageTabsStore((s) => s.tabs).filter((t) => {
     const [path, search = ''] = t.key.split('?')
     return canOpen(pageOf(path, search))
   })
+  // 대시보드는 열지 않았어도 맨 앞에 고정. 오른쪽 화면은 옮겨 온 탭만 둠
+  const tabs = IN_PANE ? opened : [DASHBOARD_TAB, ...opened.filter((t) => t.key !== DASHBOARD_TAB.key)]
   const allowed = canOpen(page)
   const activeKey = allowed && page ? page.key : null
   const activeGroup = allowed && page ? page.group : null
