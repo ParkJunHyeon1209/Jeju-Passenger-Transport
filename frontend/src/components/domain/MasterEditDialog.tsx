@@ -16,7 +16,7 @@ import {
   type MasterUpdate,
   type PartScope,
 } from '@/api/queries'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
@@ -489,16 +489,13 @@ function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
               autoFocus={a.key < 0}
               onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
             />
-            <Button
-              variant="ghost"
+            <DeleteButton
               aria-label={`다른 표기 ${i + 1} 삭제`}
               onClick={() => {
                 setAliases((list) => list.filter((x) => x.key !== a.key))
                 addRef.current?.focus()
               }}
-            >
-              삭제
-            </Button>
+            />
           </AliasRow>
         ))}
         <Button

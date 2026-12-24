@@ -254,6 +254,8 @@ const Title = styled.h2`
 | 보조 `secondary`(기본) | 40px | 흰 바탕 · 먹색 글자 · 진한 줄 테두리 |
 | 위험 `danger` | 40px | 흰 바탕 · 위험 글자 · 위험 테두리 |
 | 투명 `ghost` | 40px | 바탕 없음 · 보조 먹색 글자. 아이콘 버튼 |
+| 수정 `EditButton` | 40px | 보조 모양 + 연필 아이콘. 표 줄 끝에서는 sm |
+| 삭제 `DeleteButton` | 40px | 위험 모양 + 휴지통 아이콘. 표 줄 끝에서는 sm |
 | 크기 | sm 32px / md 40px / lg 52px | 정비원 화면은 lg |
 | 누를 수 없음 `disabled` | 같음 | 흐리게(투명도 .45) |
 | 처리 중 `loading` | 같음 | 글자가 "처리 중…"으로 바뀜 |
@@ -304,7 +306,7 @@ const Title = styled.h2`
 
 | 부품 | 하는 일 | 파일 |
 | --- | --- | --- |
-| **버튼** `Button` · `LinkButton` | 주요 · 보조 · 위험 · 투명 4종, 3가지 크기 | `components/ui/Button.tsx` |
+| **버튼** `Button` · `LinkButton` · `EditButton` · `DeleteButton` | 주요 · 보조 · 위험 · 투명 4종, 3가지 크기. 수정 · 삭제는 전용 버튼을 씀 | `components/ui/Button.tsx` |
 | **뱃지** `Badge` | 상태를 색 + 글자로 짧게 보여 줌 | `components/ui/Badge.tsx` |
 | **문서 상태** `DocStatusBadge` | 정비원 확인 대기 · 검토 대기 · 확정 · 반려 · 취소 | `components/ui/Badge.tsx` |
 | **판독 상태** `ReadStatusBadge` | 대기 · 판독 중 · 완료 · 실패 | `components/ui/Badge.tsx` |

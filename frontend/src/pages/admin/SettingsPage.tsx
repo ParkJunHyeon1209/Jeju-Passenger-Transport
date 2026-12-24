@@ -1,4 +1,3 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
@@ -6,7 +5,7 @@ import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
@@ -27,10 +26,6 @@ function AccountStatus({ user }: { user: UserAccount }) {
   return <span className="muted">정상</span>
 }
 
-const DeleteButton = styled(Button)`
-  color: ${({ theme }) => theme.colors.danger};
-`
-
 /** 계정 관리 버튼. 자기 계정은 수정만 할 수 있음 */
 function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
   const myId = useAuthStore((s) => s.user?.id)
@@ -39,14 +34,13 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
       {!self && user.active && user.locked && (
-        <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
+        <Button size="sm" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
           잠금 해제
         </Button>
       )}
       {!self && user.active && user.role === 'ADMIN' && (
         <Button
           size="sm"
-          variant="ghost"
           disabled={!canSignIn}
           title={canSignIn ? undefined : '비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다.'}
           aria-label={`${user.name}에게 서버 관리자 넘기기`}
@@ -56,19 +50,15 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
         </Button>
       )}
       {!user.active && (
-        <Button size="sm" variant="ghost" aria-label={`${user.name} 다시 사용`} onClick={() => onAction('reactivate')}>
+        <Button size="sm" aria-label={`${user.name} 다시 사용`} onClick={() => onAction('reactivate')}>
           다시 사용
         </Button>
       )}
       {/* 좁은 화면에서 줄이 바뀌어도 수정·삭제는 함께 둠 */}
       <div style={{ display: 'flex', gap: 4 }}>
-        <Button size="sm" variant="ghost" icon="edit" aria-label={`${user.name} 수정`} onClick={() => onAction('edit')}>
-          수정
-        </Button>
+        <EditButton size="sm" aria-label={`${user.name} 수정`} onClick={() => onAction('edit')} />
         {!self && (
-          <DeleteButton size="sm" variant="ghost" icon="x" aria-label={`${user.name} 삭제`} onClick={() => onAction('delete')}>
-            삭제
-          </DeleteButton>
+          <DeleteButton size="sm" aria-label={`${user.name} 삭제`} onClick={() => onAction('delete')} />
         )}
       </div>
     </div>

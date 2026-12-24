@@ -6,7 +6,7 @@ import { AdjustQty } from '@/components/domain/Move'
 import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
 import { StockAdjustDialog } from '@/components/domain/StockAdjustDialog'
 import { DirectionLabel, StockStatusBadge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
@@ -169,9 +169,9 @@ export function StockHistoryPage() {
           {name ?? '품목'} 입출고 내역
           {stock && <StockStatusBadge status={stock.status} />}
           {stock && canAdjust && (
-            <Button size="sm" icon="edit" onClick={() => setAdjusting(true)} style={{ marginLeft: 'auto' }}>
+            <EditButton size="sm" onClick={() => setAdjusting(true)} style={{ marginLeft: 'auto' }}>
               재고 수량 수정
-            </Button>
+            </EditButton>
           )}
         </h1>
         <p>

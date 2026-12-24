@@ -1,4 +1,3 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
@@ -17,7 +16,7 @@ import {
   type MasterTarget,
 } from '@/components/domain/MasterEditDialog'
 import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
@@ -47,23 +46,15 @@ function Active({ active }: { active: boolean }) {
   return active ? <span>사용</span> : <span className="muted">중지</span>
 }
 
-const DeleteButton = styled(Button)`
-  color: ${({ theme }) => theme.colors.danger};
-`
-
 /** 줄 끝 수정·삭제(중지된 줄은 복구) 버튼 */
 function RowActions({ target, onEdit, onDelete }: { target: MasterTarget; onEdit: () => void; onDelete: () => void }) {
   return (
     <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-      <Button size="sm" variant="ghost" icon="edit" onClick={onEdit} disabled={!target.row.active}>
-        수정
-      </Button>
+      <EditButton size="sm" onClick={onEdit} disabled={!target.row.active} />
       {target.row.active ? (
-        <DeleteButton size="sm" variant="ghost" icon="x" onClick={onDelete}>
-          삭제
-        </DeleteButton>
+        <DeleteButton size="sm" onClick={onDelete} />
       ) : (
-        <Button size="sm" variant="ghost" icon="refresh" onClick={onDelete}>
+        <Button size="sm" icon="refresh" onClick={onDelete}>
           복구
         </Button>
       )}
