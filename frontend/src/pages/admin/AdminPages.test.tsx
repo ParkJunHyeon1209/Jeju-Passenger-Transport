@@ -20,10 +20,10 @@ describe('대시보드', () => {
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent('음수')
   })
 
-  it('재고 부족·음수 품목의 전체 단추는 재고 현황의 부족·음수 탭을 연다', async () => {
+  it('재고 부족·음수 품목의 전체 단추는 재고 현황의 부족·음수 필터를 건다', async () => {
     await openPage('/admin', ADMIN)
     await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
-    await waitFor(() => expect(currentUrl()).toContain('/admin/stock?view=LOW'))
+    await waitFor(() => expect(currentUrl()).toContain('/admin/stock?status=LOW'))
   })
 })
 

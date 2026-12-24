@@ -200,7 +200,7 @@ export function pickGroup<T extends StockGroup>(ordered: T[], selected: string):
 }
 
 /**
- * 재고 현황 부품종류·거래처별·차량별 탭. 왼쪽에서 묶음을 고르면 오른쪽에 그 묶음의 부품이 나오고,
+ * 재고 현황 부품종류별·거래처별·차량별 탭. 왼쪽에서 묶음을 고르면 오른쪽에 그 묶음의 부품이 나오고,
  * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
  * 묶음 순서는 orderGroups 참고
  */

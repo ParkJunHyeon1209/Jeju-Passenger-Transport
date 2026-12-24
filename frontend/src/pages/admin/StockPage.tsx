@@ -15,6 +15,7 @@ import { StockTable } from '@/components/domain/StockTable'
 import { Button, LinkButton } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
+import { FilterChips, FilterGroup } from '@/components/ui/FilterChips'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
@@ -22,9 +23,18 @@ import { toYmd } from '@/lib/format'
 import { saveCsv, stockCsv } from '@/lib/stock'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
-/** 보기 탭. LOW는 부족·음수 품목 */
-type View = 'ALL' | 'KIND' | 'VENDOR' | 'VEHICLE' | 'LOW'
-const VIEWS: View[] = ['ALL', 'KIND', 'VENDOR', 'VEHICLE', 'LOW']
+/** 조회 기준(탭): 같은 재고를 무엇으로 묶어 볼지 */
+type View = 'PART' | 'KIND' | 'VENDOR' | 'VEHICLE'
+const VIEWS: View[] = ['PART', 'KIND', 'VENDOR', 'VEHICLE']
+/** 상태 필터: 어느 조회 기준에서나 함께 걸림. LOW는 부족·음수 품목 */
+type StatusFilter = 'ALL' | 'LOW'
+
+const TABS: TabItem<View>[] = [
+  { value: 'PART', label: '품목별' },
+  { value: 'KIND', label: '부품종류별' },
+  { value: 'VENDOR', label: '거래처별' },
+  { value: 'VEHICLE', label: '차량별' },
+]
 const ORDER: Record<StockStatus, number> = { NEGATIVE: 0, SHORTAGE: 1, NORMAL: 2 }
 
 /**
@@ -42,7 +52,9 @@ const squash = (v: string) => v.replace(/\s+/g, '').toLowerCase()
 /** A-07 재고 현황. 현재고 = 기초 + 확정 입고 − 확정 출고 + 재고 조정 */
 export function StockPage() {
   const [params, setParams] = useSearchParams()
-  const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'ALL') as View
+  const view = (VIEWS.includes(params.get('view') as View) ? params.get('view') : 'PART') as View
+  // ?view=LOW는 부족·음수가 탭이던 때의 주소
+  const status: StatusFilter = params.get('status') === 'LOW' || params.get('view') === 'LOW' ? 'LOW' : 'ALL'
   const [keyword, setKeyword] = useState('')
   const [importing, setImporting] = useState(false)
 
@@ -53,6 +65,8 @@ export function StockPage() {
 
   const all = useMemo(() => base.data ?? [], [base.data])
   const low = useMemo(() => all.filter((p) => p.status !== 'NORMAL'), [all])
+  /** 고른 상태의 품목 */
+  const scoped = status === 'LOW' ? low : all
 
   /** 차량별: 운행 중인 차량마다 맞는 부품. 차량별 탭을 열 때만 불러옴 */
   const activeVehicles = useMemo(() => (vehicles ?? []).filter((v) => v.active), [vehicles])
@@ -100,30 +114,26 @@ export function StockPage() {
         : base
 
   const rows = useMemo(() => {
-    const scoped =
-      view === 'LOW'
-              ? low
-              : all
     const k = keyword.trim().toLowerCase()
     return scoped
       .filter((p) => !k || [p.partCode, p.partName, p.partKind].some((v) => v.toLowerCase().includes(k)))
       .sort(byStatus)
-  }, [view, all, low, keyword])
+  }, [scoped, keyword])
 
   /**
-   * 부품종류·거래처별·차량별 탭의 왼쪽 묶음. 검색어로 거른 품목만 넣음.
-   * 단, 차량번호·거래처 이름이 검색어와 맞는 묶음이 하나라도 있으면 그 묶음만, 품목은 모두 보여줌.
-   * 거래처는 품목이 없어도 0개로 보여줌(품목으로 검색할 때는 맞는 품목이 있는 거래처만)
+   * 부품종류별·거래처별·차량별 탭의 왼쪽 묶음. 상태와 검색어로 거른 품목만 넣음.
+   * 단, 차량번호·거래처 이름이 검색어와 맞는 묶음이 하나라도 있으면 그 묶음만, 고른 상태의 품목은 모두 보여줌.
+   * 거래처는 품목이 없어도 0개로 보여줌(품목으로 검색하거나 부족·음수만 볼 때는 맞는 품목이 있는 거래처만)
    */
   const groups = useMemo<StockGroup[]>(() => {
     const q = squash(keyword)
     const search = (list: { name: string; sub?: string; ids: Set<number> }[]): StockGroup[] => {
       const named = q ? list.filter((g) => squash(g.name).includes(q)) : []
-      const items = named.length > 0 ? [...all].sort(byStatus) : rows
+      const items = named.length > 0 ? [...scoped].sort(byStatus) : rows
       return (named.length > 0 ? named : list).map(({ ids, ...g }) => ({
         ...g,
         items: items.filter((p) => ids.has(p.partId)),
-        keepEmpty: view === 'VENDOR' && (!q || named.length > 0),
+        keepEmpty: view === 'VENDOR' && status === 'ALL' && (!q || named.length > 0),
       }))
     }
     if (view === 'KIND') {
@@ -149,50 +159,42 @@ export function StockPage() {
       return search([...vendorParts.entries()].map(([name, ids]) => ({ name, ids })))
     }
     return []
-  }, [view, keyword, all, rows, vendorParts, vehicleFits.data, activeVehicles])
+  }, [view, status, keyword, scoped, rows, vendorParts, vehicleFits.data, activeVehicles])
 
-  const setView = (v: View) => setParams(v === 'ALL' ? {} : { view: v })
+  /** 조회 기준과 상태는 함께 걸림. 하나를 바꿔도 다른 하나는 그대로. 기본값은 주소에 남기지 않음 */
+  const setQuery = (next: { view?: View; status?: StatusFilter; group?: string }) => {
+    const v = next.view ?? view
+    const s = next.status ?? status
+    // 고른 묶음(부품종류·거래처·차량)은 조회 기준을 바꾸면 뜻이 없어 지움
+    const group = next.group ?? (next.view ? null : params.get('group'))
+    setParams({ ...(v !== 'PART' && { view: v }), ...(s !== 'ALL' && { status: s }), ...(group && { group }) }, { replace: true })
+  }
 
   const searchLabel = `${view === 'VEHICLE' ? '차량번호·' : view === 'VENDOR' ? '거래처·' : ''}코드·품명·부품종류 검색`
 
-  /** 부족·음수는 전체 바로 오른쪽. 빨간 개수로 확인이 필요함을 알림 */
-  const tabs: TabItem<View>[] = [
-    { value: 'ALL', label: '전체', count: all.length },
-    {
-      value: 'LOW',
-      label: '부족·음수',
-      count: low.length,
-      alert: true,
-    },
-    { value: 'KIND', label: '부품종류' },
-    { value: 'VENDOR', label: '거래처별' },
-    { value: 'VEHICLE', label: '차량별' },
-  ]
-
-  /** 부품종류·거래처별·차량별 탭에서 오른쪽에 보이는 묶음(왼쪽 목록과 같은 순서·기본값) */
+  /** 부품종류별·거래처별·차량별 탭에서 오른쪽에 보이는 묶음(왼쪽 목록과 같은 순서·기본값) */
   const shownGroup = useMemo(() => pickGroup(orderGroups(groups), params.get('group') ?? ''), [groups, params])
 
   /**
-   * 내보내기: 지금 탭에서 보고 있는 품목만(검색어 반영), 화면 순서 그대로 CSV로.
+   * 내보내기: 지금 탭에서 보고 있는 품목만(상태·검색어 반영), 화면 순서 그대로 CSV로.
    * 서버 엑셀은 차량 조건만 받아서 탭·묶음별로는 화면에서 만듦
    */
   const exportStock = () => {
-    const isGroup = view === 'KIND' || view === 'VENDOR' || view === 'VEHICLE'
-    const items = isGroup ? (shownGroup?.items ?? []) : rows
+    const items = view === 'PART' ? rows : (shownGroup?.items ?? [])
     if (items.length === 0) {
       toast('내보낼 품목이 없습니다.', 'danger')
       return
     }
     const what =
-      view === 'ALL'
-        ? '전체'
-        : view === 'LOW'
+      view === 'PART'
+        ? status === 'LOW'
           ? '부족·음수'
-          : `${view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}_${shownGroup!.name}`
+          : '전체'
+        : `${view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}_${shownGroup!.name}${status === 'LOW' ? '_부족·음수' : ''}`
     const searched = keyword.trim() ? ' (검색 결과)' : ''
     const fileName = `재고현황_${what.replace(/[\\/:*?"<>|]/g, '-')}_${toYmd(new Date())}.csv`
     saveCsv(fileName, stockCsv(items))
-    toast(`${what.replace('_', ' ')}${searched} 재고 ${items.length}개를 내려받았습니다.`, 'success')
+    toast(`${what.replaceAll('_', ' ')}${searched} 재고 ${items.length}개를 내려받았습니다.`, 'success')
   }
 
 
@@ -212,11 +214,11 @@ export function StockPage() {
           </>
         }
       />
-      <Tabs label="재고 보기" value={view} onChange={setView} items={tabs} />
+      <Tabs label="조회 기준" value={view} onChange={(v) => setQuery({ view: v })} items={TABS} />
       <Card style={{ marginTop: 16 }}>
         <CardBody>
           <Toolbar>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: '1 1 240px', marginRight: 12 }}>
               <Input
                 type="search"
                 placeholder={searchLabel}
@@ -225,6 +227,18 @@ export function StockPage() {
                 aria-label={searchLabel}
               />
             </div>
+            <FilterGroup>
+              <span aria-hidden="true">상태</span>
+              <FilterChips
+                aria-label="상태"
+                value={status}
+                onChange={(s) => setQuery({ status: s })}
+                options={[
+                  { value: 'ALL', label: '전체', count: base.data && all.length },
+                  { value: 'LOW', label: '부족·음수', count: base.data && low.length, alert: true },
+                ]}
+              />
+            </FilterGroup>
           </Toolbar>
           {source.isPending ? (
             <Loading />
@@ -232,17 +246,17 @@ export function StockPage() {
             <ErrorState error={source.error} onRetry={source.refetch} />
           ) : view === 'VENDOR' && vendorParts.size === 0 ? (
             <EmptyState>등록된 거래처가 없습니다.</EmptyState>
-          ) : view === 'KIND' || view === 'VENDOR' || view === 'VEHICLE' ? (
+          ) : view !== 'PART' ? (
             <GroupedStockTable
               groups={groups}
               listLabel={view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}
               showKind={view !== 'KIND'}
-              pageKey={`${view}|${keyword}`}
+              pageKey={`${view}|${status}|${keyword}`}
               selected={params.get('group') ?? ''}
-              onSelect={(g) => setParams({ view, group: g }, { replace: true })}
+              onSelect={(g) => setQuery({ group: g })}
             />
           ) : (
-            <StockTable rows={rows} caption="재고 현황" detailed expandable showGap={view === 'LOW'} pageKey={`${view}|${keyword}`} />
+            <StockTable rows={rows} caption="재고 현황" detailed expandable showGap={status === 'LOW'} pageKey={`${status}|${keyword}`} />
           )}
         </CardBody>
       </Card>

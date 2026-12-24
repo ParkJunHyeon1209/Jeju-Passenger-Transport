@@ -7,6 +7,7 @@ import { Badge, DirectionLabel, DocStatusBadge, ReadStatusBadge } from '@/compon
 import { Button } from '@/components/ui/Button'
 import { Card, PageHeader } from '@/components/ui/Card'
 import { Input, Toolbar } from '@/components/ui/Field'
+import { FilterGroup } from '@/components/ui/FilterChips'
 import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
@@ -86,19 +87,6 @@ const Actions = styled.div`
   display: flex;
   gap: 8px;
   margin-left: auto;
-`
-
-/** 필터 이름과 칩. 상태 탭에도 ‘전체’가 있어, 무엇을 고르는 칩인지 앞에 이름을 붙임 */
-const FilterGroup = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 10px;
-
-  > span {
-    flex-shrink: 0;
-    ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textMuted};
-  }
 `
 
 /** 검색어를 다 칠 때까지 기다리는 시간(ms) */

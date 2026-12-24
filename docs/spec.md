@@ -315,7 +315,7 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 
 | 구분 | 내용 |
 |---|---|
-| 화면 | `/admin/stock`, 품목별 입출고 내역 `/admin/stock/:partId`, 재고 수정 이력 `/admin/stock/adjustments` |
+| 화면 | `/admin/stock`, 품목별 입출고 내역 `/admin/stock/:partId`, 재고 수정 이력 `/admin/stock/adjustments`. 조회 기준(품목별·부품종류별·거래처별·차량별)은 탭, 상태(전체·부족·음수)는 필터로 고르며 함께 걸림 |
 | 입력 | `vehicleId`(선택: 그 차량에 맞는 코드만) |
 | 처리 | `stock_view`로 계산([7.3](#73-재고-공식)) |
 | 출력 | 표준코드·품명·부품종류·기초·확정 입고·확정 출고·재고 조정·현재고·안전재고·상태. 엑셀(`GET /stock/excel`) |

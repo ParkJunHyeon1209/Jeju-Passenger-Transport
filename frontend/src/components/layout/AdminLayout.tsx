@@ -195,7 +195,7 @@ const Nav = styled.nav`
   }
 `
 
-/** 메뉴 한 줄. 대시보드·문서 검토는 링크, 아래 목록이 있는 메뉴는 목록을 여닫는 버튼(접은 메뉴에서는 첫 탭으로 가는 버튼) */
+/** 메뉴 한 줄. 대시보드·문서 검토·재고 현황은 링크, 탭 목록이 있는 메뉴는 목록을 여닫는 버튼(접은 메뉴에서는 첫 탭으로 가는 버튼) */
 const itemStyle = ({ theme }: { theme: Theme }) => css`
   ${rowBase}
   border-radius: ${theme.radius.sm};
@@ -252,6 +252,39 @@ const ItemButton = styled.button`
 const Group = styled.div`
   position: relative;
   flex-shrink: 0;
+`
+
+/** 메뉴 이름이 링크일 때(재고 현황), 딸린 화면 목록을 여닫는 오른쪽 화살표 */
+const ToggleButton = styled.button`
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 42px;
+  border: none;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: pointer;
+
+  &:hover {
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: -2px;
+  }
+
+  svg {
+    transition: transform 150ms ease;
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
 `
 
 /** 메뉴 아래 목록: 페이지 안 탭으로 바로 감. 글자 줄을 메뉴 이름에 맞춤 */
@@ -874,17 +907,20 @@ function FullLayout() {
           {menu.map((m) => {
             const active = m.to === activeGroup
             const open = !collapsed && !!m.children && openGroups.includes(m.to)
+            const toggle = (e: { currentTarget: HTMLElement }) => {
+              justOpened.current = open ? null : e.currentTarget.parentElement
+              setGroupOpen(m.to, !open)
+            }
             return (
               <Group key={m.to} {...flyoutProps(m)}>
-                {m.children ? (
+                {m.children && m.param ? (
                   <ItemButton
                     type="button"
                     className={[active && 'active', open && 'is-open'].filter(Boolean).join(' ') || undefined}
                     aria-expanded={open || (collapsed && flyout?.group === m.to)}
                     onClick={(e) => {
-                      if (collapsed) return goToFirstTab(m)(e)
-                      justOpened.current = open ? null : e.currentTarget.parentElement
-                      setGroupOpen(m.to, !open)
+                      if (collapsed) goToFirstTab(m)(e)
+                      else toggle(e)
                     }}
                   >
                     <Icon name={m.icon} size={19} />
@@ -894,9 +930,16 @@ function FullLayout() {
                 ) : (
                   <ItemLink
                     {...linkTo(m.to)}
-                    className={active ? 'active' : undefined}
-                    aria-current={active ? 'page' : undefined}
-                    {...tipProps(m.label, m.countKey === 'review' && reviewTotal > 0 ? `대기 ${reviewTotal}건` : undefined)}
+                    // 딸린 화면을 보고 있고 목록이 펼쳐져 있으면 바탕은 그 줄에만
+                    className={[active && 'active', open && activeKey !== m.to && 'is-open'].filter(Boolean).join(' ') || undefined}
+                    aria-current={activeKey === m.to || (active && !m.children) ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (!m.children) return
+                      // 접은 메뉴: 마우스를 올릴 수 없는 태블릿에서도 딸린 화면을 고를 수 있게 옆 목록을 띄움
+                      if (collapsed) openFlyout(m)(e)
+                      else setGroupOpen(m.to, true)
+                    }}
+                    {...(m.children ? {} : tipProps(m.label, m.countKey === 'review' && reviewTotal > 0 ? `대기 ${reviewTotal}건` : undefined))}
                   >
                     <Icon name={m.icon} size={19} />
                     <span className="label">{m.label}</span>
@@ -913,6 +956,11 @@ function FullLayout() {
                       </>
                     )}
                   </ItemLink>
+                )}
+                {m.children && !m.param && !collapsed && (
+                  <ToggleButton type="button" aria-label={`${m.label} 목록`} aria-expanded={open} onClick={toggle}>
+                    <Icon name="chevronDown" size={16} />
+                  </ToggleButton>
                 )}
                 {open && subList(m)}
                 {collapsed && flyout?.group === m.to && (
