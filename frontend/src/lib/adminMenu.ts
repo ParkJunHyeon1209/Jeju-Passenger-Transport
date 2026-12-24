@@ -7,7 +7,7 @@ export interface MenuLeaf {
   to: string
   /** 주소의 탭 값(?tab=, ?view=). 첫 줄은 값이 없을 때의 기본 탭 */
   value?: string
-  /** 모두에게 보이지만 서버 관리자가 아니면 권한 안내 토스트만 뜸 */
+  /** 모두에게 보이지만 서버 관리자가 아니면 마우스를 올릴 때 ‘권한 없음’으로 바뀌고, 눌러도 권한 안내 토스트만 뜸 */
   serverAdminOnly?: boolean
 }
 
@@ -16,6 +16,7 @@ export interface MenuGroup {
   label: string
   icon: IconName
   countKey?: 'review'
+  /** 아래 목록이 모두 서버 관리자 전용 */
   serverAdminOnly?: boolean
   /** 아래 목록의 화면을 정하는 주소 값 이름. 없으면 메뉴 이름이 곧 화면이고, children은 딸린 화면 */
   param?: string
@@ -130,7 +131,7 @@ export function pageOf(pathname: string, search: string): PageInfo | null {
       if (!group.children || !group.param) return { key: group.to, group: group.to, title: group.label }
       const value = new URLSearchParams(search).get(group.param)
       const leaf = group.children.find((c) => c.value !== undefined && c.value === value) ?? group.children[0]
-      return { key: leaf.to, group: group.to, title: leaf.label, serverAdminOnly: leaf.serverAdminOnly }
+      return { key: leaf.to, group: group.to, title: leaf.label, serverAdminOnly: group.serverAdminOnly || leaf.serverAdminOnly }
     }
     const leaf = group.children?.find((c) => c.value === undefined && c.to === path)
     if (leaf) return { key: leaf.to, group: group.to, title: leaf.label }

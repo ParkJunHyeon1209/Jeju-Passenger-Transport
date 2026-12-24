@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { PageHeader } from '@/components/ui/Card'
 import { CountBadge } from '@/components/ui/CountBadge'
 import { Icon } from '@/components/ui/Icon'
+import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { ADMIN_MENU, pageOf } from '@/lib/adminMenu'
 import { IN_PANE } from '@/lib/pageWindow'
 import { menuLink, usePageTabsStore } from '@/stores/usePageTabsStore'
@@ -63,6 +64,7 @@ interface MenuPageHeaderProps {
 export function MenuPageHeader({ count, description, actions }: MenuPageHeaderProps) {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
+  const isServerAdmin = useIsServerAdmin()
   const tabs = usePageTabsStore((s) => s.tabs)
   const page = pageOf(pathname, search)
   const group = ADMIN_MENU.find((m) => m.to === page?.group)
@@ -82,11 +84,15 @@ export function MenuPageHeader({ count, description, actions }: MenuPageHeaderPr
             <Icon name="chevronRight" size={14} />
             {IN_PANE && group.param ? (
               <select aria-label={`${group.label} 화면 고르기`} value={page.key} onChange={(e) => open(e.target.value)}>
-                {group.children?.map((c) => (
-                  <option key={c.to} value={c.to}>
-                    {c.label}
-                  </option>
-                ))}
+                {group.children?.map((c) => {
+                  const denied = !!c.serverAdminOnly && !isServerAdmin
+                  return (
+                    <option key={c.to} value={c.to} disabled={denied}>
+                      {c.label}
+                      {denied && ' (권한 없음)'}
+                    </option>
+                  )
+                })}
               </select>
             ) : (
               <span aria-current="page">{page.title}</span>
