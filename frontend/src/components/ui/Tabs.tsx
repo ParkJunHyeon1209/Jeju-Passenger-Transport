@@ -1,5 +1,6 @@
 import styled from '@emotion/styled'
 import type { ReactNode } from 'react'
+import { CountBadge } from '@/components/ui/CountBadge'
 
 const List = styled.div`
   display: inline-flex;
@@ -32,19 +33,6 @@ const Tab = styled.button<{ $active: boolean }>`
   }
 `
 
-/** 탭 옆 개수. $alert면 경고색(검토 대기, 부족·음수 재고). 다른 곳의 탭 모양 단추도 이걸 씀 */
-export const TabCount = styled.span<{ $alert?: boolean }>`
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  ${({ theme }) => theme.typography.tag}
-  line-height: 20px;
-  text-align: center;
-  background: ${({ theme, $alert }) => ($alert ? theme.status.danger.fg : theme.colors.border)};
-  color: ${({ theme, $alert }) => ($alert ? '#fff' : theme.colors.textMuted)};
-`
-
 export interface TabItem<T extends string> {
   value: T
   label: ReactNode
@@ -72,7 +60,9 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
           onClick={() => onChange(item.value)}
         >
           {item.label}
-          {item.count !== undefined && <TabCount $alert={Boolean(item.alert && item.count > 0)}>{item.count}</TabCount>}
+          {item.count !== undefined && (
+            <CountBadge count={item.count} variant={item.alert ? 'alert' : 'info'} active={item.value === value} />
+          )}
         </Tab>
       ))}
     </List>

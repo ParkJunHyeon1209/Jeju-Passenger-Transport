@@ -127,7 +127,7 @@ export function MechanicStockPage() {
         items={[
           { value: 'ALL', label: '전체', count: negative + shortage },
           { value: 'NEGATIVE', label: '음수', count: negative, alert: true },
-          { value: 'SHORTAGE', label: '부족', count: shortage },
+          { value: 'SHORTAGE', label: '부족', count: shortage, alert: true },
         ]}
       />
 

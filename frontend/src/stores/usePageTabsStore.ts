@@ -48,6 +48,13 @@ export const usePageTabsStore = create<PageTabsState>()(
       name: STORAGE.tabs,
       storage: createJSONStorage(() => sessionStorage),
       partialize: (s) => ({ tabs: s.tabs }),
+      version: 2,
+      // 예전에 열어 둔 검토 탭 정리: 상태별 탭(확정·반려·전체)은 이제 없어 지우고, 목록 탭은 지금 메뉴 이름으로 바꿈
+      migrate: (saved) => ({
+        tabs: ((saved as { tabs?: PageTab[] } | undefined)?.tabs ?? [])
+          .filter((t) => !t.key.startsWith('/admin/review?'))
+          .map((t) => (t.key === '/admin/review' ? { ...t, title: '문서 검토' } : t)),
+      }),
     },
   ),
 )

@@ -137,6 +137,13 @@ export const theme = {
     /** 다른 상태와 겹치지 않는 보라. 정비원 미확인(자동 전달) 표시 */
     notice: { fg: '#6b4fa8', bg: '#efeaf8', border: '#cbbde8', solid: '#6b4fa8' },
   },
+  /** 숫자 칩(CountBadge)의 바탕·글자. alert는 ‘확인 필요’ 글자색으로도 씀(흰 바탕 4.7:1) */
+  count: {
+    /** 흰 숫자 대비 5.0:1 */
+    active: { bg: '#3163f5', fg: '#ffffff' },
+    tint: { bg: '#e7edf8', fg: '#14274e', border: '#b5c6e8' },
+    alert: { bg: '#e02424', fg: '#ffffff' },
+  },
   /** 입고·출고 색. 모든 차트와 표시에서 같은 색(색은 항목을 따라감) */
   chart: {
     /** 입고 막대·점·글자. 흰 바탕 6.6:1 */

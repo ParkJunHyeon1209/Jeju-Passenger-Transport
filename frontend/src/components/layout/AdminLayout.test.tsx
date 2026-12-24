@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ADMIN, openPage } from '@/test/app'
@@ -76,4 +76,21 @@ it('메뉴를 많이 펼쳐도 맨 위 로고 줄은 줄어들지 않는다', as
   await openPage('/admin', ADMIN)
   const brand = await screen.findByRole('link', { name: '제주여객자동차 관리팀 대시보드' })
   expect(getComputedStyle(brand).flexShrink).toBe('0')
+})
+
+it('문서 검토 메뉴는 목록을 펼치지 않고 바로 화면을 연다', async () => {
+  await openPage('/admin', ADMIN)
+  const nav = await screen.findByRole('navigation', { name: '관리팀 메뉴' })
+  expect(within(nav).queryByRole('button', { name: /^문서 검토/ })).not.toBeInTheDocument()
+  const link = within(nav).getByRole('link', { name: /^문서 검토/ })
+  expect(await within(link).findByLabelText(/^검토 대기 \d+건/)).toBeInTheDocument()
+
+  await userEvent.click(link)
+  expect(await screen.findByRole('heading', { name: '문서 검토' })).toBeInTheDocument()
+  expect(link).toHaveAttribute('aria-current', 'page')
+
+  // 상태를 바꿔도 위쪽 탭이 늘지 않음
+  await userEvent.click(screen.getByRole('tab', { name: '확정' }))
+  const opened = screen.getByRole('navigation', { name: '열린 화면' })
+  expect(within(opened).getAllByRole('link').map((a) => a.textContent)).toEqual(['대시보드', '문서 검토'])
 })
