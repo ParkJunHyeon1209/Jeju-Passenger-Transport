@@ -603,6 +603,7 @@ export function BooksPage() {
           isPending={ledger.isPending}
           error={ledger.error}
           outCount={data.documents.filter((d) => d.direction === 'OUT').length}
+          from={from}
           periodLabel={periodLabel}
           value={day}
           onChange={(v) => setParams(withParams({ day: v }), { replace: true })}
@@ -641,6 +642,7 @@ export function BooksPage() {
                 error={ledger.error}
                 plateNo={plate}
                 vehicle={vehicleInfo}
+                from={from}
                 periodLabel={periodLabel}
               />
             </Stack>

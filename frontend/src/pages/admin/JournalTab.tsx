@@ -1,8 +1,9 @@
 import { css, Global } from '@emotion/react'
 import styled from '@emotion/styled'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { useStocksQuery } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
 import { ItemName } from '@/components/ui/ItemName'
@@ -19,6 +20,8 @@ import {
   type JournalVehicle,
   journalEntries,
   pickJournalDays,
+  sourceTexts,
+  sourceTitle,
 } from '@/lib/journal'
 import { shortPlate } from '@/lib/ledger'
 import { thinScrollbar } from '@/styles/scrollbar'
@@ -310,6 +313,13 @@ const Lines = styled.div<{ $first: number }>`
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
+  /* 재고 없음: 누르면 부품 입출고 내역 */
+  .no-stock {
+    color: ${({ theme }) => theme.colors.primary};
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   .ellipsis {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -325,6 +335,8 @@ interface JournalTabProps {
   error: unknown
   /** 기간 안 승인 출고 문서 수 */
   outCount: number
+  /** 조회 기간 첫날. 재고 없음에서 여는 입출고 내역의 시작일 */
+  from: string
   periodLabel: string
   /** 고른 날(YYYY-MM-DD) 또는 '전체'(ALL_DAYS). 없거나 기록 없는 날이면 마지막 기록일 */
   value: string
@@ -332,7 +344,7 @@ interface JournalTabProps {
 }
 
 /** 장부 > 일자별 정비일지 */
-export function JournalTab({ days, isPending, error, outCount, periodLabel, value, onChange }: JournalTabProps) {
+export function JournalTab({ days, isPending, error, outCount, from, periodLabel, value, onChange }: JournalTabProps) {
   if (outCount === 0)
     return (
       <Card>
@@ -388,7 +400,7 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
           {(entries) => (
             <Sheets>
               {groupJournalEntries(entries).map(({ day, vehicles }) => (
-                <JournalSheet key={day.day} day={day} vehicles={vehicles} />
+                <JournalSheet key={day.day} day={day} from={from} vehicles={vehicles} />
               ))}
             </Sheets>
           )}
@@ -397,6 +409,7 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
       {current && (
         <JournalSheet
           day={current}
+          from={from}
           nav={
             <nav aria-label="날짜 이동">
               <Button
@@ -424,7 +437,17 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
 }
 
 /** vehicles: '전체'에서 쪽을 나눠 이 쪽에 나올 줄만. 머리의 정비대수는 늘 그날 전체 */
-function JournalSheet({ day, vehicles = day.vehicles, nav }: { day: JournalDay; vehicles?: JournalVehicle[]; nav?: ReactNode }) {
+function JournalSheet({
+  day,
+  from,
+  vehicles = day.vehicles,
+  nav,
+}: {
+  day: JournalDay
+  from: string
+  vehicles?: JournalVehicle[]
+  nav?: ReactNode
+}) {
   return (
     <Sheet aria-label={`${formatJournalDate(day.day)} 정비일지`}>
       <SheetHead>
@@ -448,6 +471,8 @@ function JournalSheet({ day, vehicles = day.vehicles, nav }: { day: JournalDay; 
           <GroupedLines
             firstLabel="차량번호"
             firstWidth={76}
+            from={from}
+            pageLabel="일자별 정비일지"
             groups={groupJournalEntries(entries).flatMap((d) =>
               d.vehicles.map((v) => ({
                 key: v.plateNo,
@@ -474,11 +499,13 @@ interface VehicleJournalProps {
   error: unknown
   plateNo: string
   vehicle: Vehicle | undefined
+  /** 조회 기간 첫날. 재고 없음에서 여는 입출고 내역의 시작일 */
+  from: string
   periodLabel: string
 }
 
 /** 장부 > 차량별 정비일지: 고른 차량 한 대의 기간 기록(현장 "차량별 정비일지" 시트) */
-export function VehicleJournalSheet({ days, isPending, error, plateNo, vehicle, periodLabel }: VehicleJournalProps) {
+export function VehicleJournalSheet({ days, isPending, error, plateNo, vehicle, from, periodLabel }: VehicleJournalProps) {
   if (isPending) return <Loading label="정비 기록을 모으는 중…" />
   if (error || !days) return <ErrorState error={error} />
   const lineCount = days.reduce((sum, d) => sum + d.vehicles.reduce((n, v) => n + v.lines.length, 0), 0)
@@ -512,6 +539,8 @@ export function VehicleJournalSheet({ days, isPending, error, plateNo, vehicle, 
             <GroupedLines
               firstLabel="날짜"
               firstWidth={112}
+              from={from}
+              pageLabel="차량별 정비일지"
               groups={groupJournalEntries(entries).map(({ day, vehicles }) => ({
                 key: day.day,
                 first: formatShortDate(day.day),
@@ -538,7 +567,35 @@ interface LineGroup {
   documents: { id: number; docNo: string }[]
 }
 
-function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; firstWidth: number; groups: LineGroup[] }) {
+interface GroupedLinesProps {
+  firstLabel: string
+  firstWidth: number
+  groups: LineGroup[]
+  from: string
+  /** 입출고 내역에서 돌아올 화면 이름 */
+  pageLabel: string
+}
+
+/** 구입처 글자. 재고 없음은 그 부품의 입출고 내역(기간 첫날부터 오늘까지)으로 가는 링크 */
+function SourceText({ line, from, pageLabel }: { line: JournalLine; from: string; pageLabel: string }) {
+  const { pathname, search } = useLocation()
+  const { data: stocks } = useStocksQuery()
+  const partId = stocks?.find((s) => s.partCode === line.partCode)?.partId
+  return sourceTexts(line.sources).map((text, i) => (
+    <Fragment key={text}>
+      {i > 0 && ', '}
+      {line.sources?.[i].kind === 'NONE' && partId != null ? (
+        <Link className="no-stock" to={`/admin/stock/${partId}?from=${from}`} state={{ from: `${pathname}${search}`, label: pageLabel }}>
+          {text}
+        </Link>
+      ) : (
+        text
+      )}
+    </Fragment>
+  ))
+}
+
+function GroupedLines({ firstLabel, firstWidth, groups, from, pageLabel }: GroupedLinesProps) {
   return (
     <Lines $first={firstWidth} role="table" aria-label="정비내역 및 사용부품">
       <div className="row head" role="row">
@@ -586,7 +643,11 @@ function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; 
                   <div>
                     {l ? <ItemName name={l.name} /> : '품목 없음'}
                     {(l?.source || l?.partNo) && (
-                      <small className="narrow-sub">{[l.source, l.partNo].filter(Boolean).join(' · ')}</small>
+                      <small className="narrow-sub" title={sourceTitle(l.sources) || undefined}>
+                        <SourceText line={l} from={from} pageLabel={pageLabel} />
+                        {l.source && l.partNo && ' · '}
+                        {l.partNo}
+                      </small>
                     )}
                   </div>
                 </div>
@@ -597,9 +658,9 @@ function GroupedLines({ firstLabel, firstWidth, groups }: { firstLabel: string; 
                   role="cell"
                   className="wide-only"
                   style={{ gridRow: i + 1, gridColumn: 5 }}
-                  title={l?.source || undefined}
+                  title={sourceTitle(l?.sources) || undefined}
                 >
-                  <span className="ellipsis">{l?.source}</span>
+                  <span className="ellipsis">{l && <SourceText line={l} from={from} pageLabel={pageLabel} />}</span>
                 </div>
                 <div
                   role="cell"

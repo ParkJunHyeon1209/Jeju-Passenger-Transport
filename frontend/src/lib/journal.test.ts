@@ -13,6 +13,7 @@ import {
   journalDayCsv,
   journalEntries,
   journalForVehicle,
+  sourceTitle,
   vehicleJournalCsv,
 } from './journal'
 
@@ -67,6 +68,33 @@ it('구입처가 여럿이면 수량을 붙인다', () => {
   expect(formatSource(undefined)).toBe('')
   expect(formatSource([vendor])).toBe('가상사')
   expect(formatSource([vendor, { kind: 'OPENING', vendor: null, quantity: 1 }])).toBe('가상사(2), 이전 재고(1)')
+})
+
+describe('구입처 툴팁', () => {
+  const opening = { kind: 'OPENING' as const, vendor: null, quantity: 2 }
+  const none = { kind: 'NONE' as const, vendor: null, quantity: 1 }
+  const vendor = (name: string | null) => ({ kind: 'VENDOR' as const, vendor: name, quantity: 3 })
+
+  it('구입처마다 이름과 설명을 적는다', () => {
+    expect(sourceTitle(undefined)).toBe('')
+    expect(sourceTitle([opening])).toMatch(/^이전 재고\n조회 기간이 시작되기 전부터/)
+    expect(sourceTitle([{ kind: 'ADJUSTED', vendor: null, quantity: 1 }])).toMatch(/^재고 조정\n재고 수량을 고쳐서/)
+    expect(sourceTitle([vendor('가상사')])).toMatch(/^가상사\n조회 기간 안에 이 거래처에서/)
+    expect(sourceTitle([vendor(null)])).toMatch(/^거래처 미상\n.*입고 서류에 거래처가 없습니다/)
+  })
+
+  it('재고 없음은 모자란 수량과 확인할 일을 적는다', () => {
+    const title = sourceTitle([opening, none])
+    expect(title).toContain('이전 재고(2)\n')
+    expect(title).toContain('\n\n재고 없음(1)\n조회 기간이 끝날 때까지 기록된 재고보다 1만큼 더')
+    expect(title).toContain('확인할 일')
+  })
+
+  it('거래처가 여럿이면 설명은 한 번만 적는다', () => {
+    const title = sourceTitle([vendor('가상사'), vendor('나상사')])
+    expect(title).toMatch(/^가상사\(3\), 나상사\(3\)\n/)
+    expect(title.split('\n')).toHaveLength(2)
+  })
 })
 
 it('정비일지 날짜', () => {

@@ -1,4 +1,5 @@
 import { ADMIN, button, click, currentUrl, openPage } from '@/test/app'
+import * as db from '@/mocks/data/db'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +27,17 @@ it('일자별 정비일지는 고른 날의 차량을 보여 준다', async () =
   expect(await screen.findByText('2026년 12월 10일 목요일')).toBeInTheDocument()
   await userEvent.click(await button(/12월 9일 \(수\)/))
   expect(await screen.findByText('2026년 12월 9일 수요일')).toBeInTheDocument()
+})
+
+it('정비일지의 재고 없음을 누르면 그 부품의 입출고 내역이 열린다', async () => {
+  // 재고를 음수로 낮춰 재고 없이 나간 출고가 생기게 함
+  for (const p of db.parts) p.onHand = -100
+  await openPage('/admin/books?tab=daily&day=all', ADMIN)
+  const [link] = await screen.findAllByRole('link', { name: /재고 없음/ })
+  await userEvent.click(link)
+  expect(currentUrl()).toMatch(/^\/admin\/stock\/\d+\?from=2026-12-01$/)
+  await screen.findByText('기간별 내역')
+  expect(within(screen.getByRole('main')).getByRole('link', { name: '일자별 정비일지' })).toHaveAttribute('href', '/admin/books?tab=daily&day=all')
 })
 
 it('차량별 정비일지는 차량을 골라야 인쇄할 수 있다', async () => {
