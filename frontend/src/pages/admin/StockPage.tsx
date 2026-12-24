@@ -237,11 +237,12 @@ export function StockPage() {
               groups={groups}
               listLabel={view === 'KIND' ? '부품종류' : view === 'VENDOR' ? '거래처' : '차량'}
               showKind={view !== 'KIND'}
+              pageKey={`${view}|${keyword}`}
               selected={params.get('group') ?? ''}
               onSelect={(g) => setParams({ view, group: g }, { replace: true })}
             />
           ) : (
-            <StockTable rows={rows} caption="재고 현황" detailed expandable showGap={view === 'LOW'} />
+            <StockTable rows={rows} caption="재고 현황" detailed expandable showGap={view === 'LOW'} pageKey={`${view}|${keyword}`} />
           )}
         </CardBody>
       </Card>

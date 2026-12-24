@@ -169,6 +169,8 @@ interface GroupedStockTableProps {
   onSelect: (name: string) => void
   /** 오른쪽 표의 부품종류 열. 부품종류로 묶었으면 뺌 */
   showKind?: boolean
+  /** 바뀌면 표를 첫 쪽으로 돌림(탭·검색어) */
+  pageKey?: string
 }
 
 /**
@@ -202,7 +204,7 @@ export function pickGroup<T extends StockGroup>(ordered: T[], selected: string):
  * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
  * 묶음 순서는 orderGroups 참고
  */
-export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true }: GroupedStockTableProps) {
+export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true, pageKey = '' }: GroupedStockTableProps) {
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -263,6 +265,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
                 caption={`${current.name} 부품`}
                 detailed
                 showKind={showKind}
+                pageKey={`${pageKey}|${current.name}`}
                 onSelect={(p) =>
                   navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
                 }

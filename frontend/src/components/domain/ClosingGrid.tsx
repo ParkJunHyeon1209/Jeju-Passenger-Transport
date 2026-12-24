@@ -2,6 +2,7 @@ import styled from '@emotion/styled'
 import type { ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { closingState, type ClosingTone } from '@/lib/closing'
+import { Paginated } from '@/components/ui/Pagination'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { formatMonthDay } from '@/lib/format'
 import { SHIFT_LABEL, type MechanicClosingRow } from '@/types/domain'
@@ -113,61 +114,65 @@ interface ClosingGridProps {
 /** 정비원 × 날짜 마감 결과 표. 빨간 칸은 기한이 지났는데 마감하지 않은 근무조 */
 export function ClosingGrid({ rows, compact = false, countsOnly = false, renderName }: ClosingGridProps) {
   return (
-    <TableWrap>
-      <Table>
-        <caption className="sr-only">정비원별 날짜별 마감 현황</caption>
-        <thead>
-          <tr>
-            <th scope="col">정비원</th>
-            {rows[0]?.days.map((d) => (
-              <th key={d.date} scope="col" className="center">
-                {formatMonthDay(d.date)}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((m) => (
-            <tr key={m.mechanicId}>
-              {compact ? (
-                <NameCell scope="row">
-                  {renderName ? renderName(m) : m.mechanic}
-                  <small>{SHIFT_LABEL[m.shiftType]}</small>
-                </NameCell>
-              ) : (
-                <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
-                  {renderName ? renderName(m) : m.mechanic} <small className="muted">{SHIFT_LABEL[m.shiftType]}</small>
-                </th>
-              )}
-              {m.days.map((d) => {
-                const state = closingState(d, compact)
-                if (countsOnly)
-                  return (
-                    <CountCell key={d.date} $tone={state.tone} title={state.label}>
-                      {d.outCount === 0 ? '출고 없음' : `출고 ${d.outCount}건`}
-                      {state.tone === 'missing' && <span className="sr-only"> · 미확인</span>}
-                    </CountCell>
-                  )
-                if (compact)
-                  return (
-                    <MarkCell key={d.date} $tone={state.tone} title={state.label}>
-                      <Icon name={MARK_ICON[state.tone]} size={state.tone === 'ok' || state.tone === 'missing' ? 20 : 16} />
-                      <span className="sr-only">{state.tone === 'missing' ? '미확인' : state.label}</span>
-                    </MarkCell>
-                  )
-                return (
-                  <Cell key={d.date} $tone={state.tone} $compact={compact}>
-                    <span>
-                      <Icon name={state.icon} size={15} />
-                      {state.label}
-                    </span>
-                  </Cell>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-    </TableWrap>
+    <Paginated items={rows}>
+      {(pageRows) => (
+        <TableWrap>
+          <Table>
+            <caption className="sr-only">정비원별 날짜별 마감 현황</caption>
+            <thead>
+              <tr>
+                <th scope="col">정비원</th>
+                {rows[0]?.days.map((d) => (
+                  <th key={d.date} scope="col" className="center">
+                    {formatMonthDay(d.date)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.map((m) => (
+                <tr key={m.mechanicId}>
+                  {compact ? (
+                    <NameCell scope="row">
+                      {renderName ? renderName(m) : m.mechanic}
+                      <small>{SHIFT_LABEL[m.shiftType]}</small>
+                    </NameCell>
+                  ) : (
+                    <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                      {renderName ? renderName(m) : m.mechanic} <small className="muted">{SHIFT_LABEL[m.shiftType]}</small>
+                    </th>
+                  )}
+                  {m.days.map((d) => {
+                    const state = closingState(d, compact)
+                    if (countsOnly)
+                      return (
+                        <CountCell key={d.date} $tone={state.tone} title={state.label}>
+                          {d.outCount === 0 ? '출고 없음' : `출고 ${d.outCount}건`}
+                          {state.tone === 'missing' && <span className="sr-only"> · 미확인</span>}
+                        </CountCell>
+                      )
+                    if (compact)
+                      return (
+                        <MarkCell key={d.date} $tone={state.tone} title={state.label}>
+                          <Icon name={MARK_ICON[state.tone]} size={state.tone === 'ok' || state.tone === 'missing' ? 20 : 16} />
+                          <span className="sr-only">{state.tone === 'missing' ? '미확인' : state.label}</span>
+                        </MarkCell>
+                      )
+                    return (
+                      <Cell key={d.date} $tone={state.tone} $compact={compact}>
+                        <span>
+                          <Icon name={state.icon} size={15} />
+                          {state.label}
+                        </span>
+                      </Cell>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </TableWrap>
+      )}
+    </Paginated>
   )
 }

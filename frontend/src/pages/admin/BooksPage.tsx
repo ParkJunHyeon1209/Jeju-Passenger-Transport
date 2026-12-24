@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -602,7 +603,7 @@ export function BooksPage() {
       ) : error || !data ? (
         <ErrorState error={error} onRetry={refetch} />
       ) : tab === 'summary' ? (
-        <SummaryTab data={data} />
+        <SummaryTab data={data} periodKey={`${from}|${to}`} />
       ) : tab === 'ledger' ? (
         <LedgerTab
           ledger={ledger.data}
@@ -705,7 +706,7 @@ export function SettlementRedirect() {
 
 /* ---------- 월 결산 ---------- */
 
-function SummaryTab({ data }: { data: SettlementData }) {
+function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: string }) {
   const { inQty, outQty, hasAdjusted } = settlementSummary(data)
   return (
     <>
@@ -735,54 +736,58 @@ function SummaryTab({ data }: { data: SettlementData }) {
             {data.rows.length === 0 ? (
               <EmptyState>기간 안에 승인된 문서가 없습니다.</EmptyState>
             ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">표준코드별 입출고</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">품명 / 표준코드</th>
-                      <th scope="col" className="num">
-                        시작
-                      </th>
-                      <th scope="col" className="num">
-                        입고
-                      </th>
-                      <th scope="col" className="num">
-                        출고
-                      </th>
-                      {hasAdjusted && (
-                        <th scope="col" className="num">
-                          조정
-                        </th>
-                      )}
-                      <th scope="col" className="num">
-                        끝
-                      </th>
-                      <th scope="col" className="num">
-                        입고 금액
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.rows.map((r) => (
-                      <tr key={r.partCode}>
-                        <td>
-                          {r.partName}
-                          <div className="muted">{r.partCode}</div>
-                        </td>
-                        <td className="num muted">{formatNumber(r.startQty)}</td>
-                        <td className="num">{formatNumber(r.inQty)}</td>
-                        <td className="num">{formatNumber(r.outQty)}</td>
-                        {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
-                        <td className="num">
-                          <b>{formatNumber(r.endQty)}</b>
-                        </td>
-                        <td className="num">{formatWon(r.inAmount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={data.rows} resetKey={periodKey}>
+                {(rows) => (
+                  <TableWrap>
+                    <Table>
+                      <caption className="sr-only">표준코드별 입출고</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">품명 / 표준코드</th>
+                          <th scope="col" className="num">
+                            시작
+                          </th>
+                          <th scope="col" className="num">
+                            입고
+                          </th>
+                          <th scope="col" className="num">
+                            출고
+                          </th>
+                          {hasAdjusted && (
+                            <th scope="col" className="num">
+                              조정
+                            </th>
+                          )}
+                          <th scope="col" className="num">
+                            끝
+                          </th>
+                          <th scope="col" className="num">
+                            입고 금액
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.partCode}>
+                            <td>
+                              {r.partName}
+                              <div className="muted">{r.partCode}</div>
+                            </td>
+                            <td className="num muted">{formatNumber(r.startQty)}</td>
+                            <td className="num">{formatNumber(r.inQty)}</td>
+                            <td className="num">{formatNumber(r.outQty)}</td>
+                            {hasAdjusted && <td className="num">{formatNumber(r.adjustedQty)}</td>}
+                            <td className="num">
+                              <b>{formatNumber(r.endQty)}</b>
+                            </td>
+                            <td className="num">{formatWon(r.inAmount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )}
           </CardBody>
         </Card>
@@ -793,31 +798,35 @@ function SummaryTab({ data }: { data: SettlementData }) {
             {data.vendors.length === 0 ? (
               <EmptyState>입고 문서가 없습니다.</EmptyState>
             ) : (
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">거래처별 입고 금액</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">거래처</th>
-                      <th scope="col" className="num">
-                        문서
-                      </th>
-                      <th scope="col" className="num">
-                        금액
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.vendors.map((v) => (
-                      <tr key={v.vendor}>
-                        <td>{v.vendor}</td>
-                        <td className="num">{v.count}건</td>
-                        <td className="num">{formatWon(v.amount)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={data.vendors} resetKey={periodKey}>
+                {(vendors) => (
+                  <TableWrap>
+                    <Table>
+                      <caption className="sr-only">거래처별 입고 금액</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">거래처</th>
+                          <th scope="col" className="num">
+                            문서
+                          </th>
+                          <th scope="col" className="num">
+                            금액
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vendors.map((v) => (
+                          <tr key={v.vendor}>
+                            <td>{v.vendor}</td>
+                            <td className="num">{v.count}건</td>
+                            <td className="num">{formatWon(v.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )}
           </CardBody>
         </Card>

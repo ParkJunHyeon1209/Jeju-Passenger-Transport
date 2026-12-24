@@ -5,9 +5,20 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody } from '@/components/ui/Card'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { ALL_DAYS, formatJournalDate, formatShortDate, type JournalDay, type JournalLine, pickJournalDays } from '@/lib/journal'
+import {
+  ALL_DAYS,
+  formatJournalDate,
+  formatShortDate,
+  groupJournalEntries,
+  type JournalDay,
+  type JournalLine,
+  type JournalVehicle,
+  journalEntries,
+  pickJournalDays,
+} from '@/lib/journal'
 import { shortPlate } from '@/lib/ledger'
 import { thinScrollbar } from '@/styles/scrollbar'
 import { POWERTRAIN_LABEL, type Vehicle } from '@/types/domain'
@@ -372,11 +383,15 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
       </DayList>
 
       {all && (
-        <Sheets>
-          {picked.map((d) => (
-            <JournalSheet key={d.day} day={d} />
-          ))}
-        </Sheets>
+        <Paginated items={journalEntries(picked)} resetKey={periodLabel}>
+          {(entries) => (
+            <Sheets>
+              {groupJournalEntries(entries).map(({ day, vehicles }) => (
+                <JournalSheet key={day.day} day={day} vehicles={vehicles} />
+              ))}
+            </Sheets>
+          )}
+        </Paginated>
       )}
       {current && (
         <JournalSheet
@@ -407,7 +422,8 @@ export function JournalTab({ days, isPending, error, outCount, periodLabel, valu
   )
 }
 
-function JournalSheet({ day, nav }: { day: JournalDay; nav?: ReactNode }) {
+/** vehicles: '전체'에서 쪽을 나눠 이 쪽에 나올 줄만. 머리의 정비대수는 늘 그날 전체 */
+function JournalSheet({ day, vehicles = day.vehicles, nav }: { day: JournalDay; vehicles?: JournalVehicle[]; nav?: ReactNode }) {
   return (
     <Sheet aria-label={`${formatJournalDate(day.day)} 정비일지`}>
       <SheetHead>
@@ -426,18 +442,24 @@ function JournalSheet({ day, nav }: { day: JournalDay; nav?: ReactNode }) {
         <dd>{day.offs ? day.offs.join(', ') || '없음' : '-'}</dd>
       </Info>
 
-      <GroupedLines
-        firstLabel="차량번호"
-        firstWidth={76}
-        groups={day.vehicles.map((v) => ({
-          key: v.plateNo,
-          first: <b>{shortPlate(v.plateNo)}</b>,
-          firstTitle: `${v.plateNo}${v.vehicleLabel ? ` · ${v.vehicleLabel}` : ''}`,
-          mechanics: v.mechanics,
-          lines: v.lines,
-          documents: v.documents,
-        }))}
-      />
+      <Paginated items={journalEntries([{ ...day, vehicles }])} resetKey={day.day}>
+        {(entries) => (
+          <GroupedLines
+            firstLabel="차량번호"
+            firstWidth={76}
+            groups={groupJournalEntries(entries).flatMap((d) =>
+              d.vehicles.map((v) => ({
+                key: v.plateNo,
+                first: <b>{shortPlate(v.plateNo)}</b>,
+                firstTitle: `${v.plateNo}${v.vehicleLabel ? ` · ${v.vehicleLabel}` : ''}`,
+                mechanics: v.mechanics,
+                lines: v.lines,
+                documents: v.documents,
+              })),
+            )}
+          />
+        )}
+      </Paginated>
     </Sheet>
   )
 }
@@ -484,20 +506,21 @@ export function VehicleJournalSheet({ days, isPending, error, plateNo, vehicle, 
           {periodLabel}에 {plateNo}의 승인된 출고가 없습니다.
         </EmptyState>
       ) : (
-        <GroupedLines
-          firstLabel="날짜"
-          firstWidth={112}
-          groups={days.map((d) => {
-            const v = d.vehicles[0]
-            return {
-              key: d.day,
-              first: formatShortDate(d.day),
-              mechanics: v.mechanics,
-              lines: d.vehicles.flatMap((x) => x.lines),
-              documents: d.vehicles.flatMap((x) => x.documents),
-            }
-          })}
-        />
+        <Paginated items={journalEntries(days)} resetKey={`${plateNo}|${periodLabel}`}>
+          {(entries) => (
+            <GroupedLines
+              firstLabel="날짜"
+              firstWidth={112}
+              groups={groupJournalEntries(entries).map(({ day, vehicles }) => ({
+                key: day.day,
+                first: formatShortDate(day.day),
+                mechanics: vehicles[0].mechanics,
+                lines: vehicles.flatMap((x) => x.lines),
+                documents: vehicles.flatMap((x) => x.documents),
+              }))}
+            />
+          )}
+        </Paginated>
       )}
     </Sheet>
   )

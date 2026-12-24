@@ -6,11 +6,14 @@ import { useAdjustStocksMutation, useStockImportPreviewMutation } from '@/api/qu
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Input } from '@/components/ui/Field'
+import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
+import { usePagination } from '@/hooks/usePagination'
 import { formatNumber, toYmd } from '@/lib/format'
+import { PAGE_SIZE } from '@/lib/pagination'
 import { saveCsv, stockImportTemplate } from '@/lib/stock'
 import type { StockItem } from '@/types/domain'
 import { AdjustQty } from './Move'
@@ -87,6 +90,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
   const changes = preview?.rows.filter((r) => r.status === 'CHANGE') ?? []
   const same = preview?.rows.filter((r) => r.status === 'SAME') ?? []
   const errors = preview?.rows.filter((r) => r.status === 'ERROR') ?? []
+  const paging = usePagination(changes, preview?.fileName)
   const picked = changes.filter((r) => !skipped.has(r.partId!))
   const reasonOf = (r: StockImportRow) => (reasons[r.partId!] ?? '').trim()
 
@@ -106,7 +110,8 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
       setChecked(true)
       setView('CHANGE')
       toast(`사유를 적지 않은 품목이 ${missing.length}개 있습니다.`, 'danger')
-      // '차이 있음' 탭이 그려진 뒤 첫 번째 빈 칸으로 옮김
+      // 첫 번째 빈 칸이 있는 쪽을 열고, '차이 있음' 탭이 그려진 뒤 그 칸으로 옮김
+      paging.setPage(Math.floor(changes.indexOf(missing[0]) / PAGE_SIZE))
       const first = missing[0].partId
       requestAnimationFrame(() => document.getElementById(`stock-import-reason-${first}`)?.focus())
       return
@@ -228,141 +233,151 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
             errors.length === 0 ? (
               <EmptyState>오류 줄이 없습니다.</EmptyState>
             ) : (
-              <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
-                <Table>
-                  <caption className="sr-only">오류 줄</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col" className="num">
-                        줄
-                      </th>
-                      <th scope="col">표준코드</th>
-                      <th scope="col">오류</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {errors.map((r) => (
-                      <tr key={r.lineNo}>
-                        <td className="num muted">{r.lineNo}</td>
-                        <td className="code">{r.code ?? '-'}</td>
-                        <td>
-                          <ErrorText>{r.error}</ErrorText>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={errors}>
+                {(rows) => (
+                  <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
+                    <Table>
+                      <caption className="sr-only">오류 줄</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className="num">
+                            줄
+                          </th>
+                          <th scope="col">표준코드</th>
+                          <th scope="col">오류</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.lineNo}>
+                            <td className="num muted">{r.lineNo}</td>
+                            <td className="code">{r.code ?? '-'}</td>
+                            <td>
+                              <ErrorText>{r.error}</ErrorText>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )
           ) : view === 'SAME' ? (
             same.length === 0 ? (
               <EmptyState>현재고와 같은 품목이 없습니다.</EmptyState>
             ) : (
-              <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
-                <Table>
-                  <caption className="sr-only">현재고와 같은 품목</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">표준품명</th>
-                      <th scope="col" className="num">
-                        현재고
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {same.map((r) => (
-                      <tr key={r.lineNo}>
-                        <td>
-                          {r.name}
-                          <Code className="code">{r.code}</Code>
-                        </td>
-                        <td className="num">
-                          <b>{formatNumber(r.before!)}</b> {r.unit}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+              <Paginated items={same}>
+                {(rows) => (
+                  <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
+                    <Table>
+                      <caption className="sr-only">현재고와 같은 품목</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">표준품명</th>
+                          <th scope="col" className="num">
+                            현재고
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.lineNo}>
+                            <td>
+                              {r.name}
+                              <Code className="code">{r.code}</Code>
+                            </td>
+                            <td className="num">
+                              <b>{formatNumber(r.before!)}</b> {r.unit}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </Table>
+                  </TableWrap>
+                )}
+              </Paginated>
             )
           ) : changes.length === 0 ? (
             <EmptyState>현재고와 수량이 다른 품목이 없습니다.</EmptyState>
           ) : (
             <>
-              <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
-                <Table>
-                  <caption className="sr-only">달라지는 재고</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">
-                        <Check
-                          type="checkbox"
-                          aria-label="차이 있는 품목 모두 고르기"
-                          checked={picked.length === changes.length}
-                          ref={(el) => {
-                            if (el) el.indeterminate = picked.length > 0 && picked.length < changes.length
-                          }}
-                          onChange={(e) =>
-                            setSkipped(new Set(e.target.checked ? [] : changes.map((r) => r.partId!)))
-                          }
-                        />
-                      </th>
-                      <th scope="col">표준품명</th>
-                      <th scope="col" className="num">
-                        현재고
-                      </th>
-                      <th scope="col" className="num">
-                        파일 수량
-                      </th>
-                      <th scope="col" className="num">
-                        차이
-                      </th>
-                      <th scope="col">사유(필수)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {changes.map((r) => (
-                      <tr key={r.lineNo}>
-                        <td>
+              <PaginatedView paging={paging}>
+                <TableWrap style={{ maxHeight: 360, overflow: 'auto' }}>
+                  <Table>
+                    <caption className="sr-only">달라지는 재고</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">
                           <Check
                             type="checkbox"
-                            aria-label={`${r.name} 조정`}
-                            checked={!skipped.has(r.partId!)}
-                            onChange={() => toggle(r.partId!)}
+                            aria-label="차이 있는 품목 모두 고르기"
+                            checked={picked.length === changes.length}
+                            ref={(el) => {
+                              if (el) el.indeterminate = picked.length > 0 && picked.length < changes.length
+                            }}
+                            onChange={(e) =>
+                              setSkipped(new Set(e.target.checked ? [] : changes.map((r) => r.partId!)))
+                            }
                           />
-                        </td>
-                        <td>
-                          {r.name}
-                          <Code className="code">{r.code}</Code>
-                        </td>
-                        <td className="num">{formatNumber(r.before!)}</td>
-                        <td className="num">
-                          <b>{formatNumber(r.after!)}</b> {r.unit}
-                        </td>
-                        <td className="num">
-                          <AdjustQty value={diffOf(r)} />
-                        </td>
-                        <td>
-                          <Input
-                            id={`stock-import-reason-${r.partId}`}
-                            value={reasons[r.partId!] ?? ''}
-                            placeholder="사유 입력"
-                            required
-                            aria-label={`${r.name} 사유`}
-                            aria-invalid={isMissing(r)}
-                            aria-describedby={isMissing(r) ? `stock-import-error-${r.partId}` : undefined}
-                            disabled={skipped.has(r.partId!)}
-                            onChange={(e) => setReasons((cur) => ({ ...cur, [r.partId!]: e.target.value }))}
-                          />
-                          {isMissing(r) && (
-                            <ReasonError id={`stock-import-error-${r.partId}`}>사유를 입력해 주세요.</ReasonError>
-                          )}
-                        </td>
+                        </th>
+                        <th scope="col">표준품명</th>
+                        <th scope="col" className="num">
+                          현재고
+                        </th>
+                        <th scope="col" className="num">
+                          파일 수량
+                        </th>
+                        <th scope="col" className="num">
+                          차이
+                        </th>
+                        <th scope="col">사유(필수)</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </Table>
-              </TableWrap>
+                    </thead>
+                    <tbody>
+                      {paging.items.map((r) => (
+                        <tr key={r.lineNo}>
+                          <td>
+                            <Check
+                              type="checkbox"
+                              aria-label={`${r.name} 조정`}
+                              checked={!skipped.has(r.partId!)}
+                              onChange={() => toggle(r.partId!)}
+                            />
+                          </td>
+                          <td>
+                            {r.name}
+                            <Code className="code">{r.code}</Code>
+                          </td>
+                          <td className="num">{formatNumber(r.before!)}</td>
+                          <td className="num">
+                            <b>{formatNumber(r.after!)}</b> {r.unit}
+                          </td>
+                          <td className="num">
+                            <AdjustQty value={diffOf(r)} />
+                          </td>
+                          <td>
+                            <Input
+                              id={`stock-import-reason-${r.partId}`}
+                              value={reasons[r.partId!] ?? ''}
+                              placeholder="사유 입력"
+                              required
+                              aria-label={`${r.name} 사유`}
+                              aria-invalid={isMissing(r)}
+                              aria-describedby={isMissing(r) ? `stock-import-error-${r.partId}` : undefined}
+                              disabled={skipped.has(r.partId!)}
+                              onChange={(e) => setReasons((cur) => ({ ...cur, [r.partId!]: e.target.value }))}
+                            />
+                            {isMissing(r) && (
+                              <ReasonError id={`stock-import-error-${r.partId}`}>사유를 입력해 주세요.</ReasonError>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              </PaginatedView>
               <p style={{ marginTop: 8 }}>
                 체크한 품목만 조정하며, 품목마다 사유를 적어야 합니다. 지금부터의 재고만 바뀌고 지난 재고와 결산은 그대로이며, 수정 이력에 남습니다.
               </p>

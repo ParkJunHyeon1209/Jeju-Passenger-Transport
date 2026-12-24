@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { documentDetail, documentItem, settlementData, settlementDocument } from '@/test/fixtures'
 import type { ClosingResult } from '@/types/domain'
-import { buildJournal, formatJournalDate, formatSource, journalAllCsv, journalDayCsv, journalForVehicle, vehicleJournalCsv } from './journal'
+import {
+  buildJournal,
+  formatJournalDate,
+  formatSource,
+  groupJournalEntries,
+  type JournalDay,
+  type JournalLine,
+  type JournalVehicle,
+  journalAllCsv,
+  journalDayCsv,
+  journalEntries,
+  journalForVehicle,
+  vehicleJournalCsv,
+} from './journal'
 
 const out = (id: number, day: string, plateNo: string) =>
   settlementDocument({ id, docNo: `DOC-${id}`, direction: 'OUT', day, plateNo })
@@ -78,4 +91,23 @@ it('내려받기는 고른 하루 또는 고른 차량만 담는다', () => {
   expect(vehicle).toContain('DOC-1')
   expect(vehicle).toContain('DOC-3')
   expect(vehicle).not.toContain('DOC-2')
+})
+
+it('쪽을 나눴다가 다시 묶어도 날짜·차량이 섞이지 않고, 걸친 차량은 두 쪽에 모두 나온다', () => {
+  const line = (key: string) => ({ key }) as JournalLine
+  const vehicle = (plateNo: string, keys: string[]) => ({ plateNo, lines: keys.map(line) }) as JournalVehicle
+  const days = [
+    { day: '2026-12-01', vehicles: [vehicle('가', ['1', '2']), vehicle('나', [])] },
+    { day: '2026-12-02', vehicles: [vehicle('나', ['3'])] },
+  ] as JournalDay[]
+  const entries = journalEntries(days)
+  expect(entries).toHaveLength(4)
+  const shape = (from: number, to?: number) =>
+    groupJournalEntries(entries.slice(from, to)).map((d) => [
+      d.day.day,
+      ...d.vehicles.map((v) => `${v.plateNo}:${v.lines.map((l) => l.key).join()}`),
+    ])
+  expect(shape(0)).toEqual([['2026-12-01', '가:1,2', '나:'], ['2026-12-02', '나:3']])
+  expect(shape(0, 1)).toEqual([['2026-12-01', '가:1']])
+  expect(shape(1)).toEqual([['2026-12-01', '가:2', '나:'], ['2026-12-02', '나:3']])
 })

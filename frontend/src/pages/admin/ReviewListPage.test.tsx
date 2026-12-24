@@ -21,9 +21,20 @@ it('구분과 검색어로 함께 좁힌다', async () => {
   await filter('입고')
   expect(await rows()).toHaveLength(4)
   await userEvent.type(screen.getByRole('searchbox', { name: '문서 검색' }), '대성유압')
-  expect(await rows()).toHaveLength(1)
+  await waitFor(async () => expect(await rows()).toHaveLength(1))
   await filter('출고')
   expect(await screen.findByText('검토할 문서가 없습니다.')).toBeInTheDocument()
+})
+
+it('20건이 넘으면 나눠 보여 주고, 구분을 바꾸면 첫 쪽으로 돌아간다', async () => {
+  for (let i = 0; i < 20; i++) docs.push({ ...seedDoc('D261210-005'), id: 990_000 + i, docNo: `D261210-9${10 + i}` })
+  await openPage('/admin/review', ADMIN)
+  expect(await rows()).toHaveLength(20)
+  await userEvent.click(screen.getByRole('button', { name: '2페이지' }))
+  await waitFor(async () => expect(await rows()).toHaveLength(6))
+  expect(screen.getByText('26건 중 21–26')).toBeInTheDocument()
+  await filter('입고')
+  expect(await screen.findByText(/건 중 1–20$/)).toBeInTheDocument()
 })
 
 it('상태 탭을 바꾸면 주소에 남고 그 상태의 문서만 나온다', async () => {

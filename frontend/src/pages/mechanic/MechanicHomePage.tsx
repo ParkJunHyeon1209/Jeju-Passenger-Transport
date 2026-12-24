@@ -4,6 +4,7 @@ import { useCurrentShiftQuery, useMyRejectedQuery, useStockAlertsQuery } from '@
 import { REFETCH_INTERVAL } from '@/api/queryClient'
 import { Badge, DirectionLabel } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
+import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, Loading } from '@/components/ui/States'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { formatDateTime } from '@/lib/format'
@@ -202,28 +203,32 @@ export function MechanicHomePage() {
         ) : rejectedDocs.length === 0 ? (
           <EmptyState>다시 찍어야 할 문서가 없습니다.</EmptyState>
         ) : (
-          rejectedDocs.map((d) => {
-            const source = retakeSource(d)
-            return (
-            <RowLink key={d.id} to={`/mechanic/documents/${d.id}`}>
-              <RowText>
-                <DocTitle>
-                  <DirectionLabel direction={d.direction} /> {d.docType}
-                </DocTitle>
-                <small>
-                  {d.docNo} · {formatDateTime(d.registeredAt)}
-                </small>
-                <Reason>
-                  <b>{source.label}</b>
-                  {source.reason}
-                </Reason>
-              </RowText>
-              <RowAction aria-hidden="true">
-                <Icon name="arrowRight" size={20} />
-              </RowAction>
-            </RowLink>
-            )
-          })
+          <Paginated items={rejectedDocs}>
+            {(docs) =>
+              docs.map((d) => {
+                const source = retakeSource(d)
+                return (
+                <RowLink key={d.id} to={`/mechanic/documents/${d.id}`}>
+                  <RowText>
+                    <DocTitle>
+                      <DirectionLabel direction={d.direction} /> {d.docType}
+                    </DocTitle>
+                    <small>
+                      {d.docNo} · {formatDateTime(d.registeredAt)}
+                    </small>
+                    <Reason>
+                      <b>{source.label}</b>
+                      {source.reason}
+                    </Reason>
+                  </RowText>
+                  <RowAction aria-hidden="true">
+                    <Icon name="arrowRight" size={20} />
+                  </RowAction>
+                </RowLink>
+                )
+              })
+            }
+          </Paginated>
         )}
       </Panel>
 
