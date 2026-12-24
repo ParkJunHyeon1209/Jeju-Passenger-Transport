@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
+import { thinScrollbar } from '@/styles/scrollbar'
 import type { AppTheme } from '@/styles/theme'
 import type { StockItem } from '@/types/domain'
 import { StockTable } from './StockTable'
@@ -58,6 +59,21 @@ export const KindList = styled.ul`
   overflow-y: auto;
 
   ${({ theme }) => theme.breakpoints.stack} {
+    max-height: 240px;
+  }
+`
+
+/** 재고 현황 목록: 표를 내려도 열린 탭 띠 아래에 붙어 따라옴 */
+const StickyKindList = styled(KindList)`
+  position: sticky;
+  top: calc(16px + ${({ theme }) => theme.layout.pageTabsHeight});
+  z-index: 2;
+  max-height: min(640px, calc(100vh - 32px - ${({ theme }) => theme.layout.pageTabsHeight}));
+  ${thinScrollbar}
+
+  /* 위아래로 쌓일 때: 표를 가리지 않게 따라오지 않음 */
+  ${({ theme }) => theme.breakpoints.stack} {
+    position: static;
     max-height: 240px;
   }
 `
@@ -153,6 +169,8 @@ interface GroupedStockTableProps {
   onSelect: (name: string) => void
   /** 오른쪽 표의 부품종류 열. 부품종류로 묶었으면 뺌 */
   showKind?: boolean
+  /** 바뀌면 표를 첫 쪽으로 돌림(탭·검색어) */
+  pageKey?: string
 }
 
 /**
@@ -186,7 +204,7 @@ export function pickGroup<T extends StockGroup>(ordered: T[], selected: string):
  * 부품 줄을 누르면 그 부품의 입출고 전체 내역(/admin/stock/:partId)으로 감.
  * 묶음 순서는 orderGroups 참고
  */
-export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true }: GroupedStockTableProps) {
+export function GroupedStockTable({ groups: input, listLabel, selected, onSelect, showKind = true, pageKey = '' }: GroupedStockTableProps) {
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -201,7 +219,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
     <ThemeProvider theme={areaTheme}>
       <Area>
         <GroupLayout>
-          <KindList aria-label={listLabel}>
+          <StickyKindList aria-label={listLabel}>
             {groups.map((g) => (
               <li key={g.name}>
                 <KindButton
@@ -228,7 +246,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
                 </KindButton>
               </li>
             ))}
-          </KindList>
+          </StickyKindList>
           <Detail aria-label={`${current.name} 부품`}>
             <Head>
               <h3>{current.name}</h3>
@@ -247,6 +265,7 @@ export function GroupedStockTable({ groups: input, listLabel, selected, onSelect
                 caption={`${current.name} 부품`}
                 detailed
                 showKind={showKind}
+                pageKey={`${pageKey}|${current.name}`}
                 onSelect={(p) =>
                   navigate(`/admin/stock/${p.partId}`, { state: { from: location.pathname + location.search } })
                 }

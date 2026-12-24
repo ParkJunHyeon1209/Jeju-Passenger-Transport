@@ -105,3 +105,26 @@ export const Notice = styled.p<{ $tone?: 'info' | 'warning' | 'danger' | 'succes
     margin-top: 1px;
   }
 `
+
+/** 줄인 품명. 누르면 전체 품명으로 펼침 */
+export const NameToggle = styled.button`
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 3px;
+    color: ${({ theme }) => theme.colors.textMuted};
+    transition: transform 150ms ease;
+  }
+
+  &[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+`

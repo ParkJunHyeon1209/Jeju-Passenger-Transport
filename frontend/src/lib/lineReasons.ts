@@ -1,5 +1,6 @@
 import type { IconName } from '@/components/ui/Icon'
 import { formatWon } from '@/lib/format'
+import { setQuantityText, unitPriceText } from '@/lib/units'
 import type { StatusTone } from '@/styles/theme'
 import type { DocumentDetail, DocumentItem } from '@/types/domain'
 
@@ -105,6 +106,16 @@ export function reasonsOf(item: DocumentItem, doc: DocumentDetail): Reason[] {
   if (codes.has('QUANTITY_MISSING')) out.push({ tone: 'bad', text: '수량을 읽지 못했어요. 서류를 보고 넣어 주세요.' })
   if (codes.has('PRICE_MISSING')) out.push({ tone: 'bad', text: '단가를 읽지 못했어요. 서류를 보고 넣어 주세요.' })
 
+  const setText = setQuantityText(item)
+  if (codes.has('UNIT_CHECK_REQUIRED'))
+    out.push({
+      tone: 'bad',
+      text:
+        `1SET가 ${item.unitsPerSet}개인 부품인데 서류의 수량이 SET인지 낱개인지 알 수 없어요` +
+        `${item.rawUnit ? ` (적힌 단위 ${q(item.rawUnit)})` : ''}. 서류를 보고 단위를 골라 주세요.`,
+    })
+  else if (setText) out.push({ tone: 'ok', text: `1SET가 ${item.unitsPerSet}개라 낱개로 바꿨어요. ${setText}${isIn && item.unitPrice != null ? `, ${unitPriceText(item)}` : ''}` })
+
   // 직전 입고 단가와 비교(입고만). 기준을 넘으면 경고
   if (isIn && item.referencePrice && item.unitPrice != null) {
     const diff = item.priceDiffPercent ?? ((item.unitPrice - item.referencePrice) / item.referencePrice) * 100
@@ -114,7 +125,8 @@ export function reasonsOf(item: DocumentItem, doc: DocumentDetail): Reason[] {
     out.push({
       tone: codes.has('PRICE_DEVIATION') ? 'warn' : 'ok',
       text:
-        `직전 입고 단가 ${formatWon(item.referencePrice)} 대비 ${sign}${rounded}%` +
+        // 부가세 포함 서류면 서버가 직전 단가에도 부가세를 더해 줌(같은 기준으로 비교)
+        `직전 입고 단가 ${formatWon(item.referencePrice)}${doc.vatIncluded ? '(부가세 포함)' : ''} 대비 ${sign}${rounded}%` +
         (tol != null ? ` (경고 기준 ${tol}%)` : ''),
     })
   } else if (codes.has('PRICE_DEVIATION')) {
@@ -153,6 +165,7 @@ export function lineStatusOf(item: DocumentItem): { tone: StatusTone; icon: Icon
     }
     if (codes.has('QUANTITY_MISSING') || codes.has('PRICE_MISSING'))
       return { tone: 'danger', icon: 'edit', label: item.issue }
+    if (codes.has('UNIT_CHECK_REQUIRED')) return { tone: 'danger', icon: 'edit', label: '단위 고르기 · SET 또는 낱개' }
     return { tone: 'danger', icon: 'alertCircle', label: item.issue }
   }
   if (item.warnings.length > 0) {

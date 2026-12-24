@@ -9,7 +9,7 @@ export interface MenuLeaf {
   to: string
   /** 주소의 탭 값(?tab=, ?view=, ?status=). 첫 줄은 값이 없을 때의 기본 탭 */
   value?: string
-  /** 모두에게 보이지만 서버 관리자가 아니면 ‘권한 없음’ 창만 뜸 */
+  /** 모두에게 보이지만 서버 관리자가 아니면 권한 안내 토스트만 뜸 */
   serverAdminOnly?: boolean
 }
 
@@ -97,7 +97,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     serverAdminOnly: true,
     param: 'tab',
     children: [
-      { label: '사용자', title: '사용자 관리', to: '/admin/settings', value: 'users' },
+      { label: '계정 관리', title: '계정 관리', to: '/admin/settings', value: 'users' },
       { label: '운영 설정', title: '운영 설정', to: '/admin/settings?tab=system', value: 'system' },
     ],
   },

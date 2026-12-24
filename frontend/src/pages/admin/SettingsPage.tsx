@@ -1,4 +1,3 @@
-import styled from '@emotion/styled'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
@@ -6,8 +5,9 @@ import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
+import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Paginated } from '@/components/ui/Pagination'
 import { ErrorState, Loading } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
@@ -27,10 +27,6 @@ function AccountStatus({ user }: { user: UserAccount }) {
   return <span className="muted">정상</span>
 }
 
-const DeleteButton = styled(Button)`
-  color: ${({ theme }) => theme.colors.danger};
-`
-
 /** 계정 관리 버튼. 자기 계정은 수정만 할 수 있음 */
 function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
   const myId = useAuthStore((s) => s.user?.id)
@@ -39,14 +35,13 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
       {!self && user.active && user.locked && (
-        <Button size="sm" variant="ghost" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
+        <Button size="sm" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
           잠금 해제
         </Button>
       )}
       {!self && user.active && user.role === 'ADMIN' && (
         <Button
           size="sm"
-          variant="ghost"
           disabled={!canSignIn}
           title={canSignIn ? undefined : '비밀번호를 정하고 로그인할 수 있는 사람에게만 넘길 수 있습니다.'}
           aria-label={`${user.name}에게 서버 관리자 넘기기`}
@@ -56,19 +51,15 @@ function AccountActions({ user, onAction }: { user: UserAccount; onAction: (acti
         </Button>
       )}
       {!user.active && (
-        <Button size="sm" variant="ghost" aria-label={`${user.name} 다시 사용`} onClick={() => onAction('reactivate')}>
+        <Button size="sm" aria-label={`${user.name} 다시 사용`} onClick={() => onAction('reactivate')}>
           다시 사용
         </Button>
       )}
       {/* 좁은 화면에서 줄이 바뀌어도 수정·삭제는 함께 둠 */}
       <div style={{ display: 'flex', gap: 4 }}>
-        <Button size="sm" variant="ghost" icon="edit" aria-label={`${user.name} 수정`} onClick={() => onAction('edit')}>
-          수정
-        </Button>
+        <EditButton size="sm" aria-label={`${user.name} 수정`} onClick={() => onAction('edit')} />
         {!self && (
-          <DeleteButton size="sm" variant="ghost" icon="x" aria-label={`${user.name} 삭제`} onClick={() => onAction('delete')}>
-            삭제
-          </DeleteButton>
+          <DeleteButton size="sm" aria-label={`${user.name} 삭제`} onClick={() => onAction('delete')} />
         )}
       </div>
     </div>
@@ -83,7 +74,7 @@ const ACCOUNT_DIALOG = {
   delete: DeleteUserDialog,
 }
 
-/** A-14 사용자 */
+/** A-14 계정 관리 */
 function UsersCard() {
   const users = useUsersQuery()
   const [adding, setAdding] = useState(false)
@@ -93,7 +84,7 @@ function UsersCard() {
   return (
     <Card>
       <CardHeader
-        title="사용자"
+        title="계정 관리"
         actions={
           <Button size="sm" variant="primary" icon="plus" onClick={() => setAdding(true)}>
             사용자 추가
@@ -106,47 +97,51 @@ function UsersCard() {
         ) : users.error ? (
           <ErrorState error={users.error} onRetry={() => users.refetch()} />
         ) : (
-          <TableWrap>
-            <Table>
-              <caption className="sr-only">사용자</caption>
-              <thead>
-                <tr>
-                  <th scope="col">이름</th>
-                  <th scope="col">역할</th>
-                  <th scope="col">계정 상태</th>
-                  <th scope="col">
-                    <span className="sr-only">계정 관리</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.data.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <b>{u.name}</b>
-                      <div className="muted">{u.email}</div>
-                    </td>
-                    <td>
-                      {u.role === 'SERVER_ADMIN' ? (
-                        <Badge tone="warning" icon="settings">
-                          {ROLE_LABEL[u.role]}
-                        </Badge>
-                      ) : (
-                        ROLE_LABEL[u.role]
-                      )}
-                      {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
-                    </td>
-                    <td>
-                      <AccountStatus user={u} />
-                    </td>
-                    <td>
-                      <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </TableWrap>
+          <Paginated items={users.data}>
+            {(rows) => (
+              <TableWrap>
+                <Table>
+                  <caption className="sr-only">계정 관리</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">이름</th>
+                      <th scope="col">역할</th>
+                      <th scope="col">계정 상태</th>
+                      <th scope="col">
+                        <span className="sr-only">계정 관리</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((u) => (
+                      <tr key={u.id}>
+                        <td>
+                          <b>{u.name}</b>
+                          <div className="muted">{u.email}</div>
+                        </td>
+                        <td>
+                          {u.role === 'SERVER_ADMIN' ? (
+                            <Badge tone="warning" icon="settings">
+                              {ROLE_LABEL[u.role]}
+                            </Badge>
+                          ) : (
+                            ROLE_LABEL[u.role]
+                          )}
+                          {u.shiftType && <span className="muted"> · {SHIFT_LABEL[u.shiftType]}</span>}
+                        </td>
+                        <td>
+                          <AccountStatus user={u} />
+                        </td>
+                        <td>
+                          <AccountActions user={u} onAction={(action) => setTarget({ action, user: u })} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </TableWrap>
+            )}
+          </Paginated>
         )}
       </CardBody>
       {adding && <UserFormDialog onClose={() => setAdding(false)} />}
@@ -170,7 +165,7 @@ function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (gr
   )
 }
 
-/** 설정(서버 관리자 전용): 사용자, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+/** 설정(서버 관리자 전용): 계정 관리, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
   const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
@@ -184,7 +179,7 @@ export function SettingsPage() {
           value={tab}
           onChange={(v) => setParams({ tab: v }, { replace: true })}
           items={[
-            { value: 'users', label: '사용자' },
+            { value: 'users', label: '계정 관리' },
             { value: 'system', label: '운영 설정' },
           ]}
         />

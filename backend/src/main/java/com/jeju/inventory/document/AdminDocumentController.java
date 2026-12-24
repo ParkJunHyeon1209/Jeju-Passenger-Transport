@@ -4,6 +4,7 @@ import com.jeju.inventory.auth.LoginUser;
 import com.jeju.inventory.document.DocumentQueryService.AdminListFilter;
 import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AuditLogView;
+import com.jeju.inventory.document.DocumentViews.DocumentPage;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
@@ -53,6 +54,18 @@ public class AdminDocumentController {
                 ? EnumSet.of(DocumentStatus.REVIEW_PENDING) : EnumSet.copyOf(status);
         return queryService.adminList(new AdminListFilter(statuses, direction, registeredBy, from, to),
                 Math.min(Math.max(limit, 1), 500));
+    }
+
+    /** 검토 목록의 한 페이지(page는 0부터). status 생략 시 검토 대기. 목록과 달리 건수 제한 없이 끝까지 넘겨 볼 수 있다. */
+    @GetMapping("/page")
+    public DocumentPage page(@RequestParam(required = false) List<DocumentStatus> status,
+                             @RequestParam(required = false) Direction direction,
+                             @RequestParam(defaultValue = "") String keyword,
+                             @RequestParam(defaultValue = "0") int page,
+                             @RequestParam(defaultValue = "20") int size) {
+        var statuses = status == null || status.isEmpty()
+                ? EnumSet.of(DocumentStatus.REVIEW_PENDING) : EnumSet.copyOf(status);
+        return queryService.adminPage(statuses, direction, keyword, page, size);
     }
 
     @GetMapping("/{id}")

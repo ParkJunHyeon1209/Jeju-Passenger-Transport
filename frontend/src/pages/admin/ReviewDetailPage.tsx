@@ -28,13 +28,15 @@ import {
   DocStatusBadge,
   ReadStatusBadge,
 } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { Button, DeleteButton, EditButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
 import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
+import { ItemName } from "@/components/ui/ItemName";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
+import { Paginated } from "@/components/ui/Pagination";
 import { Table, TableWrap } from "@/components/ui/Table";
 import {
   ErrorState,
@@ -48,7 +50,16 @@ import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
 import { negativeAfterOut, type NegativeStock } from "@/lib/stock";
 import { usePageTab } from "@/hooks/usePageTab";
 import { StatusIcon } from "@/components/ui/StatusIcon";
-import { supplyTotal, vatOf, withVat } from "@/lib/money";
+import { amountTotal, vatOf, withVat } from "@/lib/money";
+import {
+  convertValues,
+  lineAmount,
+  setQuantityText,
+  UNIT_KIND_LABEL,
+  unitFactor,
+  type UnitKind,
+} from "@/lib/units";
+import { Segmented } from "@/components/ui/Segmented";
 import {
   MAPPING_METHOD_LABEL,
   POWERTRAIN_LABEL,
@@ -189,6 +200,12 @@ const Raw = styled.div`
   }
 `;
 
+/** 서류 표기 아래 "2 SET = 20개" */
+const SetText = styled.span`
+  ${({ theme }) => theme.typography.caption}
+  color: ${({ theme }) => theme.colors.textMuted};
+`;
+
 const Method = styled.span`
   ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textMuted};
@@ -200,7 +217,11 @@ const LINE_COLS_IN =
 const LINE_COLS_OUT =
   "28px minmax(120px, 1fr) minmax(260px, 2.6fr) 104px 40px 28px";
 
+/** 품목 목록이 이보다 좁으면 줄을 위아래로 쌓음. 창 폭이 아니라 목록 폭으로 정해야 메뉴를 펼쳤을 때도 칸이 넘치지 않음 */
+const NARROW_LINES = "@container lines (max-width: 819px)";
+
 const LineList = styled.div<{ $in: boolean }>`
+  container: lines / inline-size;
   --line-cols: ${({ $in }) => ($in ? LINE_COLS_IN : LINE_COLS_OUT)};
   padding: 0 16px 4px;
 `;
@@ -222,7 +243,7 @@ const LineHeads = styled.div`
     justify-content: center;
   }
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${NARROW_LINES} {
     display: none;
   }
 `;
@@ -286,11 +307,17 @@ const LineMain = styled.div<{ $muted: boolean }>`
     display: contents;
   }
 
+  /* 두 줄짜리 부품 드롭다운과 수량·단가 칸을 같은 높이로 */
+  .c-part button,
+  .c-nums input {
+    height: 48px;
+  }
+
   .c-label {
     display: none;
   }
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${NARROW_LINES} {
     grid-template-columns: 24px minmax(0, 1fr) auto 28px;
     grid-template-areas:
       "no raw status toggle"
@@ -319,10 +346,12 @@ const LineMain = styled.div<{ $muted: boolean }>`
       display: flex;
       gap: 12px;
     }
+    /* 글자표를 칸 위에 둬서 칸의 왼쪽 선이 부품 드롭다운과 맞음 */
     .c-nums > div {
       display: flex;
-      align-items: center;
-      gap: 6px;
+      flex-direction: column;
+      gap: 4px;
+      text-align: left;
       width: 150px;
     }
     .c-label {
@@ -446,7 +475,7 @@ const InfoBar = styled.section`
 `;
 
 /** 기본 정보 수정: 흰 버튼보다 눈에 띄게 파란 테두리 */
-const EditInfoButton = styled(Button)`
+const EditInfoButton = styled(EditButton)`
   border-color: ${({ theme }) => theme.colors.primary};
   background: #fff;
   color: ${({ theme }) => theme.colors.primary};
@@ -545,7 +574,7 @@ const Sum = styled.div`
   align-items: baseline;
   gap: 8px 24px;
   white-space: nowrap;
-  padding: 12px 4px 0;
+  padding: 0 4px;
   ${({ theme }) => theme.typography.body}
 
   color: ${({ theme }) => theme.colors.textBody};
@@ -719,7 +748,7 @@ const Detail = styled.div`
   padding: 14px 40px 16px;
   border-top: 1px dashed ${({ theme }) => theme.colors.border};
 
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${NARROW_LINES} {
     padding-left: 36px;
   }
 `;
@@ -758,7 +787,7 @@ const ActionBar = styled.div`
   }
 
   /* 좁은 화면: 1줄 검색칸 전체, 2줄 왼쪽 자동 연결 · 오른쪽 버튼 */
-  ${({ theme }) => theme.breakpoints.tablet} {
+  ${NARROW_LINES} {
     > input {
       flex-basis: 100%;
     }
@@ -809,6 +838,7 @@ const FootRight = styled.div`
   gap: 8px 20px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  margin-left: auto;
 `;
 
 /** 부품종류 바꾸기(저장 전). AI 추천 승인이면 recommended */
@@ -823,6 +853,8 @@ interface Draft {
   partId?: number;
   quantity?: string;
   unitPrice?: string;
+  /** 고른 단위. 수량·단가는 이 단위로 환산한 값으로 보임 */
+  unit?: UnitKind;
   remember?: boolean;
   notPart?: boolean;
   kind?: KindDraft;
@@ -864,13 +896,48 @@ const notPartOf = (item: DocumentItem, draft: Draft | undefined) =>
 
 const toNum = (v: string) => (v.trim() === "" ? null : Number(v));
 
+/** 고른 단위를 반영한, 지금 수량·단가에 곱해진 개수 */
+const factorOf = (item: DocumentItem, draft: Draft | undefined) =>
+  unitFactor({
+    unit: draft?.unit ?? item.unit,
+    unitsPerSet: item.unitsPerSet,
+  });
+
 /** 고친 값을 반영한 수량·단가 */
 function valuesOf(item: DocumentItem, draft: Draft | undefined) {
+  const base = convertValues(item, unitFactor(item), factorOf(item, draft));
   return {
     quantity:
-      draft?.quantity !== undefined ? toNum(draft.quantity) : item.quantity,
+      draft?.quantity !== undefined ? toNum(draft.quantity) : base.quantity,
     unitPrice:
-      draft?.unitPrice !== undefined ? toNum(draft.unitPrice) : item.unitPrice,
+      draft?.unitPrice !== undefined ? toNum(draft.unitPrice) : base.unitPrice,
+  };
+}
+
+/** 고친 값을 반영한 줄 금액. 수량·단가를 고치지 않았으면 서버가 준 금액 그대로 */
+function amountOf(item: DocumentItem, draft: Draft | undefined) {
+  const v = valuesOf(item, draft);
+  return v.quantity === item.quantity && v.unitPrice === item.unitPrice
+    ? item.amount
+    : lineAmount(v, factorOf(item, draft));
+}
+
+/** 단위 고르기(저장 전). 직접 고친 수량·단가도 같은 비율로 바꿈 */
+function chooseUnit(
+  item: DocumentItem,
+  draft: Draft | undefined,
+  unit: UnitKind,
+): Draft {
+  const v = convertValues(
+    valuesOf(item, draft),
+    factorOf(item, draft),
+    factorOf(item, { unit }),
+  );
+  const text = (n: number | null) => (n == null ? "" : String(n));
+  return {
+    unit,
+    ...(draft?.quantity !== undefined && { quantity: text(v.quantity) }),
+    ...(draft?.unitPrice !== undefined && { unitPrice: text(v.unitPrice) }),
   };
 }
 
@@ -883,6 +950,7 @@ function isDirty(item: DocumentItem, draft: Draft | undefined) {
     notPartOf(item, draft) !== item.notPart ||
     draft.kind !== undefined ||
     (draft.partId !== undefined && draft.partId !== item.partId) ||
+    (draft.unit !== undefined && draft.unit !== item.unit) ||
     v.quantity !== item.quantity ||
     v.unitPrice !== item.unitPrice
   );
@@ -946,7 +1014,7 @@ function PartCell({
       label: (
         <>
           {mark(c.fitsVehicle)}
-          {c.name} <code>{c.code}</code>
+          <ItemName name={c.name} /> <code>{c.code}</code>
         </>
       ),
     })),
@@ -959,7 +1027,7 @@ function PartCell({
             label: (
               <>
                 {partId != null && mark(fits(partId, null))}
-                {current.name} <code>{current.code}</code>
+                <ItemName name={current.name} /> <code>{current.code}</code>
               </>
             ),
           },
@@ -1000,7 +1068,7 @@ function PartCell({
             {currentFit ? "✓" : "✗"}
           </span>
         )}
-        {current.name}
+        <ItemName name={current.name} />
       </span>
       <small>
         {current.code}
@@ -1064,6 +1132,7 @@ interface LineDetailProps {
   parts: PartOpt[];
   editable: boolean;
   onDraft: (patch: Draft) => void;
+  onUnit: (unit: UnitKind) => void;
   onNotPart: (notPart: boolean) => void;
   onRemove: () => void;
   onUndoRemove: () => void;
@@ -1079,6 +1148,7 @@ function LineDetail({
   parts,
   editable,
   onDraft,
+  onUnit,
   onNotPart,
   onRemove,
   onUndoRemove,
@@ -1137,6 +1207,30 @@ function LineDetail({
             </Button>
           </ActionBar>
         )}
+        {editable && !removed && !notPart && item.unitsPerSet != null && (
+          <ActionBar
+            aria-label={`${item.lineNo}번 줄 단위 고르기`}
+            role="group"
+          >
+            <BarNote>서류의 수량은</BarNote>
+            <Segmented>
+              {(["SET", "EA"] as const).map((unit) => (
+                <button
+                  key={unit}
+                  type="button"
+                  aria-pressed={(draft?.unit ?? item.unit) === unit}
+                  onClick={() => onUnit(unit)}
+                >
+                  {UNIT_KIND_LABEL[unit]}
+                </button>
+              ))}
+            </Segmented>
+            <BarNote>
+              1SET = {item.unitsPerSet}개
+              {item.rawUnit && ` · 서류에 적힌 단위 ‘${item.rawUnit}’`}
+            </BarNote>
+          </ActionBar>
+        )}
         {editable && !removed && (
           <ActionBar aria-label={`${item.lineNo}번 줄 작업`} role="group">
             {notPart ? null : (
@@ -1178,9 +1272,9 @@ function LineDetail({
               >
                 {notPart ? "부품 아님 해제" : "부품 아님"}
               </Button>
-              <Button size="sm" variant="danger" icon="x" onClick={onRemove}>
+              <DeleteButton size="sm" onClick={onRemove}>
                 줄 삭제
-              </Button>
+              </DeleteButton>
             </BarButtons>
             {!notPart && search.trim() && results.length === 0 && (
               <BarNote className="results">
@@ -1204,7 +1298,7 @@ function LineDetail({
                       setSearch("");
                     }}
                   >
-                    {p.name} <code>{p.code}</code>
+                    <ItemName name={p.name} /> <code>{p.code}</code>
                   </Choice>
                 ))}
               </Choices>
@@ -1618,7 +1712,7 @@ function AddLineDialog({
                   $selected={partId === p.id}
                   onClick={() => setPartId(partId === p.id ? null : p.id)}
                 >
-                  {p.name} <code>{p.code}</code>
+                  <ItemName name={p.name} /> <code>{p.code}</code>
                 </Choice>
               ))}
             </Choices>
@@ -1628,9 +1722,13 @@ function AddLineDialog({
           <p>
             선택한 코드:{" "}
             <b>
-              {selected
-                ? `${selected.name} (${selected.code})`
-                : "자동으로 찾기"}
+              {selected ? (
+                <>
+                  <ItemName name={selected.name} /> ({selected.code})
+                </>
+              ) : (
+                "자동으로 찾기"
+              )}
             </b>
           </p>
           {selected && rawName.trim() && (
@@ -1802,18 +1900,27 @@ export function ReviewDetailPage() {
   const reading = doc.readStatus === "WAITING" || doc.readStatus === "READING";
   const editable = reviewing && !reading;
   // 고친 값(저장 전)까지 반영한 합계. 삭제 예정 줄은 빼고 추가 예정 줄은 넣음
-  const supply = supplyTotal([
+  const supply = amountTotal([
     ...doc.items
       .filter((i) => drafts[i.id]?.removeReason === undefined)
       .map((i) => ({
-        ...i,
-        ...valuesOf(i, drafts[i.id]),
+        amount: amountOf(i, drafts[i.id]),
         notPart: notPartOf(i, drafts[i.id]),
       })),
-    ...newLines.map((l) => ({ ...l, notPart: false })),
+    ...newLines.map((l) => ({ amount: lineAmount(l), notPart: false })),
   ]);
   const removingItem = doc.items.find((i) => i.id === removing);
   const vendorName = vendors?.find((v) => v.id === header.vendorId)?.name;
+  // 저장 전에 거래처를 바꿨으면 그 거래처의 부가세 구분으로 미리 보여 줌(서류 이름으로 정해진 구분은 그대로)
+  const vatOfVendor = (vendorId: number | null) =>
+    vendors?.find((v) => v.id === vendorId)?.vatIncluded === true;
+  const vatIncluded =
+    header.vendorId === doc.vendorId
+      ? doc.vatIncluded
+      : vatOfVendor(header.vendorId) ||
+        (vatOfVendor(doc.vendorId)
+          ? doc.docType.includes("영수증")
+          : doc.vatIncluded);
   const vehicle = vehicles?.find((v) => v.id === header.vehicleId);
   const plateNo = headerDraft ? vehicle?.plateNo : doc.plateNo;
   const vehicleLabel = headerDraft
@@ -1887,6 +1994,8 @@ export function ReviewDetailPage() {
   const saveAll = async () => {
     setSaving(true);
     let version = doc.version;
+    // 지금 서버에 저장된 줄. 앞 요청에서 수량·단가가 다시 환산될 수 있어 매번 받은 값과 비교함
+    let latest = doc;
     let saved = 0;
     let warned: string | null = null;
     try {
@@ -1911,6 +2020,7 @@ export function ReviewDetailPage() {
               : undefined,
         });
         version = next.version;
+        latest = next;
         setHeaderDraft(null);
         saved++;
       }
@@ -1941,6 +2051,41 @@ export function ReviewDetailPage() {
           version = next.version;
         }
         if (!notPart) {
+          const current =
+            latest.items.find((i) => i.id === item.id) ?? item;
+          const patch: ItemPatch = { itemId: item.id, version };
+          if (
+            draft.unit !== undefined &&
+            draft.unit !== current.unit &&
+            current.unitsPerSet != null
+          )
+            patch.unit = draft.unit;
+          // 직접 고친 수량·단가만 보냄. 단위만 골랐으면 서버가 환산한 값을 그대로 둠
+          const shown = valuesOf(item, draft);
+          const untouched = valuesOf(item, { unit: draft.unit });
+          if (
+            shown.quantity !== untouched.quantity ||
+            (isIn && shown.unitPrice !== untouched.unitPrice)
+          ) {
+            const unit = patch.unit ?? current.unit;
+            const factor = unitFactor({ ...current, unit });
+            const typed = convertValues(shown, factorOf(item, draft), factor);
+            const kept = convertValues(current, unitFactor(current), factor);
+            patch.values = {
+              quantity:
+                shown.quantity !== untouched.quantity
+                  ? typed.quantity
+                  : kept.quantity,
+              unitPrice:
+                isIn && shown.unitPrice !== untouched.unitPrice
+                  ? typed.unitPrice
+                  : kept.unitPrice,
+            };
+          }
+          if (patch.unit || patch.values) {
+            const next = await update.mutateAsync(patch);
+            version = next.version;
+          }
           if (draft.kind) {
             const next = await update.mutateAsync({
               itemId: item.id,
@@ -1951,22 +2096,16 @@ export function ReviewDetailPage() {
             });
             version = next.version;
           }
-          const v = valuesOf(item, draft);
-          const patch: ItemPatch = { itemId: item.id, version };
           if (
             draft.partId !== undefined &&
             (draft.partId !== item.partId || draft.kind)
           ) {
-            patch.partId = draft.partId;
-            patch.remember = Boolean(draft.remember);
-          }
-          if (v.quantity !== item.quantity || v.unitPrice !== item.unitPrice)
-            patch.values = {
-              quantity: v.quantity,
-              unitPrice: isIn ? v.unitPrice : item.unitPrice,
-            };
-          if (patch.partId !== undefined || patch.values) {
-            const next = await update.mutateAsync(patch);
+            const next = await update.mutateAsync({
+              itemId: item.id,
+              version,
+              partId: draft.partId,
+              remember: Boolean(draft.remember),
+            });
             version = next.version;
           }
         }
@@ -2444,7 +2583,6 @@ export function ReviewDetailPage() {
           {editable && (
             <EditInfoButton
               size="sm"
-              icon="edit"
               onClick={() => setEditingHeader(true)}
             >
               기본 정보 수정
@@ -2474,6 +2612,11 @@ export function ReviewDetailPage() {
                   const status = lineStatusOf(item);
                   const open = expanded === item.id;
                   const v = valuesOf(item, draft);
+                  const setText = setQuantityText({
+                    ...item,
+                    ...v,
+                    unit: draft?.unit ?? item.unit,
+                  });
                   const notPart = notPartOf(item, draft);
                   const removed = draft?.removeReason !== undefined;
                   const lineEditable = editable && !notPart && !removed;
@@ -2504,8 +2647,9 @@ export function ReviewDetailPage() {
                         <div className="c-no num muted">{item.lineNo}</div>
                         <div className="c-raw">
                           <Raw>
-                            {item.rawName}
+                            <ItemName name={item.rawName} />
                             {item.rawPartNo && <small>{item.rawPartNo}</small>}
+                            {setText && <SetText>{setText}</SetText>}
                           </Raw>
                         </div>
                         <div className="c-part">
@@ -2536,7 +2680,8 @@ export function ReviewDetailPage() {
                             <Raw>
                               {item.partCode ? (
                                 <span>
-                                  {item.partName} <code>{item.partCode}</code>
+                                  <ItemName name={item.partName} />{" "}
+                                  <code>{item.partCode}</code>
                                 </span>
                               ) : (
                                 <span className="muted">
@@ -2560,7 +2705,7 @@ export function ReviewDetailPage() {
                                 min={0}
                                 inputMode="numeric"
                                 aria-label={`${item.lineNo}번 줄 수량`}
-                                value={draft?.quantity ?? item.quantity ?? ""}
+                                value={draft?.quantity ?? v.quantity ?? ""}
                                 onChange={(e) =>
                                   setDraft(item.id, {
                                     quantity: e.target.value,
@@ -2581,7 +2726,7 @@ export function ReviewDetailPage() {
                                   inputMode="numeric"
                                   aria-label={`${item.lineNo}번 줄 단가(공급가)`}
                                   value={
-                                    draft?.unitPrice ?? item.unitPrice ?? ""
+                                    draft?.unitPrice ?? v.unitPrice ?? ""
                                   }
                                   onChange={(e) =>
                                     setDraft(item.id, {
@@ -2636,6 +2781,9 @@ export function ReviewDetailPage() {
                           parts={parts ?? []}
                           editable={editable}
                           onDraft={(patch) => editDraft(item, patch)}
+                          onUnit={(unit) =>
+                            setDraft(item.id, chooseUnit(item, draft, unit))
+                          }
                           onNotPart={(next) => markNotPart(item, next)}
                           onRemove={() => setRemoving(item.id)}
                           onUndoRemove={() =>
@@ -2657,7 +2805,7 @@ export function ReviewDetailPage() {
                         <div className="c-no num muted">+{idx + 1}</div>
                         <div className="c-raw">
                           <Raw>
-                            {line.rawName}
+                            <ItemName name={line.rawName} />
                             {line.rawPartNo && <small>{line.rawPartNo}</small>}
                           </Raw>
                         </div>
@@ -2665,7 +2813,7 @@ export function ReviewDetailPage() {
                           <Raw>
                             {p ? (
                               <span>
-                                {p.name} <code>{p.code}</code>
+                                <ItemName name={p.name} /> <code>{p.code}</code>
                               </span>
                             ) : (
                               <span className="muted">
@@ -2734,15 +2882,15 @@ export function ReviewDetailPage() {
                 )}
               </div>
               <FootRight>
-                {isIn && doc.vatIncluded && (
-                  // 영수증: 적힌 금액에 부가세가 이미 들어 있어 합계만 보여 줌(PRD A-02, PR #26)
+                {isIn && vatIncluded && (
+                  // 영수증·부가세 포함 거래처: 적힌 금액에 부가세가 이미 들어 있어 합계만 보여 줌(PRD A-02, PR #26)
                   <Sum>
                     <span className="total">
                       합계(부가세 포함) <b>{formatWon(supply)}</b>
                     </span>
                   </Sum>
                 )}
-                {isIn && !doc.vatIncluded && (
+                {isIn && !vatIncluded && (
                   <Sum>
                     <span>
                       공급가액 <b>{formatWon(supply)}</b>
@@ -2756,7 +2904,7 @@ export function ReviewDetailPage() {
                   </Sum>
                 )}
                 {editable && (
-                  <>
+                  <Actions>
                     <Button
                       disabled={pendingCount === 0 || saving}
                       onClick={resetAll}
@@ -2771,7 +2919,7 @@ export function ReviewDetailPage() {
                     >
                       저장
                     </Button>
-                  </>
+                  </Actions>
                 )}
               </FootRight>
             </Foot>
@@ -2935,7 +3083,7 @@ export function ReviewDetailPage() {
                 <tr key={n.partId}>
                   <td>
                     <Raw>
-                      {n.partName}
+                      <ItemName name={n.partName} />
                       <small>{n.partCode}</small>
                     </Raw>
                   </td>
@@ -3011,30 +3159,34 @@ export function ReviewDetailPage() {
         ) : audit.error ? (
           <p>{errorMessage(audit.error)}</p>
         ) : audit.data.length > 0 ? (
-          <AuditList>
-            {audit.data.map((log) => (
-              <li key={log.id}>
-                <div className="line">
-                  <time dateTime={log.at}>{formatDateTime(log.at)}</time>
-                  <span>{log.user?.name ?? "시스템"}</span>
-                  <b>{log.actionLabel}</b>
-                  {log.targetLabel && (
-                    <span className="target" title={log.targetLabel}>
-                      · {log.targetLabel}
-                    </span>
-                  )}
-                </div>
-                {log.before != null && log.after != null && (
-                  <small className="detail">
-                    {log.before} → {log.after}
-                  </small>
-                )}
-                {log.reason && (
-                  <small className="detail">사유: {log.reason}</small>
-                )}
-              </li>
-            ))}
-          </AuditList>
+          <Paginated items={audit.data}>
+            {(logs) => (
+              <AuditList>
+                {logs.map((log) => (
+                  <li key={log.id}>
+                    <div className="line">
+                      <time dateTime={log.at}>{formatDateTime(log.at)}</time>
+                      <span>{log.user?.name ?? "시스템"}</span>
+                      <b>{log.actionLabel}</b>
+                      {log.targetLabel && (
+                        <span className="target" title={log.targetLabel}>
+                          · {log.targetLabel}
+                        </span>
+                      )}
+                    </div>
+                    {log.before != null && log.after != null && (
+                      <small className="detail">
+                        {log.before} → {log.after}
+                      </small>
+                    )}
+                    {log.reason && (
+                      <small className="detail">사유: {log.reason}</small>
+                    )}
+                  </li>
+                ))}
+              </AuditList>
+            )}
+          </Paginated>
         ) : (
           <p>아직 수정한 기록이 없습니다.</p>
         )}

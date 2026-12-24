@@ -4,13 +4,15 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useStockAdjustmentsQuery } from '@/api/queries'
 import { AdjustQty } from '@/components/domain/Move'
 import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
-import { Button } from '@/components/ui/Button'
 import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
+import { ItemName } from '@/components/ui/ItemName'
+import { PagedArea } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading, Spinner } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatDateTime, formatNumber, toYmd } from '@/lib/format'
+import { PAGE_SIZE } from '@/lib/pagination'
 import { monthsAgo } from '@/lib/period'
 
 const Back = styled(Link)`
@@ -40,17 +42,6 @@ const Reason = styled.td`
   overflow-wrap: anywhere;
 `
 
-const Pager = styled.nav`
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 12px;
-  ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-`
-
-const PAGE_SIZE = 50
 /** 글자를 칠 때마다 서버에 묻지 않게 기다리는 시간(ms) */
 const SEARCH_DELAY = 300
 
@@ -92,7 +83,6 @@ export function StockAdjustmentsPage() {
   }, [keyword, q, from, to, setParams])
 
   const rows = data?.entries ?? []
-  const lastPage = data ? Math.max(0, Math.ceil(data.totalCount / data.size) - 1) : 0
 
   return (
     <>
@@ -126,77 +116,66 @@ export function StockAdjustmentsPage() {
                 총 {formatNumber(data.totalCount)}건
                 {isFetching && <Spinner aria-label="불러오는 중" />}
               </Count>
-              <TableWrap>
-                <Table>
-                  <caption className="sr-only">
-                    재고 수정 이력 {from} ~ {to}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">수정 일시</th>
-                      <th scope="col">품명 / 표준코드</th>
-                      <th scope="col" className="num">
-                        수정 전
-                      </th>
-                      <th scope="col" className="num">
-                        수정 후
-                      </th>
-                      <th scope="col" className="num">
-                        차이
-                      </th>
-                      <th scope="col">사유</th>
-                      <th scope="col" className="col-wide">수정한 사람</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((a) => {
-                      const open = () =>
-                        navigate(`/admin/stock/${a.partId}?from=${from}&to=${to}`, {
-                          state: { from: `${location.pathname}${location.search}`, label: '재고 수정 이력' },
-                        })
-                      return (
-                        <ClickableRow
-                          key={a.id}
-                          tabIndex={0}
-                          onClick={open}
-                          onKeyDown={(e) => e.key === 'Enter' && open()}
-                        >
-                          <td className="muted nowrap">
-                            {formatDateTime(a.adjustedAt)}
-                            <span className="narrow-sub">{a.adjustedBy}</span>
-                          </td>
-                          <td>
-                            <b>{a.partName}</b>
-                            <div className="code muted">{a.partCode}</div>
-                          </td>
-                          <td className="num">{a.before == null ? '-' : formatNumber(a.before)}</td>
-                          <td className="num">
-                            <b>{a.after == null ? '-' : formatNumber(a.after)}</b> {a.after != null && a.unit}
-                          </td>
-                          <td className="num">
-                            <AdjustQty value={a.quantity} />
-                          </td>
-                          <Reason>{a.reason}</Reason>
-                          <td className="nowrap col-wide">{a.adjustedBy}</td>
-                        </ClickableRow>
-                      )
-                    })}
-                  </tbody>
-                </Table>
-              </TableWrap>
-              {lastPage > 0 && (
-                <Pager aria-label="페이지">
-                  <Button size="sm" variant="ghost" disabled={data.page <= 0} onClick={() => setPage(data.page - 1)}>
-                    <Icon name="chevronLeft" size={16} /> 이전
-                  </Button>
-                  <span>
-                    {data.page + 1} / {lastPage + 1}
-                  </span>
-                  <Button size="sm" variant="ghost" disabled={data.page >= lastPage} onClick={() => setPage(data.page + 1)}>
-                    다음 <Icon name="chevronRight" size={16} />
-                  </Button>
-                </Pager>
-              )}
+              <PagedArea page={data.page} total={data.totalCount} size={data.size} onChange={setPage}>
+                <TableWrap>
+                  <Table>
+                    <caption className="sr-only">
+                      재고 수정 이력 {from} ~ {to}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">수정 일시</th>
+                        <th scope="col">품명 / 표준코드</th>
+                        <th scope="col" className="num">
+                          수정 전
+                        </th>
+                        <th scope="col" className="num">
+                          수정 후
+                        </th>
+                        <th scope="col" className="num">
+                          차이
+                        </th>
+                        <th scope="col">사유</th>
+                        <th scope="col" className="col-wide">수정한 사람</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((a) => {
+                        const open = () =>
+                          navigate(`/admin/stock/${a.partId}?from=${from}&to=${to}`, {
+                            state: { from: `${location.pathname}${location.search}`, label: '재고 수정 이력' },
+                          })
+                        return (
+                          <ClickableRow
+                            key={a.id}
+                            tabIndex={0}
+                            onClick={open}
+                            onKeyDown={(e) => e.key === 'Enter' && open()}
+                          >
+                            <td className="muted nowrap">
+                              {formatDateTime(a.adjustedAt)}
+                              <span className="narrow-sub">{a.adjustedBy}</span>
+                            </td>
+                            <td>
+                              <b><ItemName name={a.partName} /></b>
+                              <div className="code muted">{a.partCode}</div>
+                            </td>
+                            <td className="num">{a.before == null ? '-' : formatNumber(a.before)}</td>
+                            <td className="num">
+                              <b>{a.after == null ? '-' : formatNumber(a.after)}</b> {a.after != null && a.unit}
+                            </td>
+                            <td className="num">
+                              <AdjustQty value={a.quantity} />
+                            </td>
+                            <Reason>{a.reason}</Reason>
+                            <td className="nowrap col-wide">{a.adjustedBy}</td>
+                          </ClickableRow>
+                        )
+                      })}
+                    </tbody>
+                  </Table>
+                </TableWrap>
+              </PagedArea>
             </>
           )}
         </CardBody>
