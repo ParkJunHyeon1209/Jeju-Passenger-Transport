@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { withShared } from '@/lib/adminMenu'
 import { STORAGE } from '@/lib/pageWindow'
 import { useAuthStore } from '@/stores/useAuthStore'
 
@@ -18,7 +19,7 @@ interface PageTabsState {
   tabs: PageTab[]
   /** 저장하지 않은 내용이 있는 탭. 새로고침하면 그 내용도 사라지므로 저장하지 않음 */
   dirty: Record<string, boolean>
-  /** 없으면 맨 뒤에 열고, 있으면 마지막 주소만 바꿈 */
+  /** 없으면 맨 뒤에 열고, 있으면 마지막 주소만 바꿈. 메뉴의 공통 조건(장부의 기간)은 같은 메뉴의 다른 탭 주소에도 맞춤 */
   open: (tab: PageTab) => void
   close: (key: string) => void
   setTitle: (key: string, title: string) => void
@@ -33,11 +34,13 @@ export const usePageTabsStore = create<PageTabsState>()(
       tabs: [],
       dirty: {},
       open: (tab) =>
-        set((s) => ({
-          tabs: s.tabs.some((t) => t.key === tab.key)
-            ? s.tabs.map((t) => (t.key === tab.key ? { ...t, url: tab.url, state: tab.state } : t))
-            : [...s.tabs, tab],
-        })),
+        set((s) => {
+          const tabs = s.tabs.map((t) => {
+            if (t.key === tab.key) return { ...t, url: tab.url, state: tab.state }
+            return t.group === tab.group ? { ...t, url: withShared(t.group, t.url, tab.url) } : t
+          })
+          return { tabs: tabs.some((t) => t.key === tab.key) ? tabs : [...tabs, tab] }
+        }),
       close: (key) =>
         set((s) => ({ tabs: s.tabs.filter((t) => t.key !== key), dirty: { ...s.dirty, [key]: false } })),
       setTitle: (key, title) => set((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, title } : t)) })),
@@ -48,12 +51,15 @@ export const usePageTabsStore = create<PageTabsState>()(
       name: STORAGE.tabs,
       storage: createJSONStorage(() => sessionStorage),
       partialize: (s) => ({ tabs: s.tabs }),
-      version: 2,
-      // 예전에 열어 둔 검토 탭 정리: 상태별 탭(확정·반려·전체)은 이제 없어 지우고, 목록 탭은 지금 메뉴 이름으로 바꿈
+      version: 3,
+      // 예전에 열어 둔 탭 정리: 문서 검토의 상태별 탭과 재고 현황의 보기별 탭은 이제 없어 지우고, 남는 탭은 지금 메뉴 이름으로 바꿈
       migrate: (saved) => ({
         tabs: ((saved as { tabs?: PageTab[] } | undefined)?.tabs ?? [])
-          .filter((t) => !t.key.startsWith('/admin/review?'))
-          .map((t) => (t.key === '/admin/review' ? { ...t, title: '문서 검토' } : t)),
+          .filter((t) => !/^\/admin\/(review|stock)\?/.test(t.key))
+          .map((t) => {
+            if (t.key === '/admin/review') return { ...t, title: '문서 검토' }
+            return t.key === '/admin/stock' ? { ...t, title: '재고 현황' } : t
+          }),
       }),
     },
   ),

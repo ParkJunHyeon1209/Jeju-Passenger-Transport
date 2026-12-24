@@ -530,7 +530,7 @@ function DashboardView({
             actions={
               <>
                 <Meta>부족 수량 큰 순 · 음수 먼저</Meta>
-                <LinkButton to="/admin/stock?view=LOW" size="sm" variant="ghost">
+                <LinkButton to="/admin/stock?status=LOW" size="sm" variant="ghost">
                   부족·음수 전체
                   <Icon name="chevronRight" size={16} />
                 </LinkButton>

@@ -19,8 +19,10 @@ export interface MenuGroup {
   icon: IconName
   countKey?: 'review'
   serverAdminOnly?: boolean
-  /** 페이지 안 탭을 정하는 주소 값 이름 */
+  /** 페이지 안 탭을 정하는 주소 값 이름. 없으면 메뉴 이름이 곧 화면이고, children은 딸린 화면 */
   param?: string
+  /** 아래 목록이 함께 쓰는 조건의 주소 값 이름(장부의 기간). 한 화면에서 바꾸면 같은 메뉴의 다른 화면에도 걸림 */
+  shared?: string[]
   children?: MenuLeaf[]
 }
 
@@ -29,18 +31,13 @@ export const ADMIN_MENU: MenuGroup[] = [
   { to: '/admin', label: '대시보드', icon: 'chart' },
   // 상태(검토 대기·확정·반려·전체)는 같은 목록을 좁히는 조건이라 메뉴로 나누지 않고 화면 안에서 고름
   { to: '/admin/review', label: '문서 검토', icon: 'clipboard', countKey: 'review' },
+  // 조회 기준(품목별·부품종류별·거래처별·차량별)과 상태(전체·부족·음수)는 화면 안에서 고름. 다른 화면인 재고 수정 이력만 아래에 둠
   {
     to: '/admin/stock',
     label: '재고 현황',
     icon: 'package',
-    param: 'view',
     children: [
-      { label: '전체', title: '재고 전체', to: '/admin/stock', value: 'ALL' },
-      { label: '부족·음수', title: '부족·음수 재고', to: '/admin/stock?view=LOW', value: 'LOW' },
-      { label: '부품종류', title: '부품종류별 재고', to: '/admin/stock?view=KIND', value: 'KIND' },
-      { label: '거래처별', title: '거래처별 재고', to: '/admin/stock?view=VENDOR', value: 'VENDOR' },
-      { label: '차량별', title: '차량별 재고', to: '/admin/stock?view=VEHICLE', value: 'VEHICLE' },
-      { label: '수정 이력', title: '재고 수정 이력', to: '/admin/stock/adjustments' },
+      { label: '재고 수정 이력', title: '재고 수정 이력', to: '/admin/stock/adjustments' },
     ],
   },
   {
@@ -58,6 +55,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     label: '장부',
     icon: 'book',
     param: 'tab',
+    shared: ['month', 'from', 'to'],
     children: [
       { label: '월 결산', title: '월 결산', to: '/admin/books', value: 'summary' },
       { label: '입출고 대장', title: '입출고 대장', to: '/admin/books?tab=ledger', value: 'ledger' },
@@ -91,6 +89,22 @@ export const ADMIN_MENU: MenuGroup[] = [
     ],
   },
 ]
+
+/** 같은 메뉴의 다른 화면(from)에 걸린 공통 조건을 url에 옮긴 주소. 공통 조건이 없는 메뉴면 url 그대로 */
+export function withShared(group: string, url: string, from: string): string {
+  const shared = ADMIN_MENU.find((m) => m.to === group)?.shared
+  if (!shared) return url
+  const [path, search = ''] = url.split('?')
+  const params = new URLSearchParams(search)
+  const source = new URLSearchParams(from.split('?')[1])
+  if (shared.every((name) => params.get(name) === source.get(name))) return url
+  for (const name of shared) {
+    const value = source.get(name)
+    if (value) params.set(name, value)
+    else params.delete(name)
+  }
+  return params.size > 0 ? `${path}?${params}` : path
+}
 
 /** 메뉴에는 없고 목록에서 눌러 들어가는 상세 화면. 문서·품목마다 탭이 따로 열림. title은 이름을 불러오기 전까지만 보임 */
 const DETAILS: { pattern: RegExp; group: string; title: string }[] = [

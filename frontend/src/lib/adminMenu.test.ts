@@ -10,8 +10,8 @@ describe('pageOf', () => {
   })
 
   it('탭 값이 없거나 모르는 값이면 첫 탭', () => {
-    expect(pageOf('/admin/stock/', '')?.title).toBe('재고 전체')
-    expect(pageOf('/admin/stock', '?view=XXX')?.title).toBe('재고 전체')
+    expect(pageOf('/admin/books/', '')?.title).toBe('월 결산')
+    expect(pageOf('/admin/books', '?tab=XXX')?.title).toBe('월 결산')
   })
 
   it('기간·검색 같은 다른 값은 탭을 나누지 않는다', () => {
@@ -22,6 +22,13 @@ describe('pageOf', () => {
     expect(ADMIN_MENU.find((g) => g.to === '/admin/review')?.children).toBeUndefined()
     for (const search of ['', '?status=CONFIRMED', '?status=REJECTED', '?status=ALL'])
       expect(pageOf('/admin/review', search)).toEqual({ key: '/admin/review', group: '/admin/review', title: '문서 검토' })
+  })
+
+  it('재고 현황은 조회 기준·상태를 바꿔도 같은 탭이고, 수정 이력만 따로 열린다', () => {
+    expect(ADMIN_MENU.find((g) => g.to === '/admin/stock')?.children?.map((c) => c.label)).toEqual(['재고 수정 이력'])
+    for (const search of ['', '?view=KIND', '?view=VEHICLE&status=LOW'])
+      expect(pageOf('/admin/stock', search)).toEqual({ key: '/admin/stock', group: '/admin/stock', title: '재고 현황' })
+    expect(pageOf('/admin/stock/adjustments', '')?.key).toBe('/admin/stock/adjustments')
   })
 
   it('상세 화면은 문서마다 탭이 따로 열린다', () => {
