@@ -14,7 +14,6 @@ import { handlers } from '@/mocks/handlers'
 import { router } from '@/router'
 import { useToastStore } from '@/components/ui/Toast'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
 import type { User } from '@/types/domain'
 
 /**
@@ -44,7 +43,6 @@ afterEach(async () => {
   cleanup()
   server.resetHandlers()
   queryClient.clear()
-  useNoPermissionStore.setState({ open: false })
   useToastStore.setState({ items: [] })
   useAuthStore.setState({ user: null, signedOut: false })
   await router.navigate('/')

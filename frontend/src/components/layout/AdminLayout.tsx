@@ -15,7 +15,6 @@ import {
 } from 'react'
 import { Link, Navigate, ScrollRestoration, useLocation, useMatches, useNavigate } from 'react-router'
 import { useDashboardQuery } from '@/api/queries'
-import { NoPermissionDialog } from '@/components/domain/NoPermissionDialog'
 import { PageTabBar } from '@/components/layout/PageTabBar'
 import { PageTabOutlet } from '@/components/layout/PageTabOutlet'
 import { SplitPane } from '@/components/layout/SplitPane'
@@ -23,9 +22,9 @@ import { TabDropZone } from '@/components/layout/TabDropZone'
 import { Icon } from '@/components/ui/Icon'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { SCROLL_GUARD, useScrollGuard } from '@/hooks/useScrollGuard'
+import { toastNoPermission } from '@/lib/noPermission'
 import { IN_PANE, listenToOther, sendToOther, type PaneMessage } from '@/lib/pageWindow'
 import { useAuthStore } from '@/stores/useAuthStore'
-import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
 import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
 import logoUrl from '@/assets/logo.svg'
@@ -702,15 +701,13 @@ export function AdminLayout() {
     <ThemeProvider theme={adminTheme}>
       <Global styles={stableScrollbar} />
       {blocked ? <BlockedPage group={page.group} /> : IN_PANE ? <PaneLayout /> : <FullLayout />}
-      <NoPermissionDialog />
     </ThemeProvider>
   )
 }
 
-/** 권한이 없는 탭에 주소로 들어오면 그 메뉴의 첫 탭으로 보내고 ‘권한 없음’ 창을 띄움 */
+/** 권한이 없는 탭에 주소로 들어오면 그 메뉴의 첫 탭으로 보내고 권한이 없다고 토스트로 안내함 */
 function BlockedPage({ group }: { group: string }) {
-  const show = useNoPermissionStore((s) => s.show)
-  useEffect(() => show(), [show])
+  useEffect(() => toastNoPermission(), [])
   return <Navigate to={group} replace />
 }
 
@@ -741,7 +738,6 @@ function FullLayout() {
   const collapsed = narrow || collapsedPref
   const { menu, tabs, activeKey, activeGroup } = usePages()
   const isServerAdmin = useIsServerAdmin()
-  const showNoPermission = useNoPermissionStore((s) => s.show)
 
   // 나란히 보기의 오른쪽 화면이 보내는 말
   const navigate = useNavigate()
@@ -830,7 +826,7 @@ function FullLayout() {
               setFlyout(null)
               if (!c.serverAdminOnly || isServerAdmin) return
               e.preventDefault()
-              showNoPermission()
+              toastNoPermission()
             }}
           >
             {c.label}

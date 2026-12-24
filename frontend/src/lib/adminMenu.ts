@@ -9,7 +9,7 @@ export interface MenuLeaf {
   to: string
   /** 주소의 탭 값(?tab=, ?view=, ?status=). 첫 줄은 값이 없을 때의 기본 탭 */
   value?: string
-  /** 모두에게 보이지만 서버 관리자가 아니면 ‘권한 없음’ 창만 뜸 */
+  /** 모두에게 보이지만 서버 관리자가 아니면 권한 안내 토스트만 뜸 */
   serverAdminOnly?: boolean
 }
 
