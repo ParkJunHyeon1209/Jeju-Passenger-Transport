@@ -26,8 +26,8 @@ import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { formatNumber } from '@/lib/format'
+import { toastNoPermission } from '@/lib/noPermission'
 import { LegacyImportPanel } from '@/pages/admin/LegacyImportPanel'
-import { useNoPermissionStore } from '@/stores/useNoPermissionStore'
 import { POWERTRAIN_LABEL, vendorVatLabel } from '@/types/domain'
 
 type MasterTab = 'aliases' | 'parts' | 'vehicles' | 'vendors'
@@ -69,7 +69,6 @@ export function DbPage() {
   const tab = (TABS.includes(params.get('tab') as Tab) ? params.get('tab') : 'aliases') as Tab
   const [keyword, setKeyword] = useState('')
   const canImport = useIsServerAdmin()
-  const showNoPermission = useNoPermissionStore((s) => s.show)
   const [importing, setImporting] = useState(false)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<MasterTarget | null>(null)
@@ -105,7 +104,7 @@ export function DbPage() {
         label="기준 정보"
         value={tab}
         onChange={(v) => {
-          if (v === 'import' && !canImport) return showNoPermission()
+          if (v === 'import' && !canImport) return toastNoPermission()
           setKeyword('')
           setParams(v === 'aliases' ? {} : { tab: v })
         }}

@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { formatWon, toYmd } from '@/lib/format'
+import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
 import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 describe('대시보드', () => {
@@ -198,9 +199,8 @@ describe('DB 관리', () => {
   it.each(['탭', '주소'])('관리팀은 %s으로 기존 기록 정리에 들어갈 수 없다', async (how) => {
     await openPage(how === '주소' ? '/admin/db?tab=import' : '/admin/db', ADMIN)
     if (how === '탭') await userEvent.click(await screen.findByRole('tab', { name: '기존 기록 정리' }))
-    expect(await screen.findByRole('dialog', { name: '권한 없음' })).toBeInTheDocument()
-    await click('확인')
-    expect(currentUrl()).toBe('/admin/db')
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
+    await waitFor(() => expect(currentUrl()).toBe('/admin/db'))
     expect(screen.queryByText('대장 파일 올리기')).not.toBeInTheDocument()
   })
 

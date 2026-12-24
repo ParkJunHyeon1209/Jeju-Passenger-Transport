@@ -2,6 +2,7 @@ import { ADMIN, button, click, dialog, openPage, SERVER_ADMIN } from '@/test/app
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
 import { partByCode, stockAdjustments } from '@/mocks/data/db'
 
 const PART = 'BRK-EA-001'
@@ -28,7 +29,7 @@ describe('재고 현황', () => {
   it('재고 불러오기는 서버 관리자만 쓸 수 있다', async () => {
     await openPage('/admin/stock', ADMIN)
     await click('재고 불러오기')
-    expect(await screen.findByRole('dialog', { name: '권한 없음' })).toBeInTheDocument()
+    expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
   })
 })
 
