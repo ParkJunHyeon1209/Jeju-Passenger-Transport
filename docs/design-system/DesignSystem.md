@@ -316,7 +316,7 @@ const Title = styled.h2`
 | **입력칸** `Input` · `Textarea` · `Checkbox` · `Label` | 글자 입력, 선택 | `components/ui/Field.tsx` |
 | **드롭다운** `Dropdown` | 목록에서 하나 고르기 | `components/ui/Dropdown.tsx` |
 | **탭** `Tabs` | 같은 화면 안에서 묶음 바꾸기 | `components/ui/Tabs.tsx` |
-| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3B6BFF`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
+| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3163F5`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
 | **아이콘** `Icon` | 선 아이콘 40여 개 | `components/ui/Icon.tsx` |
 
 </details>
