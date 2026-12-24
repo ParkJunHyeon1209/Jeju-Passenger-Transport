@@ -183,6 +183,30 @@ describe('인쇄', () => {
   })
 })
 
+it('고른 기간은 장부의 다른 하위 메뉴와 위쪽 탭으로 옮겨도 그대로다', async () => {
+  const menu = async (name: string) =>
+    userEvent.click(within(await screen.findByRole('list', { name: '장부 목록' })).getByRole('link', { name }))
+  await openPage('/admin/books?tab=ledger', ADMIN)
+  await click('이전 달')
+  expect(currentUrl()).toBe('/admin/books?tab=ledger&month=2026-11')
+
+  // 아직 열지 않은 화면
+  await menu('증빙 문서')
+  expect(currentUrl()).toBe('/admin/books?tab=documents&month=2026-11')
+
+  // 직접 지정한 기간을 이미 열어 둔 화면으로
+  await click('기간 직접 지정')
+  await menu('입출고 대장')
+  expect(currentUrl()).toBe('/admin/books?tab=ledger&month=2026-11&from=2026-11-01&to=2026-11-30')
+
+  // 이번 달로 되돌리면 위쪽 탭의 화면도 이번 달
+  await click('월 단위로 보기')
+  await click('이번 달')
+  const opened = within(screen.getByRole('navigation', { name: '열린 화면' }))
+  await userEvent.click(opened.getByRole('link', { name: '증빙 문서' }))
+  expect(currentUrl()).toBe('/admin/books?tab=documents')
+})
+
 it('옛 결산 주소는 장부로 넘기고 탭 값을 지킨다', async () => {
   await openPage('/admin/settlement?tab=documents', ADMIN)
   await waitFor(() => expect(currentUrl()).toBe('/admin/books?tab=documents'))
