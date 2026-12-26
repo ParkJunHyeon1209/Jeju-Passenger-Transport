@@ -97,7 +97,7 @@ http://localhost:5173 에서 열립니다.
 | `/admin/stock` | 재고 현황 |
 | `/admin/mechanics` | 정비원별 현황 (마감 현황 / 입출고 기록) |
 | `/admin/settlement` | 결산·증빙 |
-| `/admin/db` | DB 관리 (부품 별칭, 부품 목록, 차량, 거래처) |
+| `/admin/db` | DB 관리 (부품 별칭, 부품 목록, 품번, 차량, 차종, 거래처, 변경 이력) |
 | `/admin/settings` | 설정 |
 
 ## 문서 상태 흐름

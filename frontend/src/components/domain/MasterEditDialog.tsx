@@ -1,9 +1,8 @@
 import styled from '@emotion/styled'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { MasterCsvType } from '@/api/dto'
 import {
   fetchNextPartCode,
-  PART_SCOPE_LABEL,
   useCreateMasterMutation,
   useCreateVehicleTypeMutation,
   usePartKindsQuery,
@@ -14,17 +13,18 @@ import {
   useVendorsQuery,
   type MasterCreate,
   type MasterUpdate,
-  type PartScope,
 } from '@/api/queries'
 import { Button, DeleteButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Checkbox, CheckInput, Input, Label, Textarea } from '@/components/ui/Field'
+import { Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
-import { errorMessage } from '@/components/ui/States'
+import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
+import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
+import { Field, Form, Grid2, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
+import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type PartApplication, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
 
 /** 수정·삭제할 기준 정보 한 줄 */
 export type MasterTarget =
@@ -51,55 +51,12 @@ function targetName(t: MasterTarget) {
 
 const targetId = (t: MasterTarget) => (t.type === 'parts' ? t.row.partId : t.row.id)
 
-const Form = styled.form`
-  display: grid;
-  /* 긴 품목명이 칸을 밀어내 창에 가로 스크롤이 생기지 않게 함(드롭다운에서 말줄임) */
-  grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
-  padding-bottom: 8px;
-  color: ${({ theme }) => theme.colors.text};
-`
-
-const Grid2 = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-`
-
-const ReadOnly = styled.div`
-  ${({ theme }) => theme.typography.body}
-  color: ${({ theme }) => theme.colors.textBody};
-
-  b {
-    margin-left: 6px;
-    color: ${({ theme }) => theme.colors.text};
-  }
-`
-
-const Hint = styled.p`
-  margin: 0;
-  ${({ theme }) => theme.typography.bodySub}
-  color: ${({ theme }) => theme.colors.textBody};
-`
-
 /** 창 아래 버튼 줄의 왼쪽(닫기 버튼 옆)에 두는 안내 글 */
 const FooterHint = styled(Hint)`
   flex: 1;
   min-width: 0;
   align-self: center;
 `
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Label>
-      {label}
-      {children}
-    </Label>
-  )
-}
-
-/** 연식 상한(내년식까지) */
-const maxYear = new Date().getFullYear() + 1
 
 const toNumber = (v: string) => (v.trim() === '' ? NaN : Number(v))
 
@@ -224,7 +181,17 @@ function AliasForm({ id, row, onSubmit }: FormProps<Alias>) {
   )
 }
 
-function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
+/** 적용 조건은 재고 목록에 없어 부품 목록에서 찾음 */
+function PartForm(props: FormProps<StockItem>) {
+  const parts = usePartsQuery()
+  const part = parts.data?.find((p) => p.id === props.row.partId)
+  if (parts.isPending) return <Loading />
+  if (!part) return <ErrorState error={parts.error} onRetry={() => parts.refetch()} />
+  return <PartFields {...props} current={part.application} />
+}
+
+function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { current: PartApplication }) {
+  const [application, setApplication] = useState(() => toApplicationDraft(current))
   const [name, setName] = useState(row.partName)
   const [unit, setUnit] = useState(row.unit)
   const [safety, setSafety] = useState(String(row.safetyStock))
@@ -234,7 +201,16 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!unit.trim()) return '단위를 입력해 주세요.'
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
-    return { type: 'parts', id: row.partId, name: name.trim(), unit: unit.trim(), safetyStock }
+    const applied = buildApplication(application)
+    if (typeof applied === 'string') return applied
+    return {
+      type: 'parts',
+      id: row.partId,
+      name: name.trim(),
+      unit: unit.trim(),
+      safetyStock,
+      ...(!sameApplication(applied, current) && applied),
+    }
   }
 
   return (
@@ -256,6 +232,10 @@ function PartForm({ id, row, onSubmit }: FormProps<StockItem>) {
           <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
         </Field>
       </Grid2>
+      <PartApplicationFields value={application} onChange={setApplication} />
+      <Hint>
+        적용 조건을 바꿔도 확정 문서의 코드는 그대로입니다. 검토 대기 문서에는 문서 상세의 ‘코드 다시 정하기’로 반영합니다.
+      </Hint>
     </Form>
   )
 }
@@ -279,11 +259,11 @@ function nextTypeCode(codes: string[], powertrain: Powertrain) {
 }
 
 /** 목록에 없는 차종을 추가하는 창. 차량 창 위에 겹쳐 뜨고, 추가하면 그 차종을 바로 고름 */
-function VehicleTypeCreateDialog({
+export function VehicleTypeCreateDialog({
   onCreated,
   onClose,
 }: {
-  onCreated: (id: number) => void
+  onCreated?: (id: number) => void
   onClose: () => void
 }) {
   const create = useCreateVehicleTypeMutation()
@@ -308,7 +288,7 @@ function VehicleTypeCreateDialog({
       {
         onSuccess: (created) => {
           toast('차종을 추가했습니다.', 'success')
-          onCreated(created.id)
+          onCreated?.(created.id)
           onClose()
         },
         onError: (e) => toast(errorMessage(e), 'danger'),
@@ -396,7 +376,7 @@ function VehicleTypeDropdown({ value, onChange, onAdd }: { value: number; onChan
             </AddOption>
           ),
         },
-        ...(types.data ?? []).map((t) => ({ value: t.id, label: t.name })),
+        ...selectableTypes(types.data, [value]).map((t) => ({ value: t.id, label: t.active ? t.name : `${t.name} (중지)` })),
       ]}
       onChange={(id) => (id === ADD_TYPE ? onAdd() : onChange(id))}
     />
@@ -610,13 +590,6 @@ export function MasterDeleteDialog({ target, onClose }: { target: MasterTarget; 
 
 /* ---------- 추가 ---------- */
 
-const TypeChecks = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  padding-top: 4px;
-`
-
 const CodeRow = styled.div`
   display: flex;
   gap: 8px;
@@ -768,24 +741,16 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
   )
 }
 
-const SCOPES: PartScope[] = ['ALL', 'POWERTRAIN', 'TYPE', 'TYPE_YEAR']
-
 function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const kinds = usePartKindsQuery()
-  const types = useVehicleTypesQuery()
   const [kind, setKind] = useState(initial?.partKindId ?? 0)
   const [code, setCode] = useState('')
   const [suggesting, setSuggesting] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [unit, setUnit] = useState('개')
-  const [scope, setScope] = useState<PartScope>('ALL')
-  const [powertrain, setPowertrain] = useState<Powertrain | ''>('')
-  const [typeIds, setTypeIds] = useState<number[]>([])
-  const [yearFrom, setYearFrom] = useState('')
-  const [yearTo, setYearTo] = useState('')
+  const [application, setApplication] = useState(() => toApplicationDraft())
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
-  const needsTypes = scope === 'TYPE' || scope === 'TYPE_YEAR'
 
   /** 적은 앞부분(예: BRK-D1)에 이어질 빈 번호 채우기 */
   const suggest = () => {
@@ -797,25 +762,14 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       .finally(() => setSuggesting(false))
   }
 
-  const toggleType = (typeId: number, on: boolean) =>
-    setTypeIds((ids) => (on ? [...ids, typeId] : ids.filter((i) => i !== typeId)))
-
   const build = (): MasterCreate | string => {
     const c = code.trim()
     if (!kind) return '부품종류를 골라 주세요.'
     if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(c)) return '표준코드 형식은 부품군-적용-번호입니다(예: BRK-D1-007).'
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!unit.trim()) return '단위를 입력해 주세요.'
-    if (scope === 'POWERTRAIN' && !powertrain) return '적용 동력원을 골라 주세요.'
-    if (needsTypes && typeIds.length === 0) return '적용 차종을 하나 이상 골라 주세요.'
-    const from = toOptional(yearFrom)
-    const to = toOptional(yearTo)
-    if (scope === 'TYPE_YEAR') {
-      if (from == null && to == null) return '적용 연식(시작 또는 끝)을 입력해 주세요.'
-      for (const y of [from, to])
-        if (y != null && (!Number.isInteger(y) || y < 1990 || y > maxYear)) return `연식은 1990~${maxYear} 사이로 입력해 주세요.`
-      if (from != null && to != null && from > to) return '연식 시작이 끝보다 늦습니다.'
-    }
+    const applied = buildApplication(application)
+    if (typeof applied === 'string') return applied
     const safetyStock = toNumber(safety)
     const lastPrice = toOptional(price)
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
@@ -825,11 +779,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       code: c,
       name: name.trim(),
       partKindId: kind,
-      scope,
-      powertrain: scope === 'POWERTRAIN' ? (powertrain as Powertrain) : null,
-      yearFrom: scope === 'TYPE_YEAR' ? from : null,
-      yearTo: scope === 'TYPE_YEAR' ? to : null,
-      vehicleTypeIds: needsTypes ? typeIds : [],
+      ...applied,
       unit: unit.trim(),
       safetyStock,
       lastPrice,
@@ -867,55 +817,10 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       <Field label="표준품명">
         <Input value={name} onChange={(e) => setName(e.target.value)} required />
       </Field>
-      <Grid2>
-        <Field label="적용범위">
-          <Dropdown
-            block
-            value={scope}
-            aria-label="적용범위"
-            options={SCOPES.map((s) => ({ value: s, label: PART_SCOPE_LABEL[s] }))}
-            onChange={setScope}
-          />
-        </Field>
-        <Field label="단위">
-          <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-        </Field>
-      </Grid2>
-      {scope === 'POWERTRAIN' && (
-        <Field label="적용 동력원">
-          <Dropdown
-            block
-            value={powertrain}
-            aria-label="적용 동력원"
-            placeholder="동력원 선택"
-            options={POWERTRAINS.map((p) => ({ value: p, label: POWERTRAIN_LABEL[p] }))}
-            onChange={setPowertrain}
-          />
-        </Field>
-      )}
-      {needsTypes && (
-        <div>
-          <Label as="div">적용 차종</Label>
-          <TypeChecks>
-            {(types.data ?? []).map((t) => (
-              <Checkbox key={t.id}>
-                <CheckInput type="checkbox" checked={typeIds.includes(t.id)} onChange={(e) => toggleType(t.id, e.target.checked)} />
-                {t.name}
-              </Checkbox>
-            ))}
-          </TypeChecks>
-        </div>
-      )}
-      {scope === 'TYPE_YEAR' && (
-        <Grid2>
-          <Field label="연식 시작">
-            <Input type="number" min={1990} max={maxYear} value={yearFrom} onChange={(e) => setYearFrom(e.target.value)} />
-          </Field>
-          <Field label="연식 끝 (비우면 이후 전부)">
-            <Input type="number" min={1990} max={maxYear} value={yearTo} onChange={(e) => setYearTo(e.target.value)} />
-          </Field>
-        </Grid2>
-      )}
+      <Field label="단위">
+        <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
+      </Field>
+      <PartApplicationFields value={application} onChange={setApplication} />
       <Grid2>
         <Field label="안전재고">
           <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />

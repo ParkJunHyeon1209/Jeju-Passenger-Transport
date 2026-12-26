@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
+import { HealthCard } from '@/components/domain/HealthCard'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
+import { SynonymsCard } from '@/components/domain/SynonymsCard'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Badge } from '@/components/ui/Badge'
@@ -14,7 +16,13 @@ import { Table, TableWrap } from '@/components/ui/Table'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/types/domain'
 
-type Tab = 'users' | 'system'
+type Tab = 'users' | 'system' | 'synonyms' | 'health'
+const TABS: Tab[] = ['users', 'system', 'synonyms', 'health']
+
+const DESCRIPTION: Partial<Record<Tab, string>> = {
+  synonyms: '기존 기록 정리에서 같은 부품의 표기를 묶을 때 순서대로 적용합니다. 문서 판독에는 쓰지 않습니다.',
+  health: '서버가 일하는 데 필요한 연결과 설정을 확인합니다.',
+}
 
 type AccountAction = 'unlock' | 'handOver' | 'reactivate' | 'edit' | 'delete'
 
@@ -165,17 +173,18 @@ function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (gr
   )
 }
 
-/** 설정(서버 관리자 전용): 계정 관리, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+/** 설정(서버 관리자 전용): 계정 관리, 운영 설정, 표기 묶기 규칙, 서버 상태. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'users'
 
   return (
     <>
-      <MenuPageHeader />
-      {tab === 'users' ? (
-        <UsersCard />
-      ) : (
+      <MenuPageHeader description={DESCRIPTION[tab]} />
+      {tab === 'users' && <UsersCard />}
+      {tab === 'synonyms' && <SynonymsCard />}
+      {tab === 'health' && <HealthCard />}
+      {tab === 'system' && (
         <SystemSettings
           group={params.get('group')}
           onGroup={(group) => setParams({ tab: 'system', group }, { replace: true })}

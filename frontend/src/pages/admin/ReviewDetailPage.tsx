@@ -13,6 +13,7 @@ import {
   usePartsQuery,
   useRejectMutation,
   useRereadMutation,
+  useReresolveMutation,
   useRemoveItemMutation,
   useUnapproveMutation,
   useUpdateHeaderMutation,
@@ -1808,6 +1809,7 @@ export function ReviewDetailPage() {
   const latestStocks = useLatestStocksMutation();
   const reject = useRejectMutation(id);
   const reread = useRereadMutation(id);
+  const reresolve = useReresolveMutation(id);
   const unapprove = useUnapproveMutation(id);
   const update = useUpdateItemMutation(id);
   const removeItem = useRemoveItemMutation(id);
@@ -1840,7 +1842,7 @@ export function ReviewDetailPage() {
   } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const [dialog, setDialog] = useState<
-    "approve" | "negative" | "cancel" | "reread" | "photo" | "audit" | null
+    "approve" | "negative" | "cancel" | "reread" | "reresolve" | "photo" | "audit" | null
   >(null);
   // 승인하면 재고가 음수가 되는 부품(경고 창에 보여 줌)
   const [negatives, setNegatives] = useState<NegativeStock[]>([]);
@@ -2375,6 +2377,31 @@ export function ReviewDetailPage() {
     }
   };
 
+  /** 별칭·품번·적용 조건을 고친 뒤 이 문서에 반영. 무엇이 바뀌었는지 줄 수로 알려 줌 */
+  const onReresolve = async () => {
+    try {
+      const next = await reresolve.mutateAsync(doc.version);
+      setDialog(null);
+      const changed = next.items.filter((item) => {
+        const before = doc.items.find((i) => i.id === item.id);
+        return (
+          before?.partId !== item.partId ||
+          before?.partKind !== item.partKind ||
+          before?.mappingMethod !== item.mappingMethod
+        );
+      }).length;
+      toast(
+        changed > 0
+          ? `품목 ${changed}줄의 연결이 바뀌었습니다.`
+          : "다시 정했지만 바뀐 품목이 없습니다.",
+        changed > 0 ? "success" : "info",
+      );
+    } catch (e) {
+      setDialog(null);
+      failed(e);
+    }
+  };
+
   const onCancel = async () => {
     try {
       await cancelling.mutateAsync({
@@ -2444,6 +2471,19 @@ export function ReviewDetailPage() {
                 {blockedText}
               </BlockedHint>
             )
+          )}
+          {reviewing && doc.readStatus === "DONE" && (
+            <Button
+              disabled={pendingCount > 0}
+              title={
+                pendingCount > 0
+                  ? "저장하지 않은 변경을 먼저 저장하거나 취소하세요."
+                  : undefined
+              }
+              onClick={() => setDialog("reresolve")}
+            >
+              코드 다시 정하기
+            </Button>
           )}
           {reviewing && doc.photoUrl && (
             <Button
@@ -3103,6 +3143,19 @@ export function ReviewDetailPage() {
             </tbody>
           </Table>
         </TableWrap>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={dialog === "reresolve"}
+        title="품목의 코드를 다시 정할까요?"
+        confirmLabel="다시 정하기"
+        loading={reresolve.isPending}
+        onConfirm={onReresolve}
+        onClose={() => setDialog(null)}
+      >
+        지금의 별칭·품번·부품 적용 조건으로 품목의 부품종류와 코드를 다시
+        정합니다. 사진은 다시 읽지 않습니다. 사람이 직접 고르거나 승인한 줄은
+        그대로 두고, 바뀐 줄은 수정이력에 남습니다.
       </ConfirmDialog>
 
       <ConfirmDialog

@@ -492,6 +492,9 @@ export const toVehicleType = (t: VehicleTypeView): VehicleType => ({
   code: t.code,
   name: t.name,
   powertrain: t.powertrain,
+  maker: t.maker,
+  segment: t.segment,
+  active: t.active,
 })
 
 export const toVendor = (v: VendorView): Vendor => ({
@@ -515,7 +518,20 @@ export const toAlias = (a: AliasView): Alias => ({
 
 export const toPartKind = (k: PartKindView): PartKind => ({ id: k.id, name: k.name })
 
-export const toPart = (p: PartView): Part => ({ id: p.id, code: p.code, name: p.name, kindName: p.kindName })
+export const toPart = (p: PartView): Part => ({
+  id: p.id,
+  code: p.code,
+  name: p.name,
+  kindName: p.kindName,
+  active: p.active,
+  application: {
+    scope: p.scope,
+    powertrain: p.powertrain,
+    yearFrom: p.yearFrom,
+    yearTo: p.yearTo,
+    vehicleTypeIds: p.vehicleTypeIds,
+  },
+})
 
 export const toSetting = (s: SettingView): SettingItem => {
   // 서버 설명은 "이름. 자세한 설명" 모양. 첫 문장만 이름으로 씀

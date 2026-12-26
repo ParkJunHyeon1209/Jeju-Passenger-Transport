@@ -401,6 +401,11 @@ export interface VehicleType {
   code: string
   name: string
   powertrain: Powertrain
+  maker: string | null
+  /** 차급(예: 대형 저상 전기버스) */
+  segment: string | null
+  /** 사용 중지한 차종은 차량·부품에서 새로 고를 수 없음 */
+  active: boolean
 }
 
 export interface Alias {
@@ -418,11 +423,52 @@ export interface PartKind {
   name: string
 }
 
+/** 부품 적용범위(백엔드 PartScope) */
+export type PartScope = 'ALL' | 'POWERTRAIN' | 'TYPE' | 'TYPE_YEAR'
+export const PART_SCOPE_LABEL: Record<PartScope, string> = {
+  ALL: '공통',
+  POWERTRAIN: '동력원',
+  TYPE: '차종',
+  TYPE_YEAR: '차종+연식',
+}
+
+/** 부품을 쓸 수 있는 차량 조건. 비어 있으면 조건 없음 */
+export interface PartApplication {
+  scope: PartScope
+  powertrain: Powertrain | null
+  yearFrom: number | null
+  yearTo: number | null
+  vehicleTypeIds: number[]
+}
+
 export interface Part {
   id: number
   code: string
   name: string
   kindName: string
+  active: boolean
+  application: PartApplication
+}
+
+/** 품번. vendorId가 있으면 그 거래처 서류에서만 연결 */
+export interface PartNumber {
+  id: number
+  partId: number
+  partCode: string
+  partName: string
+  partNo: string
+  vendorId: number | null
+  vendorName: string | null
+}
+
+/** 표기 묶기 규칙(줄임말). 기존 기록 정리에서 표기를 묶을 때 순서대로 바꿈 */
+export interface Synonym {
+  id: number
+  sortOrder: number
+  fromText: string
+  /** 비어 있으면 그 글자를 지움 */
+  toText: string
+  note: string | null
 }
 
 export interface SettingItem {

@@ -15,7 +15,7 @@ import type {
   WeekRow,
 } from '@/api/dto'
 import { toYmd } from '@/lib/format'
-import type { ClosingResult, Direction, DocStatus } from '@/types/domain'
+import type { ClosingResult, Direction, DocStatus, PartApplication } from '@/types/domain'
 import {
   addDoc,
   aliases,
@@ -33,7 +33,10 @@ import {
   partById,
   partByCode,
   partFitsVehicle,
+  masterAuditLogs,
+  partApplications,
   partKinds,
+  partNumbers,
   parts,
   refreshDerived,
   SAMPLE_PHOTOS,
@@ -41,6 +44,7 @@ import {
   users,
   stockAdjustments,
   stockStatus,
+  synonyms,
   vatAmounts,
   vehicleTypes,
   vehicles,
@@ -423,6 +427,7 @@ function auditLabel(url: string): string {
     [/\/items$/, '줄 추가'],
     [/\/(header|direction|vehicle)$/, '문서 정보 수정'],
     [/\/reread$/, '재판독'],
+    [/\/reresolve$/, '코드 다시 정함'],
     [/\/approve$/, '승인'],
     [/\/reject$/, '반려'],
     [/\/unapprove$/, '승인 취소'],
@@ -448,6 +453,57 @@ function addAudit(doc: DocRecord, url: string, body: Record<string, unknown>, it
     user: user ? { id: user.id, name: user.name } : null,
   })
   auditLogs.set(doc.id, list)
+}
+
+/** 기준 정보 변경 이력 한 줄(백엔드 AuditService 흉내). 값이 같으면 남기지 않음 */
+function addMasterAudit(
+  log: Pick<AuditLogView, 'action' | 'actionLabel' | 'targetType' | 'targetId' | 'targetLabel' | 'field' | 'before' | 'after'>,
+) {
+  if (log.before === log.after) return
+  const user = users.find((u) => u.id === me())
+  masterAuditLogs.push({
+    id: 100_001 + masterAuditLogs.length,
+    at: new Date().toISOString(),
+    reason: null,
+    user: user ? { id: user.id, name: user.name } : null,
+    ...log,
+  })
+}
+
+const applicationOf = (partId: number): PartApplication =>
+  partApplications.find((a) => a.partId === partId)?.application ?? {
+    scope: 'ALL',
+    powertrain: null,
+    yearFrom: null,
+    yearTo: null,
+    vehicleTypeIds: [],
+  }
+
+function setApplication(partId: number, application: PartApplication) {
+  const found = partApplications.find((a) => a.partId === partId)
+  if (found) found.application = application
+  else partApplications.push({ partId, application })
+}
+
+/** 백엔드 describeApplication과 같은 모양 */
+const describeApplication = (a: PartApplication) =>
+  [
+    a.scope,
+    a.powertrain,
+    a.yearFrom == null && a.yearTo == null ? null : `${a.yearFrom ?? ''}~${a.yearTo ?? ''}`,
+    vehicleTypes.filter((t) => a.vehicleTypeIds.includes(t.id)).map((t) => t.code).join(','),
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+const partNumberView = (n: (typeof partNumbers)[number]) => {
+  const part = partById(n.partId)!
+  return {
+    ...n,
+    partCode: part.partCode,
+    partName: part.partName,
+    vendorName: vendors.find((v) => v.id === n.vendorId)?.name ?? null,
+  }
 }
 
 async function editDoc(
@@ -966,6 +1022,27 @@ export const handlers = [
     }),
   ),
 
+  http.post(`${API}/documents/:id/reresolve`, ({ params, request }) =>
+    editDoc(params, request, (doc) => {
+      if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_EDITABLE', '검토 대기 문서만 고칠 수 있습니다.')
+      if (doc.readStatus !== 'DONE') return fail(409, 'READ_NOT_DONE', '판독이 끝난 문서만 코드를 다시 정할 수 있습니다.')
+      // 사람이 고른 줄은 그대로 두고, 고정 코드가 있는 별칭만 다시 연결함(실제 서버는 전체 규칙을 다시 돌림)
+      for (const item of doc.items) {
+        if (item.mappingMethod === 'MANAGER_SELECTED' || item.mappingMethod === 'AI_APPROVED') continue
+        const alias = aliases.find((a) => a.active && a.alias === item.rawName && a.fixedCode)
+        const part = alias?.fixedCode ? partByCode(alias.fixedCode) : undefined
+        if (!part) continue
+        Object.assign(item, {
+          partKind: part.partKind,
+          partId: part.partId,
+          partCode: part.partCode,
+          partName: part.partName,
+          mappingMethod: 'REGISTERED_MATCH',
+        })
+      }
+    }),
+  ),
+
   http.post(`${API}/documents/:id/approve`, ({ params, request }) =>
     editDoc(params, request, (doc) => {
       if (doc.status !== 'REVIEW_PENDING') return fail(409, 'NOT_REVIEW_PENDING', '검토 대기 문서만 승인할 수 있습니다.')
@@ -1453,7 +1530,7 @@ export const handlers = [
   }),
 
   http.get(`${API}/master/vehicle-types`, () =>
-    HttpResponse.json(vehicleTypes.map((t) => ({ ...t, maker: null, segment: null, active: true }))),
+    HttpResponse.json(vehicleTypes),
   ),
   http.get(`${API}/master/vehicles`, () =>
     HttpResponse.json(
@@ -1579,10 +1656,103 @@ export const handlers = [
     const code = body.code.trim()
     if (vehicleTypes.some((t) => t.code === code || t.name === name))
       return fail(409, 'TYPE_EXISTS', '이미 있는 차종 코드 또는 이름입니다.')
-    const type = { id: Math.max(0, ...vehicleTypes.map((t) => t.id)) + 1, code, name, powertrain: body.powertrain }
+    const type = { id: Math.max(0, ...vehicleTypes.map((t) => t.id)) + 1, code, name, powertrain: body.powertrain, maker: body.maker, segment: null, active: true }
     vehicleTypes.push(type)
-    return HttpResponse.json({ ...type, maker: body.maker, segment: null, active: true })
+    return HttpResponse.json(type)
   }),
+
+  http.put(`${API}/master/vehicle-types/:id`, async ({ params, request }) => {
+    const found = vehicleTypes.find((t) => t.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '차종을 찾을 수 없습니다.')
+    const body = (await request.json()) as { name: string; maker: string | null; segment: string | null }
+    const name = body.name?.trim()
+    if (!name) return fail(400, 'TYPE_REQUIRED', '차종 이름을 입력하세요.')
+    if (vehicleTypes.some((t) => t !== found && t.name === name)) return fail(409, 'TYPE_EXISTS', '이미 있는 차종 이름입니다.')
+    Object.assign(found, { name, maker: body.maker, segment: body.segment })
+    vehicles.filter((v) => v.typeId === found.id).forEach((v) => (v.vehicleType = name))
+    return HttpResponse.json(found)
+  }),
+
+  /* ---------- 품번 · 표기 묶기 규칙 · 변경 이력 · 서버 상태 ---------- */
+
+  http.get(`${API}/master/part-numbers`, () => HttpResponse.json(partNumbers.map(partNumberView))),
+  http.post(`${API}/master/part-numbers`, async ({ request }) => {
+    const body = (await request.json()) as { partId: number; partNo: string; vendorId: number | null }
+    const partNo = body.partNo?.trim()
+    const part = partById(body.partId)
+    if (!part) return fail(404, 'NOT_FOUND', '표준코드를 찾을 수 없습니다.')
+    if (!partNo) return fail(400, 'PART_NO_REQUIRED', '품번을 입력하세요.')
+    const same = partNumbers.find((n) => n.partNo === partNo && n.vendorId === body.vendorId)
+    if (same) return fail(409, 'PART_NO_EXISTS', `이미 ${partById(same.partId)!.partCode}에 있는 품번입니다.`)
+    const added = { id: Math.max(0, ...partNumbers.map((n) => n.id)) + 1, partId: part.partId, partNo, vendorId: body.vendorId }
+    partNumbers.push(added)
+    return HttpResponse.json(partNumberView(added))
+  }),
+  http.put(`${API}/master/part-numbers/:id`, async ({ params, request }) => {
+    const found = partNumbers.find((n) => n.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '품번을 찾을 수 없습니다.')
+    const body = (await request.json()) as { partId: number; partNo: string; vendorId: number | null }
+    const partNo = body.partNo?.trim()
+    if (!partById(body.partId)) return fail(404, 'NOT_FOUND', '표준코드를 찾을 수 없습니다.')
+    if (!partNo) return fail(400, 'PART_NO_REQUIRED', '품번을 입력하세요.')
+    const same = partNumbers.find((n) => n !== found && n.partNo === partNo && n.vendorId === body.vendorId)
+    if (same) return fail(409, 'PART_NO_EXISTS', `이미 ${partById(same.partId)!.partCode}에 있는 품번입니다.`)
+    Object.assign(found, { partId: body.partId, partNo, vendorId: body.vendorId })
+    return HttpResponse.json(partNumberView(found))
+  }),
+  http.delete(`${API}/master/part-numbers/:id`, ({ params }) => {
+    const index = partNumbers.findIndex((n) => n.id === Number(params.id))
+    if (index < 0) return fail(404, 'NOT_FOUND', '품번을 찾을 수 없습니다.')
+    partNumbers.splice(index, 1)
+    return new HttpResponse(null, { status: 200 })
+  }),
+
+  http.get(`${API}/master/synonyms`, () => HttpResponse.json([...synonyms].sort((a, b) => a.sortOrder - b.sortOrder))),
+  http.post(`${API}/master/synonyms`, async ({ request }) => {
+    const body = (await request.json()) as { fromText: string; toText: string; sortOrder: number | null; note: string | null }
+    if (!body.fromText?.trim()) return fail(400, 'SYNONYM_REQUIRED', '줄임말을 입력하세요.')
+    const added = {
+      ...body,
+      id: Math.max(0, ...synonyms.map((s) => s.id)) + 1,
+      sortOrder: body.sortOrder ?? Math.max(0, ...synonyms.map((s) => s.sortOrder)) + 1,
+    }
+    synonyms.push(added)
+    return HttpResponse.json(added)
+  }),
+  http.put(`${API}/master/synonyms/:id`, async ({ params, request }) => {
+    const found = synonyms.find((s) => s.id === Number(params.id))
+    if (!found) return fail(404, 'NOT_FOUND', '줄임말을 찾을 수 없습니다.')
+    const body = (await request.json()) as { fromText: string; toText: string; sortOrder: number | null; note: string | null }
+    if (!body.fromText?.trim()) return fail(400, 'SYNONYM_REQUIRED', '줄임말을 입력하세요.')
+    Object.assign(found, { ...body, sortOrder: body.sortOrder ?? found.sortOrder })
+    return HttpResponse.json(found)
+  }),
+  http.delete(`${API}/master/synonyms/:id`, ({ params }) => {
+    const index = synonyms.findIndex((s) => s.id === Number(params.id))
+    if (index < 0) return fail(404, 'NOT_FOUND', '줄임말을 찾을 수 없습니다.')
+    synonyms.splice(index, 1)
+    return new HttpResponse(null, { status: 200 })
+  }),
+
+  http.get(`${API}/audit`, () =>
+    HttpResponse.json(
+      [...masterAuditLogs, ...[...auditLogs.values()].flat()].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id).slice(0, 200),
+    ),
+  ),
+
+  http.get(`${API}/system/health`, () =>
+    isServerAdmin()
+      ? HttpResponse.json({
+          database: true,
+          photoStorageWritable: true,
+          readMode: 'SIMULATION',
+          aiBaseUrlSet: false,
+          aiApiKeySet: false,
+          readingJobsWaiting: 0,
+          readingJobsFailed: 0,
+        })
+      : serverAdminRequired(),
+  ),
 
   http.post(`${API}/master/vehicles`, async ({ request }) => {
     await delay(300)
@@ -1632,7 +1802,9 @@ export const handlers = [
             ? vehicles.find((v) => v.id === id)
             : params.type === 'vendors'
               ? vendors.find((v) => v.id === id)
-              : undefined
+              : params.type === 'vehicle-types'
+                ? vehicleTypes.find((t) => t.id === id)
+                : undefined
     if (!target) return fail(404, 'NOT_FOUND', '항목을 찾을 수 없습니다.')
     target.active = active
     return HttpResponse.json({ id, active })
@@ -1656,7 +1828,7 @@ export const handlers = [
     await delay(300)
     const found = partById(Number(params.id))
     if (!found) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
-    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number }
+    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number } & Partial<PartApplication>
     // 안 보내면 기초재고는 그대로(백엔드와 같음)
     const opening = body.openingStock ?? found.opening
     if (opening !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0 || stockAdjustments.some((a) => a.partId === found.partId)))
@@ -1667,6 +1839,26 @@ export const handlers = [
     found.opening = opening
     found.onHand = found.opening + found.confirmedIn - found.confirmedOut + found.adjusted
     found.status = stockStatus(found.onHand, found.safetyStock)
+    if (body.scope) {
+      const next: PartApplication = {
+        scope: body.scope,
+        powertrain: body.powertrain ?? null,
+        yearFrom: body.yearFrom ?? null,
+        yearTo: body.yearTo ?? null,
+        vehicleTypeIds: body.vehicleTypeIds ?? [],
+      }
+      addMasterAudit({
+        action: 'PART_UPDATE',
+        actionLabel: '부품 정보 변경',
+        targetType: 'PART',
+        targetId: found.partId,
+        targetLabel: found.partCode,
+        field: 'application',
+        before: describeApplication(applicationOf(found.partId)),
+        after: describeApplication(next),
+      })
+      setApplication(found.partId, next)
+    }
     return HttpResponse.json({ id: found.partId })
   }),
 
@@ -1760,6 +1952,7 @@ export const handlers = [
         name: p.partName,
         kindId: kindId(p.partKind),
         kindName: p.partKind,
+        ...applicationOf(p.partId),
         active: p.active,
       })),
     ),
