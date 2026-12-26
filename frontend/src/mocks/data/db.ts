@@ -3,6 +3,7 @@
  * 부품·차량·거래처·설정은 프로토타입 시트(DB v2)를 옮겼고, 문서는 오늘을 기준으로 14일치를 만들어 냄.
  * 여기는 화면 도메인 모양으로 들고 있고, 응답할 때 mocks/dto.ts가 백엔드 응답 모양으로 바꿈. 모두 가상 데이터임.
  */
+import type { AuditLogView } from '@/api/dto'
 import doc01 from '../assets/doc01.jpg'
 import doc02 from '../assets/doc02.jpg'
 import doc03 from '../assets/doc03.jpg'
@@ -27,6 +28,8 @@ import type {
   StockStatus,
   User,
   Vehicle,
+  PartApplication,
+  Synonym,
   VehicleType,
 } from '@/types/domain'
 
@@ -90,11 +93,14 @@ export const vehicleTypes: VehicleType[] = ['일반A', '일반B', '일반C', '�
   code: name,
   name,
   powertrain: name.startsWith('전기') ? 'ELECTRIC' : 'DIESEL',
+  maker: null,
+  segment: null,
+  active: true,
 }))
 export function vehicleTypeId(name: string) {
   let type = vehicleTypes.find((t) => t.name === name)
   if (!type) {
-    type = { id: vehicleTypes.length + 1, code: name, name, powertrain: name.startsWith('전기') ? 'ELECTRIC' : 'DIESEL' }
+    type = { id: vehicleTypes.length + 1, code: name, name, powertrain: name.startsWith('전기') ? 'ELECTRIC' : 'DIESEL', maker: null, segment: null, active: true }
     vehicleTypes.push(type)
   }
   return type.id
@@ -290,6 +296,37 @@ export function partFitsVehicle(part: StockItem, vehicle: Vehicle) {
 }
 
 export const vehicleByPlate = (plate: string | null) => vehicles.find((v) => v.plateNo === plate)
+
+/** 추가·수정하며 정한 적용 조건. 없으면 공통(ALL)으로 봄 */
+export const partApplications: { partId: number; application: PartApplication }[] = []
+
+export const partNumbers: { id: number; partId: number; partNo: string; vendorId: number | null }[] = [
+  { id: 1, partId: parts[0].partId, partNo: '59130-8A700', vendorId: null },
+  { id: 2, partId: parts[1].partId, partNo: 'HL-2203', vendorId: 1 },
+]
+
+export const synonyms: Synonym[] = [
+  { id: 1, sortOrder: 1, fromText: '휠터', toText: '필터', note: '오타' },
+  { id: 2, sortOrder: 2, fromText: 'L/R', toText: '', note: '좌우 표기 지움' },
+]
+
+/** 기준 정보 변경 이력. 새 기록을 뒤에 붙임 */
+export const masterAuditLogs: AuditLogView[] = [
+  {
+    id: 100_001,
+    at: '2026-12-09T01:00:00Z',
+    action: 'USER_UPDATE',
+    actionLabel: '사용자·권한 변경',
+    targetType: 'USER',
+    targetId: 1,
+    targetLabel: '김태훈',
+    field: 'active',
+    before: 'false',
+    after: 'true',
+    reason: null,
+    user: null,
+  },
+]
 
 /* ---------- 별칭 ---------- */
 

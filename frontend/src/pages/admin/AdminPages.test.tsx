@@ -223,7 +223,12 @@ describe('설정', () => {
     const group = await screen.findByRole('button', { name: '설정' })
     await userEvent.click(group)
     const list = within(screen.getByRole('list', { name: '설정 목록' }))
-    expect(list.getAllByRole('link').map((a) => a.textContent)).toEqual(['계정 관리권한 없음', '운영 설정권한 없음'])
+    expect(list.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      '계정 관리권한 없음',
+      '운영 설정권한 없음',
+      '표기 묶기 규칙권한 없음',
+      '서버 상태권한 없음',
+    ])
     await userEvent.click(list.getByRole('link', { name: '운영 설정' }))
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
     expect(currentUrl()).toBe('/admin')

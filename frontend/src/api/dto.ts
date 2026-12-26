@@ -8,6 +8,7 @@ import type {
   Direction,
   DocStatus,
   MappingMethod,
+  PartScope,
   Powertrain,
   ReadStatus,
   Role,
@@ -601,6 +602,11 @@ export interface PartView {
   name: string
   kindId: number
   kindName: string
+  scope: PartScope
+  powertrain: Powertrain | null
+  yearFrom: number | null
+  yearTo: number | null
+  vehicleTypeIds: number[]
   active: boolean
 }
 
@@ -691,5 +697,18 @@ export interface AuditLogView {
   before: string | null
   after: string | null
   reason: string | null
+  /** 추가·삭제처럼 바꾸기 전·후가 없는 기록의 내용 */
+  detail?: Record<string, unknown> | null
   user: IdName | null
+}
+
+/** 서버 상태 점검. AI 주소·키는 값이 아니라 넣었는지만 옴. 판독 작업 수는 지금까지 남아 있는 전체 */
+export interface HealthView {
+  database: boolean
+  photoStorageWritable: boolean
+  readMode: 'AI' | 'SIMULATION'
+  aiBaseUrlSet: boolean
+  aiApiKeySet: boolean
+  readingJobsWaiting: number
+  readingJobsFailed: number
 }

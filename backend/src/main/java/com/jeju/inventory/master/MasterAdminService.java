@@ -445,20 +445,30 @@ public class MasterAdminService {
     @Transactional
     public MasterViews.PartNumberView addPartNumber(LoginUser me, Long partId, String partNo, Long vendorId) {
         Part part = part(partId);
-        if (Texts.isBlank(partNo)) {
-            throw ApiException.badRequest("PART_NO_REQUIRED", "품번을 입력하세요.");
-        }
+        checkPartNumber(null, partNo, vendorId);
         Vendor vendor = vendorId == null ? null : vendor(vendorId);
-        String key = Texts.normalize(partNo);
-        partNumberRepository.findAllByOrderByIdAsc().stream()
-                .filter(n -> Texts.normalize(n.getPartNo()).equals(key) && Objects.equals(vendorId,
-                        n.getVendor() == null ? null : n.getVendor().getId()))
-                .findFirst().ifPresent(n -> {
-                    throw ApiException.conflict("PART_NO_EXISTS", "이미 " + n.getPart().getCode() + "에 있는 품번입니다.");
-                });
         PartNumber n = partNumberRepository.save(new PartNumber(part, partNo.trim(), vendor));
         audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, partId).label(part.getCode())
                 .field("partNo", null, describe(n)).by(me.id()).save();
+        return MasterViews.PartNumberView.of(n);
+    }
+
+    /** 연결할 부품을 바꾸면 두 부품의 이력에 각각 남긴다: 옛 부품에서는 빠지고, 새 부품에는 붙은 것으로. */
+    @Transactional
+    public MasterViews.PartNumberView updatePartNumber(LoginUser me, Long id, Long partId, String partNo,
+                                                       Long vendorId) {
+        PartNumber n = partNumberRepository.findById(id).orElseThrow(() -> ApiException.notFound("품번"));
+        Part part = part(partId);
+        checkPartNumber(id, partNo, vendorId);
+        Part oldPart = n.getPart();
+        String before = describe(n);
+        n.change(part, partNo.trim(), vendorId == null ? null : vendor(vendorId));
+        if (oldPart.getId().equals(part.getId())) {
+            partNumberChanged(me, part, before, describe(n));
+        } else {
+            partNumberChanged(me, oldPart, before, null);
+            partNumberChanged(me, part, null, describe(n));
+        }
         return MasterViews.PartNumberView.of(n);
     }
 
@@ -468,6 +478,25 @@ public class MasterAdminService {
         audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, n.getPart().getId()).label(n.getPart().getCode())
                 .field("partNo", describe(n), null).by(me.id()).save();
         partNumberRepository.delete(n);
+    }
+
+    /** 같은 거래처(없음 포함)에 같은 품번은 하나뿐이다. 수정할 때는 자기 자신을 빼고 본다. */
+    private void checkPartNumber(Long selfId, String partNo, Long vendorId) {
+        if (Texts.isBlank(partNo)) {
+            throw ApiException.badRequest("PART_NO_REQUIRED", "품번을 입력하세요.");
+        }
+        String key = Texts.normalize(partNo);
+        partNumberRepository.findAllByOrderByIdAsc().stream()
+                .filter(n -> !n.getId().equals(selfId) && Texts.normalize(n.getPartNo()).equals(key)
+                        && Objects.equals(vendorId, n.getVendor() == null ? null : n.getVendor().getId()))
+                .findFirst().ifPresent(n -> {
+                    throw ApiException.conflict("PART_NO_EXISTS", "이미 " + n.getPart().getCode() + "에 있는 품번입니다.");
+                });
+    }
+
+    private void partNumberChanged(LoginUser me, Part part, String before, String after) {
+        audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, part.getId()).label(part.getCode())
+                .field("partNo", before, after).by(me.id()).saveIfChanged();
     }
 
     private static String describe(PartNumber n) {
