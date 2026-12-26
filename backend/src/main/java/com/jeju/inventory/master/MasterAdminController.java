@@ -188,6 +188,12 @@ public class MasterAdminController {
         return service.addPartNumber(me, body.partId(), body.partNo(), body.vendorId());
     }
 
+    @PutMapping("/part-numbers/{id}")
+    public MasterViews.PartNumberView updatePartNumber(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
+                                                       @RequestBody PartNumberRequest body) {
+        return service.updatePartNumber(me, id, body.partId(), body.partNo(), body.vendorId());
+    }
+
     @DeleteMapping("/part-numbers/{id}")
     public void removePartNumber(@AuthenticationPrincipal LoginUser me, @PathVariable Long id) {
         service.removePartNumber(me, id);
