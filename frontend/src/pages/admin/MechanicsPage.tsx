@@ -5,13 +5,13 @@ import { useMechanicClosingsQuery, useMechanicDocumentsQuery, useUsersQuery } fr
 import { ClosingGrid } from '@/components/domain/ClosingGrid'
 import { DirectionFilter } from '@/components/domain/DirectionFilter'
 import { PeriodToolbar } from '@/components/domain/PeriodToolbar'
+import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { DirectionLabel, DocStatusBadge } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
-import { Card, CardBody, CardHeader, PageHeader } from '@/components/ui/Card'
+import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
-import { Tabs } from '@/components/ui/Tabs'
 import { closingState } from '@/lib/closing'
 import { formatDateTime, formatNumber, formatWon, toYmd } from '@/lib/format'
 import { monthsAgo } from '@/lib/period'
@@ -38,7 +38,7 @@ const Rate = styled.div<{ $value: number }>`
     width: 64px;
     height: 6px;
     border-radius: 3px;
-    background: ${({ theme }) => theme.colors.border};
+    background: ${({ theme }) => theme.colors.pointSoft};
     overflow: hidden;
 
     /* 좁은 화면은 막대 없이 숫자만 */
@@ -52,7 +52,7 @@ const Rate = styled.div<{ $value: number }>`
     position: absolute;
     inset: 0 auto 0 0;
     width: ${({ $value }) => $value}%;
-    background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.solid : theme.status.success.solid)};
+    background: ${({ theme, $value }) => ($value < 100 ? theme.colors.point : theme.colors.closingFull)};
   }
 `
 
@@ -129,31 +129,19 @@ export function MechanicsPage() {
 
   return (
     <>
-      <PageHeader title="정비원별 현황" />
+      <MenuPageHeader />
 
-      <Tabs
-        label="정비원별 현황 보기"
-        value={tab}
-        onChange={(v) => update({ tab: v === 'closing' ? null : v })}
-        items={[
-          { value: 'closing', label: '마감 현황' },
-          { value: 'documents', label: '정비원별 기록' },
-        ]}
-      />
-
-      <div style={{ marginTop: 16 }}>
-        {tab === 'closing' ? (
-          <ClosingTab />
-        ) : (
-          <DocumentsTab
-            mechanicId={Number(params.get('mechanic')) || null}
-            direction={(['IN', 'OUT'].includes(params.get('direction') ?? '') ? params.get('direction') : 'ALL') as Direction | 'ALL'}
-            period={period}
-            today={today}
-            onChange={update}
-          />
-        )}
-      </div>
+      {tab === 'closing' ? (
+        <ClosingTab />
+      ) : (
+        <DocumentsTab
+          mechanicId={Number(params.get('mechanic')) || null}
+          direction={(['IN', 'OUT'].includes(params.get('direction') ?? '') ? params.get('direction') : 'ALL') as Direction | 'ALL'}
+          period={period}
+          today={today}
+          onChange={update}
+        />
+      )}
     </>
   )
 }

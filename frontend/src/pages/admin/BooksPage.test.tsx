@@ -1,4 +1,5 @@
 import { ADMIN, button, click, currentUrl, openPage } from '@/test/app'
+import * as db from '@/mocks/data/db'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +29,17 @@ it('일자별 정비일지는 고른 날의 차량을 보여 준다', async () =
   expect(await screen.findByText('2026년 12월 9일 수요일')).toBeInTheDocument()
 })
 
+it('정비일지의 재고 없음을 누르면 그 부품의 입출고 내역이 열린다', async () => {
+  // 재고를 음수로 낮춰 재고 없이 나간 출고가 생기게 함
+  for (const p of db.parts) p.onHand = -100
+  await openPage('/admin/books?tab=daily&day=all', ADMIN)
+  const [link] = await screen.findAllByRole('link', { name: /재고 없음/ })
+  await userEvent.click(link)
+  await waitFor(() => expect(currentUrl()).toMatch(/^\/admin\/stock\/\d+\?from=2026-12-01$/))
+  await screen.findByText('기간별 내역')
+  expect(within(screen.getByRole('main')).getByRole('link', { name: '일자별 정비일지' })).toHaveAttribute('href', '/admin/books?tab=daily&day=all')
+})
+
 it('차량별 정비일지는 차량을 골라야 인쇄할 수 있다', async () => {
   await openPage('/admin/books?tab=vehicle', ADMIN)
   await screen.findByText(/목록에서 차량을 고르면/)
@@ -37,12 +49,21 @@ it('차량별 정비일지는 차량을 골라야 인쇄할 수 있다', async (
   expect(new URLSearchParams(currentUrl().split('?')[1]).get('vehicle')).toBe('제주70자1234')
 })
 
-it('증빙 문서는 구분으로 나눠 본다', async () => {
+it('증빙 문서는 문서 검토처럼 구분·검색으로 거르고, 줄을 누르면 문서가 열린다', async () => {
   await openPage('/admin/books?tab=documents', ADMIN)
-  await click(/^입고 ?19$/)
+  await click('입고')
   const table = await screen.findByRole('table', { name: /증빙 문서/ })
   await waitFor(() => expect(within(table).queryByText('출고')).not.toBeInTheDocument())
-  expect(within(table).getAllByRole('link')).toHaveLength(19)
+  // 머리줄 + 19건 + 합계
+  expect(within(table).getAllByRole('row')).toHaveLength(21)
+  expect(screen.getByLabelText('문서 건수')).toHaveTextContent('입고 19건')
+
+  await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 검색' }), '없는문서')
+  expect(await screen.findByText('해당하는 문서가 없습니다.')).toBeInTheDocument()
+  await userEvent.clear(screen.getByRole('searchbox', { name: '증빙 문서 검색' }))
+
+  await userEvent.click(within(await screen.findByRole('table', { name: /증빙 문서/ })).getAllByRole('row')[1])
+  await waitFor(() => expect(currentUrl()).toMatch(/^\/admin\/review\/\d+$/))
 })
 
 describe('내려받기', () => {
@@ -117,7 +138,7 @@ describe('내려받기', () => {
 
   it('증빙 문서는 고른 구분만 받는다', async () => {
     await openPage('/admin/books?tab=documents', ADMIN)
-    await click(/^입고 ?19$/)
+    await click('입고')
     await click('내보내기')
     expect(file!.name).toBe('증빙문서_입고_2026-12-01_2026-12-31.csv')
     const csv = await lines()
@@ -174,13 +195,37 @@ describe('인쇄', () => {
 
   it('증빙 문서는 찾은 문서만 나오고, 없으면 인쇄할 수 없다', async () => {
     await openPage('/admin/books?tab=documents', ADMIN)
-    await click(/^입고 ?19$/)
+    await click('입고')
     const { text } = await print()
     expect(text).toContain('승인 문서 19건 · 입고')
     expect(text).toContain('찾은 결과 합계')
-    await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 찾기' }), '없는문서')
+    await userEvent.type(screen.getByRole('searchbox', { name: '증빙 문서 검색' }), '없는문서')
     expect(await button('인쇄')).toBeDisabled()
   })
+})
+
+it('고른 기간은 장부의 다른 하위 메뉴와 위쪽 탭으로 옮겨도 그대로다', async () => {
+  const menu = async (name: string) =>
+    userEvent.click(within(await screen.findByRole('list', { name: '장부 목록' })).getByRole('link', { name }))
+  await openPage('/admin/books?tab=ledger', ADMIN)
+  await click('이전 달')
+  expect(currentUrl()).toBe('/admin/books?tab=ledger&month=2026-11')
+
+  // 아직 열지 않은 화면
+  await menu('증빙 문서')
+  expect(currentUrl()).toBe('/admin/books?tab=documents&month=2026-11')
+
+  // 직접 지정한 기간을 이미 열어 둔 화면으로
+  await click('기간 직접 지정')
+  await menu('입출고 대장')
+  expect(currentUrl()).toBe('/admin/books?tab=ledger&month=2026-11&from=2026-11-01&to=2026-11-30')
+
+  // 이번 달로 되돌리면 위쪽 탭의 화면도 이번 달
+  await click('월 단위로 보기')
+  await click('이번 달')
+  const opened = within(screen.getByRole('navigation', { name: '열린 화면' }))
+  await userEvent.click(opened.getByRole('link', { name: '증빙 문서' }))
+  expect(currentUrl()).toBe('/admin/books?tab=documents')
 })
 
 it('옛 결산 주소는 장부로 넘기고 탭 값을 지킨다', async () => {

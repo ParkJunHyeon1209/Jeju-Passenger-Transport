@@ -1,10 +1,10 @@
 import styled from '@emotion/styled'
 import { formatNumber } from '@/lib/format'
 
-/** 입고 +n / 출고 −n. 0이면 흐리게. 출고 노랑은 글자로 읽기 어려워 진한 출고색(outStrong)을 씀 */
+/** 입고 +n / 출고 −n. 0이면 흐리게. 출고 노랑은 글자로 읽기 어려워 어두운 주황(outText)을 씀 */
 const MoveQty = styled.span<{ $in: boolean; $zero: boolean }>`
   font-weight: ${({ $zero }) => ($zero ? 400 : 700)};
-  color: ${({ theme, $in, $zero }) => ($zero ? theme.colors.textMuted : $in ? theme.chart.in : theme.chart.outStrong)};
+  color: ${({ theme, $in, $zero }) => ($zero ? theme.colors.textMuted : $in ? theme.chart.in : theme.chart.outText)};
 `
 
 export function Move({ value, isIn }: { value: number; isIn: boolean }) {

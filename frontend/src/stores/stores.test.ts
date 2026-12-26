@@ -24,9 +24,9 @@ describe('열린 탭', () => {
   it('탭을 닫으면 저장 안 한 표시도 지운다', () => {
     tabs().open(tab('a'))
     tabs().setDirty('a', true)
-    tabs().close('a')
+    tabs().close(['a'])
     expect(tabs().tabs).toEqual([])
-    expect(tabs().dirty.a).toBe(false)
+    expect(tabs().dirty.a).toBeUndefined()
   })
 })
 

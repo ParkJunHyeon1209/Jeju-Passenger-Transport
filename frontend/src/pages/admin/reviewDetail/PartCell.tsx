@@ -1,0 +1,196 @@
+import styled from "@emotion/styled";
+import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
+import { ItemName } from "@/components/ui/ItemName";
+import { MAPPING_METHOD_LABEL, type DocumentItem } from "@/types/domain";
+import { type Draft, type Fits, isDirty, type PartOpt } from "./drafts";
+
+const PartLabel = styled.span`
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  padding: 4px 0;
+
+  .fit {
+    font-weight: 700;
+    margin-right: 4px;
+  }
+  .fit.ok {
+    color: ${({ theme }) => theme.status.success.fg};
+  }
+  .fit.no {
+    color: ${({ theme }) => theme.status.danger.fg};
+  }
+
+  small {
+    ${({ theme }) => theme.typography.caption}
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+`;
+
+interface PartCellProps {
+  item: DocumentItem;
+  draft: Draft | undefined;
+  kinds: { id: number; name: string }[];
+  parts: PartOpt[];
+  fits: Fits;
+  disabled: boolean;
+  onPick: (partId: number) => void;
+  onKind: (partKindId: number) => void;
+  onRecommend: (kindName: string) => void;
+}
+
+/**
+ * 연결된 부품 칸. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
+ * 모두 저장 전 값으로만 바뀌고 [저장]을 눌러야 반영됨. 부품종류를 바꾸면
+ * 그 종류의 표준코드를 기준 정보에서 후보로 보여 줌.
+ */
+export function PartCell({
+  item,
+  draft,
+  kinds,
+  parts,
+  fits,
+  disabled,
+  onPick,
+  onKind,
+  onRecommend,
+}: PartCellProps) {
+  const mark = (fit: boolean | null) => (fit === null ? "" : fit ? "✓ " : "✗ ");
+  const kind = draft?.kind;
+  // 부품종류를 바꿨으면 원래 코드·후보는 버리고 그 종류의 코드를 후보로
+  const partId = kind ? draft?.partId : (draft?.partId ?? item.partId);
+  const kindName = kind ? kind.name : item.partKind;
+  const candidates = kind
+    ? parts
+        .filter((p) => p.kindName === kind.name)
+        .map((p) => ({
+          partId: p.id,
+          code: p.code,
+          name: p.name,
+          fitsVehicle: fits(p.id, null),
+        }))
+    : item.candidates.map((c) => ({
+        ...c,
+        fitsVehicle: fits(c.partId, c.fitsVehicle),
+      }));
+  const current =
+    candidates.find((c) => c.partId === partId) ??
+    parts.find((p) => p.id === partId);
+
+  const options: DropdownOption<string>[] = [
+    ...candidates.map((c) => ({
+      value: `p:${c.partId}`,
+      text: c.name,
+      label: (
+        <>
+          {mark(c.fitsVehicle)}
+          <ItemName name={c.name} /> <code>{c.code}</code>
+        </>
+      ),
+    })),
+    // 후보 밖에서 고른 코드(품번 일치·직접 찾기)
+    ...(current && !candidates.some((c) => c.partId === partId)
+      ? [
+          {
+            value: `p:${partId}`,
+            text: current.name,
+            label: (
+              <>
+                {partId != null && mark(fits(partId, null))}
+                <ItemName name={current.name} /> <code>{current.code}</code>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...item.recommendations
+      .filter((name) => name !== kindName)
+      .map((name) => ({
+        value: `r:${name}`,
+        text: name,
+        label: `AI 추천 ${item.recommendations.indexOf(name) + 1}순위 · ${name}`,
+      })),
+    ...kinds
+      .filter((k) => k.name !== kindName)
+      .map((k) => ({
+        value: `k:${k.id}`,
+        text: k.name,
+        label: `부품종류 바꾸기 · ${k.name}`,
+      })),
+  ];
+
+  const recs = item.recommendations;
+  const currentFit =
+    partId == null
+      ? null
+      : (candidates.find((c) => c.partId === partId)?.fitsVehicle ??
+        fits(partId, null));
+  const label = current ? (
+    <PartLabel>
+      <span>
+        {currentFit !== null && (
+          <span
+            className={`fit ${currentFit ? "ok" : "no"}`}
+            title={
+              currentFit ? "이 차량에 맞는 부품" : "이 차량에 맞지 않는 부품"
+            }
+          >
+            {currentFit ? "✓" : "✗"}
+          </span>
+        )}
+        <ItemName name={current.name} />
+      </span>
+      <small>
+        {current.code}
+        {draft?.partId !== undefined && draft.partId !== item.partId
+          ? " · 저장 전"
+          : ` · ${MAPPING_METHOD_LABEL[item.mappingMethod]}`}
+      </small>
+    </PartLabel>
+  ) : kind ? (
+    <PartLabel>
+      {candidates.length > 0
+        ? `부품 선택 (후보 ${candidates.length}개)`
+        : `${kind.name} 코드 선택`}
+      <small>
+        {kind.recommended ? "AI 추천 승인" : "부품종류 바꿈"} · {kind.name} ·
+        저장 전
+      </small>
+    </PartLabel>
+  ) : item.mappingMethod === "AI_RECOMMENDED" && recs.length > 0 ? (
+    <PartLabel>
+      추천 확인 (AI {recs.length}개)
+      <small>1순위 {recs[0]}</small>
+    </PartLabel>
+  ) : item.candidates.length > 0 ? (
+    <PartLabel>
+      부품 선택 (후보 {item.candidates.length}개)
+      <small>{item.partKind}</small>
+    </PartLabel>
+  ) : (
+    <PartLabel>
+      {item.partKind
+        ? `${item.partKind} 코드 선택`
+        : "부품 선택 또는 부품 아님"}
+      <small>{MAPPING_METHOD_LABEL[item.mappingMethod]}</small>
+    </PartLabel>
+  );
+
+  return (
+    <Dropdown
+      block
+      value={partId != null ? `p:${partId}` : ""}
+      options={options}
+      renderValue={label}
+      invalid={Boolean(item.issue) && !isDirty(item, draft)}
+      disabled={disabled}
+      aria-label={`${item.lineNo}번 줄 연결된 부품`}
+      onChange={(v) => {
+        const [type, rest] = [v.slice(0, 1), v.slice(2)];
+        if (type === "p") onPick(Number(rest));
+        else if (type === "k") onKind(Number(rest));
+        else onRecommend(rest);
+      }}
+    />
+  );
+}

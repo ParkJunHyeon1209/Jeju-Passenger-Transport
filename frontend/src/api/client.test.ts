@@ -51,6 +51,15 @@ describe('요청 만들기', () => {
     expect(lastCall().init.body).toBe(form)
     expect(lastCall().headers.has('Content-Type')).toBe(false)
   })
+
+  it('사진은 이름과 내용이 그대로 실린다', async () => {
+    const form = new FormData()
+    form.append('photo', new File(['사진 내용'], 'paper.jpg', { type: 'image/jpeg' }))
+    const sent = await new Request('http://localhost/photos', { method: 'POST', body: form }).formData()
+    const photo = sent.get('photo') as File
+    expect(photo.name).toBe('paper.jpg')
+    expect(await photo.text()).toBe('사진 내용')
+  })
 })
 
 describe('응답 처리', () => {

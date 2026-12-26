@@ -13,12 +13,13 @@ import { Move } from './Move'
 import { MovementRows } from './MovementRows'
 import { StockAdjustDialog } from './StockAdjustDialog'
 
-const Neg = styled.span`
-  color: ${({ theme }) => theme.status.danger.fg};
+/** 음수 현재고. 재고 현황에서는 '재고 없음'·'확인 필요'와 같은 선명한 빨강, 대시보드는 대시보드 상태 색 */
+const Neg = styled.span<{ $vivid: boolean }>`
+  color: ${({ theme, $vivid }) => ($vivid ? theme.count.alert.bg : theme.status.danger.fg)};
   font-weight: 700;
 `
 
-/** 입고·출고 열 머리. 차트와 같은 색 점 + 글자(DESIGN 입고·출고 표시) */
+/** 입고·출고 열 머리. 입고·출고 표시와 같은 색 점 + 글자(DESIGN 입고·출고 표시) */
 const MoveHead = styled.span<{ $in: boolean }>`
   display: inline-flex;
   align-items: center;
@@ -30,11 +31,11 @@ const MoveHead = styled.span<{ $in: boolean }>`
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    background: ${({ theme, $in }) => ($in ? theme.chart.in : theme.chart.out)};
+    background: ${({ theme, $in }) => ($in ? theme.chart.inDot : theme.chart.outDot)};
   }
 `
 
-/** 현재고 숫자 옆 수정 버튼(서버 관리자만) */
+/** 현재고 숫자 옆 수정 버튼(서버 관리자만). 차지하는 폭을 바꾸면 MovementRows의 Balance도 맞춤 */
 const AdjustButton = styled.button`
   display: inline-flex;
   align-items: center;
@@ -306,7 +307,7 @@ export function StockTable({
                         </>
                       )}
                       <td className="num">
-                        {s.onHand < 0 ? <Neg>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
+                        {s.onHand < 0 ? <Neg $vivid={detailed}>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
                         {canAdjust && (
                           <AdjustButton
                             type="button"
@@ -347,7 +348,7 @@ export function StockTable({
                       >
                         {cells}
                       </OpenRow>
-                      {isOpen && <MovementRows partId={s.partId} trailing={trailing} />}
+                      {isOpen && <MovementRows partId={s.partId} trailing={trailing} adjustable={canAdjust} />}
                     </Fragment>
                   )
                 })}

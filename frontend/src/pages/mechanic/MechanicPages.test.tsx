@@ -1,5 +1,5 @@
 import { click, currentUrl, MECHANIC, openPage, seedDoc, server } from '@/test/app'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +8,7 @@ describe('홈', () => {
   it('다시 찍어야 할 문서와 이유를 보여 주고, 누르면 그 문서로 간다', async () => {
     await openPage('/mechanic', MECHANIC)
     await userEvent.click(await screen.findByRole('link', { name: /D261210-007.*사진이 흐려/ }))
-    expect(currentUrl()).toBe(`/mechanic/documents/${seedDoc('D261210-007').id}`)
+    await waitFor(() => expect(currentUrl()).toBe(`/mechanic/documents/${seedDoc('D261210-007').id}`))
   })
 
   it('정비원은 관리팀 화면에 들어갈 수 없다', async () => {

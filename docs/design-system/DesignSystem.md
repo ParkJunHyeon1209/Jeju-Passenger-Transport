@@ -45,9 +45,15 @@
 | 남색 `colors.primary` | `#14274E` | 관리팀 왼쪽 메뉴 바탕, 정비원 상단 띠, 주요 버튼, 선택된 탭·메뉴, 체크박스, 포커스 링(2px, 흰 바탕 14.7 : 1) |
 | 진한 남색 `colors.primaryDark` | `#0C1A36` | 주요 버튼에 마우스를 올렸을 때 |
 | 옅은 남색 `colors.primarySoft` | `#E7EBF3` | 선택된 줄 바탕, 열린 드롭다운 표시. 포커스 링으로는 쓰지 않습니다 |
-| 노랑 `colors.accent` | `#E3C25E` | 관리팀 선택된 메뉴 글자(남색 위 6.3 : 1), 막대. 흰 바탕 위 글자로 쓰지 않습니다(1.7 : 1) |
+| 노랑 `colors.accent` | `#E3C25E` | 막대. 흰 바탕 위 글자로 쓰지 않습니다(1.7 : 1) |
 | 메뉴 글자 `colors.sidebarText` | `#F2F0EA` | 남색 위 글자·아이콘(관리팀 왼쪽 메뉴, 정비원 상단 띠). 12.9 : 1 |
-| 선택 메뉴 바탕 `colors.navActiveBg` | `#313D50` | 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕 |
+| 메뉴 보통 글자 `colors.navText` | `#B3BDD3` | 관리팀 왼쪽 메뉴에서 선택되지 않은 메뉴. 남색 위 7.8 : 1 |
+| 선택 메뉴 바탕 `colors.navActiveBg` | `#1B326D` | 관리팀 왼쪽 메뉴에서 선택된 메뉴 바탕. 흰 글자 12.2 : 1 |
+| 파랑 포인트 `colors.point` | `#265BFF` | 대시보드 큰 숫자, 차량별 막대, 마감률 막대, 카드 머리 이동 링크. 흰 바탕 5.2 : 1 |
+| 옅은 파랑 `colors.pointSoft` · `pointBorder` · `pointMuted` | `#E8EEFF` · `#D3DEFB` · `#4E5F93` | 대시보드 오늘 처리할 일 상자의 바탕 · 선 · 보조 글자(5.4 : 1). `pointSoft`는 마감률 막대 빈 칸에도 씁니다(채운 칸과 4.5 : 1) |
+| 마감률 100% `colors.closingFull` | `#16A34A` | 마감률 막대가 100%일 때. 100% 미만은 `colors.point`. 흰 바탕 3.3 : 1이라 막대에만 씁니다 |
+
+대시보드 본문은 글자 · 선 · 상태 색이 아래 표와 다릅니다. [2026-12-24 대시보드 색 변경](#2026-12-24-대시보드-색-변경-시안)을 봅니다.
 
 ### 글자 색
 
@@ -80,7 +86,7 @@
 | 회색 종이 `colors.surface` | `#E8E8E6` | PC에서 정비원 화면 바깥 바탕, 탭 묶음 바탕, 표 머리, 대시보드 오늘 할 일 건수 칸 |
 | 옅은 회색 `colors.surfaceSoft` | `#EFEEEB` | 정비원 홈 숫자 상자 바탕 |
 | 책상 `colors.canvas` | `#F7F7F6` | 관리팀 본문 바탕, 정비원 화면 바탕 |
-| 줄 `colors.border` | `#CFCBC2` | 카드 테두리, 표 줄, 목록 구분선, 마감률 막대 빈 칸 |
+| 줄 `colors.border` | `#CFCBC2` | 카드 테두리, 표 줄, 목록 구분선 |
 | 진한 줄 `colors.borderStrong` | `#8F8A80` | 입력칸 · 보조 버튼 테두리처럼 **경계가 기능인 선**. 3.4 : 1 |
 
 `border`는 장식선입니다. 입력칸 · 선택 칩처럼 어디까지 누르는지 보여야 하는 곳은 `borderStrong`을 씁니다.
@@ -98,7 +104,7 @@
 | 중립 `neutral` | `#55524C` | `#DEDBD4` | `#CFCBC2` | `#55524C` | 취소, 대기 |
 
 - `fg`는 `bg` 위에서 4.5 : 1 이상입니다. 흰 바탕에 바로 글자로 써도 됩니다.
-- `solid`는 마감률 막대 · 진한 뱃지 바탕처럼 **면으로 칠하는 곳**에 씁니다. 흰 바탕과 막대 빈 칸(`border`) 모두와 3 : 1 이상입니다(성공 막대는 빈 칸과 3.2 : 1).
+- `solid`는 진한 뱃지 바탕처럼 **면으로 칠하는 곳**에 씁니다. 흰 바탕과 3 : 1 이상입니다.
 - 상태색을 장식으로 쓰지 않습니다. 빨강은 "문제가 있다"는 뜻일 때만 씁니다.
 - **다시 찍기는 경고(주황)입니다.** 오류가 아니라 정비원이 할 일이기 때문입니다. 빨강은 음수 재고 · 막음 · 오류와 등록 취소 같은 되돌리기 어려운 버튼에만 씁니다.
 
@@ -106,15 +112,18 @@
 
 | 이름 | 값 | 쓰는 곳 |
 | --- | --- | --- |
-| 입고 `chart.in` | `#2E59B1` | 차트 막대, 입고 표시 점·수량 글자, 정비원 홈 입고 버튼 바탕(흰 글자 6.6 : 1) |
-| 출고 `chart.out` | `#E3C25E` | 차트 막대, 출고 표시 점. 흰 바탕 1.7 : 1이라 **글자로 쓰지 않습니다** |
-| 진한 출고 `chart.outStrong` | `#86672E` | 출고 수량 글자, 근무조 마감 화면 카드. 흰 글자 5.3 : 1 |
+| 입고 `chart.in` | `#2E59B1` | 차트 막대, 입고 수량 글자, 정비원 홈 입고 버튼 바탕(흰 글자 6.6 : 1) |
+| 입고 점 `chart.inDot` | `#3B6BFF` | 입고 표시 점(표·필터·열 머리). 흰 바탕 4.4 : 1, 표 머리 회색 위 3.6 : 1이라 작은 글자로는 쓰지 않습니다 |
+| 출고 `chart.out` | `#E3C25E` | 차트 막대, 정비원 홈 출고 버튼 바탕. 흰 바탕 1.7 : 1이라 **글자로 쓰지 않습니다** |
+| 출고 점 `chart.outDot` | `#F59E0B` | 출고 표시 점(표·필터·열 머리). 흰 바탕 2.15 : 1로 3 : 1에 못 미치지만, 늘 '출고' 글자와 함께 써서 예외로 둡니다 |
+| 출고 글자 `chart.outText` | `#A06000` | 출고 수량 글자(재고 현황). 흰 바탕 5.0 : 1 |
+| 진한 출고 `chart.outStrong` | `#86672E` | 근무조 마감 화면 카드. 흰 글자 5.3 : 1 |
 | 진한 출고 올림 `chart.outStrongHover` | `#6F5525` | 출고 면에 마우스를 올렸을 때. 흰 글자 7.0 : 1 |
 | 옅은 출고 `chart.outSoft` | `#F8F1DD` | 마감 카드 마우스 올림 바탕. 진한 출고 글자 4.7 : 1 |
 | 차트 격자 `chart.grid` | `#DEDBD4` | 차트 격자선 |
 | 차트 축 `chart.axis` | `#55524C` | 차트 축 글자 |
 
-입고·출고 색은 **항목을 따라갑니다.** 모든 화면과 차트에서 입고는 파랑, 출고는 노랑입니다. 출고 노랑은 흰 바탕에서 옅어 막대·점에만 쓰고, 글자와 흰 글자를 올리는 면은 진한 출고(`outStrong`)를 씁니다. 차트에는 범례를, 표시 점에는 글자(입고 · 출고)를 꼭 함께 둡니다. 출고에 빨강 계열은 쓰지 않습니다.
+입고·출고 색은 **항목을 따라갑니다.** 모든 화면과 차트에서 입고는 파랑, 출고는 노랑(표시 점은 더 선명한 주황)입니다. 출고 노랑은 흰 바탕에서 옅어 막대·면에만 쓰고, 수량 글자는 `outText`, 흰 글자를 올리는 면은 진한 출고(`outStrong`)를 씁니다. 차트에는 범례를, 표시 점에는 글자(입고 · 출고)를 꼭 함께 둡니다. 출고에 빨강 계열은 쓰지 않습니다.
 
 ### 색 쓰는 규칙
 
@@ -153,7 +162,8 @@
 | `colors.surfaceSoft` | `#EFEEEB` |
 | `colors.canvas` | `#F7F7F6` |
 | `colors.sidebarText` | `#F2F0EA` |
-| `colors.navActiveBg` | `#313D50` |
+| `colors.navText` / `colors.navActiveBg` | `#B3BDD3` / `#1B326D` |
+| `colors.point` / `pointSoft` / `pointBorder` / `pointMuted` | `#265BFF` / `#E8EEFF` / `#D3DEFB` / `#4E5F93` |
 | `colors.danger` | `#A4493D` |
 | `colors.warning` | `#86672E` |
 | `status.success` | fg `#2F6B3F` · bg `#E4EFE6` · border `#B9D5BD` · solid `#3D7A4C` |
@@ -162,6 +172,7 @@
 | `status.info` | fg `#2E59B1` · bg `#E7EDF8` · border `#B5C6E8` · solid `#2E59B1` |
 | `status.neutral` | fg `#55524C` · bg `#DEDBD4` · border `#CFCBC2` · solid `#55524C` |
 | `chart.in` / `chart.out` / `chart.outStrong` | `#2E59B1` / `#E3C25E` / `#86672E` |
+| `chart.inDot` / `chart.outDot` / `chart.outText` | `#3B6BFF` / `#F59E0B` / `#A06000` |
 | `chart.outStrongHover` / `chart.outSoft` | `#6F5525` / `#F8F1DD` |
 | `chart.grid` / `chart.axis` | `#DEDBD4` / `#55524C` |
 
@@ -302,7 +313,7 @@ const Title = styled.h2`
 파일 경로는 `frontend/src/` 기준입니다.
 
 <details>
-<summary><b>기초</b> 11개 · 여러 화면에서 쓰는 가장 작은 조각</summary>
+<summary><b>기초</b> 12개 · 여러 화면에서 쓰는 가장 작은 조각</summary>
 
 | 부품 | 하는 일 | 파일 |
 | --- | --- | --- |
@@ -314,8 +325,10 @@ const Title = styled.h2`
 | **확인 개수** `IssueCountBadge` | 확인 필요 개수, 0이면 "승인 가능" | `components/ui/Badge.tsx` |
 | **입고 · 출고 표시** `DirectionLabel` | 색 점 + 글자 | `components/ui/Badge.tsx` |
 | **입력칸** `Input` · `Textarea` · `Checkbox` · `Label` | 글자 입력, 선택 | `components/ui/Field.tsx` |
+| **체크박스** `CheckInput` | 18px 네모. 고르면 남색 바탕에 흰 체크, 일부만 고르면 가로줄. 글자가 있으면 `Checkbox`로 감쌈. 브라우저 기본 체크박스는 쓰지 않음 | `components/ui/Field.tsx` |
 | **드롭다운** `Dropdown` | 목록에서 하나 고르기 | `components/ui/Dropdown.tsx` |
-| **탭** `Tabs` · `TabCount` | 같은 화면 안에서 묶음 바꾸기, 개수 표시 | `components/ui/Tabs.tsx` |
+| **탭** `Tabs` | 같은 화면 안에서 묶음 바꾸기 | `components/ui/Tabs.tsx` |
+| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3163F5`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
 | **아이콘** `Icon` | 선 아이콘 40여 개 | `components/ui/Icon.tsx` |
 
 </details>
@@ -499,3 +512,24 @@ UI 피드백(채도가 낮고 대비가 약함)을 받아 색을 새로 정했�
 | 정비원 화면 바탕 | `surface` | `canvas` | | 숫자 상자(`surfaceSoft`) · 흰 카드와 구분. PC 바깥 바탕은 `surface` |
 | 정비원 홈 출고 버튼 | `outStrong` + 흰 글자 | `chart.out` 노랑 + 먹색 글자 | 10.7 | 기획 시안 |
 | 정비원 홈 마감 버튼 | 둘 다 `outStrong` 채움 | 남색 채움 · 흰 바탕 남색 테두리 | 14.7 | 기획 시안 |
+
+## 2026-12-24 대시보드 색 변경 (시안)
+
+시안에서 뽑은 색을 우선 대시보드 본문에만 적용했습니다(`dashboardTheme`). 관리팀 왼쪽 메뉴와 탭 띠(흰 바탕)는 모든 관리팀 화면이 함께 쓰므로 같이 바뀌었고, 다른 관리팀 화면 본문과 정비원 화면은 그대로입니다. 대비는 흰 바탕 기준이며, 상태 `fg`는 자기 `bg` 위 값입니다.
+
+| 디자인 값 | 기본 | 대시보드 | 대비(대시보드) |
+| --- | --- | --- | --- |
+| `colors.text` · `textBody` | `#141414` | `#1A2033` | 16.2 |
+| `colors.textMuted` | `#55524C` | `#5B6478` | 5.9 (표 머리 위 5.2) |
+| `colors.border` | `#CFCBC2` | `#E8E8E6` | 장식선 |
+| `colors.surface` | `#E8E8E6` | `#F0F0EE` | |
+| `colors.closingDone` (마감 완료 ✓) | `#141414` | `#0E7E42` | 5.1 |
+| `colors.sidebarText` | `#F2F0EA` | `#FFFFFF` (관리팀 메뉴 전체) | 남색 위 14.7 |
+| `status.success` | | fg `#0E7E42` · bg `#E6F5EC` · border `#C3E6D1` · solid `#16A34A` | 4.6 |
+| `status.warning` | | fg `#A06000` · bg `#FFF3D6` · border `#F7E0A8` · solid `#C88400` | 4.6 |
+| `status.danger` | | fg `#D1262C` · bg `#FDECEC` · border `#F6CCCD` · solid `#E5484D` | 4.6 |
+
+- 시안 값 가운데 대비가 모자란 색은 색조를 지키고 조금 어둡게 했습니다(작은 글자 4.5 : 1, 큰 글자·선·막대 3 : 1 이상). 파랑 `#3B6BFF` → `#265BFF`, 초록 글자 `#0F8A48` → `#0E7E42`, 주황 글자 `#B76E00` → `#A06000`, 빨강 글자 `#D93036` → `#D1262C`, 주황 선 `#F2A60D` · 숫자 `#D18A00` → `#C88400`.
+- 확인이 필요한 이유 차트의 차량 미확인은 노랑(1.7 : 1) 대신 `status.warning.solid`, 기타는 `textMuted`를 씁니다.
+- 할 일 카드는 흰 바탕에 왼쪽 선(`::before`)과 숫자만 상태 색입니다(`theme.todo`). 선: 빨강 `#E5484D`, 주황 `#C88400`, 초록 `#16A34A`. 숫자도 같은 색입니다. 세 카드를 늘 보여 주고, 0건이어도 색을 유지합니다.
+- 선택된 메뉴는 왼쪽 선 없이 바탕(`navActiveBg`)과 흰 글자로 보여 줍니다.

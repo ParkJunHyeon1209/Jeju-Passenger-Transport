@@ -5,7 +5,7 @@ import type { StockImportPreview, StockImportRow } from '@/api/dto'
 import { useAdjustStocksMutation, useStockImportPreviewMutation } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
-import { Input } from '@/components/ui/Field'
+import { CheckInput, Input } from '@/components/ui/Field'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage } from '@/components/ui/States'
@@ -32,12 +32,6 @@ const ReasonError = styled.div`
 
 const Code = styled.div`
   color: ${({ theme }) => theme.colors.textMuted};
-`
-
-const Check = styled.input`
-  width: 16px;
-  height: 16px;
-  accent-color: ${({ theme }) => theme.colors.primary};
 `
 
 type View = StockImportRow['status']
@@ -310,7 +304,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                     <thead>
                       <tr>
                         <th scope="col">
-                          <Check
+                          <CheckInput
                             type="checkbox"
                             aria-label="차이 있는 품목 모두 고르기"
                             checked={picked.length === changes.length}
@@ -339,7 +333,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                       {paging.items.map((r) => (
                         <tr key={r.lineNo}>
                           <td>
-                            <Check
+                            <CheckInput
                               type="checkbox"
                               aria-label={`${r.name} 조정`}
                               checked={!skipped.has(r.partId!)}

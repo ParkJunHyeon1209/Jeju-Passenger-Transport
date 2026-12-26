@@ -1,3 +1,4 @@
+import { formatNumber } from '@/lib/format'
 import { toCsv, type LedgerResult, type OutSource, outItemKey } from '@/lib/ledger'
 import type { ClosingResult, DocumentDetail, MechanicClosingRow, SettlementData } from '@/types/domain'
 
@@ -17,6 +18,8 @@ export interface JournalLine {
   quantity: number | null
   notPart: boolean
   source: string
+  /** 구입처를 나눈 것(툴팁과 재고 없음 링크). 부품 아님 줄은 없음 */
+  sources?: OutSource[]
   /** 이 줄이 적힌 출고 서류 번호 */
   docNo: string
 }
@@ -40,12 +43,52 @@ export interface JournalDay {
 
 const WORKED: ClosingResult[] = ['REGISTERED_ALL', 'NO_USAGE', 'ADMIN_CONFIRMED']
 
+const sourceLabel = (s: OutSource) =>
+  s.kind === 'OPENING' ? '이전 재고' : s.kind === 'ADJUSTED' ? '재고 조정' : s.kind === 'NONE' ? '재고 없음' : (s.vendor ?? '거래처 미상')
+
+/** 구입처 하나씩의 글자. 거래처 하나면 이름만, 여럿이면 수량을 붙임 */
+export const sourceTexts = (sources: OutSource[] = []) =>
+  sources.map((s) => (sources.length === 1 ? sourceLabel(s) : `${sourceLabel(s)}(${s.quantity})`))
+
 /** 구입처 글자: 거래처 하나면 그 이름, 여럿이면 "가(2), 나(1)" */
-export function formatSource(sources: OutSource[] | undefined) {
-  if (!sources || sources.length === 0) return ''
-  const label = (s: OutSource) => (s.kind === 'OPENING' ? '이전 재고' : s.kind === 'ADJUSTED' ? '재고 조정' : s.kind === 'NONE' ? '재고 없음' : (s.vendor ?? '거래처 미상'))
-  if (sources.length === 1) return label(sources[0])
-  return sources.map((s) => `${label(s)}(${s.quantity})`).join(', ')
+export const formatSource = (sources: OutSource[] | undefined) => sourceTexts(sources).join(', ')
+
+/** 구입처 종류별 설명(툴팁) */
+function sourceHelp(s: OutSource) {
+  switch (s.kind) {
+    case 'OPENING':
+      return '조회 기간이 시작되기 전부터 있던 재고에서 나갔습니다. 기간 전 입고는 따지지 않아 거래처를 적지 않습니다.'
+    case 'ADJUSTED':
+      return '재고 수량을 고쳐서 늘린 재고에서 나갔습니다. 입고 서류가 없어 거래처를 알 수 없습니다.'
+    case 'NONE':
+      return [
+        `조회 기간이 끝날 때까지 기록된 재고보다 ${formatNumber(s.quantity)}만큼 더 출고되어, 어디서 산 부품인지 알 수 없습니다. 창고에 부품이 없었다는 뜻은 아닙니다.`,
+        '',
+        '확인할 일',
+        '· 입고 서류가 빠졌거나 아직 승인 전인지',
+        '· 입고 날짜가 조회 기간보다 뒤인지',
+        '· 입고 품목이 다른 부품으로 연결됐는지',
+        '· 출고한 부품과 수량이 맞는지',
+        '· 실제 재고가 더 있었다면 재고 수량 수정(서버 관리자)',
+        '',
+        '누르면 이 부품의 입출고 내역이 열립니다.',
+      ].join('\n')
+    case 'VENDOR':
+      return s.vendor
+        ? '조회 기간 안에 이 거래처에서 들어온 재고에서 나갔습니다. 먼저 들어온 재고부터 쓴 것으로 계산합니다.'
+        : '조회 기간 안에 들어온 재고에서 나갔지만, 입고 서류에 거래처가 없습니다.'
+  }
+}
+
+/** 구입처 툴팁: 구입처마다 이름과 설명. 설명이 같은 거래처끼리는 한데 묶음 */
+export function sourceTitle(sources: OutSource[] = []) {
+  const texts = sourceTexts(sources)
+  const byHelp = new Map<string, string[]>()
+  sources.forEach((s, i) => {
+    const help = sourceHelp(s)
+    byHelp.set(help, [...(byHelp.get(help) ?? []), texts[i]])
+  })
+  return [...byHelp].map(([help, names]) => `${names.join(', ')}\n${help}`).join('\n\n')
 }
 
 export function buildJournal(
@@ -78,6 +121,7 @@ export function buildJournal(
     vehicle.documents.push({ id: doc.id, docNo: doc.docNo })
     if (detail.registeredBy && !vehicle.mechanics.includes(detail.registeredBy)) vehicle.mechanics.push(detail.registeredBy)
     for (const item of [...detail.items].sort((a, b) => a.lineNo - b.lineNo)) {
+      const sources = item.notPart ? undefined : ledger?.outSources.get(outItemKey(doc.id, item.lineNo))
       vehicle.lines.push({
         key: outItemKey(doc.id, item.lineNo),
         name: item.rawName || item.partName || '',
@@ -85,7 +129,8 @@ export function buildJournal(
         partCode: item.partCode,
         quantity: item.quantity,
         notPart: item.notPart,
-        source: item.notPart ? '' : formatSource(ledger?.outSources.get(outItemKey(doc.id, item.lineNo))),
+        source: formatSource(sources),
+        sources,
         docNo: doc.docNo,
       })
     }

@@ -4,7 +4,7 @@ import { useCreateUserMutation, useUpdateSettingMutation, useUpdateUserMutation 
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
+import { Checkbox, CheckInput, Input, Label, Textarea } from '@/components/ui/Field'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
@@ -154,7 +154,7 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
               />
             </Field>
             <Checkbox>
-              <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
+              <CheckInput type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
               비밀번호 보기
             </Checkbox>
             <Hint>

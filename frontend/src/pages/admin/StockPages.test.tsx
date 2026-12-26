@@ -1,9 +1,9 @@
-import { ADMIN, button, click, dialog, openPage, SERVER_ADMIN } from '@/test/app'
+import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
-import { partByCode, stockAdjustments } from '@/mocks/data/db'
+import { partByCode, stockAdjustments, vendors } from '@/mocks/data/db'
 
 const PART = 'BRK-EA-001'
 const rows = async () => within(await screen.findByRole('table', { name: '재고 현황' })).getAllByRole('row').slice(1)
@@ -20,10 +20,39 @@ describe('재고 현황', () => {
     expect(screen.queryByRole('navigation', { name: '페이지' })).not.toBeInTheDocument()
   })
 
-  it('부족·음수 탭은 정상 품목을 뺀다', async () => {
-    await openPage('/admin/stock?view=LOW', ADMIN)
+  // view=LOW는 부족·음수가 탭이던 때의 주소
+  it.each(['status=LOW', 'view=LOW'])('부족·음수 필터는 정상 품목을 뺀다(?%s)', async (query) => {
+    await openPage(`/admin/stock?${query}`, ADMIN)
     expect(await rows()).toHaveLength(8)
     expect(screen.queryByText('정상')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: '품목별' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('조회 기준과 상태를 함께 걸고, 하나를 바꿔도 다른 하나는 그대로다', async () => {
+    await openPage('/admin/stock', ADMIN)
+    await rows()
+    await click('부족·음수8')
+    expect(currentUrl()).toBe('/admin/stock?status=LOW')
+
+    await userEvent.click(screen.getByRole('tab', { name: '부품종류별' }))
+    expect(currentUrl()).toBe('/admin/stock?view=KIND&status=LOW')
+    const list = within(await screen.findByRole('list', { name: '부품종류' }))
+    const total = list.getAllByText(/^\d+개$/).reduce((n, el) => n + parseInt(el.textContent!), 0)
+    expect(total).toBe(8)
+
+    await userEvent.click(list.getAllByRole('button')[1])
+    expect(new URLSearchParams(currentUrl().split('?')[1]).get('status')).toBe('LOW')
+    await userEvent.click(screen.getByRole('tab', { name: '품목별' }))
+    expect(currentUrl()).toBe('/admin/stock?status=LOW')
+  })
+
+  it('부족·음수만 볼 때는 맞는 품목이 없는 거래처를 빼고 보여 준다', async () => {
+    vendors.push({ id: 99, name: '입고없는상사', aliases: '', vatIncluded: null, active: true })
+    await openPage('/admin/stock?view=VENDOR', ADMIN)
+    const list = await screen.findByRole('list', { name: '거래처' })
+    expect(await within(list).findByRole('button', { name: /입고없는상사/ })).toHaveTextContent('0개')
+    await click('부족·음수8')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /입고없는상사/ })).not.toBeInTheDocument())
   })
 
   it('재고 불러오기는 서버 관리자만 쓸 수 있다', async () => {

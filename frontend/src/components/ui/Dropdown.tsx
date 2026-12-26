@@ -1,6 +1,8 @@
+import { css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { DeniedLabel, deniedStyle } from './Denied'
 import { Icon } from './Icon'
 
 export interface DropdownOption<T extends string | number> {
@@ -8,6 +10,8 @@ export interface DropdownOption<T extends string | number> {
   label: ReactNode
   /** 글자로 찾기(타자로 이동)에 쓰는 글. label이 글자가 아니면 넣어 주세요 */
   text?: string
+  /** 권한이 없어 고를 수 없는 항목. 가리키면 ‘권한 없음’을 보여 줌 */
+  denied?: boolean
 }
 
 interface DropdownProps<T extends string | number> {
@@ -26,9 +30,11 @@ interface DropdownProps<T extends string | number> {
   renderValue?: ReactNode
   /** 확인이 필요한 칸(빨간 테두리) */
   invalid?: boolean
+  /** 테두리 없이 둘레 글자와 같은 모양. 경로처럼 글 사이에 둘 때 */
+  plain?: boolean
 }
 
-const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boolean }>`
+const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boolean; $plain: boolean }>`
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -72,6 +78,25 @@ const Trigger = styled.button<{ $open: boolean; $block: boolean; $invalid: boole
     transform: rotate(${({ $open }) => ($open ? '180deg' : '0')});
     transition: transform 0.15s;
   }
+
+  ${({ $plain, $open, theme }) =>
+    $plain &&
+    css`
+      gap: 2px;
+      min-height: 0;
+      /* 눌리는 자리는 넓히되 글자 줄 높이와 자리는 그대로 */
+      margin: -4px -4px -4px -2px;
+      padding: 4px 4px 4px 2px;
+      border: none;
+      background: ${$open ? theme.colors.border : 'transparent'};
+      font: inherit;
+      color: inherit;
+      outline: none;
+
+      &:hover {
+        background: ${theme.colors.border};
+      }
+    `}
 `
 
 const Placeholder = styled.span`
@@ -117,6 +142,15 @@ const Item = styled.li<{ $active: boolean; $selected: boolean }>`
   > svg {
     flex: none;
   }
+
+  &[aria-disabled] {
+    ${deniedStyle}
+    color: ${({ theme }) => theme.colors.textMuted};
+  }
+
+  &[aria-disabled][data-active] .denied {
+    opacity: 1;
+  }
 `
 
 interface Position {
@@ -145,6 +179,7 @@ export function Dropdown<T extends string | number>({
   block = false,
   renderValue,
   invalid = false,
+  plain = false,
 }: DropdownProps<T>) {
   const id = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -168,7 +203,7 @@ export function Dropdown<T extends string | number>({
   }
   const choose = (index: number) => {
     const option = options[index]
-    if (!option) return
+    if (!option || option.denied) return
     close()
     if (option.value !== value) onChange(option.value)
   }
@@ -230,7 +265,7 @@ export function Dropdown<T extends string | number>({
     const found = order.find((i) => optionText(options[i]).toLowerCase().startsWith(query))
     if (found == null) return
     if (open) setActive(found)
-    else if (options[found].value !== value) onChange(options[found].value)
+    else if (options[found].value !== value && !options[found].denied) onChange(options[found].value)
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -287,6 +322,7 @@ export function Dropdown<T extends string | number>({
         $open={open}
         $block={block}
         $invalid={invalid}
+        $plain={plain}
         style={minWidth ? { minWidth } : undefined}
         onClick={() => (open ? close() : openList())}
         onKeyDown={onKeyDown}
@@ -322,6 +358,8 @@ export function Dropdown<T extends string | number>({
                 data-index={index}
                 role="option"
                 aria-selected={option.value === value}
+                aria-disabled={option.denied || undefined}
+                data-active={index === active || undefined}
                 $active={index === active}
                 $selected={option.value === value}
                 onMouseEnter={() => setActive(index)}
@@ -329,6 +367,7 @@ export function Dropdown<T extends string | number>({
               >
                 <span>{option.label}</span>
                 {option.value === value && <Icon name="check" size={16} />}
+                {option.denied && <DeniedLabel />}
               </Item>
             ))}
           </List>,

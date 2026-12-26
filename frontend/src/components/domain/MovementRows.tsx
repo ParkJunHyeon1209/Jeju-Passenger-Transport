@@ -41,6 +41,11 @@ const Sub = styled.tr<{ $last?: boolean }>`
   }
 `
 
+/** 그 줄까지 반영한 재고. 위 품목의 현재고 옆에 수정 버튼이 있으면 그 폭(28px + 좌우 여백 4px, -6px)만큼 띄워 숫자 끝을 맞춤 */
+const Balance = styled.span<{ $besideButton: boolean }>`
+  margin-right: ${({ $besideButton }) => ($besideButton ? '26px' : 0)};
+`
+
 const When = styled.td`
   color: ${({ theme }) => theme.colors.textMuted};
   font-variant-numeric: tabular-nums;
@@ -90,10 +95,12 @@ interface MovementRowsProps {
   partId: number
   /** 현재고 열 뒤에 오는 열 수(안전재고·기초·부품종류·단위·표준코드 등) */
   trailing: number
+  /** 위 품목 줄의 현재고 옆에 수정 버튼이 있는지(서버 관리자) */
+  adjustable?: boolean
 }
 
 /** 품목 하나의 최근 입출고(승인된 문서와 재고 조정, 최신순 5건)를 표의 하위 줄로 + 전체 내역 링크 */
-export function MovementRows({ partId, trailing }: MovementRowsProps) {
+export function MovementRows({ partId, trailing, adjustable = false }: MovementRowsProps) {
   const [today] = useState(() => toYmd(new Date()))
   const { data, isPending, error } = useStockHistoryQuery(partId, {
     from: SINCE,
@@ -131,7 +138,7 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
                 <span className="narrow-sub">{formatDateTime(m.approvedAt)}</span>
               </td>
               <td className="num muted" title="이 조정까지 반영한 재고">
-                {formatNumber(m.balance)}
+                <Balance $besideButton={adjustable}>{formatNumber(m.balance)}</Balance>
               </td>
               <td colSpan={trailing} />
             </Sub>
@@ -154,7 +161,7 @@ export function MovementRows({ partId, trailing }: MovementRowsProps) {
             <td className="num">{isIn && <Move value={m.quantity} isIn />}</td>
             <td className="num">{!isIn && <Move value={m.quantity} isIn={false} />}</td>
             <td className="num muted" title="이 문서까지 반영한 재고">
-              {formatNumber(m.balance)}
+              <Balance $besideButton={adjustable}>{formatNumber(m.balance)}</Balance>
             </td>
             <td colSpan={trailing} />
           </Sub>
