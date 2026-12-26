@@ -82,6 +82,13 @@ const Hint = styled.p`
   color: ${({ theme }) => theme.colors.textBody};
 `
 
+/** 창 아래 버튼 줄의 왼쪽(닫기 버튼 옆)에 두는 안내 글 */
+const FooterHint = styled(Hint)`
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+`
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Label>
@@ -676,6 +683,7 @@ export function MasterCreateDialog({
       onClose={onClose}
       footer={
         <>
+          {type === 'vehicles' && <FooterHint>차량번호의 띄어쓰기는 빼고 저장합니다.</FooterHint>}
           <Button variant="ghost" onClick={onClose}>
             닫기
           </Button>
@@ -950,7 +958,6 @@ function VehicleCreateForm({ id, initial, onSubmit }: CreateFormProps) {
             <Input type="number" min={1990} max={maxYear} value={year} onChange={(e) => setYear(e.target.value)} />
           </Field>
         </Grid2>
-        <Hint>차량번호의 띄어쓰기는 빼고 저장합니다.</Hint>
       </Form>
       {addingType && <VehicleTypeCreateDialog onCreated={setTypeId} onClose={() => setAddingType(false)} />}
     </>
