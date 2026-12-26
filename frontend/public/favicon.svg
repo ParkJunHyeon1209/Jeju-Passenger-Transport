@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="65 65 1125 1125" role="img" aria-label="제주여객자동차">
-  <rect x="65" y="65" width="1125" height="1125" rx="135" fill="#08263F"/>
-  <g fill="#F3EEEE">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="127 130 1000 1000" role="img" aria-label="제주여객자동차">
+  <!-- 바탕은 투명. 흰 배경에서도 버스가 보이게 둘레에 남색 선을 먼저 깔고 그 위에 버스를 그림 -->
+  <use href="#bus" stroke="#08263F" stroke-width="80" stroke-linejoin="round"/>
+  <g id="bus" fill="#F3EEEE">
     <rect x="170" y="437" width="62" height="151" rx="20"/>
     <rect x="1022" y="437" width="62" height="151" rx="20"/>
     <rect x="325" y="880" width="140" height="155" rx="20"/>
