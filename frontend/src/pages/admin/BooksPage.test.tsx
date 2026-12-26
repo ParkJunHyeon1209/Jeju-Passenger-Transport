@@ -35,7 +35,7 @@ it('정비일지의 재고 없음을 누르면 그 부품의 입출고 내역이
   await openPage('/admin/books?tab=daily&day=all', ADMIN)
   const [link] = await screen.findAllByRole('link', { name: /재고 없음/ })
   await userEvent.click(link)
-  expect(currentUrl()).toMatch(/^\/admin\/stock\/\d+\?from=2026-12-01$/)
+  await waitFor(() => expect(currentUrl()).toMatch(/^\/admin\/stock\/\d+\?from=2026-12-01$/))
   await screen.findByText('기간별 내역')
   expect(within(screen.getByRole('main')).getByRole('link', { name: '일자별 정비일지' })).toHaveAttribute('href', '/admin/books?tab=daily&day=all')
 })
@@ -63,7 +63,7 @@ it('증빙 문서는 문서 검토처럼 구분·검색으로 거르고, 줄을 
   await userEvent.clear(screen.getByRole('searchbox', { name: '증빙 문서 검색' }))
 
   await userEvent.click(within(await screen.findByRole('table', { name: /증빙 문서/ })).getAllByRole('row')[1])
-  expect(currentUrl()).toMatch(/^\/admin\/review\/\d+$/)
+  await waitFor(() => expect(currentUrl()).toMatch(/^\/admin\/review\/\d+$/))
 })
 
 describe('내려받기', () => {
