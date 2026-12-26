@@ -324,6 +324,7 @@ const Title = styled.h2`
 | **확인 개수** `IssueCountBadge` | 확인 필요 개수, 0이면 "승인 가능" | `components/ui/Badge.tsx` |
 | **입고 · 출고 표시** `DirectionLabel` | 색 점 + 글자 | `components/ui/Badge.tsx` |
 | **입력칸** `Input` · `Textarea` · `Checkbox` · `Label` | 글자 입력, 선택 | `components/ui/Field.tsx` |
+| **체크박스** `CheckInput` | 18px 네모. 고르면 남색 바탕에 흰 체크, 일부만 고르면 가로줄. 글자가 있으면 `Checkbox`로 감쌈. 브라우저 기본 체크박스는 쓰지 않음 | `components/ui/Field.tsx` |
 | **드롭다운** `Dropdown` | 목록에서 하나 고르기 | `components/ui/Dropdown.tsx` |
 | **탭** `Tabs` | 같은 화면 안에서 묶음 바꾸기 | `components/ui/Tabs.tsx` |
 | **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3163F5`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
