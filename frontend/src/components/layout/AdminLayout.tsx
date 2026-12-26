@@ -28,6 +28,7 @@ import { IN_PANE, listenToOther, sendToOther, type PaneMessage } from '@/lib/pag
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useSplitStore } from '@/stores/useSplitStore'
 import { useSession } from '@/hooks/useSession'
+import { useUnsavedWarning } from '@/hooks/useUnsavedWarning'
 import logoUrl from '@/assets/logo.svg'
 import { ADMIN_MENU, pageOf, type MenuGroup, type PageInfo } from '@/lib/adminMenu'
 import { DASHBOARD_TAB, menuLink, usePageTabsStore, type PageTab } from '@/stores/usePageTabsStore'
@@ -537,6 +538,8 @@ const Main = styled.main`
   max-width: ${CONTENT_MAX}px;
   margin: 0 auto;
   padding: 28px;
+  /* 탭 띠와 위아래 여백을 뺀 높이. 안내만 있는 화면(MessagePage)이 가운데에 오게 씀 */
+  --fill-height: calc(100dvh - ${({ theme }) => theme.layout.pageTabsHeight} - 56px);
 
   &.is-wide {
     max-width: none;
@@ -548,6 +551,7 @@ const Main = styled.main`
     &,
     &.is-wide {
       padding: 24px 20px;
+      --fill-height: calc(100dvh - ${({ theme }) => theme.layout.pageTabsHeight} - 48px);
     }
   }
 
@@ -555,6 +559,7 @@ const Main = styled.main`
     &,
     &.is-wide {
       padding: 20px 16px;
+      --fill-height: calc(100dvh - ${({ theme }) => theme.layout.pageTabsHeight} - 40px);
     }
   }
 `
@@ -705,6 +710,7 @@ function PageArea({ tabs, activeKey }: { tabs: PageTab[]; activeKey: string | nu
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(Infinity)
   useScrollGuard()
+  useUnsavedWarning()
 
   useLayoutEffect(() => {
     if (!splitting) return

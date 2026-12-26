@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { AdminLayout } from '@/components/layout/AdminLayout'
 import { MechanicLayout } from '@/components/layout/MechanicLayout'
 import { PublicLayout } from '@/components/layout/PublicLayout'
@@ -13,6 +13,7 @@ import { SettingsPage } from '@/pages/admin/SettingsPage'
 import { StockAdjustmentsPage } from '@/pages/admin/StockAdjustmentsPage'
 import { StockHistoryPage } from '@/pages/admin/StockHistoryPage'
 import { StockPage } from '@/pages/admin/StockPage'
+import { ErrorPage } from '@/pages/ErrorPage'
 import { LandingPage } from '@/pages/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { ClosingPage } from '@/pages/mechanic/ClosingPage'
@@ -29,9 +30,15 @@ import { NotFoundPage } from '@/pages/NotFoundPage'
  */
 const WIDE = { wide: true }
 
+/**
+ * 화면에서 오류가 나면 메뉴와 탭은 두고 본문만 안내로 바꿈. 메뉴까지 깨지면 바깥 errorElement가 화면 전체를 대신함.
+ */
+const guarded = (children: RouteObject[]): RouteObject[] => [{ errorElement: <ErrorPage />, children }]
+
 export const router = createBrowserRouter([
   {
     element: <PublicLayout />,
+    errorElement: <ErrorPage fullScreen />,
     children: [
       { index: true, element: <LandingPage /> },
       { path: 'login', element: <LoginPage /> },
@@ -46,14 +53,15 @@ export const router = createBrowserRouter([
         <MechanicLayout />
       </RequireRole>
     ),
-    children: [
+    errorElement: <ErrorPage fullScreen />,
+    children: guarded([
       { index: true, element: <MechanicHomePage /> },
       { path: 'register/:direction', element: <RegisterPage /> },
       { path: 'documents/:id', element: <MechanicDocumentPage /> },
       { path: 'closing', element: <ClosingPage /> },
       { path: 'stock', element: <MechanicStockPage /> },
       { path: 'history', element: <HistoryPage /> },
-    ],
+    ]),
   },
   {
     // 관리팀 PC 화면(A-01~A-16)
@@ -63,7 +71,8 @@ export const router = createBrowserRouter([
         <AdminLayout />
       </RequireRole>
     ),
-    children: [
+    errorElement: <ErrorPage fullScreen />,
+    children: guarded([
       { index: true, element: <DashboardPage />, handle: WIDE },
       { path: 'review', element: <ReviewListPage />, handle: WIDE },
       { path: 'review/:id', element: <ReviewDetailPage />, handle: WIDE },
@@ -77,6 +86,6 @@ export const router = createBrowserRouter([
       { path: 'db', element: <DbPage />, handle: WIDE },
       { path: 'import', element: <Navigate to="/admin/db?tab=import" replace /> },
       { path: 'settings', element: <ServerAdminOnly><SettingsPage /></ServerAdminOnly> },
-    ],
+    ]),
   },
 ])
