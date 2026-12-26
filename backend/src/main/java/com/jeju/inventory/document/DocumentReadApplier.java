@@ -15,6 +15,7 @@ import com.jeju.inventory.resolve.CodeResolver;
 import com.jeju.inventory.resolve.MappingMethod;
 import com.jeju.inventory.resolve.MasterSnapshot;
 import com.jeju.inventory.resolve.MasterSnapshotLoader;
+import com.jeju.inventory.resolve.ResolveResult;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.time.Clock;
@@ -270,12 +271,13 @@ public class DocumentReadApplier {
         int lineNo = 1;
         for (ReadResult.Line line : lines) {
             items.add(new DocumentItem(lineNo++, line.rawName(), line.rawPartNo(), line.quantity(),
-                    line.unitPrice()));
+                    line.unitPrice(), line.rawUnit()));
         }
         doc.replaceItems(items);
         // 코드 결정은 서류마다 그 서류의 차량으로 한다(출고 고정코드도 차량 조건을 본다)
         for (DocumentItem item : doc.getItems()) {
-            item.applyResolution(Resolutions.fresh(resolver, doc, item));
+            ResolveResult r = Resolutions.fresh(resolver, doc, item);
+            item.applyResolution(r, resolver.unitsPerSet(r.partId()));
         }
         doc.markReadDone(now);
     }

@@ -119,6 +119,23 @@ class OcrTextGuardTest {
         assertThat(g.changes()).isEmpty();
     }
 
+    @Test
+    void 단위는_OCR에_있을_때만_남기고_없으면_비운다_판독상태는_그대로() {
+        // OCR "휠너트 2SET" → AI가 나눈 단위 SET는 OCR에 있어 그대로
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result(null, united("휠너트", 2, "SET")), lines("휠너트 2SET"));
+        assertThat(g.result().lines().get(0).rawUnit()).isEqualTo("SET");
+        assertThat(g.changes()).isEmpty();
+        // OCR에는 "휠너트 2"뿐인데 AI가 SET를 붙였다 → 비운다(SET당 개수만큼 곱해지지 않게). 관리팀이 단위를 고른다
+        g = OcrTextGuard.apply(result(null, united("휠너트", 2, "SET")), lines("휠너트 2"));
+        assertThat(g.result().lines().get(0).rawUnit()).isNull();
+        assertThat(g.changes().get(0)).containsEntry("칸", "1줄 단위").containsEntry("처리", "OCR에 없는 단위라 비움");
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.SUCCESS);
+    }
+
+    private static ReadResult.Line united(String name, int qty, String unit) {
+        return new ReadResult.Line(name, null, BigDecimal.valueOf(qty), null, null, null, false, unit);
+    }
+
     private static ReadResult.Line plated(String name, String plate) {
         return new ReadResult.Line(name, null, null, null, null, plate, true);
     }

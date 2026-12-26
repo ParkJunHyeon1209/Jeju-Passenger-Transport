@@ -139,6 +139,34 @@ public class ReviewService {
         return touchAndView(doc);
     }
 
+    /**
+     * 단위 고르기(단위 확인 필요, DB v4.2). SET로 관리하는 부품인데 서류만 보고 SET인지 낱개인지 모르는 줄에서
+     * 관리팀이 고른다. SET를 고르면 수량·단가를 SET당 개수로 환산한다(휠너트 1SET → 10개). 환산한 숫자와 그때의
+     * SET당 개수를 수정이력에 남긴다(부품의 SET당 개수가 나중에 바뀌어도 이 기록은 그때 값으로 보이게).
+     */
+    @Transactional
+    public AdminDocumentDetail chooseUnit(LoginUser me, Long docId, Long itemId, long version, UnitKind unit) {
+        Document doc = loadEditable(docId, version);
+        DocumentItem item = item(doc, itemId);
+        if (item.getUnitsPerSet() == null) {
+            throw ApiException.badRequest("NOT_SET_PART", "SET로 관리하는 부품이 아니라 단위를 고를 수 없습니다.");
+        }
+        UnitKind before = item.getUnitKind();
+        BigDecimal quantityBefore = item.getQuantity();
+        BigDecimal priceBefore = item.getUnitPrice();
+        item.chooseUnit(unit);
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("SET당개수", item.getUnitsPerSet());
+        detail.put("적힌단위", item.getRawUnit());
+        detail.put("수량_전", quantityBefore);
+        detail.put("수량_후", item.getQuantity());
+        detail.put("단가_전", priceBefore);
+        detail.put("단가_후", item.getUnitPrice());
+        audit.entry(AuditAction.ITEM_UPDATE, AuditTarget.ITEM, item.getId()).label(item.itemNo())
+                .document(doc.getId()).field("unit", before, unit).detail(detail).by(me.id()).saveIfChanged();
+        return touchAndView(doc);
+    }
+
     /** 부품 아님 표시(운반비·공임 등). 재고·확인 항목에서 빠진다. */
     @Transactional
     public AdminDocumentDetail setNotPart(LoginUser me, Long docId, Long itemId, long version, boolean notPart) {
@@ -179,7 +207,9 @@ public class ReviewService {
         }
         DocumentItem item = new DocumentItem(lineNo, name, Texts.trimToNull(rawPartNo), quantity, unitPrice);
         doc.addItem(item);
-        item.applyResolution(Resolutions.fresh(new CodeResolver(snapshotLoader.load()), doc, item));
+        CodeResolver resolver = new CodeResolver(snapshotLoader.load());
+        ResolveResult resolved = Resolutions.fresh(resolver, doc, item);
+        item.applyResolution(resolved, resolver.unitsPerSet(resolved.partId()));
         documentRepository.flush();
         audit.entry(AuditAction.ITEM_ADD, AuditTarget.ITEM, item.getId()).label(item.itemNo())
                 .document(doc.getId()).field("item", null, name).detail(itemDetail(item)).by(me.id()).save();
@@ -409,6 +439,8 @@ public class ReviewService {
         detail.put("원문품번", item.getRawPartNo());
         detail.put("수량", item.getQuantity());
         detail.put("단가", item.getUnitPrice());
+        detail.put("단위", item.getUnitKind() == null ? null : item.getUnitKind().name());
+        detail.put("SET당개수", item.getUnitsPerSet());
         detail.put("표준코드ID", item.getPartId());
         detail.put("매핑방법", item.getMappingMethod() == null ? null : item.getMappingMethod().name());
         return detail;
@@ -428,9 +460,19 @@ public class ReviewService {
         detail.put("부품종류_후", snapshot.kind(r.kindId()).map(k -> k.name()).orElse(null));
         String beforeCode = snapshot.part(item.getPartId()).map(p -> p.code()).orElse(null);
         String afterCode = snapshot.part(r.partId()).map(p -> p.code()).orElse(null);
+        BigDecimal quantityBefore = item.getQuantity();
+        BigDecimal priceBefore = item.getUnitPrice();
+        item.applyResolution(r, snapshot.part(r.partId()).map(p -> p.unitsPerSet()).orElse(null));
+        // SET로 관리하는 부품으로(또는 그 부품에서) 바뀌면 수량·단가가 환산된다. 바뀐 숫자와 그때의 SET당 개수를 남긴다
+        if (!Objects.equals(quantityBefore, item.getQuantity()) || !Objects.equals(priceBefore, item.getUnitPrice())) {
+            detail.put("SET당개수_후", item.getUnitsPerSet());
+            detail.put("수량_전", quantityBefore);
+            detail.put("수량_후", item.getQuantity());
+            detail.put("단가_전", priceBefore);
+            detail.put("단가_후", item.getUnitPrice());
+        }
         audit.entry(AuditAction.ITEM_UPDATE, AuditTarget.ITEM, item.getId()).label(item.itemNo())
                 .document(doc.getId()).field("part", beforeCode, afterCode).detail(detail).by(me.id()).save();
-        item.applyResolution(r);
     }
 
     private AdminDocumentDetail touchAndView(Document doc) {
