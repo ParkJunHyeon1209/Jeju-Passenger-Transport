@@ -13,6 +13,7 @@ const Wrap = styled.section`
 `
 
 const Panel = styled.div`
+  container-type: inline-size;
   width: 100%;
   max-width: 560px;
   display: flex;
@@ -56,11 +57,16 @@ const Desc = styled.p`
   color: ${({ theme }) => theme.colors.textBody};
 `
 
+// 단추 폭은 모두 가장 넓은 단추에 맞춤. 카드가 좁으면(휴대폰) 위아래로 놓음
 const Actions = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 8px;
+
+  @container (max-width: 359px) {
+    grid-auto-flow: row;
+  }
 `
 
 interface MessagePageProps {
