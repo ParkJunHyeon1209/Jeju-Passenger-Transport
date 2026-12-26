@@ -34,10 +34,17 @@ public final class DocumentViews {
     public record PartRef(Long id, String code, String name) {
     }
 
-    /** 정비원 화면: 판독 결과를 사진과 비교해 확인하고, 내 등록 내역에서 연결된 부품을 본다(M-04·M-06). */
+    /**
+     * 정비원 화면: 판독 결과를 사진과 비교해 확인하고, 내 등록 내역에서 연결된 부품을 본다(M-04·M-06).
+     * quantity·unitPrice는 낱개로 환산한 값이라 서류의 "2SET"과 다르게 보인다. 정비원이 잘못 읽은 줄 알고 취소하지 않게
+     * 적힌 단위와 SET당 개수를 함께 준다(뜻은 {@link AdminItemView}와 같음).
+     *
+     * @param amount 줄 금액(서류에 적힌 금액). 수량이나 단가가 없으면 null
+     */
     public record MechanicItemView(Long id, int lineNo, String rawName, String rawPartNo, BigDecimal quantity,
                                    BigDecimal unitPrice, MappingMethod mappingMethod, boolean needsCheck,
-                                   boolean notPart, String kindName, String partCode, String partName) {
+                                   boolean notPart, String kindName, String partCode, String partName,
+                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount) {
     }
 
     /**
@@ -102,16 +109,22 @@ public final class DocumentViews {
     /**
      * 관리팀 품목 한 줄.
      *
-     * @param referencePrice   단가 오차를 판단한 직전단가(입고만)
+     * @param referencePrice   단가 오차를 판단한 직전단가(입고만). 이 서류가 부가세 포함(영수증·부가세 포함 거래처)이면
+     *                         공급가에 부가세를 더한 값이라 이 줄의 단가와 같은 기준으로 나란히 볼 수 있다
      * @param referenceSource  직전단가 출처: 최근 확정 입고(CONFIRMED_IN) 또는 초기 직전단가(INITIAL)
      * @param priceDiffPercent 직전단가와의 차이(%)
+     * @param rawUnit          서류에 적힌 단위 글자 그대로(SET, 세트, 개 등)
+     * @param unit             SET로 볼지 낱개로 볼지. null이고 unitsPerSet이 있으면 "단위 확인 필요"(관리팀이 고름)
+     * @param unitsPerSet      코드를 정한 그때 부품의 SET당 개수(SET로 관리하지 않으면 null). 수량·단가는 이 값으로 환산한
+     *                         낱개 기준이다(unit이 SET면 서류의 "2SET"이 수량 20으로 보임)
      */
     public record AdminItemView(Long id, String itemNo, int lineNo, String rawName, String rawPartNo,
                                 IdName kind, PartRef part, MappingMethod mappingMethod, String mappingLabel,
                                 List<IdName> recommendations, BigDecimal quantity, BigDecimal unitPrice,
                                 BigDecimal amount, boolean notPart, BigDecimal referencePrice,
                                 ReferencePriceQuery.Source referenceSource, BigDecimal priceDiffPercent,
-                                List<CheckView> checks, List<Candidate> candidates) {
+                                List<CheckView> checks, List<Candidate> candidates, String rawUnit,
+                                UnitKind unit, Integer unitsPerSet) {
     }
 
     /** 판단 근거: 그때 적용한 기준값과 계산에 쓴 날짜. */

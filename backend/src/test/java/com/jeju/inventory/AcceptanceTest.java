@@ -374,11 +374,11 @@ class AcceptanceTest {
     @Test
     void 초기_데이터_DB_v4_개수() {
         assertThat(count("SELECT COUNT(*) FROM vehicles")).isGreaterThanOrEqualTo(90);
-        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(188);
-        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(88);
-        // DB v4 별칭 289개는 모두 초기 등록. 시험 중 배운 별칭은 더해질 수 있다
-        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(289);
-        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(289);
+        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(193);
+        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(92);
+        // DB v4.3 별칭 302개는 모두 초기 등록. 시험 중 배운 별칭은 더해질 수 있다
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(302);
+        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(302);
         assertThat(count("SELECT COUNT(*) FROM vendors")).isGreaterThanOrEqualTo(49);
         // 바꿀 말이 빈 34번(L/R 지우기)까지 들어가야 34개
         assertThat(count("SELECT COUNT(*) FROM synonyms")).isEqualTo(34);

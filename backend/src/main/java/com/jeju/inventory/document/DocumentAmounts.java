@@ -13,10 +13,23 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DocumentAmounts {
 
-    /** 문서종류에 부가세 포함 서류 이름이 들어 있는지. %s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames(). */
+    /**
+     * 서류에 적힌 금액에 부가세가 들어 있는지: 부가세 포함 거래처(DB v4.2)이거나, 문서종류에 부가세 포함 서류 이름(영수증)이
+     * 들어 있으면. {@link DocumentChecks#vatIncluded}와 같은 규칙. %1$s는 documents의 별칭, :vatIncludedNames는 vatIncludedNames().
+     */
     public static final String VAT_INCLUDED = """
-            EXISTS (SELECT 1 FROM unnest(string_to_array(:vatIncludedNames, ',')) AS n
-                    WHERE POSITION(n IN %s.doc_type) > 0)""";
+            (EXISTS (SELECT 1 FROM vendors vv WHERE vv.id = %1$s.vendor_id AND vv.vat_included)
+             OR EXISTS (SELECT 1 FROM unnest(string_to_array(:vatIncludedNames, ',')) AS n
+                        WHERE POSITION(n IN %1$s.doc_type) > 0))""";
+
+    /**
+     * 한 줄의 서류에 적힌 금액(수량 × 단가). %1$s는 document_items의 별칭.
+     * SET 줄은 SET 단가로 되돌려 원 단위로 맞춘다. {@link DocumentItem#amount}와 같은 규칙
+     */
+    public static final String WRITTEN = """
+            (CASE WHEN %1$s.unit_kind = 'SET' AND %1$s.units_per_set IS NOT NULL
+                  THEN ROUND(%1$s.quantity * ROUND(%1$s.unit_price * %1$s.units_per_set) / %1$s.units_per_set)
+                  ELSE %1$s.quantity * %1$s.unit_price END)""";
 
     /**
      * 줄별 금액. written은 서류에 적힌 수량 × 단가, supply는 부가세를 뺀 금액이다.
@@ -30,13 +43,13 @@ public class DocumentAmounts {
                        x.written - CASE WHEN x.vat_included
                                         THEN FLOOR(x.running / 11) - FLOOR((x.running - x.written) / 11)
                                         ELSE 0 END AS supply
-                FROM (SELECT di.id, di.document_id, di.part_id, di.quantity * di.unit_price AS written,
-                             %s AS vat_included,
-                             SUM(COALESCE(di.quantity * di.unit_price, 0))
+                FROM (SELECT di.id, di.document_id, di.part_id, %2$s AS written,
+                             %1$s AS vat_included,
+                             SUM(COALESCE(%2$s, 0))
                                  OVER (PARTITION BY di.document_id ORDER BY di.line_no, di.id) AS running
                       FROM document_items di JOIN documents vd ON vd.id = di.document_id
                       WHERE di.not_part = false) x
-            )""".formatted(VAT_INCLUDED.formatted("vd"));
+            )""".formatted(VAT_INCLUDED.formatted("vd"), WRITTEN.formatted("di"));
 
     private final SettingService settings;
 

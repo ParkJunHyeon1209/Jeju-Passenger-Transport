@@ -25,6 +25,11 @@ public final class CodeResolver {
 
     private final MasterSnapshot master;
 
+    /** 그 부품의 SET당 개수(DB v4.2). 부품이 없거나 SET로 관리하지 않으면 null */
+    public Integer unitsPerSet(Long partId) {
+        return master.part(partId).map(PartInfo::unitsPerSet).orElse(null);
+    }
+
     public CodeResolver(MasterSnapshot master) {
         this.master = master;
     }

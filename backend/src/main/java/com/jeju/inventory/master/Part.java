@@ -61,6 +61,9 @@ public class Part {
 
     private boolean active;
 
+    /** SET당 개수(DB v4.2). 값이 있으면 SET로 적힌 입고·출고 줄을 이 수만큼 곱해 낱개로 재고에 넣는다. 비면 SET로 관리하지 않음 */
+    private Integer unitsPerSet;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "part_vehicle_types",
             joinColumns = @JoinColumn(name = "part_id"),
@@ -112,5 +115,9 @@ public class Part {
 
     public void changeActive(boolean active) {
         this.active = active;
+    }
+
+    public void changeUnitsPerSet(Integer unitsPerSet) {
+        this.unitsPerSet = unitsPerSet;
     }
 }

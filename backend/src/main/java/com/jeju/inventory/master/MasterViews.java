@@ -31,7 +31,8 @@ public final class MasterViews {
     public record VendorAliasView(Long id, String alias) {
     }
 
-    public record VendorView(Long id, String name, boolean active, List<VendorAliasView> aliases) {
+    /** 거래처. vatIncluded: 서류 단가에 부가세가 들어 있는지(true 포함 · false 공급가액 · null 모름, DB v4.2) */
+    public record VendorView(Long id, String name, boolean active, Boolean vatIncluded, List<VendorAliasView> aliases) {
     }
 
     /** 품번. vendorId가 있으면 그 거래처 명세서에서만 쓰는 번호. */

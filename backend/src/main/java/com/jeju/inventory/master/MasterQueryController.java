@@ -52,7 +52,7 @@ public class MasterQueryController {
                 .collect(Collectors.groupingBy(a -> a.getVendor().getId(), Collectors.mapping(
                         a -> new MasterViews.VendorAliasView(a.getId(), a.getAlias()), Collectors.toList())));
         return vendorRepository.findAll(Sort.by("id")).stream()
-                .map(v -> new VendorView(v.getId(), v.getName(), v.isActive(), aliases.getOrDefault(v.getId(), List.of())))
+                .map(v -> new VendorView(v.getId(), v.getName(), v.isActive(), v.getVatIncluded(), aliases.getOrDefault(v.getId(), List.of())))
                 .toList();
     }
 

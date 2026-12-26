@@ -134,6 +134,10 @@ public final class DocumentChecker {
         if (item.getQuantity() == null || item.getQuantity().signum() <= 0) {
             codes.add(CheckCode.QUANTITY_MISSING);
         }
+        // SET인지 낱개인지에 따라 재고가 SET당 개수만큼 달라지므로 모르면 승인을 막는다(DB v4.2)
+        if (item.unitCheckRequired()) {
+            codes.add(CheckCode.UNIT_CHECK_REQUIRED);
+        }
         if (direction == Direction.IN) {
             if (item.getUnitPrice() == null) {
                 codes.add(CheckCode.PRICE_MISSING);

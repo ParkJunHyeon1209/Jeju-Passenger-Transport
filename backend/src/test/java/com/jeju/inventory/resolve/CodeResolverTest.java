@@ -228,7 +228,7 @@ class CodeResolverTest {
 
     private static PartInfo part(long id, String code, long kindId, PartScope scope, Powertrain powertrain,
                                  Integer from, Integer to, Set<Long> types) {
-        return new PartInfo(id, code, code, kindId, scope, powertrain, from, to, types, true);
+        return new PartInfo(id, code, code, kindId, scope, powertrain, from, to, types, true, null);
     }
 
     private static AliasInfo alias(long id, String text, long kindId, Long fixedPart, Long fixedVendor,

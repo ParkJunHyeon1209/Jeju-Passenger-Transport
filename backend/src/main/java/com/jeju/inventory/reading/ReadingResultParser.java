@@ -31,7 +31,8 @@ public class ReadingResultParser {
                 }
                 String written = textOf(item, "차량번호");
                 lines.add(new ReadResult.Line(name, textOf(item, "품번"), numberOf(item, "수량"),
-                        numberOf(item, "단가"), numberOf(item, "금액"), plateOf(written), written != null));
+                        numberOf(item, "단가"), numberOf(item, "금액"), plateOf(written), written != null,
+                        textOf(item, "단위")));
             }
         }
         return new ReadResult(textOf(root, "문서종류"), textOf(root, "거래처"), textOf(root, "차량번호"),

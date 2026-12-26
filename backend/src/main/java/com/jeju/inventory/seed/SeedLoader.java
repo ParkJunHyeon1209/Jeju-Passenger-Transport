@@ -99,7 +99,10 @@ public class SeedLoader implements ApplicationRunner {
 
         Map<String, Vendor> vendors = new HashMap<>();
         for (var r : CsvReader.read(DIR + "vendors.csv")) {
-            Vendor v = vendorRepository.save(new Vendor(r.get("name")));
+            Vendor v = new Vendor(r.get("name"));
+            // 부가세 포함 여부(DB v4.2 거래처 탭). 빈칸이면 모름 → 서류 이름으로 판단
+            v.changeVatIncluded(r.get("vat_included") == null ? null : Boolean.valueOf(r.get("vat_included")));
+            v = vendorRepository.save(v);
             vendors.put(v.getName(), v);
         }
         for (var r : CsvReader.read(DIR + "vendor_aliases.csv")) {
@@ -118,8 +121,12 @@ public class SeedLoader implements ApplicationRunner {
                     PartScope.valueOf(r.get("scope")),
                     r.get("powertrain") == null ? null : Powertrain.valueOf(r.get("powertrain")),
                     toInt(r.get("year_from")), toInt(r.get("year_to")), r.get("unit"),
-                    new BigDecimal(r.get("safety_stock")), new BigDecimal(r.get("opening_stock")),
-                    new BigDecimal(r.get("last_price")));
+                    // DB v4.3: 사 온 기록이 없는 부품(모터오일 등)은 안전재고·기초재고가 빈칸이다. DB는 빈칸을 받지 않아 화면에서 부품을
+                    // 추가할 때(MasterAdminService)처럼 0으로 넣는다. 단가 빈칸은 "모름"이라 0원으로 바꾸지 않고 비워 둔다
+                    orZero(toDecimal(r.get("safety_stock"))), orZero(toDecimal(r.get("opening_stock"))),
+                    toDecimal(r.get("last_price")));
+            // SET당 개수(DB v4.2 R열). 빈칸이면 SET로 관리하지 않는 부품
+            p.changeUnitsPerSet(toInt(r.get("units_per_set")));
             parts.put(p.getCode(), p);
         }
         for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {
@@ -135,10 +142,13 @@ public class SeedLoader implements ApplicationRunner {
                     r.get("vendor") == null ? null : require(vendors, r.get("vendor"), "거래처")));
         }
         for (var r : CsvReader.read(DIR + "aliases.csv")) {
-            aliasRepository.save(new Alias(r.get("alias"), require(kinds, r.get("kind"), "부품종류"),
+            Alias a = new Alias(r.get("alias"), require(kinds, r.get("kind"), "부품종류"),
                     r.get("fixed_code") == null ? null : require(parts, r.get("fixed_code"), "표준코드"),
                     r.get("fixed_vendor") == null ? null : require(vendors, r.get("fixed_vendor"), "거래처"),
-                    AliasSource.valueOf(r.get("source")), null, now));
+                    AliasSource.valueOf(r.get("source")), null, now);
+            // DB v4.3 별칭 탭 "사용여부". 해제된 별칭(한 품명이 여러 부품으로 오던 것)이 다시 쓰이면 엉뚱한 부품에 이어진다
+            a.changeActive(Boolean.parseBoolean(r.get("active")));
+            aliasRepository.save(a);
         }
         for (var r : CsvReader.read(DIR + "synonyms.csv")) {
             // 바꿀 말이 빈 줄은 그 글자를 지우는 규칙이다(34번 L/R). CSV의 빈 칸은 null로 읽히므로 빈 글자로 넣는다
@@ -170,5 +180,13 @@ public class SeedLoader implements ApplicationRunner {
 
     private static Integer toInt(String value) {
         return value == null ? null : Integer.valueOf(value);
+    }
+
+    private static BigDecimal toDecimal(String value) {
+        return value == null ? null : new BigDecimal(value);
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
     }
 }
