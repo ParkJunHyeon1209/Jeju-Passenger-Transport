@@ -17,7 +17,7 @@ it('읽은 차량·부품을 보여 주고, 확인하면 관리팀 검토로 넘
   expect(screen.getByText('3:00 남음')).toBeInTheDocument()
   await click('확인')
   expect(await screen.findByText('확인했습니다. 관리팀 검토로 넘어갔습니다.')).toBeInTheDocument()
-  expect(currentUrl()).toBe('/mechanic')
+  await waitFor(() => expect(currentUrl()).toBe('/mechanic'))
   expect(seedDoc(PENDING).status).toBe('REVIEW_PENDING')
 })
 

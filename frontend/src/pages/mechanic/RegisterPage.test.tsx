@@ -31,7 +31,7 @@ it('사진을 찍어야 등록할 수 있고, 등록하면 판독 화면으로 �
   expect(await screen.findByText('판독 대기')).toBeInTheDocument()
   expect(docs).toHaveLength(before + 1)
   expect(docs.at(-1)).toMatchObject({ direction: 'OUT', status: 'MECHANIC_PENDING', registeredById: 1 })
-  expect(currentUrl()).toBe(`/mechanic/documents/${docs.at(-1)!.id}`)
+  await waitFor(() => expect(currentUrl()).toBe(`/mechanic/documents/${docs.at(-1)!.id}`))
 })
 
 it('다시 찍기로 등록하면 원래 문서에 이어진다', async () => {
