@@ -51,6 +51,69 @@ export const Textarea = styled.textarea`
   }
 `
 
+/** 체크 표시(흰 선). Icon의 check와 같은 모양 */
+const checkMark = (path: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><path d='${path}'/></svg>`,
+  )}")`
+
+/**
+ * 체크박스 네모. 브라우저 기본 모양 대신 입력칸과 같은 테두리, 고르면 남색 바탕에 흰 체크(일부만 고르면 가로줄).
+ * 글자가 옆에 있으면 Checkbox로 감싸고, 표 안처럼 글자가 없으면 aria-label과 함께 혼자 씀
+ */
+export const CheckInput = styled.input`
+  appearance: none;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  vertical-align: middle;
+  border: 1px solid ${({ theme }) => theme.colors.borderStrong};
+  border-radius: 4px;
+  background: #fff center / 14px no-repeat;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+  print-color-adjust: exact;
+
+  &:hover:not(:disabled, :checked, :indeterminate),
+  label:hover &:not(:disabled, :checked, :indeterminate) {
+    border-color: ${({ theme }) => theme.colors.primary};
+    background-color: ${({ theme }) => theme.colors.primarySoft};
+  }
+
+  &:checked,
+  &:indeterminate {
+    border-color: ${({ theme }) => theme.colors.primary};
+    background-color: ${({ theme }) => theme.colors.primary};
+  }
+
+  &:checked {
+    background-image: ${checkMark('m5 12.5 4.5 4.5L19 7.5')};
+  }
+
+  &:indeterminate {
+    background-image: ${checkMark('M6 12h12')};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.primary};
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* 고대비 모드에서는 바탕색이 지워지므로 브라우저 기본 모양으로 되돌림 */
+  @media (forced-colors: active) {
+    appearance: auto;
+  }
+`
+
+/** 체크박스 + 글자 한 줄. 안에 CheckInput을 넣음 */
 export const Checkbox = styled.label`
   display: inline-flex;
   align-items: center;
@@ -59,10 +122,9 @@ export const Checkbox = styled.label`
   color: ${({ theme }) => theme.colors.text};
   cursor: pointer;
 
-  input {
-    width: 16px;
-    height: 16px;
-    accent-color: ${({ theme }) => theme.colors.primary};
+  &:has(input:disabled) {
+    color: ${({ theme }) => theme.colors.textMuted};
+    cursor: not-allowed;
   }
 `
 

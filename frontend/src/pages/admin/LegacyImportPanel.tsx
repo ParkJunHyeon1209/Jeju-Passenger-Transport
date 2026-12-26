@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Input, Label, Textarea, Toolbar } from '@/components/ui/Field'
+import { CheckInput, Input, Label, Textarea, Toolbar } from '@/components/ui/Field'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated, PaginatedView } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, Loading } from '@/components/ui/States'
@@ -228,12 +228,6 @@ const Registered = styled.span`
 
 const Muted = styled.span`
   color: ${({ theme }) => theme.colors.textMuted};
-`
-
-const Check = styled.input`
-  width: 16px;
-  height: 16px;
-  accent-color: ${({ theme }) => theme.colors.primary};
 `
 
 /**
@@ -608,7 +602,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
             <thead>
               <tr>
                 <th scope="col" style={{ width: 36 }}>
-                  <Check
+                  <CheckInput
                     type="checkbox"
                     aria-label="이 페이지의 묶음 모두 선택"
                     checked={allChecked}
@@ -638,7 +632,7 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                 return (
                   <tr key={g.groupKey}>
                     <td>
-                      <Check
+                      <CheckInput
                         type="checkbox"
                         aria-label={`${g.items[0].rawText} 묶음 선택`}
                         checked={selected.has(g.groupKey)}

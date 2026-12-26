@@ -31,7 +31,7 @@ import {
 import { Button, DeleteButton, EditButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog, Dialog } from "@/components/ui/Dialog";
-import { Checkbox, Input, Label, Textarea } from "@/components/ui/Field";
+import { Checkbox, CheckInput, Input, Label, Textarea } from "@/components/ui/Field";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import { ItemName } from "@/components/ui/ItemName";
@@ -1244,7 +1244,7 @@ function LineDetail({
                   aria-label={`${item.lineNo}번 줄 표준코드 직접 찾기`}
                 />
                 <Checkbox title="고른 코드를 이 서류 표기에 기억해 다음부터 자동으로 연결합니다">
-                  <input
+                  <CheckInput
                     type="checkbox"
                     checked={Boolean(draft?.remember)}
                     disabled={!picked}
@@ -1734,7 +1734,7 @@ function AddLineDialog({
           </p>
           {selected && rawName.trim() && (
             <Checkbox>
-              <input
+              <CheckInput
                 type="checkbox"
                 checked={remember}
                 onChange={(e) => setRemember(e.target.checked)}

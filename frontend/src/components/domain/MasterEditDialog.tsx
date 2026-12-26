@@ -19,7 +19,7 @@ import {
 import { Button, DeleteButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Checkbox, Input, Label, Textarea } from '@/components/ui/Field'
+import { Checkbox, CheckInput, Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
 import { errorMessage } from '@/components/ui/States'
@@ -899,7 +899,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
           <TypeChecks>
             {(types.data ?? []).map((t) => (
               <Checkbox key={t.id}>
-                <input type="checkbox" checked={typeIds.includes(t.id)} onChange={(e) => toggleType(t.id, e.target.checked)} />
+                <CheckInput type="checkbox" checked={typeIds.includes(t.id)} onChange={(e) => toggleType(t.id, e.target.checked)} />
                 {t.name}
               </Checkbox>
             ))}

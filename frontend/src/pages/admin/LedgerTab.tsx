@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { AdjustQty } from "@/components/domain/Move";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Field";
+import { Checkbox, CheckInput, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ItemName } from "@/components/ui/ItemName";
 import { Segmented } from "@/components/ui/Segmented";
@@ -90,15 +90,6 @@ const Filters = styled.div`
 
   input[type="search"] {
     width: 280px;
-  }
-
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    ${({ theme }) => theme.typography.body}
-    color: ${({ theme }) => theme.colors.textBody};
-    cursor: pointer;
   }
 
   .count {
@@ -714,8 +705,8 @@ export function LedgerTab({
                 onFilterChange({ ...filter, query: e.target.value })
               }
             />
-            <label>
-              <input
+            <Checkbox>
+              <CheckInput
                 type="checkbox"
                 checked={stockOnly}
                 onChange={(e) =>
@@ -723,7 +714,7 @@ export function LedgerTab({
                 }
               />
               재고 남은 것만
-            </label>
+            </Checkbox>
             <span className="count">
               {filtered
                 ? `${formatNumber(rows.length)} / ${formatNumber(ledger.rows.length)}건`
