@@ -467,7 +467,7 @@ export function BooksPage() {
     }
   })()
 
-  /** 전체 내보내기: 서버가 만드는 7시트 엑셀(품목·사진 주소·수정이력 포함) */
+  /** 전체 내보내기: 서버가 만드는 7시트 엑셀(품목·사진 주소·문서 수정이력 포함) */
   const exportWorkbook = async () => {
     setExporting(true)
     try {
@@ -511,7 +511,7 @@ export function BooksPage() {
               <Button
                 icon="download"
                 loading={exporting}
-                title="고른 기간의 품목·사진 주소·수정 이력까지 모두 담은 엑셀(시트 7개)"
+                title="고른 기간의 품목·사진 주소·문서 수정이력까지 모두 담은 엑셀(시트 7개)"
                 onClick={exportWorkbook}
               >
                 전체 내보내기

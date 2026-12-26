@@ -24,7 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 결산 엑셀 7개 시트(A-11): 요약, 코드별, 거래처별, 차량별, 증빙 문서, 품목, 수정이력.
+ * 결산 엑셀 7개 시트(A-11): 요약, 코드별, 거래처별, 차량별, 증빙 문서, 품목, 문서 수정이력.
  * 화면에 보이는 결산과 같은 계산(SettlementService)을 그대로 쓴다. 파일은 서버에 남기지 않는다(R-15).
  * 금액은 부가세를 뺀 금액에 '(부가세 별도)'를 붙이고, 요약·거래처별·증빙 문서에는 부가세와 포함 금액을 따로 적는다.
  * 영수증은 적힌 금액에 부가세가 이미 들어 있으므로 10%를 또 더하지 않는다(PRD 7장 마).
@@ -129,7 +129,7 @@ public class SettlementExcel {
     }
 
     private SheetData auditLogs(LocalDate from, LocalDate to) {
-        return new SheetData("수정이력", List.of("일시", "문서번호", "대상", "작업", "항목", "바꾸기 전", "바꾼 뒤", "사유",
+        return new SheetData("문서 수정이력", List.of("일시", "문서번호", "대상", "작업", "항목", "바꾸기 전", "바꾼 뒤", "사유",
                 "처리자"), jdbc.sql("""
                         SELECT a.at, d.doc_no, a.target_label, a.action, a.field, a.before_value, a.after_value,
                                a.reason, COALESCE(u.name, '시스템') AS user_name

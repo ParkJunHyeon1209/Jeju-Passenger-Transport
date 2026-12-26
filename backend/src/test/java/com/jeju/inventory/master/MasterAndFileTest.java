@@ -270,14 +270,14 @@ class MasterAndFileTest extends ApiTest {
         try (Workbook book = WorkbookFactory.create(new ByteArrayInputStream(file))) {
             List<String> names = new ArrayList<>();
             book.forEach(s -> names.add(s.getSheetName()));
-            assertThat(names).containsExactly("요약", "코드별", "거래처별", "차량별", "증빙 문서", "품목", "수정이력");
+            assertThat(names).containsExactly("요약", "코드별", "거래처별", "차량별", "증빙 문서", "품목", "문서 수정이력");
             assertThat(book.getSheet("요약").getRow(4).getCell(1).getNumericCellValue())
                     .isEqualTo(screen.get("totalInAmount").asDouble());
             assertThat(book.getSheet("코드별").getLastRowNum()).isEqualTo(screen.get("byPart").size());
             List<String> docNos = new ArrayList<>();
             book.getSheet("증빙 문서").forEach(r -> docNos.add(r.getCell(0).getStringCellValue()));
             assertThat(docNos).contains(doc.get("docNo").asText());
-            assertThat(book.getSheet("수정이력").getLastRowNum()).isPositive();
+            assertThat(book.getSheet("문서 수정이력").getLastRowNum()).isPositive();
         }
         assertThat(download(admin, "/api/stock/excel")).isNotEmpty();
 
