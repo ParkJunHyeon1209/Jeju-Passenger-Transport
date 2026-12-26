@@ -16,7 +16,7 @@
 | 사용자 | 기기 | 주요 업무 |
 | --- | --- | --- |
 | 정비팀 (정비원) | 휴대폰 | 입고·출고 서류 촬영·등록, 판독 결과 확인, 근무조 마감, 재고 조회 |
-| 관리팀 | PC | 문서 검토·수정·승인, 재고 현황, 정비원별 현황, 결산·증빙, 기준 정보 관리 |
+| 관리팀 | PC | 문서 검토·수정·승인, 재고 현황, 정비원별 현황, 장부, 기준 정보 관리 |
 
 ## 문서 처리 흐름
 
@@ -30,7 +30,7 @@
 
 | 폴더 | 내용 | 기술 |
 | --- | --- | --- |
-| [`frontend/`](frontend/) | 웹 화면. 지금은 가짜 서버(MSW)로 동작 | React 19, TypeScript, Vite, Emotion, TanStack Query, Zustand, MSW |
+| [`frontend/`](frontend/) | 웹 화면. 실제 백엔드에 연결해 쓰고, 백엔드 없이 볼 때는 가짜 서버(MSW)로 동작 | React 19, TypeScript, Vite, Emotion, TanStack Query, Zustand, MSW |
 | [`backend/`](backend/) | API 서버 | Spring Boot 3.5(Spring Framework 6.2), Java 17, PostgreSQL 16 |
 | [`docs/`](docs/) | 업무 흐름, API, 코드 구조, 실행 방법, 정한 것 | |
 | [`scripts/`](scripts/) | 서버 켜기, 개발 DB, 시험 | |
