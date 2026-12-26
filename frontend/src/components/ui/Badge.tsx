@@ -89,11 +89,11 @@ const DirectionMark = styled.span<{ $direction: Direction }>`
     width: 8px;
     height: 8px;
     border-radius: 2px;
-    background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
+    background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.inDot : theme.chart.outDot)};
   }
 `
 
-/** 입고·출고 표시. 차트와 같은 색 점 + 글자 */
+/** 입고·출고 표시. 색 점 + 글자 */
 export function DirectionLabel({ direction }: { direction: Direction }) {
   return <DirectionMark $direction={direction}>{DIRECTION_LABEL[direction]}</DirectionMark>
 }

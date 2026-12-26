@@ -2,12 +2,12 @@ import styled from '@emotion/styled'
 import { FilterChips } from '@/components/ui/FilterChips'
 import type { Direction } from '@/types/domain'
 
-/** 입고·출고 색 점(차트·표와 같은 색) */
+/** 입고·출고 색 점(표와 같은 색) */
 const Dot = styled.span<{ $direction: Direction }>`
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.in : theme.chart.out)};
+  background: ${({ theme, $direction }) => ($direction === 'IN' ? theme.chart.inDot : theme.chart.outDot)};
 `
 
 interface DirectionFilterProps {

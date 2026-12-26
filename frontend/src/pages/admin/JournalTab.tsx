@@ -313,9 +313,12 @@ const Lines = styled.div<{ $first: number }>`
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
-  /* 재고 없음: 누르면 부품 입출고 내역 */
+  /* 재고 없음: '확인 필요' 글자와 같은 빨간색. 누르면 부품 입출고 내역 */
   .no-stock {
-    color: ${({ theme }) => theme.colors.primary};
+    color: ${({ theme }) => theme.count.alert.bg};
+  }
+
+  a.no-stock {
     text-decoration: underline;
     text-underline-offset: 2px;
   }
@@ -584,12 +587,14 @@ function SourceText({ line, from, pageLabel }: { line: JournalLine; from: string
   return sourceTexts(line.sources).map((text, i) => (
     <Fragment key={text}>
       {i > 0 && ', '}
-      {line.sources?.[i].kind === 'NONE' && partId != null ? (
+      {line.sources?.[i].kind !== 'NONE' ? (
+        text
+      ) : partId != null ? (
         <Link className="no-stock" to={`/admin/stock/${partId}?from=${from}`} state={{ from: `${pathname}${search}`, label: pageLabel }}>
           {text}
         </Link>
       ) : (
-        text
+        <span className="no-stock">{text}</span>
       )}
     </Fragment>
   ))
