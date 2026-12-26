@@ -38,7 +38,7 @@ const Rate = styled.div<{ $value: number }>`
     width: 64px;
     height: 6px;
     border-radius: 3px;
-    background: ${({ theme }) => theme.colors.border};
+    background: ${({ theme }) => theme.colors.pointSoft};
     overflow: hidden;
 
     /* 좁은 화면은 막대 없이 숫자만 */
@@ -52,7 +52,7 @@ const Rate = styled.div<{ $value: number }>`
     position: absolute;
     inset: 0 auto 0 0;
     width: ${({ $value }) => $value}%;
-    background: ${({ theme, $value }) => ($value < 100 ? theme.status.warning.solid : theme.status.success.solid)};
+    background: ${({ theme, $value }) => ($value < 100 ? theme.colors.point : theme.colors.closingFull)};
   }
 `
 
