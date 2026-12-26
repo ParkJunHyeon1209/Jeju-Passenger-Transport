@@ -45,6 +45,7 @@ import {
   Spinner,
 } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
+import { auditChangeText } from "@/lib/documentAudit";
 import { formatDateTime, formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf, reasonsOf } from "@/lib/lineReasons";
 import { negativeAfterOut, type NegativeStock } from "@/lib/stock";
@@ -3180,10 +3181,8 @@ export function ReviewDetailPage() {
                         </span>
                       )}
                     </div>
-                    {log.before != null && log.after != null && (
-                      <small className="detail">
-                        {log.before} → {log.after}
-                      </small>
+                    {auditChangeText(log) && (
+                      <small className="detail">{auditChangeText(log)}</small>
                     )}
                     {log.reason && (
                       <small className="detail">사유: {log.reason}</small>

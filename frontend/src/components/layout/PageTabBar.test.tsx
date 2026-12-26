@@ -113,3 +113,16 @@ it('띠가 좁으면 보이는 탭이 줄고, 닫기 버튼은 더보기로 들�
     width.mockRestore()
   }
 })
+
+it('저장하지 않은 탭이 있을 때만 새로고침·창 닫기 전에 묻는다', async () => {
+  const asksBeforeLeaving = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  await openPage('/admin/stock', ADMIN)
+  await screen.findByRole('heading', { level: 1, name: '재고 현황' })
+  expect(asksBeforeLeaving()).toBe(false)
+  act(() => usePageTabsStore.getState().setDirty('/admin/stock', true))
+  // 다른 탭을 보고 있어도 물음
+  await go('/admin')
+  expect(asksBeforeLeaving()).toBe(true)
+  act(() => usePageTabsStore.getState().setDirty('/admin/stock', false))
+  expect(asksBeforeLeaving()).toBe(false)
+})
