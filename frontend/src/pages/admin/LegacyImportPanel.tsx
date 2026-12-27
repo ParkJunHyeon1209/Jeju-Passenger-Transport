@@ -10,6 +10,7 @@ import {
   usePartKindsQuery,
   useSuggestCandidatesMutation,
 } from '@/api/queries'
+import { EditButton, ErrorText, FixEditor } from '@/components/domain/ImportFix'
 import { SynonymsDialog } from '@/components/domain/SynonymsDialog'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
@@ -25,6 +26,8 @@ import { usePagination } from '@/hooks/usePagination'
 import { toast } from '@/components/ui/Toast'
 import { Icon } from '@/components/ui/Icon'
 import { formatNumber } from '@/lib/format'
+import { LEDGER_COLUMNS, ledgerError, sameLedger, toLedgerFile, type FixRow } from '@/lib/importFix'
+import { readTable, type TableFile } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
 
 const STATUSES: CandidateStatus[] = ['PENDING', 'REGISTERED', 'EXCLUDED']
@@ -32,6 +35,10 @@ const STATUS_LABEL: Record<CandidateStatus, string> = { PENDING: '처리 전', R
 
 /** 열 이름으로 품명·품번 열을 짐작 */
 const guess = (columns: string[], words: string[]) => columns.find((c) => words.some((w) => c.includes(w))) ?? ''
+
+/** 건너뛸 줄이 어떤 기록인지 알아보게, 품명·품번 말고 적힌 값을 몇 개 보여 줌 */
+const otherCells = (table: TableFile, row: string[], used: number[]) =>
+  row.filter((v, i) => v && !used.includes(i) && !table.formatted?.includes(i)).slice(0, 4).join(' · ')
 
 /** 후보 상태 고르기. 화면 안의 큰 탭처럼 보이지 않게 작은 단추 모양으로 */
 const Segments = styled.div`
@@ -300,6 +307,52 @@ function UploadCard() {
   const [partNoColumn, setPartNoColumn] = useState('')
   const [result, setResult] = useState<(CandidateCreateResult & { fileName: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** 화면에서 읽은 대장 전체. 화면에서 고칠 수 없는 파일이면 null */
+  const [table, setTable] = useState<TableFile | null>(null)
+  /** 고친 줄(줄 번호 → 품명·품번) */
+  const [edits, setEdits] = useState<ReadonlyMap<number, FixRow['cells']>>(new Map())
+  /** 고치기 창에 열어 둔 줄 */
+  const [editing, setEditing] = useState<FixRow | null>(null)
+
+  const nameAt = table?.columns.indexOf(nameColumn) ?? -1
+  const partNoAt = partNoColumn ? (table?.columns.indexOf(partNoColumn) ?? -1) : -1
+  const editable = table != null && nameAt >= 0 && ![nameAt, partNoAt].some((at) => table.formatted?.includes(at))
+  /** 품명이 비었거나 너무 길어 서버가 건너뛸 줄. 고친 줄도 목록에 남게 처음 값으로 고름 */
+  const skippedRows = useMemo(
+    () =>
+      editable && table
+        ? table.rows.flatMap((row, i) => {
+            const reason = ledgerError(row[nameAt] ?? '')
+            if (!reason) return []
+            const cells = { 품명: row[nameAt] ?? '', 품번: row[partNoAt] ?? '' }
+            return [{ lineNo: i + 2, cells, about: otherCells(table, row, [nameAt, partNoAt]) }]
+          })
+        : [],
+    [editable, table, nameAt, partNoAt],
+  )
+  const fixRows = skippedRows
+    .map((r) => {
+      const cells = edits.get(r.lineNo) ?? r.cells
+      return { ...r, cells, error: ledgerError(cells.품명) }
+    })
+    // 아직 못 고친 줄을 위에 모음
+    .sort((a, b) => Number(!a.error) - Number(!b.error))
+  const left = fixRows.filter((r) => r.error).length
+
+  /** 아직 건너뛸 줄이면 고치기 창을 열어 둠 */
+  const saveRow = (cells: FixRow['cells']) => {
+    if (!editing) return
+    const { lineNo } = editing
+    setEdits((all) => new Map(all).set(lineNo, cells))
+    setEditing(ledgerError(cells.품명) ? { lineNo, cells } : null)
+  }
+
+  /** 품명·품번 열을 바꾸면 건너뛸 줄도 달라지므로 고치던 것을 비움 */
+  const pickColumn = (set: (name: string) => void) => (name: string) => {
+    set(name)
+    setEdits(new Map())
+    setEditing(null)
+  }
 
   const pick = async (picked: File | undefined) => {
     if (input.current) input.current.value = ''
@@ -307,9 +360,14 @@ function UploadCard() {
     setResult(null)
     setError(null)
     setPreview(null)
+    setTable(null)
+    setEdits(new Map())
+    setEditing(null)
     setFile(picked)
+    const read = await readTable(picked).catch(() => null)
     try {
       const p = await previewing.mutateAsync(picked)
+      setTable(read && sameLedger(read, p) ? read : null)
       setPreview(p)
       setNameColumn(guess(p.columns, ['품명', '품목', '부품명', '자재명', '내역']) || p.columns[0] || '')
       setPartNoColumn(guess(p.columns, ['품번', '부품번호', '자재번호', '규격']))
@@ -322,7 +380,21 @@ function UploadCard() {
   const submit = async () => {
     if (!file || !nameColumn) return
     try {
-      const r = await create.mutateAsync({ file, nameColumn, partNoColumn: partNoColumn || null })
+      const r =
+        table && edits.size > 0
+          ? await create.mutateAsync({
+              file: toLedgerFile(
+                table.rows.map((row, i) => ({
+                  lineNo: i + 2,
+                  cells: edits.get(i + 2) ?? { 품명: row[nameAt] ?? '', 품번: row[partNoAt] ?? '' },
+                })),
+                file.name,
+              ),
+              nameColumn: '품명',
+              // 품번 열을 고르지 않았어도 고치면서 적은 품번은 보냄
+              partNoColumn: '품번',
+            })
+          : await create.mutateAsync({ file, nameColumn, partNoColumn: partNoColumn || null })
       setResult({ ...r, fileName: file.name })
       setFile(null)
       setPreview(null)
@@ -380,7 +452,7 @@ function UploadCard() {
                 품명 열 (필수)
                 <Dropdown
                   value={nameColumn}
-                  onChange={setNameColumn}
+                  onChange={pickColumn(setNameColumn)}
                   aria-label="품명 열"
                   block
                   options={preview.columns.map((c) => ({ value: c, label: c || '(이름 없는 열)' }))}
@@ -390,7 +462,7 @@ function UploadCard() {
                 품번 열 (있으면)
                 <Dropdown
                   value={partNoColumn}
-                  onChange={setPartNoColumn}
+                  onChange={pickColumn(setPartNoColumn)}
                   aria-label="품번 열"
                   block
                   options={[
@@ -400,6 +472,65 @@ function UploadCard() {
                 />
               </Label>
             </Columns>
+            {fixRows.length > 0 && (
+              <div style={{ margin: '0 0 16px' }}>
+                <Notice $tone={left ? 'danger' : 'success'} style={{ margin: '0 0 12px' }}>
+                  {left
+                    ? `품명이 비었거나 너무 긴 줄이 ${formatNumber(left)}개 있습니다. 고치지 않은 줄은 빼고 후보를 만듭니다.`
+                    : '빠질 줄을 모두 고쳤습니다.'}
+                </Notice>
+                {editing && (
+                  <FixEditor
+                    key={editing.lineNo}
+                    columns={LEDGER_COLUMNS}
+                    row={editing}
+                    error={ledgerError(editing.cells.품명) ?? undefined}
+                    busy={create.isPending}
+                    onSave={saveRow}
+                    onCancel={() => setEditing(null)}
+                  />
+                )}
+                <Paginated items={fixRows} resetKey={`${preview.fileName}|${nameColumn}`}>
+                  {(shown) => (
+                    <TableWrap style={{ maxHeight: 300, overflow: 'auto' }}>
+                      <Table>
+                        <caption className="sr-only">빠질 줄</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col" className="num">
+                              줄
+                            </th>
+                            <th scope="col">품명</th>
+                            <th scope="col">품번</th>
+                            <th scope="col">그 줄의 다른 값</th>
+                            <th scope="col">
+                              <span className="sr-only">고치기</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {shown.map((r) => (
+                            <tr key={r.lineNo}>
+                              <td className="num muted">{r.lineNo}</td>
+                              <td>{r.error ? <ErrorText>{r.error}</ErrorText> : r.cells.품명}</td>
+                              <td>{r.cells.품번 || '-'}</td>
+                              <td className="muted">{r.about || '-'}</td>
+                              <td>
+                                <EditButton
+                                  lineNo={r.lineNo}
+                                  disabled={editing != null || create.isPending}
+                                  onClick={() => setEditing({ lineNo: r.lineNo, cells: r.cells })}
+                                />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </Table>
+                    </TableWrap>
+                  )}
+                </Paginated>
+              </div>
+            )}
             <TableWrap>
               <Sample>
                 <caption className="sr-only">파일 앞 {preview.sample.length}줄</caption>
@@ -434,7 +565,7 @@ function UploadCard() {
             </TableWrap>
             <Picker style={{ marginTop: 12, justifyContent: 'flex-end' }}>
               <span>앞 {preview.sample.length}줄만 보여 줍니다. 파란 열이 품명입니다.</span>
-              <Button variant="primary" icon="list" loading={create.isPending} disabled={!nameColumn} onClick={submit}>
+              <Button variant="primary" icon="list" loading={create.isPending} disabled={!nameColumn || editing != null} onClick={submit}>
                 후보 만들기
               </Button>
             </Picker>

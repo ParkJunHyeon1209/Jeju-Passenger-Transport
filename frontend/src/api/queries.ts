@@ -1023,9 +1023,9 @@ export function useSetMasterActiveMutation() {
 
 /* ---------- 기준 정보 파일 가져오기 ---------- */
 
-/** 파일 첫 줄(열 이름). 백엔드 MasterCsvService.CsvType과 같음 */
+/** 파일 첫 줄(열 이름). 백엔드 MasterCsvService.CsvType과 같음. 차량의 ‘차종’은 없어도 됨 */
 export const MASTER_CSV_COLUMNS: Record<MasterCsvType, string[]> = {
-  vehicles: ['차량번호', '차종코드', '연식', '사용'],
+  vehicles: ['차량번호', '차종코드', '차종', '연식', '사용'],
   vendors: ['거래처명', '표기', '사용'],
   parts: ['표준코드', '품명', '부품종류', '적용범위', '동력원', '적용차종', '연식시작', '연식끝', '단위', '안전재고', '기초재고', '초기단가', '사용'],
   aliases: ['별칭', '부품종류', '고정코드', '고정거래처', '사용'],
