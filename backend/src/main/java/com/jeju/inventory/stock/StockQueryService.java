@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,12 +60,24 @@ public class StockQueryService {
     private final MasterSnapshotLoader snapshotLoader;
     private final VehicleRepository vehicleRepository;
     private final DocumentAmounts amounts;
+    private final PartVendorQuery partVendors;
 
+    /** @param lastVendorName 마지막으로 입고된 거래처. 구매 기록이 없으면 null */
     public record StockRow(Long partId, String code, String name, String kindName, String partGroup,
                            PartScope scope, String unit, BigDecimal safetyStock, BigDecimal opening,
                            BigDecimal confirmedIn, BigDecimal confirmedOut, BigDecimal adjusted, BigDecimal onHand,
                            StockStatus status,
-                           String statusLabel, boolean active) {
+                           String statusLabel, boolean active, String lastVendorName) {
+    }
+
+    /**
+     * 부족·음수 품목 하나의 구매 정보(M-07). 정비원이 주문할 곳을 찾는 데 쓴다.
+     *
+     * @param unit    단가의 기준 단위
+     * @param vendors 거래처별 마지막 입고, 최근 순. 기록이 없으면 빈 목록
+     */
+    public record AlertDetail(Long partId, String code, String name, String unit,
+                              List<PartVendorQuery.VendorPurchase> vendors, List<PartVendorQuery.PartNo> partNumbers) {
     }
 
     /**
@@ -121,6 +134,17 @@ public class StockQueryService {
         return query("WHERE p.active AND s.status <> 'NORMAL'").stream()
                 .sorted(Comparator.comparing((StockRow r) -> r.onHand().subtract(r.safetyStock()))
                         .thenComparing(StockRow::code)).toList();
+    }
+
+    /** 부족·음수 품목의 구매 정보. 정비원에게는 부족·음수 품목만 보이므로 그 밖의 품목은 주지 않는다(R-37). */
+    @Transactional(readOnly = true)
+    public AlertDetail alertDetail(Long partId) {
+        StockRow row = get(partId);
+        if (!row.active() || row.status() == StockStatus.NORMAL) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_IN_ALERTS", "지금은 부족·음수 재고가 아닌 품목입니다.");
+        }
+        return new AlertDetail(row.partId(), row.code(), row.name(), row.unit(), partVendors.vendors(partId),
+                partVendors.partNumbers(partId));
     }
 
     @Transactional(readOnly = true)
@@ -197,16 +221,18 @@ public class StockQueryService {
     }
 
     private List<StockRow> query(String where) {
-        return jdbc.sql("""
+        return jdbc.sql("WITH " + PartVendorQuery.LAST_VENDORS + """
                         SELECT p.id, p.code, p.name, k.name AS kind_name, k.part_group, p.scope, p.unit,
                                p.safety_stock, s.opening, s.confirmed_in, s.confirmed_out, s.adjusted, s.on_hand, s.status,
-                               p.active
+                               p.active, lv.vendor_name AS last_vendor_name
                         FROM stock_view s
                                  JOIN parts p ON p.id = s.part_id
                                  JOIN part_kinds k ON k.id = p.part_kind_id
+                                 LEFT JOIN last_vendors lv ON lv.part_id = p.id
                         %s
                         ORDER BY CASE s.status WHEN 'NEGATIVE' THEN 0 WHEN 'SHORTAGE' THEN 1 ELSE 2 END, p.code
                         """.formatted(where))
+                .param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> {
                     StockStatus status = StockStatus.valueOf(rs.getString("status"));
                     return new StockRow(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
@@ -214,7 +240,8 @@ public class StockQueryService {
                             PartScope.valueOf(rs.getString("scope")), rs.getString("unit"),
                             rs.getBigDecimal("safety_stock"), rs.getBigDecimal("opening"),
                             rs.getBigDecimal("confirmed_in"), rs.getBigDecimal("confirmed_out"),
-                            rs.getBigDecimal("adjusted"), rs.getBigDecimal("on_hand"), status, status.label(), rs.getBoolean("active"));
+                            rs.getBigDecimal("adjusted"), rs.getBigDecimal("on_hand"), status, status.label(), rs.getBoolean("active"),
+                            rs.getString("last_vendor_name"));
                 })
                 .list();
     }

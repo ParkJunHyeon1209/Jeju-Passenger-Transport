@@ -39,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,6 +68,7 @@ public class SeedLoader implements ApplicationRunner {
     private final AliasRepository aliasRepository;
     private final SynonymRepository synonymRepository;
     private final UserRepository userRepository;
+    private final JdbcClient jdbc;
     private final Clock clock;
 
     @Override
@@ -77,9 +79,33 @@ public class SeedLoader implements ApplicationRunner {
         }
         if (vehicleTypeRepository.count() > 0) {
             log.info("초기 데이터: 이미 기준 정보가 있어 넣지 않습니다.");
+        } else {
+            load();
+        }
+        loadPartVendors();
+    }
+
+    /**
+     * 부품별 구매 거래처(DB v4.3 구매거래처 탭). 나중에 생긴 표라, 이미 쓰던 개발 DB에도 비어 있으면 넣는다.
+     * 그사이 이름을 바꿔 찾을 수 없는 부품·거래처는 건너뛴다. 단가는 시트의
+     * 단위(unit)당 값이라, 부품의 단위가 다르면(요소수: 시트는 L, 부품은 통) 넣지 않고 모름으로 둔다.
+     */
+    private void loadPartVendors() {
+        if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM part_vendors)").query(Boolean.class).single()) {
             return;
         }
-        load();
+        int saved = 0;
+        for (var r : CsvReader.read(DIR + "part_vendors.csv")) {
+            saved += jdbc.sql("""
+                            INSERT INTO part_vendors (part_id, vendor_id, last_in_date, last_unit_price)
+                            SELECT p.id, v.id, CAST(:date AS date),
+                                   CASE WHEN p.unit = :unit THEN CAST(:price AS numeric) END
+                            FROM parts p, vendors v WHERE p.code = :code AND v.name = :vendor
+                            """)
+                    .param("date", r.get("last_in_date")).param("price", r.get("last_unit_price"))
+                    .param("unit", r.get("unit")).param("code", r.get("code")).param("vendor", r.get("vendor")).update();
+        }
+        log.info("부품별 구매 거래처를 넣었습니다: {}건", saved);
     }
 
     @Transactional

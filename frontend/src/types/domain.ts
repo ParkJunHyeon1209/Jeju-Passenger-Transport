@@ -54,6 +54,8 @@ export interface StockItem {
   status: StockStatus
   /** false면 사용 중지(삭제)된 부품 */
   active: boolean
+  /** 마지막으로 입고된 거래처. 구매 기록이 없으면 null */
+  lastVendorName: string | null
 }
 
 /** 품목 입출고 내역 한 줄. balance는 이 줄까지 반영한 재고 */

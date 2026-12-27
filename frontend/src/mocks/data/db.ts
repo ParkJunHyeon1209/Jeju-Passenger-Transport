@@ -227,6 +227,8 @@ export const parts: PartRecord[] = PART_ROWS.map(
       safetyStock,
       status: stockStatus(onHand, safetyStock),
       active: true,
+      // 응답을 만들 때 확정 입고 문서에서 셈(partPurchases)
+      lastVendorName: null,
       price,
     }
   },
@@ -970,3 +972,20 @@ export const settings = [
   updatedBy: null,
   updatedAt: null,
 }))
+
+/** 확정 입고에서 센 거래처별 마지막 입고, 최근 순(백엔드 PartVendorQuery와 같은 규칙) */
+export function partPurchases(partCode: string) {
+  const found = new Map<string, { vendorName: string; lastInDate: string; lastUnitPrice: number | null }>()
+  docs
+    .filter((d) => d.status === 'CONFIRMED' && d.direction === 'IN')
+    .map((d) => ({ doc: d, vendor: vendorByName(d.vendorName), date: d.docDate ?? d.registeredAt.slice(0, 10) }))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.doc.approvedAt ?? '').localeCompare(a.doc.approvedAt ?? ''))
+    .forEach(({ doc, vendor, date }) => {
+      const item = doc.items.find((i) => !i.notPart && i.partCode === partCode && i.quantity != null)
+      if (!vendor || !item) return
+      const known = found.get(vendor.name)
+      if (known) known.lastUnitPrice ??= item.unitPrice
+      else found.set(vendor.name, { vendorName: vendor.name, lastInDate: date, lastUnitPrice: item.unitPrice })
+    })
+  return [...found.values()]
+}

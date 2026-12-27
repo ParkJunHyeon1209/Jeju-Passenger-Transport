@@ -37,8 +37,8 @@ export interface TabItem<T extends string> {
   value: T
   label: ReactNode
   count?: number
-  /** 개수를 경고색으로 표시 */
-  alert?: boolean
+  /** 개수를 경고색(빨강)으로 표시. 'warning'이면 덜 급한 주의색(노랑) */
+  alert?: boolean | 'warning'
 }
 
 interface TabsProps<T extends string> {
@@ -61,7 +61,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
         >
           {item.label}
           {item.count !== undefined && (
-            <CountBadge count={item.count} variant={item.alert ? 'alert' : 'info'} active={item.value === value} />
+            <CountBadge count={item.count} variant={item.alert === 'warning' ? 'warning' : item.alert ? 'alert' : 'info'} active={item.value === value} />
           )}
         </Tab>
       ))}

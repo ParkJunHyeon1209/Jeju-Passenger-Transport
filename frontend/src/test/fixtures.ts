@@ -29,6 +29,7 @@ export const stockItem = (over: Partial<StockItem> = {}): StockItem => ({
   safetyStock: 0,
   status: 'NORMAL',
   active: true,
+  lastVendorName: null,
   ...over,
 })
 

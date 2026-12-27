@@ -36,7 +36,8 @@ class SessionAndRoleTest extends ApiTest {
             "GET /api/auth/me", "GET /api/auth/login-options", "GET /api/meta/codes");
     /** 정비원이 쓸 수 있는 주소. 여기에 없으면 모두 막혀야 한다. */
     private static final Set<String> MECHANIC = Set.of("POST /api/auth/logout", "POST /api/auth/password/change",
-            "GET /api/stock/alerts", "GET /api/photos/{id}", "POST /api/documents/mine", "GET /api/documents/mine",
+            "GET /api/stock/alerts", "GET /api/stock/alerts/{partId}", "GET /api/photos/{id}",
+            "POST /api/documents/mine", "GET /api/documents/mine",
             "GET /api/documents/mine/rejected", "GET /api/documents/mine/{id}", "POST /api/documents/mine/{id}/confirm",
             "POST /api/documents/mine/{id}/cancel", "POST /api/documents/mine/{id}/direction",
             "POST /api/documents/mine/{id}/reread",

@@ -102,6 +102,7 @@ export const toStockItem = (s: StockRow): StockItem => ({
   safetyStock: s.safetyStock,
   status: s.status,
   active: s.active,
+  lastVendorName: s.lastVendorName,
 })
 
 function toStockMovement(e: StockHistoryEntryDto): StockMovement {
