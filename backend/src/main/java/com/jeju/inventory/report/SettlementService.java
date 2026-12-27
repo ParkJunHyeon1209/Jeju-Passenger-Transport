@@ -28,9 +28,10 @@ public class SettlementService {
     private final JdbcClient jdbc;
     private final DocumentAmounts amounts;
 
-    /** adjusted: 기간 재고 조정 합계(줄었으면 음수). 서류가 없어 조정한 날로 센다. inAmount: 부가세를 뺀 금액. */
+    /** adjusted: 기간 재고 조정 합계(줄었으면 음수). 서류가 없어 조정한 날로 센다. inAmount: 부가세를 뺀 금액, inAmountWithVat: 부가세 포함 금액. */
     public record PartRow(Long partId, String code, String name, String kindName, String unit, BigDecimal start,
-                          BigDecimal in, BigDecimal out, BigDecimal adjusted, BigDecimal end, BigDecimal inAmount) {
+                          BigDecimal in, BigDecimal out, BigDecimal adjusted, BigDecimal end, BigDecimal inAmount,
+                          BigDecimal inAmountWithVat) {
     }
 
     /** amount: 부가세를 뺀 금액, amountWithVat: 부가세 포함 금액. */
@@ -73,7 +74,11 @@ public class SettlementService {
                                    SUM(CASE WHEN d.direction = 'IN'  AND %1$s BETWEEN :from AND :to THEN di.quantity ELSE 0 END) AS qty_in,
                                    SUM(CASE WHEN d.direction = 'OUT' AND %1$s BETWEEN :from AND :to THEN di.quantity ELSE 0 END) AS qty_out,
                                    SUM(CASE WHEN d.direction = 'IN'  AND %1$s BETWEEN :from AND :to
-                                            THEN COALESCE(am.supply, 0) ELSE 0 END) AS in_amount
+                                            THEN COALESCE(am.supply, 0) ELSE 0 END) AS in_amount,
+                                   SUM(CASE WHEN d.direction = 'IN'  AND %1$s BETWEEN :from AND :to AND NOT am.vat_included
+                                            THEN COALESCE(am.supply, 0) ELSE 0 END) AS excluded_supply,
+                                   SUM(CASE WHEN d.direction = 'IN'  AND %1$s BETWEEN :from AND :to AND am.vat_included
+                                            THEN COALESCE(am.written, 0) ELSE 0 END) AS included_written
                             FROM document_items di JOIN documents d ON d.id = di.document_id
                                                    JOIN amounts am ON am.id = di.id
                             WHERE d.status = 'CONFIRMED' AND di.not_part = false
@@ -92,7 +97,9 @@ public class SettlementService {
                                    + COALESCE(adj.before, 0) AS start_qty,
                                COALESCE(mv.qty_in, 0) AS qty_in, COALESCE(mv.qty_out, 0) AS qty_out,
                                COALESCE(adj.during, 0) AS adjusted,
-                               COALESCE(mv.in_amount, 0) AS in_amount
+                               COALESCE(mv.in_amount, 0) AS in_amount,
+                               COALESCE(mv.excluded_supply, 0) AS excluded_supply,
+                               COALESCE(mv.included_written, 0) AS included_written
                         FROM parts p JOIN part_kinds k ON k.id = p.part_kind_id
                                      LEFT JOIN mv ON mv.part_id = p.id
                                      LEFT JOIN adj ON adj.part_id = p.id
@@ -106,7 +113,8 @@ public class SettlementService {
                     BigDecimal adjusted = rs.getBigDecimal("adjusted");
                     return new PartRow(rs.getLong("id"), rs.getString("code"), rs.getString("name"),
                             rs.getString("kind_name"), rs.getString("unit"), start, in, out, adjusted,
-                            start.add(in).subtract(out).add(adjusted), rs.getBigDecimal("in_amount"));
+                            start.add(in).subtract(out).add(adjusted), rs.getBigDecimal("in_amount"),
+                            Vat.add(rs.getBigDecimal("excluded_supply")).add(rs.getBigDecimal("included_written")));
                 }).list();
 
         List<VendorRow> byVendor = jdbc.sql("""
