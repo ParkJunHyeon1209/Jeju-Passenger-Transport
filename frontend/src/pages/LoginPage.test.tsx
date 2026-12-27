@@ -21,6 +21,28 @@ describe('로그인', () => {
     await waitFor(() => expect(currentUrl()).toBe(home))
   })
 
+  it('비밀번호를 쓰면 보기·지우기 버튼이 나온다', async () => {
+    await openPage('/login')
+    const input = await screen.findByRole('textbox', { name: '비밀번호' })
+    expect(screen.queryByRole('button', { name: /비밀번호/ })).not.toBeInTheDocument()
+    await userEvent.type(input, 'test-value')
+    expect(input).toHaveAttribute('data-masked', 'true')
+    await click('비밀번호 보기')
+    expect(input).toHaveAttribute('data-masked', 'false')
+    expect(input).toHaveValue('test-value')
+    await click('비밀번호 숨기기')
+    expect(input).toHaveAttribute('data-masked', 'true')
+
+    // 보이는 채로 지워도 다시 쓰면 가린 상태로 시작
+    await click('비밀번호 보기')
+    await click('비밀번호 지우기')
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute('data-masked', 'true')
+    expect(screen.queryByRole('button', { name: /비밀번호/ })).not.toBeInTheDocument()
+    expect(currentUrl()).toBe('/login')
+  })
+
   it('보려던 화면이 있으면 로그인 뒤 그 화면으로 돌아간다', async () => {
     await openPage('/login?next=%2Fadmin%2Freview')
     expect(await screen.findByRole('heading', { name: /관리팀 로그인/ })).toBeInTheDocument()

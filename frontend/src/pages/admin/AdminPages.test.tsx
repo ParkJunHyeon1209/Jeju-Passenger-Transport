@@ -265,6 +265,8 @@ describe('설정', () => {
     await userEvent.type(form.getByLabelText('이름'), '새정비원')
     await userEvent.type(form.getByLabelText('이메일'), 'new@example.com')
     await userEvent.type(form.getByLabelText('비밀번호'), 'short')
+    await userEvent.click(form.getByRole('button', { name: '비밀번호 보기' }))
+    expect(form.getByLabelText('비밀번호')).toHaveAttribute('data-masked', 'false')
     await userEvent.click(form.getByRole('button', { name: '추가' }))
     expect(await screen.findByText('비밀번호는 8자 이상이어야 합니다.')).toBeInTheDocument()
     await userEvent.type(form.getByLabelText('비밀번호'), '-garage-7')
