@@ -10,8 +10,11 @@ import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +36,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class MasterCsvService {
 
     private static final String LIST_SEPARATOR = ";";
+    /** 없어도 되는 열. 차종 이름을 넣기 전에 내려받은 차량 파일도 그대로 올릴 수 있게 한다. */
+    private static final String TYPE_NAME = "차종";
+    /** 차량 추가·수정 화면이 받는 가장 이른 연식 */
+    private static final int MIN_MODEL_YEAR = 1990;
 
     private final MasterAdminService admin;
     private final VehicleRepository vehicles;
@@ -44,12 +51,13 @@ public class MasterCsvService {
     private final AliasRepository aliases;
     private final SettingService settings;
     private final AuditService audit;
+    private final Clock clock;
     private final TransactionTemplate tx;
 
     public MasterCsvService(MasterAdminService admin, VehicleRepository vehicles, VehicleTypeRepository vehicleTypes,
                             VendorRepository vendors, VendorAliasRepository vendorAliases, PartRepository parts,
                             PartKindRepository partKinds, AliasRepository aliases, SettingService settings,
-                            AuditService audit, PlatformTransactionManager transactionManager) {
+                            AuditService audit, Clock clock, PlatformTransactionManager transactionManager) {
         this.admin = admin;
         this.vehicles = vehicles;
         this.vehicleTypes = vehicleTypes;
@@ -60,12 +68,13 @@ public class MasterCsvService {
         this.aliases = aliases;
         this.settings = settings;
         this.audit = audit;
+        this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
     }
 
     /** 주소에 쓰는 이름(vehicles 등)과 열 이름. 열 이름은 파일 첫 줄에 그대로 나온다. */
     public enum CsvType {
-        VEHICLES("vehicles", "차량", List.of("차량번호", "차종코드", "연식", "사용")),
+        VEHICLES("vehicles", "차량", List.of("차량번호", "차종코드", TYPE_NAME, "연식", "사용")),
         VENDORS("vendors", "거래처", List.of("거래처명", "표기", "사용")),
         PARTS("parts", "부품", List.of("표준코드", "품명", "부품종류", "적용범위", "동력원", "적용차종", "연식시작",
                 "연식끝", "단위", "안전재고", "기초재고", "초기단가", "사용")),
@@ -108,8 +117,12 @@ public class MasterCsvService {
     @Transactional(readOnly = true)
     public byte[] export(CsvType type) {
         List<List<Object>> rows = switch (type) {
-            case VEHICLES -> vehicles.findAll().stream().sorted((a, b) -> a.getPlateNo().compareTo(b.getPlateNo()))
-                    .map(v -> row(v.getPlateNo(), v.getVehicleType().getCode(), v.getModelYear(), use(v.isActive())))
+            // 엑셀에서 같은 차종끼리 모여 보이게 차종코드, 차량번호 순서로 내보낸다
+            case VEHICLES -> vehicles.findAll().stream()
+                    .sorted(Comparator.comparing((Vehicle v) -> v.getVehicleType().getCode())
+                            .thenComparing(Vehicle::getPlateNo))
+                    .map(v -> row(v.getPlateNo(), v.getVehicleType().getCode(), v.getVehicleType().getName(),
+                            v.getModelYear(), use(v.isActive())))
                     .toList();
             case VENDORS -> {
                 Map<Long, String> names = vendorAliases.findAll().stream().collect(Collectors.groupingBy(
@@ -139,7 +152,8 @@ public class MasterCsvService {
     /** apply가 false면 미리보기만 한다(DB는 그대로). */
     public ImportResult importFile(LoginUser me, CsvType type, String fileName, byte[] bytes, boolean apply) {
         TableFiles.Table table = TableFiles.read(fileName, bytes, settings.getInt(SettingKey.IMPORT_MAX_ROWS));
-        List<String> missing = type.columns.stream().filter(c -> !table.columns().contains(c)).toList();
+        List<String> missing = type.columns.stream()
+                .filter(c -> !c.equals(TYPE_NAME) && !table.columns().contains(c)).toList();
         if (!missing.isEmpty()) {
             throw ApiException.badRequest("COLUMNS_MISSING", "열이 빠졌습니다: " + String.join(", ", missing)
                     + ". 내보낸 파일의 첫 줄을 그대로 두고 고쳐 주세요.");
@@ -162,7 +176,8 @@ public class MasterCsvService {
             Map<String, String> cells = cells(table, i);
             String name = cells.get(type.columns.get(0));
             try {
-                String key = Texts.normalize(Objects.toString(name, "")) + "|"
+                String first = Objects.toString(name, "");
+                String key = Texts.normalize(type == CsvType.VEHICLES ? plate(first) : first) + "|"
                         + (type == CsvType.ALIASES ? Objects.toString(cells.get("고정거래처"), "") : "");
                 Integer before = seen.putIfAbsent(key, lineNo);
                 if (before != null) {
@@ -199,13 +214,12 @@ public class MasterCsvService {
         boolean active = active(c.get("사용"));
         switch (type) {
             case VEHICLES -> {
-                String plate = required(c, "차량번호").replaceAll("\\s+", "");
-                Long typeId = vehicleTypes.findAll().stream().filter(t -> t.getCode().equals(required(c, "차종코드")))
-                        .findFirst().orElseThrow(() -> invalid("차종코드", c)).getId();
-                int year = whole(c, "연식", true);
-                Long id = vehicles.findAll().stream().filter(v -> v.getPlateNo().equals(plate)).findFirst()
+                String plate = plate(required(c, "차량번호"));
+                Long typeId = vehicleType(c).getId();
+                int year = modelYear(c);
+                Long id = vehicles.findAll().stream().filter(v -> plate(v.getPlateNo()).equals(plate)).findFirst()
                         .map(v -> admin.updateVehicle(me, v.getId(), null, typeId, year).id())
-                        .orElseGet(() -> admin.createVehicle(me, plate, typeId, year).id());
+                        .orElseGet(() -> admin.createVehicle(me, fullPlate(plate), typeId, year).id());
                 admin.setVehicleActive(me, id, active);
             }
             case VENDORS -> {
@@ -259,7 +273,7 @@ public class MasterCsvService {
         }
         BigDecimal lastPrice = decimal(c, "초기단가");
         var input = new MasterAdminService.PartInput(code, required(c, "품명"), kind.getId(), scope, powertrain,
-                whole(c, "연식시작", false), whole(c, "연식끝", false), types, required(c, "단위"), decimal(c, "안전재고"),
+                whole(c, "연식시작"), whole(c, "연식끝"), types, required(c, "단위"), decimal(c, "안전재고"),
                 decimal(c, "기초재고"), lastPrice);
         Part found = parts.findByCode(code).orElse(null);
         Long id;
@@ -293,6 +307,74 @@ public class MasterCsvService {
         return cells;
     }
 
+    /**
+     * 차량의 차종. 관리자는 E1 같은 코드를 모르므로 차종 이름만 적어도 찾는다. 둘 다 적혀 있는데 서로 다르면
+     * 한쪽만 고친 것이라, 어느 쪽이 맞는지 짐작하지 않고 오류로 알린다.
+     */
+    private VehicleType vehicleType(Map<String, String> c) {
+        String code = c.get("차종코드");
+        String name = c.get(TYPE_NAME);
+        if (code == null && name == null) {
+            throw ApiException.badRequest("VALUE_REQUIRED", "차종코드와 차종 칸이 모두 비어 있습니다. 둘 중 하나를 적어 주세요.");
+        }
+        List<VehicleType> all = vehicleTypes.findAll();
+        if (code == null) {
+            return all.stream().filter(t -> sameName(t, name)).findFirst().orElseThrow(() -> invalid(TYPE_NAME, c));
+        }
+        VehicleType type = all.stream().filter(t -> t.getCode().equalsIgnoreCase(code)).findFirst()
+                .orElseThrow(() -> invalid("차종코드", c));
+        if (name != null && !sameName(type, name)) {
+            throw ApiException.badRequest("VALUE_INVALID", "차종코드와 차종이 서로 다릅니다: " + type.getCode() + "은(는) "
+                    + type.getName() + "인데 차종 칸에는 " + name + ". 바꿀 차종만 남기고 한 칸은 비워 주세요.");
+        }
+        return type;
+    }
+
+    /**
+     * 엑셀에 손으로 적은 "2024년"도 받는다. 범위는 차량 추가·수정 화면과 같다. "20"처럼 줄여 적은 값이 그대로 들어가면
+     * 연식을 따지는 부품이 그 차에 연결되지 않는다.
+     */
+    private int modelYear(Map<String, String> c) {
+        int year;
+        try {
+            year = Integer.parseInt(required(c, "연식").replaceFirst("\\s*년$", ""));
+        } catch (NumberFormatException e) {
+            throw invalid("연식", c);
+        }
+        if (year < 1000 || year > 9999) {
+            throw ApiException.badRequest("VALUE_INVALID", "연식은 네 자리를 전부 적어 주세요(예: 1990): " + c.get("연식"));
+        }
+        int max = LocalDate.now(clock).getYear() + 1;
+        if (year < MIN_MODEL_YEAR || year > max) {
+            throw ApiException.badRequest("VALUE_INVALID", "연식은 " + MIN_MODEL_YEAR + "~" + max
+                    + " 사이로 적어 주세요: " + c.get("연식"));
+        }
+        return year;
+    }
+
+    /**
+     * 공백과 앞의 "제주"를 지운 차량번호(PRD 7장의 차량 찾기와 같음). 회사 목록에 번호판 그대로 "제주79아3100"이라고 적혀 있어도
+     * 이미 있는 79아3100과 같은 차로 본다. 둘로 등록되면 끝 네 자리만 적은 정비일지가 어느 차인지 몰라 차량 미확인이 된다.
+     */
+    private static String plate(String text) {
+        return text.replaceAll("\\s+", "").replaceFirst("^제주", "");
+    }
+
+    /**
+     * 새로 추가할 차량번호. "3122"처럼 숫자만 적으면 79아3122를 고치려던 것이어도 없는 차가 하나 더 생긴다.
+     * 끝 네 자리가 같은 차가 여러 대일 수 있어 짐작해 잇지 않고 오류로 알린다.
+     */
+    private static String fullPlate(String plate) {
+        if (plate.matches("\\d+")) {
+            throw ApiException.badRequest("VALUE_INVALID", "차량번호를 전부 적어 주세요(예: 79아3122): " + plate);
+        }
+        return plate;
+    }
+
+    private static boolean sameName(VehicleType type, String name) {
+        return Texts.normalize(type.getName()).equals(Texts.normalize(name));
+    }
+
     private PartKind kind(Map<String, String> c) {
         return partKinds.findByName(required(c, "부품종류")).orElseThrow(() -> invalid("부품종류", c));
     }
@@ -305,8 +387,8 @@ public class MasterCsvService {
         return value;
     }
 
-    private static Integer whole(Map<String, String> c, String column, boolean needed) {
-        String value = needed ? required(c, column) : c.get(column);
+    private static Integer whole(Map<String, String> c, String column) {
+        String value = c.get(column);
         try {
             return value == null ? null : Integer.valueOf(value);
         } catch (NumberFormatException e) {
