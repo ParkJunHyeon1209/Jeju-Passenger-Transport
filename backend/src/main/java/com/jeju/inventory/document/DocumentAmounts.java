@@ -24,11 +24,11 @@ public class DocumentAmounts {
 
     /**
      * 한 줄의 서류에 적힌 금액(수량 × 단가). %1$s는 document_items의 별칭.
-     * SET 줄은 SET 단가로 되돌려 원 단위로 맞춘다. {@link DocumentItem#amount}와 같은 규칙
+     * SET·통 줄은 적힌 단가로 되돌려 원 단위로 맞춘다. {@link DocumentItem#amount}와 같은 규칙
      */
     public static final String WRITTEN = """
-            (CASE WHEN %1$s.unit_kind = 'SET' AND %1$s.units_per_set IS NOT NULL
-                  THEN ROUND(%1$s.quantity * ROUND(%1$s.unit_price * %1$s.units_per_set) / %1$s.units_per_set)
+            (CASE WHEN %1$s.unit_factor <> 1
+                  THEN ROUND(%1$s.quantity * ROUND(%1$s.unit_price * %1$s.unit_factor) / %1$s.unit_factor)
                   ELSE %1$s.quantity * %1$s.unit_price END)""";
 
     /**

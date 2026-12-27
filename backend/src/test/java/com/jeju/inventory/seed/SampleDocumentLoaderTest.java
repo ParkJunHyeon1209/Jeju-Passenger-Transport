@@ -81,9 +81,9 @@ class SampleDocumentLoaderTest extends ApiTest {
             states.merge(row.get("status").asText(), 1, Integer::sum);
             onHand.put(row.get("code").asText(), row.get("onHand").decimalValue().stripTrailingZeros().toPlainString());
         }
-        assertThat(states).isEqualTo(new TreeMap<>(Map.of("NORMAL", 161, "SHORTAGE", 31, "NEGATIVE", 1)));
-        // DB v4.3 기초재고 + 가상 입출고(엔진오일·부동액은 드럼 단위). BRK-E1-001은 기초재고 0에서 1개 출고라 음수 재고 예시
-        assertThat(onHand).containsEntry("BRK-E1-001", "-1").containsEntry("OIL-IC-001", "2").containsEntry("OIL-ALL-004", "2")
+        assertThat(states).isEqualTo(new TreeMap<>(Map.of("NORMAL", 162, "SHORTAGE", 30, "NEGATIVE", 1)));
+        // DB v4.3 기초재고 + 가상 입출고(엔진오일·부동액은 L로 셈: 200 + 4드럼 800 - 17L × 3, 200 + 2드럼 400 - 10). BRK-E1-001은 기초재고 0에서 1개 출고라 음수 재고 예시
+        assertThat(onHand).containsEntry("BRK-E1-001", "-1").containsEntry("OIL-IC-001", "949").containsEntry("OIL-ALL-004", "590")
                 .containsEntry("FLT-D1-001", "28").containsEntry("BRK-D2-002", "5").containsEntry("OIL-ALL-003", "5")
                 .containsEntry("FLT-D3-002", "9");
 

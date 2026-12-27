@@ -45,7 +45,7 @@
 | 주소 | 설명 |
 |---|---|
 | `POST /documents/mine` | 사진 등록. form `direction`(IN/OUT), `photo`. 판독은 백그라운드 |
-| `GET /documents/mine` · `/documents/mine/{id}` | 내 최근 15건 · 내 문서 상세. 품목 줄에 `rawUnit`·`unit`·`unitsPerSet`·`amount`가 있음(뜻은 관리팀 서류 상세와 같음). `quantity`는 낱개로 바꾼 값이라 서류의 2SET이 20으로 내려감 |
+| `GET /documents/mine` · `/documents/mine/{id}` | 내 최근 15건 · 내 문서 상세. 품목 줄에 `rawUnit`·`unit`·`unitsPerSet`·`unitFactor`·`stockUnit`·`amount`가 있음(뜻은 관리팀 서류 상세와 같음). `quantity`는 낱개로 바꾼 값이라 서류의 2SET이 20으로 내려감 |
 | `POST /documents/mine/{id}/confirm` · `/cancel` · `/direction` | 확인 → 검토 대기 · 취소 `{reason}` · 입고/출고 바꾸기 `{direction}` |
 | `POST /documents/mine/{id}/reread` | 재판독. 같은 사진을 다시 읽음(확인 대기 문서만). 읽는 동안 확인 기한을 비우고 끝나면 다시 정함 |
 | `GET /documents/mine/rejected` | 다시 찍어야 할 문서: 처리할 반려 문서 + AI 재촬영 요구 문서(`retakeReason` 있음) |
@@ -60,11 +60,11 @@
 |---|---|---|
 | `GET /documents?status=&direction=&registeredBy=&from=&to=&limit=200` | | 목록. `registeredBy`는 등록한 정비원 id, `from`·`to`는 등록일(한국 시간, `YYYY-MM-DD`, 끝일 포함). `status` 말고는 비우면 거르지 않음. `limit`은 최대 500이고 조건으로 거른 뒤에 자름. `totalAmount`는 부가세를 뺀 금액, `totalAmountWithVat`는 포함 금액 |
 | `GET /documents/page?status=&direction=&keyword=&page=0&size=20` | | 검토 목록의 한 페이지 `{totalCount, page, size, entries}`. `keyword`는 문서번호·서류·거래처·차량번호·등록자에서 찾음. `page`는 0부터, `size`는 최대 200. `entries`의 줄은 위 목록과 같음 |
-| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null). `quantity`·`unitPrice`는 낱개로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
+| `GET /documents/{id}` · `/{id}/audit-logs` | | 상세(확인 항목·직전단가·후보·AI 추천·적힌 일자 `rawDocDate`) · 이 문서 수정이력. 품목 줄의 `rawUnit`은 서류에 적힌 단위 글자, `unit`은 `SET`·`EA`·`CONTAINER`(통·드럼)·`L`·`KG`·null(모름), `unitsPerSet`은 SET당 개수(SET로 관리하지 않으면 null), `unitChoices`는 고를 수 있는 단위(비어 있으면 고르지 않음), `stockUnit`은 오일류의 재고 단위(`L`·`KG`, 그 밖은 null), `unitFactor`는 적힌 수량에 곱해 둔 수(1드럼 → 수량 200, `unitFactor` 200). `quantity`·`unitPrice`는 낱개·L·KG로 바꾼 값이고, 줄 금액은 직접 곱하지 말고 `amount`를 씀(1SET 7개 330,000원을 곱하면 330,000.02원) |
 | `PUT /{id}/items/{itemId}/kind` · `/part` | `{version, partKindId \| partId, remember}` | 부품종류·코드 고르기. `remember`면 별칭 기억 |
 | `POST /{id}/items/{itemId}/recommendation` | `{version, kindName}` | AI 추천 승인(별칭도 배움) |
 | `PUT /{id}/items/{itemId}/values` · `/not-part` | `{version, quantity, unitPrice}` · `{version, notPart}` | 수량·단가 · 부품 아님 |
-| `PUT /{id}/items/{itemId}/unit` | `{version, unit}` | 단위 고르기. `unit`은 `SET`·`EA`(낱개). 확인 항목 `UNIT_CHECK_REQUIRED`(단위 확인 필요)를 푸는 방법. `SET`를 고르면 수량 × SET당 개수, 단가 ÷ SET당 개수로 바뀌고 `EA`로 되돌리면 적힌 값으로 돌아감. 답은 서류 상세. SET로 관리하지 않는 부품이면 `400 NOT_SET_PART` |
+| `PUT /{id}/items/{itemId}/unit` | `{version, unit}` | 단위 고르기. `unit`은 그 줄의 `unitChoices` 중 하나(`SET`·`EA` 또는 `L`·`KG`·`CONTAINER`). 확인 항목 `UNIT_CHECK_REQUIRED`(단위 확인 필요)를 푸는 방법. `SET`를 고르면 수량 × SET당 개수, 단가 ÷ SET당 개수로 바뀌고 `EA`로 되돌리면 적힌 값으로 돌아감. `CONTAINER`는 용기당 용량을 곱함. 오일류는 `/values`로 수량을 고쳐도 그 수를 L·KG로 보고 풀림. 답은 서류 상세. 단위를 고르지 않는 부품이면 `400 NOT_SET_PART`, 고를 수 없는 단위면 `400 UNIT_NOT_ALLOWED` |
 | `POST /{id}/items` · `/{id}/items/{itemId}/remove` | `{version, rawName, …}` · `{version, reason}` | 줄 추가 · 줄 삭제 |
 | `PUT /{id}/vehicle` · `/header` · `/direction` | `{version, …}` | 차량 · 서류 일자·거래처 · 입고/출고 |
 | `POST /{id}/reresolve` · `/reread` | `{version}` | 코드 다시 찾기 · 재판독 |
