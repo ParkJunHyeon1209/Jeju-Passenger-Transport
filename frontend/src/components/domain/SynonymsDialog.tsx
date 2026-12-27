@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useDeleteSynonymMutation, useSaveSynonymMutation, useSynonymsQuery } from '@/api/queries'
 import { Button, DeleteButton, EditButton } from '@/components/ui/Button'
-import { Card, CardBody } from '@/components/ui/Card'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
 import { Paginated } from '@/components/ui/Pagination'
@@ -115,8 +114,8 @@ function DeleteDialog({ synonym, onClose }: { synonym: Synonym; onClose: () => v
   )
 }
 
-/** A-15 표기 묶기 규칙. 기존 기록 정리에서만 쓰고 문서 판독에는 쓰지 않음(PRD 7장 라) */
-export function SynonymsCard() {
+/** A-15 표기 묶기 규칙. 기존 기록 정리에서만 쓰므로 그 화면의 버튼으로 엶. 문서 판독에는 쓰지 않음(PRD 7장 라) */
+export function SynonymsDialog({ onClose }: { onClose: () => void }) {
   const synonyms = useSynonymsQuery()
   const [keyword, setKeyword] = useState('')
   /** 'new' = 추가 */
@@ -125,8 +124,19 @@ export function SynonymsCard() {
   const rows = (synonyms.data ?? []).filter((s) => includesKeyword(keyword, s.fromText, s.toText, s.note))
 
   return (
-    <Card>
-      <CardBody>
+    <>
+      <Dialog
+        open
+        wide
+        title="표기 묶기 규칙"
+        onClose={onClose}
+        footer={
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+        }
+      >
+        <Hint style={{ marginBottom: 12 }}>후보를 만들 때 순서대로 적용해 같은 부품의 표기를 묶습니다. 문서 판독에는 쓰지 않습니다.</Hint>
         <Toolbar>
           <ToolbarSearch>
             <Input
@@ -186,9 +196,9 @@ export function SynonymsCard() {
             )}
           </Paginated>
         )}
-      </CardBody>
+      </Dialog>
       {editing && <EditDialog synonym={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
       {deleting && <DeleteDialog synonym={deleting} onClose={() => setDeleting(null)} />}
-    </Card>
+    </>
   )
 }

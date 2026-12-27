@@ -2,7 +2,7 @@ import { ADMIN, click, dialog, go, openPage, seedDoc, SERVER_ADMIN } from '@/tes
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { aliases, partApplications, partNumbers, parts, synonyms, vehicleTypes } from '@/mocks/data/db'
+import { aliases, partApplications, partNumbers, parts, synonyms, vehicles, vehicleTypes } from '@/mocks/data/db'
 
 const pick = async (form: Pick<ReturnType<typeof within>, 'getByRole'>, combo: string, option: string | RegExp) => {
   await userEvent.click(form.getByRole('combobox', { name: combo }))
@@ -49,7 +49,7 @@ describe('부품 적용 조건(A-13)', () => {
 })
 
 it('차종을 고치고 사용 중지하면 차량 추가에서 고를 수 없고, 복구할 수 있다', async () => {
-  await openPage('/admin/db?tab=vehicle-types', ADMIN)
+  await openPage('/admin/db?tab=vehicles', ADMIN)
   const rowOf = (name: string) => screen.findByRole('row', { name: new RegExp(name) })
   await userEvent.click(within(await rowOf('전기C')).getByRole('button', { name: '수정' }))
   const form = await dialog('차종 수정')
@@ -69,36 +69,58 @@ it('차종을 고치고 사용 중지하면 차량 추가에서 고를 수 없�
   expect(screen.queryByRole('option', { name: /새이름버스/ })).not.toBeInTheDocument()
 })
 
-it('품번을 등록·수정하고 지울 수 있으며, 같은 품번은 거절한다', async () => {
-  await openPage('/admin/db?tab=part-numbers', ADMIN)
+it('차종을 누르면 그 차종의 차량만 나오고, 거기서 추가하면 차종이 채워져 있다', async () => {
+  await openPage('/admin/db?tab=vehicles', ADMIN)
+  const type = vehicles[0].vehicleType
+  const other = vehicles.find((v) => v.vehicleType !== type)!
+  await userEvent.click(await screen.findByRole('link', { name: type }))
+  expect(await screen.findByRole('row', { name: new RegExp(vehicles[0].plateNo) })).toBeInTheDocument()
+  expect(screen.queryByRole('row', { name: new RegExp(other.plateNo) })).not.toBeInTheDocument()
+  await click('차량 추가')
+  const form = await dialog('차량 추가')
+  expect(form.getByRole('combobox', { name: '차종' })).toHaveTextContent(type)
+  await userEvent.click(form.getByRole('button', { name: '닫기' }))
+  await userEvent.click(screen.getByRole('link', { name: '차종 목록' }))
+  expect(await screen.findByRole('link', { name: other.vehicleType })).toBeInTheDocument()
+})
+
+it('부품 수정 창에서 품번을 등록·수정·삭제하고, 부품목록에서 품번으로 찾을 수 있다', async () => {
+  await openPage('/admin/db?tab=parts', ADMIN)
+  const part = parts[0]
+  await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '59130')
+  const row = await screen.findByRole('row', { name: new RegExp(part.partCode) })
+  expect(row).toHaveTextContent('59130-8A700')
+  expect(screen.queryByRole('row', { name: new RegExp(parts[1].partCode) })).not.toBeInTheDocument()
+
+  await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+  const edit = await dialog('부품 수정')
+  await userEvent.type(await edit.findByLabelText('표준품명'), ' 고치는 중')
   await click('품번 등록')
   const form = await dialog('품번 등록')
   await userEvent.type(form.getByLabelText('품번'), '59130-8A700')
-  await pick(form, '부품종류', parts[0].partKind)
-  await pick(form, '연결할 부품', new RegExp(parts[0].partCode))
   await userEvent.click(form.getByRole('button', { name: '등록' }))
   expect(await screen.findByText(/에 있는 품번입니다/)).toBeInTheDocument()
   await userEvent.type(form.getByLabelText('품번'), '-X')
   await userEvent.click(form.getByRole('button', { name: '등록' }))
+  expect(await edit.findByRole('heading', { name: '품번 2개' })).toBeInTheDocument()
+  expect(row).toHaveTextContent('59130-8A700 외 1개')
+
   await click('59130-8A700-X 수정')
-  const edit = await dialog('품번 수정')
-  // 지금 연결된 부품이 골라진 채로 열리고, 다른 줄이 쓰는 품번으로는 못 바꿈
-  await waitFor(() => expect(edit.getByRole('combobox', { name: '연결할 부품' })).toHaveTextContent(parts[0].partCode))
-  const input = edit.getByLabelText('품번')
-  await userEvent.clear(input)
-  await userEvent.type(input, '59130-8A700')
-  await userEvent.click(edit.getByRole('button', { name: '저장' }))
-  await waitFor(() => expect(screen.getAllByText(/에 있는 품번입니다/).length).toBeGreaterThan(0))
-  await userEvent.type(input, '-Y')
-  await userEvent.click(edit.getByRole('button', { name: '저장' }))
-  await waitFor(() => expect(partNumbers.at(-1)).toMatchObject({ partId: parts[0].partId, partNo: '59130-8A700-Y' }))
-  await click('59130-8A700-Y 삭제')
+  const change = await dialog('품번 수정')
+  await userEvent.type(change.getByLabelText('품번'), 'Y')
+  await userEvent.click(change.getByRole('button', { name: '저장' }))
+  await waitFor(() => expect(partNumbers.at(-1)).toMatchObject({ partId: part.partId, partNo: '59130-8A700-XY' }))
+  await click('59130-8A700-XY 삭제')
   await userEvent.click((await dialog('품번 삭제')).getByRole('button', { name: '삭제' }))
-  await waitFor(() => expect(partNumbers).toHaveLength(2))
+  expect(await edit.findByRole('heading', { name: '품번 1개' })).toBeInTheDocument()
+  // 품번을 바로 저장해도 부품 창에서 고치던 값은 남고, 부품은 아직 저장되지 않음
+  expect(edit.getByLabelText('표준품명')).toHaveValue(`${part.partName} 고치는 중`)
 })
 
 it('표기 묶기 규칙을 추가·수정·삭제할 수 있다', async () => {
-  await openPage('/admin/settings?tab=synonyms', SERVER_ADMIN)
+  await openPage('/admin/db?tab=import', SERVER_ADMIN)
+  await click('표기 묶기 규칙')
+  await dialog('표기 묶기 규칙')
   await click('규칙 추가')
   const form = await dialog('규칙 추가')
   await userEvent.type(form.getByLabelText('찾을 글자'), '밧데리')

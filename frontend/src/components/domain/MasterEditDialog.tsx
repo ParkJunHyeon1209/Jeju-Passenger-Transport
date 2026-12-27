@@ -23,7 +23,8 @@ import { ItemName } from '@/components/ui/ItemName'
 import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
 import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
-import { Field, Form, Grid2, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
+import { Field, Form, Grid2, Grid3, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
+import { PartNumberDialogs, PartNumberTable, type PartNumberAction } from './PartNumbers'
 import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type PartApplication, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
 
 /** 수정·삭제할 기준 정보 한 줄 */
@@ -82,6 +83,7 @@ export function MasterEditDialog({ target, onClose }: { target: MasterTarget; on
   return (
     <Dialog
       open
+      wide={target.type === 'parts'}
       title={`${TYPE_LABEL[target.type]} 수정`}
       onClose={onClose}
       footer={
@@ -190,11 +192,18 @@ function PartForm(props: FormProps<StockItem>) {
   return <PartFields {...props} current={part.application} />
 }
 
+/** 바꿀 수 없는 칸은 회색으로 둠 */
+const FixedInput = styled(Input)`
+  background: ${({ theme }) => theme.colors.surface};
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
 function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { current: PartApplication }) {
   const [application, setApplication] = useState(() => toApplicationDraft(current))
   const [name, setName] = useState(row.partName)
   const [unit, setUnit] = useState(row.unit)
   const [safety, setSafety] = useState(String(row.safetyStock))
+  const [numberAction, setNumberAction] = useState<PartNumberAction | null>(null)
 
   const build = (): MasterUpdate | string => {
     const safetyStock = toNumber(safety)
@@ -214,29 +223,33 @@ function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { cur
   }
 
   return (
-    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-      <ReadOnly>
-        표준코드<b className="code">{row.partCode}</b>
-      </ReadOnly>
-      <Field label="표준품명">
-        <Input value={name} onChange={(e) => setName(e.target.value)} required />
-      </Field>
-      <Grid2>
-        <Field label="부품종류">
-          <Input value={row.partKind} disabled />
+    <>
+      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
+        <ReadOnly>
+          표준코드<b className="code">{row.partCode}</b>
+        </ReadOnly>
+        <Field label="표준품명">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
-        <Field label="단위">
-          <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-        </Field>
-        <Field label="안전재고">
-          <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
-        </Field>
-      </Grid2>
-      <PartApplicationFields value={application} onChange={setApplication} />
-      <Hint>
-        적용 조건을 바꿔도 확정 문서의 코드는 그대로입니다. 검토 대기 문서에는 문서 상세의 ‘코드 다시 정하기’로 반영합니다.
-      </Hint>
-    </Form>
+        <Grid3>
+          <Field label="부품종류">
+            <FixedInput value={row.partKind} disabled />
+          </Field>
+          <Field label="단위">
+            <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
+          </Field>
+          <Field label="안전재고">
+            <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
+          </Field>
+        </Grid3>
+        <PartNumberTable partId={row.partId} onAction={setNumberAction} />
+        <PartApplicationFields value={application} onChange={setApplication} />
+        <Hint>
+          적용 조건을 바꿔도 확정 문서의 코드는 그대로입니다. 검토 대기 문서에는 문서 상세의 ‘코드 다시 정하기’로 반영합니다.
+        </Hint>
+      </Form>
+      <PartNumberDialogs part={row} action={numberAction} onClose={() => setNumberAction(null)} />
+    </>
   )
 }
 
@@ -599,11 +612,12 @@ const CodeRow = styled.div`
   }
 `
 
-/** 추가 창에 미리 채울 값(문서 검토에서 서류 표기를 그대로 넘김) */
+/** 추가 창에 미리 채울 값(문서 검토에서는 서류 표기, 차량 관리에서는 보던 차종) */
 export interface MasterCreateInitial {
   /** 거래처명·부품 품명 */
   name?: string
   plateNo?: string
+  vehicleTypeId?: number
   partKindId?: number
 }
 
@@ -835,7 +849,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
 
 function VehicleCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [plate, setPlate] = useState(initial?.plateNo ?? '')
-  const [typeId, setTypeId] = useState(0)
+  const [typeId, setTypeId] = useState(initial?.vehicleTypeId ?? 0)
   const [addingType, setAddingType] = useState(false)
   const [year, setYear] = useState(() => String(new Date().getFullYear()))
 

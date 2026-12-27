@@ -23,6 +23,10 @@ export const Grid2 = styled.div`
   gap: 12px;
 `
 
+export const Grid3 = styled(Grid2)`
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+`
+
 export const ReadOnly = styled.div`
   ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textBody};

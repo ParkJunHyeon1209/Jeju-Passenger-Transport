@@ -10,6 +10,7 @@ import {
   usePartKindsQuery,
   useSuggestCandidatesMutation,
 } from '@/api/queries'
+import { SynonymsDialog } from '@/components/domain/SynonymsDialog'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { ConfirmDialog } from '@/components/ui/Dialog'
@@ -244,12 +245,13 @@ export function LegacyImportPanel() {
     EXCLUDED: useCandidatesQuery('EXCLUDED'),
   }
   const current = queries[status]
+  const [rulesOpen, setRulesOpen] = useState(false)
 
   return (
     <>
       <UploadCard />
       <Card>
-        <CardHeader title="정리할 표기" />
+        <CardHeader title="정리할 표기" actions={<Button onClick={() => setRulesOpen(true)}>표기 묶기 규칙</Button>} />
         <CardBody>
           <Segments role="tablist" aria-label="후보 상태">
             {STATUSES.map((s) => (
@@ -281,6 +283,7 @@ export function LegacyImportPanel() {
           )}
         </CardBody>
       </Card>
+      {rulesOpen && <SynonymsDialog onClose={() => setRulesOpen(false)} />}
     </>
   )
 }
