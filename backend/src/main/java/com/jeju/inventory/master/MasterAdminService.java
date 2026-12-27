@@ -17,9 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -338,6 +340,9 @@ public class MasterAdminService {
         if (aliasesOf(vendorId).stream().anyMatch(a -> a.getAlias().equals(alias.trim()))) {
             throw ApiException.conflict("ALIAS_EXISTS", "이미 있는 거래처 표기입니다.");
         }
+        aliasOwner(vendorId, alias).ifPresent(owner -> {
+            throw ApiException.conflict("ALIAS_EXISTS", aliasTaken(owner, alias));
+        });
         vendorAliasRepository.save(new VendorAlias(v, alias.trim()));
         audit.entry(AuditAction.MASTER_UPDATE, AuditTarget.VENDOR, v.getId()).label(v.getName())
                 .field("alias", null, alias.trim()).by(me.id()).save();
@@ -363,6 +368,23 @@ public class MasterAdminService {
         changed(me, AuditTarget.VENDOR, id, v.getName(), "vatIncluded", v.getVatIncluded(), vatIncluded);
         v.changeVatIncluded(vatIncluded);
         return vendorView(v);
+    }
+
+    /**
+     * 이 표기를 이미 쓰는 다른 거래처. 두 곳에 있으면 서류가 어느 거래처로 연결될지 알 수 없어 한 곳에만 둔다.
+     * 서류에서 찾을 때처럼 띄어쓰기는 무시하고 거래처명도 견주며, 서류에 연결되지 않는 중지한 거래처는 보지 않는다.
+     */
+    Optional<Vendor> aliasOwner(Long vendorId, String alias) {
+        String key = Texts.normalize(alias);
+        return Stream.concat(
+                        vendorRepository.findAll().stream().filter(v -> Texts.normalize(v.getName()).equals(key)),
+                        vendorAliasRepository.findAll(Sort.by("id")).stream()
+                                .filter(a -> Texts.normalize(a.getAlias()).equals(key)).map(VendorAlias::getVendor))
+                .filter(v -> v.isActive() && !v.getId().equals(vendorId)).findFirst();
+    }
+
+    static String aliasTaken(Vendor owner, String alias) {
+        return "\"" + alias.trim() + "\" 표기는 이미 " + owner.getName() + "에 있습니다. 한 거래처에만 적어 주세요.";
     }
 
     private List<VendorAlias> aliasesOf(Long vendorId) {
