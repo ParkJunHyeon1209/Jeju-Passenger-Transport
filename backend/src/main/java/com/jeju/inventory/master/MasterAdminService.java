@@ -231,7 +231,7 @@ public class MasterAdminService {
             throw ApiException.badRequest("VEHICLE_REQUIRED", "차량번호와 연식을 입력하세요.");
         }
         String plate = availablePlate(plateNo, null);
-        Vehicle v = vehicleRepository.save(new Vehicle(plate, vehicleType(typeId), modelYear));
+        Vehicle v = vehicleRepository.save(new Vehicle(plate, usableType(typeId), modelYear));
         audit.entry(AuditAction.MASTER_CREATE, AuditTarget.VEHICLE, v.getId()).label(v.getPlateNo())
                 .detail(Map.of("차종", v.getVehicleType().getCode(), "연식", modelYear)).by(me.id()).save();
         return VehicleView.of(v);
@@ -244,7 +244,9 @@ public class MasterAdminService {
     @Transactional
     public VehicleView updateVehicle(LoginUser me, Long id, String plateNo, Long typeId, Integer modelYear) {
         Vehicle v = vehicleRepository.findById(id).orElseThrow(() -> ApiException.notFound("차량"));
-        VehicleType type = typeId == null ? v.getVehicleType() : vehicleType(typeId);
+        // 이미 그 차종인 차량은 차종이 중지된 뒤에도 연식·번호를 고칠 수 있어야 한다
+        VehicleType type = typeId == null || typeId.equals(v.getVehicleType().getId()) ? v.getVehicleType()
+                : usableType(typeId);
         int year = modelYear == null ? v.getModelYear() : modelYear;
         String plate = Texts.isBlank(plateNo) ? v.getPlateNo() : availablePlate(plateNo, id);
         audit.entry(AuditAction.MASTER_UPDATE, AuditTarget.VEHICLE, id).label(v.getPlateNo())
@@ -653,6 +655,19 @@ public class MasterAdminService {
 
     private Vendor vendor(Long id) {
         return vendorRepository.findById(id).orElseThrow(() -> ApiException.notFound("거래처"));
+    }
+
+    /**
+     * 차량에 새로 붙일 차종. 화면은 중지한 차종을 고를 수 없게 하지만 파일 가져오기는 화면을 거치지 않으므로 여기서 막는다.
+     * 가져오기 창은 문구에 나온 열 이름으로 틀린 칸을 찾는다. "사용"이라고 쓰면 사용 칸까지 틀린 것으로 보여 넣지 않는다.
+     */
+    private VehicleType usableType(Long id) {
+        VehicleType type = vehicleType(id);
+        if (!type.isActive()) {
+            throw ApiException.badRequest("TYPE_INACTIVE", "중지한 차종 \"" + type.getName()
+                    + "\"입니다. 다시 쓰려면 차종을 먼저 복구해 주세요.");
+        }
+        return type;
     }
 
     private VehicleType vehicleType(Long id) {
