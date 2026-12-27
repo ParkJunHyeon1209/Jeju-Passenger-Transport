@@ -69,7 +69,7 @@ export const toCsv = (rows: unknown[][]) => '﻿' + rows.map((r) => r.map(escape
 export function exportCsv(type: MasterCsvType) {
   const use = (active: boolean) => (active ? '사용' : '중지')
   const body: unknown[][] = {
-    vehicles: () => vehicles.map((v) => [v.plateNo, v.vehicleType, v.modelYear, '사용']),
+    vehicles: () => vehicles.map((v) => [v.plateNo, v.vehicleType, v.vehicleType, v.modelYear, '사용']),
     vendors: () => vendors.map((v) => [v.name, splitNames(v.aliases).join(LIST_SEPARATOR), use(v.active)]),
     parts: () =>
       parts.map((p) => [p.partCode, p.partName, p.partKind, '전체', '', '', '', '', p.unit, p.safetyStock, p.opening, p.price, '사용']),
@@ -135,7 +135,8 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
   switch (type) {
     case 'vehicles': {
       const plate = required(c, '차량번호').replace(/\s+/g, '')
-      const typeCode = required(c, '차종코드')
+      // 목업은 차종코드와 차종 이름이 같음. 둘 중 하나만 적어도 됨
+      const typeCode = c['차종코드'] ?? required(c, '차종')
       if (!vehicles.some((v) => v.vehicleType === typeCode))
         throw new RowError(`등록되지 않은 차종코드입니다: ${typeCode}`)
       const year = whole(c, '연식', true)!
@@ -292,7 +293,7 @@ export async function importFile(type: MasterCsvType, file: File, apply: boolean
 
   const [header = [], ...rows] = parseCsv(await file.text())
   const columns = header.map((h) => h.trim())
-  const missing = MASTER_CSV_COLUMNS[type].filter((c) => !columns.includes(c))
+  const missing = MASTER_CSV_COLUMNS[type].filter((c) => c !== '차종' && !columns.includes(c))
   if (missing.length)
     throw new ImportError(
       'COLUMNS_MISSING',
