@@ -147,7 +147,7 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
                 name="jeju-user-secret"
                 aria-label={user ? '새 비밀번호' : '비밀번호'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={setPassword}
                 placeholder={user && '바꿀 때만 입력'}
                 required={!user}
               />
