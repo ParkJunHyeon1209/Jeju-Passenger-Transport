@@ -175,8 +175,8 @@ public class MasterAdminService {
         if (!Texts.isBlank(in.unit())) {
             // 재고·단가가 모두 L·KG로 계산되어 있어 단위 글자만 "통"으로 바꾸면 200L가 200통으로 보인다
             if (part.getContainerCapacity() != null && !in.unit().trim().equals(part.getUnit())) {
-                throw ApiException.badRequest("UNIT_LOCKED", "용량으로 환산하는 부품은 단위를 바꿀 수 없습니다: "
-                        + part.getCode() + "의 단위는 " + part.getUnit());
+                throw ApiException.badRequest("UNIT_LOCKED", "재고를 " + part.getUnit() + "로 세는 부품이라 단위를 바꿀 수 없습니다. "
+                        + part.getUnit() + "로 적어 주세요.");
             }
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
                     .field("unit", part.getUnit(), in.unit().trim()).by(me.id()).saveIfChanged();
@@ -589,7 +589,7 @@ public class MasterAdminService {
 
     private static void checkFixedPart(PartKind kind, Part fixedPart) {
         if (fixedPart != null && !Objects.equals(fixedPart.getPartKind().getId(), kind.getId())) {
-            throw ApiException.badRequest("KIND_MISMATCH", "고정코드는 별칭의 부품종류에 속한 코드여야 합니다.");
+            throw ApiException.badRequest("KIND_MISMATCH", "고정코드가 다른 부품종류의 표준코드입니다. 부품종류와 고정코드를 맞춰 주세요.");
         }
     }
 

@@ -14,12 +14,15 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
@@ -182,10 +185,7 @@ public class MasterCsvService {
             Map<String, String> cells = cells(table, i);
             String name = cells.get(type.columns.get(0));
             try {
-                String first = Objects.toString(name, "");
-                String key = Texts.normalize(type == CsvType.VEHICLES ? plate(first) : first) + "|"
-                        + (type == CsvType.ALIASES ? Objects.toString(cells.get("고정거래처"), "") : "");
-                Integer before = seen.putIfAbsent(key, lineNo);
+                Integer before = seen.putIfAbsent(rowKey(type, name, cells.get("고정거래처")), lineNo);
                 if (before != null) {
                     throw ApiException.badRequest("DUPLICATE_ROW", before + "번 줄과 같은 " + type.columns.get(0)
                             + "입니다. 한 줄만 남겨 주세요.");
@@ -210,9 +210,7 @@ public class MasterCsvService {
                 results.add(new RowResult(lineNo, name, RowAction.ERROR, List.of(), e.getMessage()));
             }
         }
-        if (type == CsvType.VEHICLES) {
-            results = withMissingVehicles(results, seen);
-        }
+        results = withMissing(type, results, seen);
         int errors = count(results, RowAction.ERROR);
         boolean applied = apply && errors == 0;
         if (applied && !changed.isEmpty()) {
@@ -229,34 +227,74 @@ public class MasterCsvService {
                 count(results, RowAction.SAME), errors, results);
     }
 
+    /** 등록된 항목 하나. looks가 하나라도 겹치면 첫 열만 다른 같은 항목일 수 있다고 본다. */
+    private record Registered(String key, String label, boolean active, Set<Object> looks) {
+    }
+
     /**
-     * 추가되는 차와 차종·연식이 같은 등록된 차가 파일에 없으면 그 줄에 알린다. 엑셀에서 차량번호를 고치면 새 차가 하나 더 생기고
-     * 예전 번호도 "사용"으로 남는데, "추가"라고만 나오면 모르고 지나친다. 정말 새로 산 차일 수도 있어 막지는 않는다.
-     * 빠진 차가 추가되는 차보다 많으면 새 차 몇 대만 적은 파일로 보고 알리지 않는다.
+     * 추가되는 줄과 내용이 같은 등록된 항목이 파일에 없으면 그 줄에 알린다. 엑셀에서 차량번호·거래처명처럼 첫 열을 고치면 새 항목이
+     * 하나 더 생기고 예전 것도 "사용"으로 남는데, "추가"라고만 나오면 모르고 지나친다. 정말 새 항목일 수도 있어 막지는 않는다.
+     * 빠진 항목이 추가되는 줄보다 많거나 등록된 항목이 하나도 없는 파일은 새 항목만 적은 것으로 보고 알리지 않는다.
      */
-    private List<RowResult> withMissingVehicles(List<RowResult> rows, Map<String, Integer> seen) {
-        List<Vehicle> all = vehicles.findAll();
-        List<Vehicle> missing = all.stream()
-                .filter(v -> v.isActive() && !seen.containsKey(Texts.normalize(plate(v.getPlateNo())) + "|"))
-                .sorted(Comparator.comparing(Vehicle::getPlateNo)).toList();
-        if (missing.isEmpty() || missing.size() > count(rows, RowAction.CREATE)) {
+    private List<RowResult> withMissing(CsvType type, List<RowResult> rows, Map<String, Integer> seen) {
+        List<Registered> all = registered(type);
+        List<Registered> missing = all.stream().filter(r -> r.active() && !seen.containsKey(r.key()))
+                .sorted(Comparator.comparing(Registered::label)).toList();
+        int created = count(rows, RowAction.CREATE);
+        if (missing.isEmpty() || missing.size() > created || rows.size() == created) {
             return rows;
         }
-        Map<String, Vehicle> byPlate = all.stream()
-                .collect(Collectors.toMap(v -> plate(v.getPlateNo()), v -> v, (a, b) -> a));
+        Map<String, Registered> byKey = all.stream()
+                .collect(Collectors.toMap(Registered::key, r -> r, (a, b) -> a));
+        Map<Integer, Registered> byLine = new HashMap<>();
+        seen.forEach((key, lineNo) -> byLine.put(lineNo, byKey.get(key)));
         return rows.stream().map(r -> {
-            Vehicle added = r.action() == RowAction.CREATE ? byPlate.get(plate(r.name())) : null;
-            String plates = added == null ? "" : missing.stream()
-                    .filter(v -> v.getVehicleType().getId().equals(added.getVehicleType().getId())
-                            && v.getModelYear() == added.getModelYear())
-                    .map(Vehicle::getPlateNo).collect(Collectors.joining(", "));
-            if (plates.isEmpty()) {
+            Registered added = r.action() == RowAction.CREATE ? byLine.get(r.lineNo()) : null;
+            String labels = added == null ? "" : missing.stream()
+                    .filter(m -> !Collections.disjoint(m.looks(), added.looks()))
+                    .map(Registered::label).collect(Collectors.joining(", "));
+            if (labels.isEmpty()) {
                 return r;
             }
             List<String> changes = new ArrayList<>(r.changes());
-            changes.add("등록된 " + plates + " 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.");
+            changes.add(switch (type) {
+                case VEHICLES -> "등록된 " + labels + " 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
+                case VENDORS -> "등록된 " + labels + " 거래처가 파일에 없습니다. 이름을 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
+                // 표준코드는 화면에서도 바꿀 수 없다(재고·문서가 그 코드로 남아 있음)
+                case PARTS -> "등록된 " + labels + " 부품이 파일에 없습니다. 표준코드는 바꿀 수 없으니, 코드를 바꾼 것이라면 원래 코드로 되돌려 주세요.";
+                // 예전 별칭이 남아 있어도 같은 부품을 찾으므로 줄을 빼라고 하지 않는다
+                case ALIASES -> "등록된 " + labels + " 별칭이 파일에 없습니다. 지워지지 않고 남으니, 더는 쓰지 않으면 화면에서 삭제해 주세요.";
+            });
             return new RowResult(r.lineNo(), r.name(), r.action(), changes, r.error());
         }).toList();
+    }
+
+    private List<Registered> registered(CsvType type) {
+        return switch (type) {
+            case VEHICLES -> vehicles.findAll().stream().map(v -> new Registered(rowKey(type, v.getPlateNo(), null),
+                    v.getPlateNo(), v.isActive(), Set.of(List.of(v.getVehicleType().getId(), v.getModelYear()))))
+                    .toList();
+            // 거래처는 이름 말고 견줄 값이 없어, 파일에서 빠진 거래처를 모두 알린다
+            case VENDORS -> vendors.findAll().stream().map(v -> new Registered(rowKey(type, v.getName(), null),
+                    v.getName(), v.isActive(), Set.of(type))).toList();
+            case PARTS -> parts.findAllWithRelations().stream().map(p -> new Registered(rowKey(type, p.getCode(), null),
+                    p.getCode(), p.isActive(), Set.of(Arrays.asList(p.getPartKind().getId(), p.getScope(),
+                    p.getPowertrain(), p.getYearFrom(), p.getYearTo(), p.getVehicleTypes().stream()
+                            .map(VehicleType::getId).collect(Collectors.toSet()))))).toList();
+            // 표기를 고쳤으면 가리키는 부품이 같고, 고정거래처를 고쳤으면 표기가 같다
+            case ALIASES -> aliases.findAllWithRelations().stream().map(a -> new Registered(rowKey(type,
+                    a.getAliasText(), a.getFixedVendor() == null ? null : a.getFixedVendor().getName()),
+                    "\"" + a.getAliasText() + "\"", a.isActive(), Set.of(Texts.normalize(a.getAliasText()),
+                    Arrays.asList(a.getPartKind().getId(), a.getFixedPart() == null ? null : a.getFixedPart().getId(),
+                            a.getFixedVendor() == null ? null : a.getFixedVendor().getId())))).toList();
+        };
+    }
+
+    /** 같은 항목인지 견주는 값. 별칭은 같은 표기라도 고정거래처가 다르면 다른 항목이다. */
+    private static String rowKey(CsvType type, String first, String vendor) {
+        String text = Objects.toString(first, "");
+        return Texts.normalize(type == CsvType.VEHICLES ? plate(text) : text) + "|"
+                + (type == CsvType.ALIASES ? Texts.normalize(vendor) : "");
     }
 
     private void importRow(LoginUser me, CsvType type, Map<String, String> c) {
@@ -273,11 +311,18 @@ public class MasterCsvService {
             }
             case VENDORS -> {
                 String name = required(c, "거래처명");
-                Long id = vendors.findAll().stream().filter(v -> v.getName().equals(name)).findFirst()
-                        .map(Vendor::getId).orElseGet(() -> admin.createVendor(me, name).id());
+                Long id = vendor(name).map(Vendor::getId).orElseGet(() -> admin.createVendor(me, name).id());
                 List<String> existing = vendorAliases.findAll().stream().filter(a -> a.getVendor().getId().equals(id))
                         .map(VendorAlias::getAlias).toList();
-                for (String alias : list(c.get("표기"))) {
+                List<String> written = list(c.get("표기"));
+                // 파일은 표기를 더하기만 한다. 지운 줄을 "그대로"로 넘기면 관리자는 지워진 줄 안다
+                String removed = existing.stream().filter(a -> !written.contains(a)).map(a -> "\"" + a + "\"")
+                        .collect(Collectors.joining(", "));
+                if (!removed.isEmpty()) {
+                    throw ApiException.badRequest("VALUE_INVALID", "파일로는 표기를 지울 수 없습니다. 빠진 표기(" + removed
+                            + ")를 다시 적거나, 화면에서 먼저 지워 주세요.");
+                }
+                for (String alias : written) {
                     if (!existing.contains(alias)) {
                         admin.addVendorAlias(me, id, alias);
                     }
@@ -288,11 +333,11 @@ public class MasterCsvService {
             case ALIASES -> {
                 PartKind kind = kind(c);
                 String code = c.get("고정코드");
-                Long partId = code == null ? null : parts.findByCode(code).orElseThrow(() -> invalid("고정코드", c)).getId();
+                Long partId = code == null ? null : parts.findByCode(code)
+                        .orElseThrow(() -> unknown("고정코드", c, "부품목록에 있는 표준코드로 적어 주세요.")).getId();
                 String vendorName = c.get("고정거래처");
-                Long vendorId = vendorName == null ? null : vendors.findAll().stream()
-                        .filter(v -> v.getName().equals(vendorName)).findFirst()
-                        .orElseThrow(() -> invalid("고정거래처", c)).getId();
+                Long vendorId = vendorName == null ? null : vendor(vendorName).orElseThrow(() -> unknown("고정거래처", c,
+                        "이름을 확인하고, 새 거래처면 거래처 관리에서 먼저 추가해 주세요.")).getId();
                 String text = required(c, "별칭");
                 Long id = aliases.findByKey(Texts.normalize(text), vendorId)
                         .map(a -> admin.updateAlias(me, a.getId(), kind.getId(), partId).id())
@@ -305,24 +350,36 @@ public class MasterCsvService {
     private void importPart(LoginUser me, Map<String, String> c, boolean active) {
         String code = required(c, "표준코드");
         PartKind kind = kind(c);
+        String scopeText = required(c, "적용범위");
+        // 콜론 앞에 "동력원"이 있으면 가져오기 창이 동력원 칸까지 틀린 것으로 표시한다
         PartScope scope = Arrays.stream(PartScope.values())
-                .filter(s -> s.label().equals(c.get("적용범위")) || s.name().equals(c.get("적용범위")))
-                .findFirst().orElseThrow(() -> invalid("적용범위", c));
+                .filter(s -> s.label().equals(scopeText) || s.name().equals(scopeText))
+                .findFirst().orElseThrow(() -> ApiException.badRequest("VALUE_INVALID",
+                        "적용범위는 네 가지 중 하나로 적어 주세요: 공통, 동력원, 차종, 차종+연식"));
         Powertrain powertrain = c.get("동력원") == null ? null : Arrays.stream(Powertrain.values())
                 .filter(p -> p.label().equals(c.get("동력원")) || p.name().equals(c.get("동력원")))
-                .findFirst().orElseThrow(() -> invalid("동력원", c));
-        Map<String, Long> typeIds = vehicleTypes.findAll().stream()
-                .collect(Collectors.toMap(VehicleType::getCode, VehicleType::getId));
-        List<Long> types = new ArrayList<>();
-        for (String t : list(c.get("적용차종"))) {
-            if (!typeIds.containsKey(t)) {
-                throw invalid("적용차종", c);
-            }
-            types.add(typeIds.get(t));
+                .findFirst().orElseThrow(() -> ApiException.badRequest("VALUE_INVALID",
+                        "동력원은 디젤 또는 전기로 적어 주세요."));
+        // 차량 파일처럼 차종코드와 차종 이름을 모두 받는다. 중지한 차종도 받는다: 이미 있는 버스에 쓸 부품은 계속 등록해야 한다
+        List<VehicleType> allTypes = vehicleTypes.findAll();
+        List<Long> types = list(c.get("적용차종")).stream().map(text -> allTypes.stream()
+                .filter(t -> t.getCode().equalsIgnoreCase(text) || sameName(t, text)).findFirst()
+                .orElseThrow(() -> ApiException.badRequest("VALUE_INVALID", "등록되지 않은 적용차종 \"" + text
+                        + "\"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.")).getId()).distinct().toList();
+        Integer yearFrom = partYear(c, "연식시작");
+        Integer yearTo = partYear(c, "연식끝");
+        if (scope == PartScope.POWERTRAIN && powertrain == null) {
+            throw ApiException.badRequest("VALUE_REQUIRED", "동력원 칸이 비어 있습니다. 디젤 또는 전기로 적어 주세요.");
+        }
+        if ((scope == PartScope.TYPE || scope == PartScope.TYPE_YEAR) && types.isEmpty()) {
+            throw ApiException.badRequest("VALUE_REQUIRED", "적용차종 칸이 비어 있습니다. 어느 차종에 쓰는지 적어 주세요.");
+        }
+        if (scope == PartScope.TYPE_YEAR && yearFrom == null && yearTo == null) {
+            throw ApiException.badRequest("VALUE_REQUIRED", "연식시작과 연식끝 칸이 모두 비어 있습니다. 둘 중 하나는 적어 주세요.");
         }
         BigDecimal lastPrice = decimal(c, "초기단가");
         var input = new MasterAdminService.PartInput(code, required(c, "품명"), kind.getId(), scope, powertrain,
-                whole(c, "연식시작"), whole(c, "연식끝"), types, required(c, "단위"), decimal(c, "안전재고"),
+                yearFrom, yearTo, types, required(c, "단위"), decimal(c, "안전재고"),
                 decimal(c, "기초재고"), lastPrice);
         Part found = parts.findByCode(code).orElse(null);
         Long id;
@@ -481,7 +538,7 @@ public class MasterCsvService {
     }
 
     private PartKind kind(Map<String, String> c) {
-        return partKinds.findByName(required(c, "부품종류")).orElseThrow(() -> invalid("부품종류", c));
+        return partKinds.findByName(required(c, "부품종류")).orElseThrow(() -> unknown("부품종류", c, "이름을 확인해 주세요."));
     }
 
     private static String required(Map<String, String> c, String column) {
@@ -492,13 +549,17 @@ public class MasterCsvService {
         return value;
     }
 
-    private static Integer whole(Map<String, String> c, String column) {
+    /** 부품의 연식 범위. 비워도 된다. "20"처럼 줄여 적으면 모든 차에 맞거나 아무 차에도 안 맞아 네 자리만 받는다. */
+    private static Integer partYear(Map<String, String> c, String column) {
         String value = c.get(column);
-        try {
-            return value == null ? null : Integer.valueOf(value);
-        } catch (NumberFormatException e) {
-            throw invalid(column, c);
+        if (value == null) {
+            return null;
         }
+        String year = value.replaceFirst("\\s*년$", "");
+        if (!year.matches("\\d{4}")) {
+            throw ApiException.badRequest("VALUE_INVALID", column + "은 숫자 네 자리로 적어 주세요(예: 2024).");
+        }
+        return Integer.valueOf(year);
     }
 
     private static BigDecimal decimal(Map<String, String> c, String column) {
@@ -506,18 +567,24 @@ public class MasterCsvService {
         try {
             return value == null ? null : new BigDecimal(value.replace(",", ""));
         } catch (NumberFormatException e) {
-            throw invalid(column, c);
+            throw ApiException.badRequest("VALUE_INVALID", column + "는 숫자로만 적어 주세요(예: 3).");
         }
     }
 
     /** 없는 차종은 잘못 적었거나 새로 들인 버스다. 둘 다 스스로 풀 수 있게 할 일을 알린다(화면은 문구에 나온 열 이름으로 틀린 칸을 찾는다). */
     private static ApiException unknownType(String column, Map<String, String> c) {
-        return ApiException.badRequest("VALUE_INVALID", "등록되지 않은 " + column + " \"" + c.get(column)
-                + "\"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.");
+        return unknown(column, c, "이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.");
     }
 
-    private static ApiException invalid(String column, Map<String, String> c) {
-        return ApiException.badRequest("VALUE_INVALID", column + " 값이 올바르지 않습니다: " + c.get(column));
+    private static ApiException unknown(String column, Map<String, String> c, String todo) {
+        return ApiException.badRequest("VALUE_INVALID", "등록되지 않은 " + column + " \"" + c.get(column) + "\"입니다. " + todo);
+    }
+
+    /** 띄어쓰기만 다른 이름은 같은 거래처다. 둘로 등록되면 거래처를 정해 둔 별칭이 새 거래처의 서류에는 맞지 않는다. */
+    private Optional<Vendor> vendor(String name) {
+        List<Vendor> all = vendors.findAll();
+        return all.stream().filter(v -> v.getName().equals(name)).findFirst()
+                .or(() -> all.stream().filter(v -> Texts.normalize(v.getName()).equals(Texts.normalize(name))).findFirst());
     }
 
     private static boolean active(String value) {
