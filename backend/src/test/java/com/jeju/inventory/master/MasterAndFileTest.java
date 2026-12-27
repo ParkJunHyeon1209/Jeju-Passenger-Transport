@@ -245,7 +245,8 @@ class MasterAndFileTest extends ApiTest {
     void 엑셀에서_차량번호를_고치면_등록된_차가_파일에_없다고_알린다() throws Exception {
         MockHttpSession admin = serverAdmin();
         String exported = new String(download(admin, "/api/master/csv/vehicles"), StandardCharsets.UTF_8);
-        String notice = "등록된 79아3101 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
+        String notice = "등록된 79아3101 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고, "
+                + "차량 관리에서 79아3101의 수정을 눌러 바꿔 주세요.";
 
         JsonNode renamed = previewVehicles(admin, exported.replace("79아3101,", "79아9101,"));
         assertThat(errors(renamed)).isEmpty();
@@ -299,14 +300,19 @@ class MasterAndFileTest extends ApiTest {
                 "등록된 AIR-D2-002 부품이 파일에 없습니다. 표준코드는 바꿀 수 없으니, 코드를 바꾼 것이라면 원래 코드로 되돌려 주세요.");
 
         String vendors = export(admin, "vendors");
-        JsonNode vendor = preview(admin, "vendors", vendors.replace("\n조양상사,", "\n조양상회,"));
+        JsonNode vendor = preview(admin, "vendors", vendors.replace("\n대산오토,", "\n대산모터스,"));
         assertThat(errors(vendor)).isEmpty();
-        assertThat(changesOf(vendor, "조양상회")).contains(
-                "등록된 조양상사 거래처가 파일에 없습니다. 이름을 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.");
+        assertThat(changesOf(vendor, "대산모터스")).contains("등록된 대산오토 거래처가 파일에 없습니다. "
+                + "이름을 바꾼 것이라면 이 줄을 빼고, 거래처 관리에서 대산오토의 수정을 눌러 바꿔 주세요.");
+        // 표기가 있는 거래처는 표기가 두 거래처에 들어가게 되므로 막는다
+        assertThat(errors(preview(admin, "vendors", vendors.replace("\n조양상사,", "\n조양상회,"))))
+                .singleElement().asString().endsWith("\"조양\" 표기는 이미 조양상사에 있습니다. 한 거래처에만 적어 주세요. "
+                        + "거래처명을 바꾼 것이라면 이 줄을 빼고, 거래처 관리에서 조양상사의 수정을 눌러 바꿔 주세요.");
 
         String aliases = export(admin, "aliases");
         assertThat(aliases).contains("\n셀쿨러,셉쿨러,");
-        String notice = "등록된 \"셀쿨러\" 별칭이 파일에 없습니다. 지워지지 않고 남으니, 더는 쓰지 않으면 화면에서 삭제해 주세요.";
+        String notice = "등록된 \"셀쿨러\" 별칭이 파일에 없습니다. 지워지지 않고 남으니, "
+                + "더는 쓰지 않으면 별칭 관리에서 \"셀쿨러\"의 삭제를 눌러 주세요.";
         JsonNode alias = preview(admin, "aliases", aliases.replace("\n셀쿨러,셉쿨러,", "\n쎌쿨러,셉쿨러,"));
         assertThat(errors(alias)).isEmpty();
         assertThat(changesOf(alias, "쎌쿨러")).contains(notice);
@@ -332,9 +338,31 @@ class MasterAndFileTest extends ApiTest {
         assertThat(changes(alias, 0).get(0)).contains("고정거래처: 조양상사");
 
         assertThat(errors(preview(admin, "vendors", "거래처명,표기,사용\n조양상사,,사용\n새한상사,새한,사용\n")))
-                .containsExactly("2번 줄 파일로는 표기를 지울 수 없습니다. 빠진 표기(\"조양\")를 다시 적거나, 화면에서 먼저 지워 주세요.",
-                        "3번 줄 파일로는 표기를 지울 수 없습니다. 빠진 표기(\"제주새한상사\", \"제주 새한상사\")를 다시 적거나, "
-                                + "화면에서 먼저 지워 주세요.");
+                .containsExactly("2번 줄 엑셀에서는 표기를 지울 수 없습니다. 빠진 표기(\"조양\")를 다시 적어 주세요. "
+                                + "정말 지우려면 거래처 관리에서 이 거래처의 수정을 눌러 지워 주세요.",
+                        "3번 줄 엑셀에서는 표기를 지울 수 없습니다. 빠진 표기(\"제주새한상사\", \"제주 새한상사\")를 다시 적어 주세요. "
+                                + "정말 지우려면 거래처 관리에서 이 거래처의 수정을 눌러 지워 주세요.");
+    }
+
+    /** 같은 표기가 두 거래처에 있으면 서류가 어느 쪽으로 연결될지 알 수 없다. 화면과 파일에서 모두 막는다 */
+    @Test
+    void 다른_거래처에_있는_표기는_넣을_수_없다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        long taewoo = jdbc.sql("SELECT id FROM vendors WHERE name = '태우상사'").query(Long.class).single();
+        for (String taken : List.of("조양", "조 양", "조양상사")) { // 띄어 쓴 표기와 거래처명도 서류에서는 조양상사로 찾는다
+            assertThat(call(post("/api/master/vendors/" + taewoo + "/aliases"), admin, Map.of("alias", taken), 409)
+                    .get("message").asText()).contains("이미 조양상사에 있습니다");
+        }
+        assertThat(errors(preview(admin, "vendors", "거래처명,표기,사용\n태우상사,태우;조양,사용\n")))
+                .containsExactly("2번 줄 \"조양\" 표기는 이미 조양상사에 있습니다. 한 거래처에만 적어 주세요.");
+
+        // 중지한 거래처는 서류에 연결되지 않으므로 그 표기는 다른 거래처에 넣을 수 있다
+        jdbc.sql("UPDATE vendors SET active = FALSE WHERE name = '조양상사'").update();
+        try {
+            assertThat(errors(preview(admin, "vendors", "거래처명,표기,사용\n태우상사,태우;조양,사용\n"))).isEmpty();
+        } finally {
+            jdbc.sql("UPDATE vendors SET active = TRUE WHERE name = '조양상사'").update();
+        }
     }
 
     @Test

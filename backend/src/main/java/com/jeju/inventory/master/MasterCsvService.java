@@ -258,15 +258,21 @@ public class MasterCsvService {
             }
             List<String> changes = new ArrayList<>(r.changes());
             changes.add(switch (type) {
-                case VEHICLES -> "등록된 " + labels + " 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
-                case VENDORS -> "등록된 " + labels + " 거래처가 파일에 없습니다. 이름을 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
+                case VEHICLES -> "등록된 " + labels + " 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고, 차량 관리에서 "
+                        + labels + "의 수정을 눌러 바꿔 주세요.";
+                case VENDORS -> "등록된 " + labels + " 거래처가 파일에 없습니다. " + renamed(labels);
                 // 표준코드는 화면에서도 바꿀 수 없다(재고·문서가 그 코드로 남아 있음)
                 case PARTS -> "등록된 " + labels + " 부품이 파일에 없습니다. 표준코드는 바꿀 수 없으니, 코드를 바꾼 것이라면 원래 코드로 되돌려 주세요.";
                 // 예전 별칭이 남아 있어도 같은 부품을 찾으므로 줄을 빼라고 하지 않는다
-                case ALIASES -> "등록된 " + labels + " 별칭이 파일에 없습니다. 지워지지 않고 남으니, 더는 쓰지 않으면 화면에서 삭제해 주세요.";
+                case ALIASES -> "등록된 " + labels + " 별칭이 파일에 없습니다. 지워지지 않고 남으니, 더는 쓰지 않으면 별칭 관리에서 "
+                        + labels + "의 삭제를 눌러 주세요.";
             });
             return new RowResult(r.lineNo(), r.name(), r.action(), changes, r.error());
         }).toList();
+    }
+
+    private static String renamed(String vendorName) {
+        return "이름을 바꾼 것이라면 이 줄을 빼고, 거래처 관리에서 " + vendorName + "의 수정을 눌러 바꿔 주세요.";
     }
 
     private List<Registered> registered(CsvType type) {
@@ -311,7 +317,8 @@ public class MasterCsvService {
             }
             case VENDORS -> {
                 String name = required(c, "거래처명");
-                Long id = vendor(name).map(Vendor::getId).orElseGet(() -> admin.createVendor(me, name).id());
+                Vendor found = vendor(name).orElse(null);
+                Long id = found == null ? admin.createVendor(me, name).id() : found.getId();
                 List<String> existing = vendorAliases.findAll().stream().filter(a -> a.getVendor().getId().equals(id))
                         .map(VendorAlias::getAlias).toList();
                 List<String> written = list(c.get("표기"));
@@ -319,11 +326,18 @@ public class MasterCsvService {
                 String removed = existing.stream().filter(a -> !written.contains(a)).map(a -> "\"" + a + "\"")
                         .collect(Collectors.joining(", "));
                 if (!removed.isEmpty()) {
-                    throw ApiException.badRequest("VALUE_INVALID", "파일로는 표기를 지울 수 없습니다. 빠진 표기(" + removed
-                            + ")를 다시 적거나, 화면에서 먼저 지워 주세요.");
+                    throw ApiException.badRequest("VALUE_INVALID", "엑셀에서는 표기를 지울 수 없습니다. 빠진 표기(" + removed
+                            + ")를 다시 적어 주세요. 정말 지우려면 거래처 관리에서 이 거래처의 수정을 눌러 지워 주세요.");
                 }
                 for (String alias : written) {
                     if (!existing.contains(alias)) {
+                        // 엑셀에서 거래처명을 고치면 표기까지 딸려 와 이 오류가 먼저 난다. 이름을 바꾸는 방법도 같이 알린다
+                        Vendor owner = found == null ? admin.aliasOwner(id, alias).orElse(null) : null;
+                        if (owner != null) {
+                            throw ApiException.conflict("ALIAS_EXISTS", MasterAdminService.aliasTaken(owner, alias)
+                                    + " 거래처명을 바꾼 것이라면 이 줄을 빼고, 거래처 관리에서 " + owner.getName()
+                                    + "의 수정을 눌러 바꿔 주세요.");
+                        }
                         admin.addVendorAlias(me, id, alias);
                     }
                 }
