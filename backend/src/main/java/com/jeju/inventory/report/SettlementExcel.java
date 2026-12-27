@@ -58,8 +58,10 @@ public class SettlementExcel {
                 row("확정되지 않은 문서 수(이 결산에 빠져 있음)", s.unconfirmedCount()),
                 row("만든 시각", TIME.format(now)))));
         sheets.add(new SheetData("코드별", List.of("표준코드", "품명", "부품종류", "단위", "기초", "입고", "출고", "조정", "기말",
-                "입고금액" + EXCLUDED), s.byPart().stream().map(p -> row(p.code(), p.name(), p.kindName(), p.unit(), p.start(),
-                p.in(), p.out(), p.adjusted(), p.end(), p.inAmount())).toList()));
+                "입고금액" + EXCLUDED, "부가세(10%)", "입고금액(부가세 포함)"), s.byPart().stream()
+                .map(p -> row(p.code(), p.name(), p.kindName(), p.unit(), p.start(), p.in(), p.out(), p.adjusted(),
+                        p.end(), p.inAmount(), p.inAmountWithVat().subtract(p.inAmount()), p.inAmountWithVat()))
+                .toList()));
         sheets.add(new SheetData("거래처별", List.of("거래처", "문서 수", "입고금액" + EXCLUDED, "부가세(10%)",
                 "입고금액(부가세 포함)"), s.byVendor().stream()
                 .map(v -> row(v.vendorName(), v.documentCount(), v.amount(),
