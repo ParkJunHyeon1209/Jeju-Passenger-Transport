@@ -173,6 +173,11 @@ public class MasterAdminService {
             part.changeName(in.name().trim());
         }
         if (!Texts.isBlank(in.unit())) {
+            // 재고·단가가 모두 L·KG로 계산되어 있어 단위 글자만 "통"으로 바꾸면 200L가 200통으로 보인다
+            if (part.getContainerCapacity() != null && !in.unit().trim().equals(part.getUnit())) {
+                throw ApiException.badRequest("UNIT_LOCKED", "용량으로 환산하는 부품은 단위를 바꿀 수 없습니다: "
+                        + part.getCode() + "의 단위는 " + part.getUnit());
+            }
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
                     .field("unit", part.getUnit(), in.unit().trim()).by(me.id()).saveIfChanged();
             part.changeUnit(in.unit().trim());

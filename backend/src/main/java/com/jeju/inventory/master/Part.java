@@ -64,6 +64,14 @@ public class Part {
     /** SET당 개수(DB v4.2). 값이 있으면 SET로 적힌 입고·출고 줄을 이 수만큼 곱해 낱개로 재고에 넣는다. 비면 SET로 관리하지 않음 */
     private Integer unitsPerSet;
 
+    /**
+     * 용기당 용량과 사 오는 단위(DB v4.3 용량 환산). 값이 있으면 재고를 unit(L·KG)으로 세고, 통·드럼으로 적힌 줄에 용량을 곱한다.
+     * 둘 다 비면 용량 환산을 하지 않는 부품
+     */
+    private BigDecimal containerCapacity;
+
+    private String containerUnit;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "part_vehicle_types",
             joinColumns = @JoinColumn(name = "part_id"),
@@ -119,5 +127,10 @@ public class Part {
 
     public void changeUnitsPerSet(Integer unitsPerSet) {
         this.unitsPerSet = unitsPerSet;
+    }
+
+    public void changeContainer(BigDecimal containerCapacity, String containerUnit) {
+        this.containerCapacity = containerCapacity;
+        this.containerUnit = containerUnit;
     }
 }

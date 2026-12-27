@@ -27,6 +27,7 @@ import com.jeju.inventory.user.ShiftType;
 import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
@@ -88,7 +89,7 @@ public class SeedLoader implements ApplicationRunner {
     /**
      * 부품별 구매 거래처(DB v4.3 구매거래처 탭). 나중에 생긴 표라, 이미 쓰던 개발 DB에도 비어 있으면 넣는다.
      * 그사이 이름을 바꿔 찾을 수 없는 부품·거래처는 건너뛴다. 단가는 시트의
-     * 단위(unit)당 값이라, 부품의 단위가 다르면(요소수: 시트는 L, 부품은 통) 넣지 않고 모름으로 둔다.
+     * 단위(unit)당 값이라, 드럼·통 단가는 용기당 용량으로 나눠 L·KG당으로 넣고, 단위가 다르면 모름으로 둔다.
      */
     private void loadPartVendors() {
         if (jdbc.sql("SELECT EXISTS (SELECT 1 FROM part_vendors)").query(Boolean.class).single()) {
@@ -99,7 +100,9 @@ public class SeedLoader implements ApplicationRunner {
             saved += jdbc.sql("""
                             INSERT INTO part_vendors (part_id, vendor_id, last_in_date, last_unit_price)
                             SELECT p.id, v.id, CAST(:date AS date),
-                                   CASE WHEN p.unit = :unit THEN CAST(:price AS numeric) END
+                                   CASE WHEN p.unit = :unit THEN CAST(:price AS numeric)
+                                        WHEN p.container_unit = :unit
+                                            THEN ROUND(CAST(:price AS numeric) / p.container_capacity, 2) END
                             FROM parts p, vendors v WHERE p.code = :code AND v.name = :vendor
                             """)
                     .param("date", r.get("last_in_date")).param("price", r.get("last_unit_price"))
@@ -143,14 +146,21 @@ public class SeedLoader implements ApplicationRunner {
 
         Map<String, Part> parts = new HashMap<>();
         for (var r : CsvReader.read(DIR + "parts.csv")) {
+            // 용량 환산 부품(DB v4.3)은 시트에 드럼·통으로 적힌 재고·단가를 L·KG 기준으로 바꿔 넣는다. 시트가 이미 L이면(요소수) 그대로
+            BigDecimal capacity = toDecimal(r.get("container_capacity"));
+            String stockUnit = capacity == null ? r.get("unit") : r.get("capacity_unit");
+            BigDecimal factor = stockUnit.equals(r.get("unit")) ? BigDecimal.ONE : capacity;
+            BigDecimal price = toDecimal(r.get("last_price"));
             Part p = new Part(r.get("code"), r.get("name"), require(kinds, r.get("kind"), "부품종류"),
                     PartScope.valueOf(r.get("scope")),
                     r.get("powertrain") == null ? null : Powertrain.valueOf(r.get("powertrain")),
-                    toInt(r.get("year_from")), toInt(r.get("year_to")), r.get("unit"),
+                    toInt(r.get("year_from")), toInt(r.get("year_to")), stockUnit,
                     // DB v4.3: 사 온 기록이 없는 부품(모터오일 등)은 안전재고·기초재고가 빈칸이다. DB는 빈칸을 받지 않아 화면에서 부품을
                     // 추가할 때(MasterAdminService)처럼 0으로 넣는다. 단가 빈칸은 "모름"이라 0원으로 바꾸지 않고 비워 둔다
-                    orZero(toDecimal(r.get("safety_stock"))), orZero(toDecimal(r.get("opening_stock"))),
-                    toDecimal(r.get("last_price")));
+                    orZero(toDecimal(r.get("safety_stock"))).multiply(factor),
+                    orZero(toDecimal(r.get("opening_stock"))).multiply(factor),
+                    price == null ? null : price.divide(factor, 2, RoundingMode.HALF_UP));
+            p.changeContainer(capacity, capacity == null ? null : r.get("unit"));
             // SET당 개수(DB v4.2 R열). 빈칸이면 SET로 관리하지 않는 부품
             p.changeUnitsPerSet(toInt(r.get("units_per_set")));
             parts.put(p.getCode(), p);

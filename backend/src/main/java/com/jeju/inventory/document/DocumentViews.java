@@ -44,7 +44,8 @@ public final class DocumentViews {
     public record MechanicItemView(Long id, int lineNo, String rawName, String rawPartNo, BigDecimal quantity,
                                    BigDecimal unitPrice, MappingMethod mappingMethod, boolean needsCheck,
                                    boolean notPart, String kindName, String partCode, String partName,
-                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount) {
+                                   String rawUnit, UnitKind unit, Integer unitsPerSet, BigDecimal amount,
+                                   BigDecimal unitFactor, UnitKind stockUnit) {
     }
 
     /**
@@ -114,9 +115,13 @@ public final class DocumentViews {
      * @param referenceSource  직전단가 출처: 최근 확정 입고(CONFIRMED_IN) 또는 초기 직전단가(INITIAL)
      * @param priceDiffPercent 직전단가와의 차이(%)
      * @param rawUnit          서류에 적힌 단위 글자 그대로(SET, 세트, 개 등)
-     * @param unit             SET로 볼지 낱개로 볼지. null이고 unitsPerSet이 있으면 "단위 확인 필요"(관리팀이 고름)
+     * @param unit             SET·EA(낱개)·CONTAINER(통·드럼)·L·KG. 모르면 null
      * @param unitsPerSet      코드를 정한 그때 부품의 SET당 개수(SET로 관리하지 않으면 null). 수량·단가는 이 값으로 환산한
      *                         낱개 기준이다(unit이 SET면 서류의 "2SET"이 수량 20으로 보임)
+     * @param unitChoices      이 줄에서 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품
+     * @param unitFactor       적힌 수량에 곱해 둔 수(SET당 개수 또는 용기당 용량, 안 바꿨으면 1). 수량 ÷ 이 값이 서류에 적힌
+     *                         수량이다(수량 200, unitFactor 200, rawUnit 드럼 → 서류에는 1드럼)
+     * @param stockUnit        용량 환산 부품의 재고 단위(L·KG). 수량은 이 단위다. 용량 환산 부품이 아니면 null
      */
     public record AdminItemView(Long id, String itemNo, int lineNo, String rawName, String rawPartNo,
                                 IdName kind, PartRef part, MappingMethod mappingMethod, String mappingLabel,
@@ -124,7 +129,8 @@ public final class DocumentViews {
                                 BigDecimal amount, boolean notPart, BigDecimal referencePrice,
                                 ReferencePriceQuery.Source referenceSource, BigDecimal priceDiffPercent,
                                 List<CheckView> checks, List<Candidate> candidates, String rawUnit,
-                                UnitKind unit, Integer unitsPerSet) {
+                                UnitKind unit, Integer unitsPerSet, List<UnitKind> unitChoices, BigDecimal unitFactor,
+                                UnitKind stockUnit) {
     }
 
     /** 판단 근거: 그때 적용한 기준값과 계산에 쓴 날짜. */

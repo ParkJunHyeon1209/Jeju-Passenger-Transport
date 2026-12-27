@@ -62,6 +62,10 @@ public class DocumentChecks {
 
     /** 목록용 가벼운 계산: 직전단가는 보지 않는다(단가 오차는 상세에서만). 승인 가능 여부는 같다. */
     public DocumentChecker.Result evaluateLight(Document doc) {
+        // 단위가 없는 오일류 입고는 단가가 크게 다르면 승인이 막힌다. 목록에서도 막힌 것으로 보이게 그때만 직전단가까지 본다
+        if (doc.getItems().stream().anyMatch(DocumentItem::unitAssumed)) {
+            return evaluate(doc).result();
+        }
         DocumentChecker.Context ctx = new DocumentChecker.Context(
                 settings.getInt(SettingKey.PRICE_TOLERANCE_PERCENT),
                 settings.getInt(SettingKey.DATE_CHECK_DAYS),

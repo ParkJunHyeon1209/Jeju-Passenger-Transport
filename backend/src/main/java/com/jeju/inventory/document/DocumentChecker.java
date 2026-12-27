@@ -134,7 +134,7 @@ public final class DocumentChecker {
         if (item.getQuantity() == null || item.getQuantity().signum() <= 0) {
             codes.add(CheckCode.QUANTITY_MISSING);
         }
-        // SET인지 낱개인지에 따라 재고가 SET당 개수만큼 달라지므로 모르면 승인을 막는다(DB v4.2)
+        // SET인지 낱개인지(DB v4.2), 통인지 L인지(DB v4.3)에 따라 재고가 달라지므로 모르면 승인을 막는다
         if (item.unitCheckRequired()) {
             codes.add(CheckCode.UNIT_CHECK_REQUIRED);
         }
@@ -144,6 +144,11 @@ public final class DocumentChecker {
             } else if (item.getPartId() != null && isPriceDeviated(item.getUnitPrice(),
                     ctx.referencePrices().get(item.getPartId()), ctx.priceTolerancePercent())) {
                 codes.add(CheckCode.PRICE_DEVIATION);
+                // 단위가 없어 부품의 단위로 본 줄인데 단가까지 크게 다르면 단위를 잘못 본 것일 수 있다.
+                // 실제 대장의 요소수 600L가 "1, 528,000원"으로 적혀 그대로 두면 1L만 들어간다(2026-12-27)
+                if (item.unitAssumed()) {
+                    codes.add(CheckCode.UNIT_CHECK_REQUIRED);
+                }
             }
         }
         return codes;
