@@ -21,6 +21,19 @@ describe('로그인', () => {
     await waitFor(() => expect(currentUrl()).toBe(home))
   })
 
+  it('눈 버튼으로 비밀번호를 보이거나 가린다', async () => {
+    await openPage('/login')
+    const input = await screen.findByRole('textbox', { name: '비밀번호' })
+    await userEvent.type(input, 'test-value')
+    expect(input).toHaveAttribute('data-masked', 'true')
+    await click('비밀번호 보기')
+    expect(input).toHaveAttribute('data-masked', 'false')
+    expect(input).toHaveValue('test-value')
+    await click('비밀번호 숨기기')
+    expect(input).toHaveAttribute('data-masked', 'true')
+    expect(currentUrl()).toBe('/login')
+  })
+
   it('보려던 화면이 있으면 로그인 뒤 그 화면으로 돌아간다', async () => {
     await openPage('/login?next=%2Fadmin%2Freview')
     expect(await screen.findByRole('heading', { name: /관리팀 로그인/ })).toBeInTheDocument()

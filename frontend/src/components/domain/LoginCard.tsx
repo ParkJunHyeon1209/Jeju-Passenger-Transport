@@ -135,6 +135,7 @@ export function LoginCard({ next = "", className }: LoginCardProps) {
           새 비밀번호
           <PasswordInput
             name="jeju-new-secret"
+            aria-label="새 비밀번호"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
             autoFocus
@@ -188,6 +189,7 @@ export function LoginCard({ next = "", className }: LoginCardProps) {
         비밀번호
         <PasswordInput
           name="jeju-login-secret"
+          aria-label="비밀번호"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

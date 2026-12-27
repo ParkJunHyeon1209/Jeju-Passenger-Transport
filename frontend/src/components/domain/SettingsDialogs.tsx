@@ -4,7 +4,7 @@ import { useCreateUserMutation, useUpdateSettingMutation, useUpdateUserMutation 
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Checkbox, CheckInput, Input, Label, Textarea } from '@/components/ui/Field'
+import { Input, Label, Textarea } from '@/components/ui/Field'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
@@ -75,7 +75,6 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
   const [role, setRole] = useState<Role>(user?.role ?? 'MECHANIC')
   const [shift, setShift] = useState<ShiftType>(user?.shiftType ?? 'DAY')
   const [password, setPassword] = useState('')
-  const [visible, setVisible] = useState(false)
 
   const submit = () => {
     const n = name.trim()
@@ -146,17 +145,13 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
             <Field label={user ? '새 비밀번호' : '비밀번호'}>
               <PasswordInput
                 name="jeju-user-secret"
-                visible={visible}
+                aria-label={user ? '새 비밀번호' : '비밀번호'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={user && '바꿀 때만 입력'}
                 required={!user}
               />
             </Field>
-            <Checkbox>
-              <CheckInput type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />
-              비밀번호 보기
-            </Checkbox>
             <Hint>
               8자 이상이고 글자를 섞어야 합니다. 이메일 아이디는 넣을 수 없습니다.{' '}
               {user
