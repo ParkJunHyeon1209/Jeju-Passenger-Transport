@@ -1,70 +1,76 @@
 import styled from '@emotion/styled'
-import type { MasterCsvType } from '@/api/dto'
-import { MASTER_CSV_COLUMNS, usePartKindsQuery, useVehicleTypesQuery } from '@/api/queries'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { usePartKindsQuery, useVehicleTypesQuery } from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Dropdown } from '@/components/ui/Dropdown'
-import { Input } from '@/components/ui/Field'
-import { Paginated } from '@/components/ui/Pagination'
+import { CheckInput, Input, Label } from '@/components/ui/Field'
 import { Table, TableWrap } from '@/components/ui/Table'
+import { formatNumber } from '@/lib/format'
 import { errorColumns, type ColumnMatch, type FixRow } from '@/lib/importFix'
 import type { TableFile } from '@/lib/tableFile'
 import { PART_SCOPE_LABEL, POWERTRAIN_LABEL } from '@/types/domain'
 
-/* 파일로 가져오기 창에서 오류를 기본 양식에 맞춰 고치는 부분 */
+/* 파일로 가져오기·불러오기에서 오류를 기본 양식에 맞춰 고치는 부분 */
 
-/** 열이 많은 부품은 표 안에서만 옆으로 밀림 */
-const FixTable = styled(Table)`
-  td {
-    min-width: 100px;
-    max-width: 170px;
-    padding: 4px 6px 10px;
-  }
+/** 고치기 창. 목록 위에 한 줄만 엶 */
+const Editor = styled.form`
+  margin: 0 0 16px;
+  padding: 14px 16px 16px;
+  border: 1px solid ${({ theme }) => theme.colors.primary};
+  border-radius: 8px;
 
-  th {
-    padding: 10px 6px;
-  }
-
-  th:first-of-type,
-  td:first-of-type {
+  fieldset {
     min-width: 0;
-    padding-left: 12px;
+    margin: 0;
+    padding: 0;
+    border: none;
   }
 
-  /* 오류 문구와 그 줄의 칸은 한 덩어리로 보이게 사이 선을 뺌 */
-  .message td {
-    max-width: none;
-    padding: 10px 12px 2px;
-    border-bottom: none;
-    color: ${({ theme }) => theme.colors.textMuted};
-  }
-
-  .message span {
-    position: sticky;
-    left: 12px;
-  }
-
-  .message .error {
-    color: ${({ theme }) => theme.status.danger.fg};
-  }
-
-  input:disabled {
-    background: ${({ theme }) => theme.colors.surface};
-    color: ${({ theme }) => theme.colors.textMuted};
+  p {
+    margin: 4px 0 0;
   }
 `
 
-/** 글이 길어 넓게 보여 줄 열 */
-const WIDE = ['표준코드', '품명', '별칭', '거래처명', '표기']
+export const ErrorText = styled.span`
+  color: ${({ theme }) => theme.status.danger.fg};
+`
 
-type Cells = FixRow['cells']
+const Cells = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+`
+
+const Actions = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+`
+
+const Bar = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+
+  > span {
+    margin-right: auto;
+  }
+`
+
+type CellValues = FixRow['cells']
 
 interface CellProps {
   column: string
-  cells: Cells
+  cells: CellValues
   label: string
   invalid: boolean
   disabled: boolean
-  onChange: (changed: Cells) => void
+  /** 적을 때 보여 줄 제안(datalist id) */
+  list?: string
+  onChange: (changed: CellValues) => void
 }
 
 interface ChoiceCellProps extends CellProps {
@@ -116,7 +122,7 @@ const POWERTRAINS = [{ value: '', label: '비움' }, ...same(Object.values(POWER
 
 /** 정해진 값만 받는 칸은 고르게 하고, 나머지는 직접 적음 */
 function FixCell(props: CellProps) {
-  const { column, cells, label, invalid, disabled, onChange } = props
+  const { column, cells, label, invalid, disabled, list, onChange } = props
   switch (column) {
     case '차종코드':
     case '차종':
@@ -136,6 +142,7 @@ function FixCell(props: CellProps) {
           value={cells[column]}
           aria-label={label}
           aria-invalid={invalid}
+          list={list}
           disabled={disabled}
           onChange={(e) => onChange({ [column]: e.target.value })}
         />
@@ -143,99 +150,164 @@ function FixCell(props: CellProps) {
   }
 }
 
-interface FixRowsProps {
-  type: MasterCsvType
-  rows: FixRow[]
-  /** 줄 번호 → 오류 문구. 오류 없이 다시 고치려고 연 줄은 없음 */
-  errors: Map<number, string>
-  /** 빼기로 한 줄 번호 */
-  removed: Set<number>
-  resetKey: string
-  onChange: (lineNo: number, changed: Cells) => void
-  onToggle: (lineNo: number) => void
+interface FixEditorProps {
+  /** 기본 양식의 열 */
+  columns: string[]
+  row: FixRow
+  error?: string
+  /** 확인하는 동안 칸을 잠금 */
+  busy?: boolean
+  /** 직접 적는 열에 보여 줄 제안 */
+  suggestions?: Record<string, { value: string; label: string }[]>
+  onSave: (cells: CellValues) => void
+  onCancel: () => void
 }
 
-/** 오류 줄(과 다시 고치려고 연 줄)을 기본 양식의 열 그대로 보여 주고 바로 고치게 함 */
-export function FixRows({ type, rows, errors, removed, resetKey, onChange, onToggle }: FixRowsProps) {
-  const columns = MASTER_CSV_COLUMNS[type]
+/** 한 줄을 기본 양식의 칸으로 고치는 창. 줄마다 key를 다르게 줘야 함 */
+export function FixEditor({ columns, row, error, busy = false, suggestions = {}, onSave, onCancel }: FixEditorProps) {
+  const id = useId()
+  const form = useRef<HTMLFormElement>(null)
+  const [cells, setCells] = useState(row.cells)
+  const bad = error ? errorColumns(columns, error) : []
+
+  useEffect(() => {
+    const find = (selector: string) => form.current?.querySelector<HTMLElement>(selector)
+    ;(find('[data-bad] :is(input, button)') ?? find('input, button'))?.focus()
+  }, [])
+
   return (
-    <Paginated items={rows} resetKey={resetKey}>
-      {(shown) => (
-        <TableWrap style={{ maxHeight: 420, overflow: 'auto' }}>
-          <FixTable>
-            <caption className="sr-only">줄 고치기</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="num">
-                  줄
-                </th>
-                {columns.map((c) => (
-                  <th key={c} scope="col">
-                    {c}
-                  </th>
-                ))}
-                <th scope="col">
-                  <span className="sr-only">빼기</span>
-                </th>
-              </tr>
-            </thead>
-            {shown.map((row) => {
-              const error = errors.get(row.lineNo)
-              const off = removed.has(row.lineNo)
-              const bad = off || !error ? [] : errorColumns(columns, error)
-              return (
-                <tbody key={row.lineNo}>
-                  <tr className="message">
-                    <td colSpan={columns.length + 2}>
-                      <span className={error && !off ? 'error' : undefined}>
-                        {row.lineNo}번 줄 · {off ? '이 줄은 빼고 가져옵니다.' : (error ?? '다시 고치는 중입니다.')}
-                      </span>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="num muted">{row.lineNo}</td>
-                    {columns.map((c) => (
-                      <td key={c} style={WIDE.includes(c) ? { minWidth: 160 } : undefined}>
-                        <FixCell
-                          column={c}
-                          cells={row.cells}
-                          label={`${row.lineNo}번 줄 ${c}`}
-                          invalid={bad.includes(c)}
-                          disabled={off}
-                          onChange={(changed) => onChange(row.lineNo, changed)}
-                        />
-                      </td>
-                    ))}
-                    <td>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`${row.lineNo}번 줄 ${off ? '되돌리기' : '빼기'}`}
-                        onClick={() => onToggle(row.lineNo)}
-                      >
-                        {off ? '되돌리기' : '빼기'}
-                      </Button>
-                    </td>
-                  </tr>
-                </tbody>
-              )
-            })}
-          </FixTable>
-        </TableWrap>
+    <Editor
+      ref={form}
+      aria-label={`${row.lineNo}번 줄 고치기`}
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave(cells)
+      }}
+    >
+      <fieldset disabled={busy}>
+        <b>{row.lineNo}번 줄 고치기</b>
+        {error && (
+          <p role="alert">
+            <ErrorText>{error}</ErrorText>
+          </p>
+        )}
+        <Cells>
+          {columns.map((c) => (
+            <Label key={c} as="div" data-bad={bad.includes(c) || undefined}>
+              {c}
+              <FixCell
+                column={c}
+                cells={cells}
+                label={`${row.lineNo}번 줄 ${c}`}
+                invalid={bad.includes(c)}
+                disabled={busy}
+                list={suggestions[c] && `${id}-${c}`}
+                onChange={(changed) => setCells((all) => ({ ...all, ...changed }))}
+              />
+            </Label>
+          ))}
+        </Cells>
+        {Object.entries(suggestions).map(([column, options]) => (
+          <datalist key={column} id={`${id}-${column}`}>
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </datalist>
+        ))}
+        <Actions>
+          <Button size="sm" variant="ghost" onClick={onCancel}>
+            취소
+          </Button>
+          <Button size="sm" variant="primary" type="submit" loading={busy}>
+            고친 내용 저장
+          </Button>
+        </Actions>
+      </fieldset>
+    </Editor>
+  )
+}
+
+/** 목록의 ‘고치기’. 한 줄을 고치는 동안에는 다른 줄을 열지 않아 적던 것이 사라지지 않음 */
+export function EditButton({ lineNo, disabled, onClick }: { lineNo: number; disabled: boolean; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="ghost" aria-label={`${lineNo}번 줄 고치기`} disabled={disabled} onClick={onClick}>
+      고치기
+    </Button>
+  )
+}
+
+interface RemoveBarProps {
+  /** 고른 줄 수 */
+  count: number
+  /** 뺀 줄 수 */
+  removed: number
+  busy: boolean
+  /** 없으면 고르는 목록이 없는 화면이라 되돌리기만 보임 */
+  onRemove?: () => void
+  onRestore: () => void
+  children?: ReactNode
+}
+
+/** 고른 줄 빼기와 뺀 줄 되돌리기 */
+export function RemoveBar({ count, removed, busy, onRemove, onRestore, children }: RemoveBarProps) {
+  if (!onRemove && removed === 0) return null
+  return (
+    <Bar>
+      <span aria-live="polite">
+        {onRemove && `${formatNumber(count)}줄 선택`}
+        {onRemove && removed > 0 && ' · '}
+        {removed > 0 && `${formatNumber(removed)}줄을 뺐습니다.`}
+      </span>
+      {removed > 0 && (
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onRestore}>
+          뺀 줄 되돌리기
+        </Button>
       )}
-    </Paginated>
+      {children}
+      {onRemove && (
+        <Button size="sm" disabled={busy || count === 0} onClick={onRemove}>
+          선택한 줄 빼기
+        </Button>
+      )}
+    </Bar>
+  )
+}
+
+/** 목록 머리의 모두 선택 */
+export function SelectAll({ label, lineNos, selected, disabled, onChange }: {
+  label: string
+  lineNos: number[]
+  selected: ReadonlySet<number>
+  disabled: boolean
+  onChange: (lineNos: number[], on: boolean) => void
+}) {
+  const count = lineNos.filter((n) => selected.has(n)).length
+  return (
+    <CheckInput
+      type="checkbox"
+      aria-label={label}
+      disabled={disabled}
+      checked={count > 0 && count === lineNos.length}
+      ref={(el) => {
+        if (el) el.indeterminate = count > 0 && count < lineNos.length
+      }}
+      onChange={(e) => onChange(lineNos, e.target.checked)}
+    />
   )
 }
 
 interface MatchColumnsProps {
-  type: MasterCsvType
+  /** 기본 양식의 열 */
+  columns: string[]
   table: TableFile
   match: ColumnMatch
   onChange: (match: ColumnMatch) => void
 }
 
 /** 파일의 열 이름이 양식과 다를 때, 양식의 열마다 파일의 어느 열을 넣을지 고름 */
-export function MatchColumns({ type, table, match, onChange }: MatchColumnsProps) {
+export function MatchColumns({ columns, table, match, onChange }: MatchColumnsProps) {
   const options = [
     { value: -1, label: '비워 두기' },
     ...table.columns.map((name, value) => ({ value, label: name || `${value + 1}번째 열` })),
@@ -252,7 +324,7 @@ export function MatchColumns({ type, table, match, onChange }: MatchColumnsProps
           </tr>
         </thead>
         <tbody>
-          {MASTER_CSV_COLUMNS[type].map((column) => (
+          {columns.map((column) => (
             <tr key={column}>
               <td>{column}</td>
               <td>

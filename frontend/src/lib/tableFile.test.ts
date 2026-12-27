@@ -54,6 +54,22 @@ it('엑셀 첫 시트의 글자·숫자·빈칸을 읽는다', async () => {
   expect(await readTable(file)).toEqual({ columns: ['차량번호', '', '연식'], rows: [['79아1', '', '2024']] })
 })
 
+it('날짜나 앞자리 0처럼 서식으로 모양이 바뀐 숫자 열을 알린다', async () => {
+  const file = new File(
+    await zip({
+      'xl/workbook.xml': '<workbook xmlns:r="r"><sheets><sheet r:id="a"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels':
+        '<Relationships><Relationship Id="a" Type="x/worksheet" Target="s.xml"/><Relationship Id="b" Type="x/styles" Target="styles.xml"/></Relationships>',
+      'xl/styles.xml':
+        '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="0000"/><numFmt numFmtId="171" formatCode="#,##0.##"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="170"/><xf numFmtId="171"/></cellXfs></styleSheet>',
+      'xl/s.xml':
+        '<worksheet><sheetData><row><c t="str"><v>일자</v></c><c t="str"><v>품번</v></c><c t="str"><v>수량</v></c></row><row><c s="1"><v>45292</v></c><c s="2"><v>12</v></c><c s="3"><v>5</v></c></row></sheetData></worksheet>',
+    }),
+    'a.xlsx',
+  )
+  expect(await readTable(file)).toMatchObject({ rows: [['45292', '12', '5']], formatted: [0, 1] })
+})
+
 it('예전 엑셀(.xls)은 읽지 않고, 깨진 .xlsx는 오류를 낸다', async () => {
   expect(await readTable(new File(['x'], 'a.xls'))).toBeNull()
   await expect(readTable(new File(['x'], 'a.xlsx'))).rejects.toThrow()

@@ -6,24 +6,25 @@ import { downloadMasterCsv, MASTER_CSV_COLUMNS, useMasterImportMutation } from '
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { CheckInput } from '@/components/ui/Field'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
 import { errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
+import { useImportFix, type CheckRows } from '@/hooks/useImportFix'
 import {
   guessColumns,
   restoreLineNos,
   sameRows,
   toFixedFile,
   toFixRows,
-  type ColumnMatch,
-  type FixRow,
+  usesFormatted,
 } from '@/lib/importFix'
-import { readTable, type TableFile } from '@/lib/tableFile'
+import { readTable } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
 import { Columns, Notice, Picker, Section, Summary, TemplateRow } from './importParts'
-import { FixRows, MatchColumns } from './MasterImportFix'
+import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
 
 const MASTER_LABEL: Record<MasterCsvType, string> = {
   aliases: '별칭',
@@ -61,7 +62,8 @@ interface Props {
 /**
  * 기준 정보 파일 가져오기(A-16). 파일을 고르면 먼저 미리보기(DB는 그대로)를 보여 주고,
  * 오류 줄이 없을 때만 ‘반영’할 수 있음. 첫 열이 같은 항목은 고치고, 없으면 추가함.
- * 오류 줄은 창 안에서 기본 양식의 칸으로 고쳐 다시 확인하고, 열 이름이 양식과 다르면 먼저 열을 맞춤.
+ * 오류 줄은 목록 맨 위에 모으고, 골라서 빼거나 하나씩 고치면 바로 다시 확인함.
+ * 열 이름이 양식과 다르면 먼저 열을 맞춤.
  */
 export function MasterImportDialog({ type, onClose }: Props) {
   const label = MASTER_LABEL[type]
@@ -71,17 +73,29 @@ export function MasterImportDialog({ type, onClose }: Props) {
   const [downloading, setDownloading] = useState(false)
   const importer = useMasterImportMutation(type)
 
-  /** 화면에서 고칠 수 있는 줄(기본 양식의 열). 화면에서 읽을 수 없는 파일이면 null */
-  const [rows, setRows] = useState<FixRow[] | null>(null)
-  const [removed, setRemoved] = useState<Set<number>>(new Set())
-  /** 오류는 없지만 다시 고치려고 연 줄 */
-  const [opened, setOpened] = useState<Set<number>>(new Set())
-  /** 미리보기 뒤에 고친 것이 있음 */
-  const [dirty, setDirty] = useState(false)
-  /** 열 이름이 양식과 다른 파일. 열을 맞춘 뒤 확인함 */
-  const [unmatched, setUnmatched] = useState<{ table: TableFile; match: ColumnMatch } | null>(null)
-
   const template = MASTER_CSV_COLUMNS[type]
+
+  /** 고친 줄을 기본 양식의 파일로 만들어 다시 확인. 실패하면 그대로 둠 */
+  const checkRows: CheckRows = async (sent) => {
+    if (!file) return null
+    const fixed = toFixedFile(template, sent, file.name)
+    try {
+      const result = restoreLineNos(
+        await importer.mutateAsync({ file: fixed, apply: false }),
+        sent,
+        preview?.fileName ?? file.name,
+      )
+      setPreview(result)
+      setFile(fixed)
+      return result
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+      return null
+    }
+  }
+
+  const fix = useImportFix(checkRows)
+  const { rows, unmatched, editing } = fix
 
   const choose = async (next: File | undefined) => {
     if (!next) return
@@ -91,31 +105,13 @@ export function MasterImportDialog({ type, onClose }: Props) {
     const match = table && guessColumns(template, table.columns)
     try {
       const result = await importer.mutateAsync({ file: next, apply: false })
-      const read = table && match && toFixRows(table, match)
-      setRows(read && sameRows(read, result, template[0]) ? read : null)
+      const read = table && match && !usesFormatted(table, match) && toFixRows(table, match)
+      fix.load(read && sameRows(read, result, template[0]) ? read : null)
       setPreview(result)
     } catch (e) {
-      if (table && match && e instanceof ApiError && e.code === 'COLUMNS_MISSING') return setUnmatched({ table, match })
+      if (table && match && e instanceof ApiError && e.code === 'COLUMNS_MISSING') return fix.setUnmatched({ table, match })
       toast(errorMessage(e), 'danger')
       reset()
-    }
-  }
-
-  /** 고친 줄을 기본 양식의 파일로 만들어 다시 확인. 실패하면 고친 내용을 그대로 둠 */
-  const check = async (sent: FixRow[]) => {
-    if (!file) return
-    const fixed = toFixedFile(template, sent, file.name)
-    try {
-      const result = await importer.mutateAsync({ file: fixed, apply: false })
-      setPreview(restoreLineNos(result, sent, preview?.fileName ?? file.name))
-      setFile(fixed)
-      setRows(sent)
-      setRemoved(new Set())
-      setOpened(new Set())
-      setDirty(false)
-      setUnmatched(null)
-    } catch (e) {
-      toast(errorMessage(e), 'danger')
     }
   }
 
@@ -135,20 +131,6 @@ export function MasterImportDialog({ type, onClose }: Props) {
     }
   }
 
-  const change = (lineNo: number, changed: FixRow['cells']) => {
-    setRows((all) => all && all.map((r) => (r.lineNo === lineNo ? { ...r, cells: { ...r.cells, ...changed } } : r)))
-    setDirty(true)
-  }
-
-  const toggleRemoved = (lineNo: number) => {
-    setRemoved((all) => {
-      const next = new Set(all)
-      if (!next.delete(lineNo)) next.add(lineNo)
-      return next
-    })
-    setDirty(true)
-  }
-
   const downloadTemplate = async () => {
     setDownloading(true)
     try {
@@ -163,20 +145,15 @@ export function MasterImportDialog({ type, onClose }: Props) {
   function reset() {
     setFile(null)
     setPreview(null)
-    setRows(null)
-    setRemoved(new Set())
-    setOpened(new Set())
-    setDirty(false)
-    setUnmatched(null)
+    fix.load(null)
     if (input.current) input.current.value = ''
   }
 
   const changed = preview ? preview.created + preview.updated : 0
-  const errors = new Map(preview?.rows.flatMap((r) => (r.error ? [[r.lineNo, r.error] as const] : [])))
-  const fixRows = preview && rows ? rows.filter((r) => errors.has(r.lineNo) || opened.has(r.lineNo)) : []
-  // 고치기 표에 있는 줄은 아래 미리보기 표에서 뺌
-  const inFix = new Set(fixRows.map((r) => r.lineNo))
-  const shownRows = preview?.rows.filter((r) => r.action !== 'SAME' && !inFix.has(r.lineNo)) ?? []
+  const errorRows = preview?.rows.filter((r) => r.error) ?? []
+  // 오류 줄은 줄 번호와 상관없이 맨 위에 모음
+  const shownRows = [...errorRows, ...(preview?.rows.filter((r) => !r.error && r.action !== 'SAME') ?? [])]
+  const picked = shownRows.filter((r) => fix.selected.has(r.lineNo)).map((r) => r.lineNo)
 
   return (
     <Dialog
@@ -199,24 +176,15 @@ export function MasterImportDialog({ type, onClose }: Props) {
               variant="primary"
               disabled={unmatched.match[template[0]] < 0}
               loading={importer.isPending}
-              onClick={() => check(toFixRows(unmatched.table, unmatched.match))}
+              onClick={() => fix.check(toFixRows(unmatched.table, unmatched.match))}
             >
               이 양식으로 확인
-            </Button>
-          ) : rows && (dirty || errors.size > 0) ? (
-            <Button
-              variant="primary"
-              disabled={!dirty}
-              loading={importer.isPending}
-              onClick={() => check(rows.filter((r) => !removed.has(r.lineNo)))}
-            >
-              고친 내용 확인
             </Button>
           ) : (
             <Button
               variant="primary"
               icon="check"
-              disabled={!preview || preview.errors > 0 || changed === 0}
+              disabled={!preview || preview.errors > 0 || changed === 0 || editing != null}
               loading={importer.isPending && preview != null}
               onClick={apply}
             >
@@ -268,10 +236,10 @@ export function MasterImportDialog({ type, onClose }: Props) {
             {file?.name}의 열 이름이 기본 양식과 다릅니다. 양식의 각 열에 파일의 어느 열을 넣을지 골라 주세요.
           </Notice>
           <MatchColumns
-            type={type}
+            columns={template}
             table={unmatched.table}
             match={unmatched.match}
-            onChange={(match) => setUnmatched({ ...unmatched, match })}
+            onChange={(match) => fix.setUnmatched({ ...unmatched, match })}
           />
         </Section>
       )}
@@ -294,7 +262,7 @@ export function MasterImportDialog({ type, onClose }: Props) {
             <Notice $tone="danger">
               오류 줄이 {preview.errors}개 있어 반영할 수 없습니다.{' '}
               {rows
-                ? '아래 칸에서 고치거나 뺀 뒤 ‘고친 내용 확인’을 눌러 주세요. 올린 파일은 바뀌지 않습니다.'
+                ? '맨 위에 모은 오류 줄을 선택해 빼거나 ‘고치기’로 하나씩 고쳐 주세요. 올린 파일은 바뀌지 않습니다.'
                 : `파일을 고친 뒤 ‘다른 파일 고르기’로 다시 올려 주세요.${
                     /\.xls$/i.test(preview.fileName) ? ' 엑셀에서 .xlsx로 저장해 올리면 이 창에서 바로 고칠 수 있습니다.' : ''
                   }`}
@@ -302,19 +270,36 @@ export function MasterImportDialog({ type, onClose }: Props) {
           ) : changed === 0 ? (
             <Notice $tone="info">바뀌는 내용이 없습니다. 모든 줄이 지금 등록된 것과 같습니다.</Notice>
           ) : null}
-          {fixRows.length > 0 && (
-            // 확인하는 동안 고친 것이 사라지지 않게 칸을 잠금
-            <fieldset disabled={importer.isPending} style={{ minWidth: 0, margin: '0 0 16px', padding: 0, border: 'none' }}>
-              <FixRows
-                type={type}
-                rows={fixRows}
-                errors={errors}
-                removed={removed}
-                resetKey={preview.fileName}
-                onChange={change}
-                onToggle={toggleRemoved}
-              />
-            </fieldset>
+          {editing && (
+            <FixEditor
+              key={editing.lineNo}
+              columns={template}
+              row={editing}
+              error={errorRows.find((r) => r.lineNo === editing.lineNo)?.error ?? undefined}
+              busy={importer.isPending}
+              onSave={fix.save}
+              onCancel={fix.cancel}
+            />
+          )}
+          {rows && (
+            <RemoveBar
+              count={picked.length}
+              removed={fix.removed.length}
+              busy={importer.isPending}
+              onRemove={shownRows.length > 0 ? () => fix.remove(picked) : undefined}
+              onRestore={fix.restore}
+            >
+              {errorRows.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={importer.isPending}
+                  onClick={() => fix.select(errorRows.map((r) => r.lineNo), true)}
+                >
+                  오류 줄 모두 선택
+                </Button>
+              )}
+            </RemoveBar>
           )}
           {shownRows.length > 0 && (
             <Paginated items={shownRows} resetKey={preview.fileName}>
@@ -324,6 +309,17 @@ export function MasterImportDialog({ type, onClose }: Props) {
                     <caption className="sr-only">가져오기 미리보기</caption>
                     <thead>
                       <tr>
+                        {rows && (
+                          <th scope="col">
+                            <SelectAll
+                              label="목록의 줄 모두 선택"
+                              lineNos={shownRows.map((r) => r.lineNo)}
+                              selected={fix.selected}
+                              disabled={importer.isPending}
+                              onChange={fix.select}
+                            />
+                          </th>
+                        )}
                         <th scope="col" className="num">
                           줄
                         </th>
@@ -340,6 +336,17 @@ export function MasterImportDialog({ type, onClose }: Props) {
                     <tbody>
                       {shown.map((r) => (
                         <tr key={r.lineNo}>
+                          {rows && (
+                            <td>
+                              <CheckInput
+                                type="checkbox"
+                                aria-label={`${r.lineNo}번 줄 선택`}
+                                checked={fix.selected.has(r.lineNo)}
+                                disabled={importer.isPending}
+                                onChange={(e) => fix.select([r.lineNo], e.target.checked)}
+                              />
+                            </td>
+                          )}
                           <td className="num muted">{r.lineNo}</td>
                           <td>{type === 'aliases' && r.name ? <ItemName name={r.name} /> : (r.name ?? '-')}</td>
                           <td>
@@ -347,7 +354,7 @@ export function MasterImportDialog({ type, onClose }: Props) {
                           </td>
                           <td>
                             {r.error ? (
-                              r.error
+                              <ErrorText>{r.error}</ErrorText>
                             ) : (
                               <Changes>
                                 {r.changes.map((c) => (
@@ -358,14 +365,11 @@ export function MasterImportDialog({ type, onClose }: Props) {
                           </td>
                           {rows && (
                             <td>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label={`${r.lineNo}번 줄 고치기`}
-                                onClick={() => setOpened((all) => new Set(all).add(r.lineNo))}
-                              >
-                                고치기
-                              </Button>
+                              <EditButton
+                                lineNo={r.lineNo}
+                                disabled={editing != null || importer.isPending}
+                                onClick={() => fix.edit(r.lineNo)}
+                              />
                             </td>
                           )}
                         </tr>

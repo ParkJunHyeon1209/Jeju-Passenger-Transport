@@ -12,17 +12,25 @@ import { EmptyState, errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
+import { useImportFix, type CheckRows } from '@/hooks/useImportFix'
 import { usePagination } from '@/hooks/usePagination'
 import { formatNumber, toYmd } from '@/lib/format'
+import {
+  guessStockColumns,
+  restoreLineNos,
+  sameStockRows,
+  STOCK_COLUMNS,
+  toFixedFile,
+  toFixRows,
+  usesFormatted,
+} from '@/lib/importFix'
 import { PAGE_SIZE } from '@/lib/pagination'
 import { saveCsv, stockImportTemplate } from '@/lib/stock'
+import { readTable } from '@/lib/tableFile'
 import type { StockItem } from '@/types/domain'
 import { AdjustQty } from './Move'
+import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
 import { Columns, Notice, Picker, Section, TemplateRow } from './importParts'
-
-const ErrorText = styled.span`
-  color: ${({ theme }) => theme.status.danger.fg};
-`
 
 const ReasonError = styled.div`
   margin-top: 4px;
@@ -40,7 +48,7 @@ const diffOf = (r: StockImportRow) => Math.round((r.after! - r.before!) * 100) /
 
 /**
  * 재고 불러오기(서버 관리자만). 파일의 수량과 지금 현재고가 다른 품목을 따로 보여 주고, 그중 고른 품목만
- * 사유와 함께 재고 조정으로 쌓음. 오류 줄이 있으면 반영하지 않음
+ * 사유와 함께 재고 조정으로 쌓음. 오류 줄이 있으면 반영하지 않고, 창 안에서 고쳐 다시 확인하게 함
  */
 export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null)
@@ -54,6 +62,37 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
   /** 사유 없이 조정을 누른 뒤에만 빈 칸을 빨갛게 표시 */
   const [checked, setChecked] = useState(false)
   const previewer = useStockImportPreviewMutation()
+
+  /** 고친 줄을 기본 양식의 파일로 만들어 다시 확인. 실패하면 그대로 둠 */
+  const checkRows: CheckRows = async (sent, edited) => {
+    if (!file) return null
+    const fixed = toFixedFile(STOCK_COLUMNS, sent, file.name)
+    try {
+      const result = restoreLineNos(await previewer.mutateAsync(fixed), sent, preview?.fileName ?? file.name)
+      // 방금 고친 줄은 고치기 창의 사유로, 나머지는 '차이 있음'에서 적어 둔 사유를 그대로 둠
+      setReasons((cur) =>
+        Object.fromEntries(
+          result.rows.flatMap((r) => {
+            if (r.partId == null) return []
+            const reason = r.lineNo === edited ? r.reason : (cur[r.partId] ?? r.reason)
+            return reason == null ? [] : [[r.partId, reason]]
+          }),
+        ),
+      )
+      // 오류가 남아 있으면 보던 탭을 그대로 두고, 처음 확인했거나 방금 고친 줄에 오류가 있으면 '오류' 탭을 엶
+      const show = !preview || result.rows.some((r) => r.lineNo === edited && r.error)
+      setView((cur) => (result.errors === 0 ? 'CHANGE' : show ? 'ERROR' : cur))
+      setPreview(result)
+      setFile(fixed)
+      return result
+    } catch (e) {
+      toast(errorMessage(e), 'danger')
+      return null
+    }
+  }
+
+  const fix = useImportFix(checkRows)
+  const { rows: fileRows, unmatched, editing } = fix
   const adjuster = useAdjustStocksMutation()
 
   const reset = () => {
@@ -62,6 +101,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
     setReasons({})
     setSkipped(new Set())
     setChecked(false)
+    fix.load(null)
   }
 
   const choose = async (next: File | undefined) => {
@@ -69,22 +109,30 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
     if (input.current) input.current.value = ''
     if (!next) return
     setFile(next)
+    const table = await readTable(next).catch(() => null)
+    const match = table && guessStockColumns(table.columns)
     try {
       const result = await previewer.mutateAsync(next)
+      const read = table && match && !usesFormatted(table, match) && toFixRows(table, match)
+      fix.load(read && sameStockRows(read, result) ? read : null)
       setPreview(result)
       setView(result.errors > 0 ? 'ERROR' : 'CHANGE')
       setReasons(
         Object.fromEntries(result.rows.flatMap((r) => (r.partId != null && r.reason ? [[r.partId, r.reason]] : []))),
       )
     } catch (e) {
+      if (table && match && e instanceof ApiError && e.code === 'COLUMNS_MISSING') return fix.setUnmatched({ table, match })
       toast(errorMessage(e), 'danger')
       reset()
     }
   }
 
+  const codes = { 표준코드: stocks.map((s) => ({ value: s.partCode, label: s.partName })) }
   const changes = preview?.rows.filter((r) => r.status === 'CHANGE') ?? []
   const same = preview?.rows.filter((r) => r.status === 'SAME') ?? []
   const errors = preview?.rows.filter((r) => r.status === 'ERROR') ?? []
+  const selectedErrors = errors.filter((r) => fix.selected.has(r.lineNo)).map((r) => r.lineNo)
+  const busy = previewer.isPending || adjuster.isPending
   const paging = usePagination(changes, preview?.fileName)
   const picked = changes.filter((r) => !skipped.has(r.partId!))
   const reasonOf = (r: StockImportRow) => (reasons[r.partId!] ?? '').trim()
@@ -122,7 +170,8 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
       // 미리보기 뒤에 재고가 바뀌었으면 새 현재고로 다시 견줌. 적어 둔 사유는 그대로 둠
       if (e instanceof ApiError && e.code === 'STOCK_CHANGED') {
         try {
-          setPreview(await previewer.mutateAsync(file))
+          const result = await previewer.mutateAsync(file)
+          setPreview(fileRows ? restoreLineNos(result, fileRows, preview!.fileName) : result)
         } catch {
           reset()
         }
@@ -141,24 +190,49 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
           <Button variant="ghost" onClick={onClose}>
             닫기
           </Button>
-          {preview && (
+          {(preview || unmatched) && (
             <Button variant="secondary" onClick={reset} disabled={adjuster.isPending}>
               다른 파일 고르기
             </Button>
           )}
-          <Button
-            variant="primary"
-            icon="check"
-            disabled={errors.length > 0 || picked.length === 0 || previewer.isPending}
-            loading={adjuster.isPending}
-            onClick={apply}
-          >
-            {picked.length > 0 ? `${picked.length}건 조정` : '조정'}
-          </Button>
+          {unmatched ? (
+            <Button
+              variant="primary"
+              disabled={unmatched.match.표준코드 < 0 || unmatched.match.수량 < 0}
+              loading={previewer.isPending}
+              onClick={() => fix.check(toFixRows(unmatched.table, unmatched.match))}
+            >
+              이 양식으로 확인
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              icon="check"
+              disabled={errors.length > 0 || picked.length === 0 || previewer.isPending || editing != null}
+              loading={adjuster.isPending}
+              onClick={apply}
+            >
+              {picked.length > 0 ? `${picked.length}건 조정` : '조정'}
+            </Button>
+          )}
         </>
       }
     >
-      {!preview && (
+      {unmatched && (
+        <Section>
+          <Notice $tone="danger">
+            {file?.name}의 열 이름이 기본 양식과 다릅니다. 양식의 각 열에 파일의 어느 열을 넣을지 골라 주세요. 사유는 비워 두고 다음 화면에서 적어도 됩니다.
+          </Notice>
+          <MatchColumns
+            columns={STOCK_COLUMNS}
+            table={unmatched.table}
+            match={unmatched.match}
+            onChange={(match) => fix.setUnmatched({ ...unmatched, match })}
+          />
+        </Section>
+      )}
+
+      {!preview && !unmatched && (
         <>
           <Section>
             <p>
@@ -202,7 +276,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
       )}
 
       {preview && (
-        <Section aria-live="polite">
+        <Section>
           <p>
             <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다.
           </p>
@@ -220,9 +294,36 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
           </div>
           {errors.length > 0 && (
             <Notice $tone="danger">
-              오류 줄이 {errors.length}개 있어 조정할 수 없습니다. 파일을 고친 뒤 ‘다른 파일 고르기’로 다시 올려 주세요.
+              오류 줄이 {errors.length}개 있어 조정할 수 없습니다.{' '}
+              {fileRows
+                ? '‘오류’ 탭에서 줄을 선택해 빼거나 ‘고치기’로 하나씩 고쳐 주세요. 올린 파일은 바뀌지 않습니다.'
+                : `파일을 고친 뒤 ‘다른 파일 고르기’로 다시 올려 주세요.${
+                    /\.xls$/i.test(preview.fileName) ? ' 엑셀에서 .xlsx로 저장해 올리면 이 창에서 바로 고칠 수 있습니다.' : ''
+                  }`}
             </Notice>
           )}
+
+          {editing && (
+            <FixEditor
+              key={editing.lineNo}
+              columns={STOCK_COLUMNS}
+              row={editing}
+              error={errors.find((r) => r.lineNo === editing.lineNo)?.error ?? undefined}
+              busy={busy}
+              suggestions={codes}
+              onSave={fix.save}
+              onCancel={fix.cancel}
+            />
+          )}
+          <RemoveBar
+            count={selectedErrors.length}
+            removed={fix.removed.length}
+            busy={busy}
+            onRemove={
+              fileRows && view === 'ERROR' && errors.length > 0 ? () => fix.remove(selectedErrors) : undefined
+            }
+            onRestore={fix.restore}
+          />
 
           {view === 'ERROR' ? (
             errors.length === 0 ? (
@@ -235,21 +336,57 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                       <caption className="sr-only">오류 줄</caption>
                       <thead>
                         <tr>
+                          {fileRows && (
+                            <th scope="col">
+                              <SelectAll
+                                label="오류 줄 모두 선택"
+                                lineNos={errors.map((r) => r.lineNo)}
+                                selected={fix.selected}
+                                disabled={busy}
+                                onChange={fix.select}
+                              />
+                            </th>
+                          )}
                           <th scope="col" className="num">
                             줄
                           </th>
                           <th scope="col">표준코드</th>
                           <th scope="col">오류</th>
+                          {fileRows && (
+                            <th scope="col">
+                              <span className="sr-only">고치기</span>
+                            </th>
+                          )}
                         </tr>
                       </thead>
                       <tbody>
                         {rows.map((r) => (
                           <tr key={r.lineNo}>
+                            {fileRows && (
+                              <td>
+                                <CheckInput
+                                  type="checkbox"
+                                  aria-label={`${r.lineNo}번 줄 선택`}
+                                  checked={fix.selected.has(r.lineNo)}
+                                  disabled={busy}
+                                  onChange={(e) => fix.select([r.lineNo], e.target.checked)}
+                                />
+                              </td>
+                            )}
                             <td className="num muted">{r.lineNo}</td>
                             <td className="code">{r.code ?? '-'}</td>
                             <td>
                               <ErrorText>{r.error}</ErrorText>
                             </td>
+                            {fileRows && (
+                              <td>
+                                <EditButton
+                                  lineNo={r.lineNo}
+                                  disabled={editing != null || busy}
+                                  onClick={() => fix.edit(r.lineNo)}
+                                />
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>
@@ -327,6 +464,11 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                           차이
                         </th>
                         <th scope="col">사유(필수)</th>
+                        {fileRows && (
+                          <th scope="col">
+                            <span className="sr-only">고치기</span>
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -367,6 +509,16 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
                               <ReasonError id={`stock-import-error-${r.partId}`}>사유를 입력해 주세요.</ReasonError>
                             )}
                           </td>
+                          {fileRows && (
+                            <td>
+                              <EditButton
+                                lineNo={r.lineNo}
+                                disabled={editing != null || busy}
+                                // 이 표에서 적은 사유를 고치기 창에도 옮겨 둠
+                                onClick={() => fix.edit(r.lineNo, { 사유: reasons[r.partId!] ?? '' })}
+                              />
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>

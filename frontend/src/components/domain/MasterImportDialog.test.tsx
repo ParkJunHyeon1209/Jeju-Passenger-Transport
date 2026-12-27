@@ -17,30 +17,45 @@ const pick = async (name: string, option: string) => {
   await userEvent.click(await screen.findByRole('option', { name: option }))
 }
 
-it('오류 줄을 창에서 고치거나 빼고 다시 확인하면 반영할 수 있다', async () => {
+it('오류 줄을 맨 위에 모으고, 골라서 빼거나 하나씩 고치면 반영할 수 있다', async () => {
   const type = db.vehicleTypes[0].name
   const box = await upload(
-    `차량번호,차종코드,차종,연식,사용\n79아9901,없는차종,,2024,사용\n79아9902,${type},,이천,사용\n79아9902,${type},,2020,사용\n`,
+    `차량번호,차종코드,차종,연식,사용\n79아9900,${type},,2021,사용\n79아9901,없는차종,,2024,사용\n79아9902,${type},,이천,사용\n79아9902,${type},,2020,사용\n`,
   )
-  const year = await box.findByLabelText('3번 줄 연식')
-  expect(year).toHaveAttribute('aria-invalid', 'true')
-  expect(box.getByRole('button', { name: '고친 내용 확인' })).toBeDisabled()
+  const lines = () => box.getAllByRole('checkbox', { name: /번 줄 선택/ }).map((c) => parseInt(c.getAttribute('aria-label')!))
+  await box.findByRole('button', { name: '3번 줄 고치기' })
+  expect(lines()).toEqual([3, 4, 5, 2])
+  // 고치기를 누르기 전에는 칸이 없음
+  expect(box.queryByLabelText('3번 줄 연식')).not.toBeInTheDocument()
 
-  await pick('2번 줄 차종코드', `${type} · ${type}`)
-  await userEvent.clear(year)
-  await userEvent.type(year, '2023')
-  await userEvent.click(box.getByRole('button', { name: '4번 줄 빼기' }))
-  await userEvent.click(box.getByRole('button', { name: '고친 내용 확인' }))
+  // 골라서 바로 빼기, 되돌리기, 다시 빼기
+  await userEvent.click(box.getByRole('checkbox', { name: '5번 줄 선택' }))
+  await userEvent.click(box.getByRole('button', { name: '선택한 줄 빼기' }))
+  await userEvent.click(await box.findByRole('button', { name: '뺀 줄 되돌리기' }))
+  await userEvent.click(await box.findByRole('checkbox', { name: '5번 줄 선택' }))
+  await userEvent.click(box.getByRole('button', { name: '선택한 줄 빼기' }))
+  await waitFor(() => expect(lines()).toEqual([3, 4, 2]))
 
-  // 통과한 줄도 반영 전에는 다시 열어 고칠 수 있음. 고친 뒤에는 다시 확인해야 반영됨
-  await box.findByRole('button', { name: '2건 반영' })
   await userEvent.click(box.getByRole('button', { name: '3번 줄 고치기' }))
-  await userEvent.clear(box.getByLabelText('3번 줄 연식'))
-  await userEvent.type(box.getByLabelText('3번 줄 연식'), '2022')
-  expect(box.queryByRole('button', { name: '2건 반영' })).not.toBeInTheDocument()
-  await userEvent.click(box.getByRole('button', { name: '고친 내용 확인' }))
+  expect(box.getByRole('button', { name: '4번 줄 고치기' })).toBeDisabled()
+  await pick('3번 줄 차종코드', `${type} · ${type}`)
+  await userEvent.click(box.getByRole('button', { name: '고친 내용 저장' }))
+  await waitFor(() => expect(box.queryByLabelText('3번 줄 연식')).not.toBeInTheDocument())
 
-  await userEvent.click(await box.findByRole('button', { name: '2건 반영' }))
+  // 고쳐도 오류가 남으면 창이 그대로 열려 있음
+  await userEvent.click(box.getByRole('button', { name: '4번 줄 고치기' }))
+  const year = box.getByLabelText('4번 줄 연식')
+  expect(year).toHaveAttribute('aria-invalid', 'true')
+  expect(year).toHaveFocus()
+  await userEvent.clear(year)
+  await userEvent.type(year, '삼천{Enter}')
+  expect((await box.findAllByText(/삼천/)).length).toBeGreaterThan(0)
+  await userEvent.clear(box.getByLabelText('4번 줄 연식'))
+  await userEvent.type(box.getByLabelText('4번 줄 연식'), '2022{Enter}')
+
+  const apply = await box.findByRole('button', { name: '3건 반영' })
+  await waitFor(() => expect(apply).toBeEnabled())
+  await userEvent.click(apply)
   await waitFor(() => expect(db.vehicles.find((v) => v.plateNo === '79아9902')?.modelYear).toBe(2022))
   expect(db.vehicles.find((v) => v.plateNo === '79아9901')?.vehicleType).toBe(type)
 })
