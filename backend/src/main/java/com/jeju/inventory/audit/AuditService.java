@@ -33,8 +33,9 @@ public class AuditService {
         return new Entry(action, targetType, targetId);
     }
 
-    /** 모아 둔 이력 한 줄. created는 새로 만든 것, text는 "대상: 항목 전 → 후". */
-    public record Collected(boolean created, String text) {
+    /** 모아 둔 이력 한 줄. created는 새로 만든 것. 어떤 말로 보일지는 부른 쪽이 정한다(값은 이력에 남기는 그대로). */
+    public record Collected(boolean created, String target, String field, String before, String after,
+                            Map<String, Object> detail) {
     }
 
     /**
@@ -122,9 +123,8 @@ public class AuditService {
         public void save() {
             List<Collected> bag = collecting.get();
             if (bag != null) {
-                bag.add(new Collected(action.name().endsWith("_CREATE"), targetLabel + ": " + (field == null
-                        ? action.label() + (detail == null ? "" : " " + detail)
-                        : field + " " + before + " → " + after)));
+                bag.add(new Collected(action.name().endsWith("_CREATE"), targetLabel, field, before, after,
+                        detail == null ? Map.of() : detail));
                 return;
             }
             repository.save(new AuditLog(Instant.now(clock), action, targetType, targetId, targetLabel,

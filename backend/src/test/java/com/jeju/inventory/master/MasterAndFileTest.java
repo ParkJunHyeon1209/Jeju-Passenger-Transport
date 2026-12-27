@@ -181,7 +181,7 @@ class MasterAndFileTest extends ApiTest {
         assertThat(count("""
                 SELECT COUNT(*) FROM audit_logs WHERE action = 'IMPORT' AND target_label = '차량.csv'
                   AND detail->>'추가' = '1' AND detail->>'변경' = '1'
-                  AND detail->>'바뀐_내용' LIKE '%79아3100: vehicle E1 2024 → E1 2022%'""")).isEqualTo(1);
+                  AND detail->>'바뀐_내용' LIKE '%79아3100 연식: 2024 → 2022%'""")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE target_type = 'VEHICLE' AND target_label = '88아0001'"))
                 .isZero(); // 실행 1회는 한 줄로만
         jdbc.sql("UPDATE vehicles SET model_year = 2024 WHERE plate_no = '79아3100'").update();
@@ -195,12 +195,86 @@ class MasterAndFileTest extends ApiTest {
         JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
         assertThat(result.get("applied").asBoolean()).isFalse();
         assertThat(result.get("errors").asInt()).isEqualTo(3);
-        assertThat(errors(result)).containsExactly("3번 줄 차종코드 값이 올바르지 않습니다: ZZ",
-                "4번 줄 연식 값이 올바르지 않습니다: 모름", "5번 줄 2번 줄과 같은 값입니다.");
+        assertThat(errors(result)).containsExactly("3번 줄 등록되지 않은 차종코드 \"ZZ\"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.",
+                "4번 줄 연식은 숫자 네 자리로 적어 주세요(예: 1990).", "5번 줄 2번 줄과 같은 차량번호입니다. 한 줄만 남겨 주세요.");
         assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no LIKE '88아000%' AND plate_no <> '88아0001'"))
                 .isZero();
         assertThat(upload(admin, "/api/master/csv/vehicles", "차량.csv", "차량번호,연식\n88아0009,2020\n"
                 .getBytes(StandardCharsets.UTF_8), Map.of(), 400).get("code").asText()).isEqualTo("COLUMNS_MISSING");
+    }
+
+    /** 관리자가 반영하기 전에 읽고 판단하는 글이다. "active true → false" 같은 코드 안의 말이 보이면 안 된다 */
+    @Test
+    void 미리보기는_바뀐_것만_화면의_말로_보여_준다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        byte[] vehicles = ("차량번호,차종코드,차종,연식,사용\n79아3101,E1,,2020,사용\n79아3100,E5,,2025,중지\n"
+                + "88아0061,,일렉시티Ⅱ EV,2024,사용\n79아3102,E1,,2026,사용\n").getBytes(StandardCharsets.UTF_8);
+        JsonNode preview = upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", vehicles, Map.of(), 200);
+        assertThat(changes(preview, 0)).containsExactly("연식: 2023 → 2020");
+        assertThat(changes(preview, 1)).containsExactly("차종: 일렉시티Ⅱ EV → 아폴로 1100 V2 EV", "연식: 2024 → 2025",
+                "상태: 사용 → 중지");
+        assertThat(changes(preview, 2)).containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2024");
+        assertThat(changes(preview, 3)).isEmpty();
+
+        // 부품·거래처·별칭도 같은 말로 나온다. 내보낸 파일에서 값 하나씩만 바꿔 본다
+        String parts = new String(download(admin, "/api/master/csv/parts"), StandardCharsets.UTF_8);
+        String[] head = parts.lines().findFirst().orElseThrow().replace("\uFEFF", "").split(",");
+        String[] cells = parts.lines().filter(l -> l.startsWith("BRK-E1-001,")).findFirst().orElseThrow().split(",", -1);
+        cells[List.of(head).indexOf("안전재고")] = "77";
+        cells[List.of(head).indexOf("적용범위")] = "공통";
+        for (String column : List.of("동력원", "적용차종", "연식시작", "연식끝")) {
+            cells[List.of(head).indexOf(column)] = "";
+        }
+        JsonNode part = upload(admin, "/api/master/csv/parts/preview", "부품.csv",
+                (String.join(",", head) + "\n" + String.join(",", cells) + "\n").getBytes(StandardCharsets.UTF_8),
+                Map.of(), 200);
+        assertThat(errors(part)).isEmpty();
+        assertThat(changes(part, 0)).hasSize(2);
+        assertThat(changes(part, 0).get(0)).startsWith("안전재고: ").endsWith(" → 77");
+        assertThat(changes(part, 0).get(1)).startsWith("적용 조건: 차종").contains("E1").endsWith(" → 공통");
+
+        JsonNode vendor = upload(admin, "/api/master/csv/vendors/preview", "거래처.csv",
+                "거래처명,표기,사용\n새한상사,새한테스트,중지\n".getBytes(StandardCharsets.UTF_8), Map.of(), 200);
+        assertThat(errors(vendor)).isEmpty();
+        assertThat(changes(vendor, 0)).containsExactly("다른 표기: 없음 → 새한테스트", "상태: 사용 → 중지");
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0061'")).isZero();
+    }
+
+    /** 엑셀에서 번호를 고치면 새 차가 생기고 예전 번호도 남는다. 막지는 않고, 등록된 차가 파일에 없다고 알린다 */
+    @Test
+    void 엑셀에서_차량번호를_고치면_등록된_차가_파일에_없다고_알린다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        String exported = new String(download(admin, "/api/master/csv/vehicles"), StandardCharsets.UTF_8);
+        String notice = "등록된 79아3101 차량이 파일에 없습니다. 번호를 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.";
+
+        JsonNode renamed = previewVehicles(admin, exported.replace("79아3101,", "79아9101,"));
+        assertThat(errors(renamed)).isEmpty();
+        assertThat(renamed.get("created").asInt()).isEqualTo(1);
+        assertThat(changesOf(renamed, "79아9101")).containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2023", notice);
+
+        // 새로 산 차를 더하기만 한 파일, 새 차만 적은 파일에는 나오지 않는다
+        String added = "79아9101,E1,,2023,사용\n";
+        assertThat(changesOf(previewVehicles(admin, exported.stripTrailing() + "\n" + added), "79아9101"))
+                .containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2023");
+        assertThat(changesOf(previewVehicles(admin, "차량번호,차종코드,차종,연식,사용\n" + added), "79아9101"))
+                .containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2023");
+        // 연식이 다르면 번호를 고친 차로 보지 않는다
+        assertThat(changesOf(previewVehicles(admin, exported.replace("79아3101,E1,일렉시티Ⅱ EV,2023",
+                "79아9101,E1,일렉시티Ⅱ EV,2026")), "79아9101")).containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2026");
+    }
+
+    private JsonNode previewVehicles(MockHttpSession admin, String csv) throws Exception {
+        return upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", csv.getBytes(StandardCharsets.UTF_8),
+                Map.of(), 200);
+    }
+
+    private static List<String> changesOf(JsonNode result, String name) {
+        for (int i = 0; i < result.get("rows").size(); i++) {
+            if (result.get("rows").get(i).get("name").asText().equals(name)) {
+                return changes(result, i);
+            }
+        }
+        throw new AssertionError(name + " 줄이 없습니다");
     }
 
     /** 관리자는 E1 같은 차종코드를 모르므로 차종 이름이 파일에 보이고, 이름만 적어도 된다 */
@@ -226,9 +300,9 @@ class MasterAndFileTest extends ApiTest {
         JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", wrong, Map.of(), 200);
         assertThat(result.get("applied").asBoolean()).isFalse();
         assertThat(errors(result)).containsExactly(
-                "2번 줄 차종코드와 차종이 서로 다릅니다: E1은(는) 일렉시티Ⅱ EV인데 차종 칸에는 뉴슈퍼에어로시티 F/L. "
-                        + "바꿀 차종만 남기고 한 칸은 비워 주세요.",
-                "3번 줄 차종 값이 올바르지 않습니다: 없는 차종",
+                "2번 줄 차종코드와 차종이 서로 다릅니다. E1의 차종은 일렉시티Ⅱ EV입니다. "
+                        + "맞는 것만 남기고 한 칸은 비워 주세요.",
+                "3번 줄 등록되지 않은 차종 \"없는 차종\"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.",
                 "4번 줄 차종코드와 차종 칸이 모두 비어 있습니다. 둘 중 하나를 적어 주세요.");
     }
 
@@ -264,7 +338,7 @@ class MasterAndFileTest extends ApiTest {
         byte[] twice = "차량번호,차종코드,차종,연식,사용\n79아3100,E1,,2024,사용\n제주79아3100,E1,,2024,사용\n제주3122,D1,,2018,사용\n"
                 .getBytes(StandardCharsets.UTF_8);
         assertThat(errors(upload(admin, "/api/master/csv/vehicles", "차량.csv", twice, Map.of(), 200)))
-                .containsExactly("3번 줄 2번 줄과 같은 값입니다.", "4번 줄 차량번호를 전부 적어 주세요(예: 79아3122): 3122");
+                .containsExactly("3번 줄 2번 줄과 같은 차량번호입니다. 한 줄만 남겨 주세요.", "4번 줄 차량번호를 전부 적어 주세요(예: 79아3122).");
     }
 
     /** 손으로 적다 생기는 "2024년", 소문자 코드는 받고, 무엇이 맞는지 모르는 줄은 막는다 */
@@ -288,11 +362,11 @@ class MasterAndFileTest extends ApiTest {
                 + "3100,E1,,2024,사용\n79아3100,E1,,20,사용\n88아0036,E1,,1985,사용\n").getBytes(StandardCharsets.UTF_8);
         JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", wrong, Map.of(), 200);
         assertThat(result.get("applied").asBoolean()).isFalse();
-        assertThat(errors(result)).containsExactly("3번 줄 2번 줄과 같은 값입니다.", "4번 줄 차량번호 칸이 비어 있습니다.",
-                "5번 줄 연식 칸이 비어 있습니다.", "6번 줄 연식 값이 올바르지 않습니다: 24년식",
-                "7번 줄 차량번호를 전부 적어 주세요(예: 79아3122): 3100",
-                "8번 줄 연식은 네 자리를 전부 적어 주세요(예: 1990): 20",
-                "9번 줄 연식은 1990~" + maxYear + " 사이로 적어 주세요: 1985");
+        assertThat(errors(result)).containsExactly("3번 줄 2번 줄과 같은 차량번호입니다. 한 줄만 남겨 주세요.", "4번 줄 차량번호 칸이 비어 있습니다.",
+                "5번 줄 연식 칸이 비어 있습니다.", "6번 줄 연식은 숫자 네 자리로 적어 주세요(예: 1990).",
+                "7번 줄 차량번호를 전부 적어 주세요(예: 79아3122).",
+                "8번 줄 연식은 네 자리를 전부 적어 주세요(예: 1990).",
+                "9번 줄 연식은 1990~" + maxYear + " 사이로 적어 주세요.");
         assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no LIKE '88아003%' OR plate_no = '3100'")).isZero();
     }
 
@@ -453,6 +527,12 @@ class MasterAndFileTest extends ApiTest {
             }
         }
         return null;
+    }
+
+    private static List<String> changes(JsonNode result, int row) {
+        List<String> texts = new ArrayList<>();
+        result.get("rows").get(row).get("changes").forEach(c -> texts.add(c.asText()));
+        return texts;
     }
 
     private static List<String> errors(JsonNode result) {
