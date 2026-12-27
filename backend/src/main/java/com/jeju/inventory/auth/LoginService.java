@@ -9,10 +9,12 @@ import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import com.jeju.inventory.user.User;
 import com.jeju.inventory.user.UserRepository;
+import jakarta.annotation.PostConstruct;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -36,25 +38,39 @@ public class LoginService {
     private final AuditService audit;
     private final Clock clock;
 
+    /** 비교할 비밀번호가 없는 계정에 대신 쓰는 값. 아무 비밀번호와도 맞지 않는다. */
+    private String noPasswordHash;
+
+    @PostConstruct
+    void prepareNoPasswordHash() {
+        noPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
+    }
+
     public record Result(LoginUser user, LoginStep next) {
     }
 
     // ───────────── 로그인 ─────────────
 
     public Result login(String email, String password) {
-        User user = userRepository.findForLoginByEmail(User.normalizeEmail(email))
-                .filter(User::isActive)
-                .orElseThrow(() -> unauthorized("EMAIL_NOT_REGISTERED",
-                        "등록되지 않았거나 사용 중지된 이메일입니다. 서버 관리자에게 등록을 요청하세요."));
+        // 이메일을 찾기 전에 본다. 나중에 보면 빈칸만 보내도 등록된 이메일인지 알 수 있다
         if (Texts.isBlank(password)) {
             throw ApiException.badRequest("INVALID_INPUT", "비밀번호를 넣어 주세요.");
         }
+        User user = userRepository.findForLoginByEmail(User.normalizeEmail(email)).orElse(null);
+        if (user == null) {
+            throw rejectedWithoutPassword(password, LoginEvent.NOT_REGISTERED);
+        }
+        if (!user.isActive()) {
+            throw rejectedWithoutPassword(password, LoginEvent.INACTIVE);
+        }
         requireNotLocked(user);
         if (user.getPasswordHash() == null) {
-            throw unauthorized("PASSWORD_NOT_SET", "아직 비밀번호가 없습니다. 서버 관리자에게 비밀번호를 정해 달라고 요청하세요.");
+            throw rejectedWithoutPassword(password, LoginEvent.PASSWORD_NOT_READY);
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw failed(user, "LOGIN_FAILED", "비밀번호가 맞지 않습니다.");
+            // 지금 몇 번 틀렸는지 알려 주면 등록된 이메일인 것이 드러나므로 기준 횟수만 알려 준다
+            int limit = addFailure(user);
+            throw new LoginRejectedException(LoginEvent.PASSWORD_WRONG, limit);
         }
         if (user.isPasswordTemporary()) {
             if (!now().isBefore(user.getTempPasswordExpiresAt())) {
@@ -84,7 +100,10 @@ public class LoginService {
     public Result changePassword(Long userId, String currentPassword, String newPassword) {
         User user = requireUsable(userId);
         if (user.getPasswordHash() == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-            throw failed(user, "LOGIN_FAILED", "지금 비밀번호가 맞지 않습니다.");
+            // 이미 로그인한 본인이므로 몇 번 틀렸는지 알려 준다
+            int limit = addFailure(user);
+            throw unauthorized("LOGIN_FAILED", "지금 비밀번호가 맞지 않습니다. " + user.getLoginFailCount() + "번 틀렸고, "
+                    + limit + "번 틀리면 잠깁니다.");
         }
         PasswordPolicy.check(newPassword, user.getEmail());
         if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
@@ -150,16 +169,23 @@ public class LoginService {
         return new Result(LoginUser.from(user), LoginStep.DONE);
     }
 
-    private ApiException failed(User user, String code, String message) {
+    /** 비밀번호를 비교할 수 없는 계정도 한 번 비교한다. 건너뛰면 응답이 빨라서 등록되지 않은 이메일인 것이 드러난다. */
+    private LoginRejectedException rejectedWithoutPassword(String password, LoginEvent reason) {
+        passwordEncoder.matches(password, noPasswordHash);
+        return new LoginRejectedException(reason, settings.getInt(SettingKey.LOGIN_MAX_FAILURES));
+    }
+
+    /** 틀린 횟수를 하나 올리고 잠그는 기준 횟수를 돌려준다. 기준에 닿으면 잠그고 잠김 오류를 던진다. */
+    private int addFailure(User user) {
         int limit = settings.getInt(SettingKey.LOGIN_MAX_FAILURES);
         int count = user.addLoginFailure();
         if (count < limit) {
-            return unauthorized(code, message + " " + count + "번 틀렸고, " + limit + "번 틀리면 잠깁니다.");
+            return limit;
         }
         user.lock(now());
         // 기준 횟수는 나중에 바뀔 수 있으므로 그때 값을 줄에 남긴다
         record(AuditAction.USER_LOCK, user, Map.of("틀린_횟수", count, "기준_횟수", limit), null);
-        return locked();
+        throw locked();
     }
 
     private int setTemporaryPassword(User user, String password) {

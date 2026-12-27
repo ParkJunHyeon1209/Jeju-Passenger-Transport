@@ -114,7 +114,7 @@ class SessionAndRoleTest extends ApiTest {
                 .isEqualTo("DONE");
         assertThat(call(post("/api/auth/login"), new MockHttpSession(),
                 Map.of("email", added.getEmail(), "password", devPassword), 401).get("code").asText())
-                .isEqualTo("PASSWORD_NOT_SET");
+                .isEqualTo("LOGIN_FAILED");
         // 가상 계정은 다른 시험도 쓰므로 되돌린다
         jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id").param("hash", before)
                 .param("id", changed.getId()).update();

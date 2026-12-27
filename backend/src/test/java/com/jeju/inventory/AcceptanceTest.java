@@ -360,7 +360,7 @@ class AcceptanceTest {
     void 등록되지_않은_이메일은_로그인할_수_없다() throws Exception {
         JsonNode error = body(mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"nobody@example.com\",\"password\":\"test-only-pass-1\"}")), 401);
-        assertThat(error.get("code").asText()).isEqualTo("EMAIL_NOT_REGISTERED");
+        assertThat(error.get("code").asText()).isEqualTo("LOGIN_FAILED");
     }
 
     @Test

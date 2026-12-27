@@ -174,7 +174,7 @@
 | 처리 | 1) 이메일·비밀번호 확인(bcrypt). 개발 환경에서도 비밀번호는 꼭 필요<br>2) 임시 비밀번호면 `PASSWORD_CHANGE` 단계 → 새 비밀번호 저장([비밀번호 규칙](#비밀번호-규칙))<br>3) 틀리면 실패 횟수 +1, 기준(기본 5회) 도달 시 잠금. 성공하면 횟수 초기화<br>4) 접속기록에 성공·실패·로그아웃을 남김(입력값은 남기지 않음) |
 | 출력 | `{next, user}`. `next` = `DONE` / `PASSWORD_CHANGE` |
 | 순서 | 모두 `login → DONE` · 배포할 때 만든 첫 서버 관리자만 `login(임시) → PASSWORD_CHANGE → DONE` |
-| 예외 | 없는 이메일·사용 중지 `401 EMAIL_NOT_REGISTERED`, 비밀번호 없음 `401 PASSWORD_NOT_SET`, 틀림 `401 LOGIN_FAILED`, 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
+| 예외 | 비밀번호 빈칸·이메일 형식 `400 INVALID_INPUT`, 없는 이메일·사용 중지·비밀번호 없음·비밀번호 틀림은 모두 같은 `401 LOGIN_FAILED`(등록된 이메일인지 알 수 없게. 이유는 접속기록에만 남김), 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
 | 복구 | 서버 관리자가 [설정] → 사용자 → 수정에서 새 비밀번호를 정하면 잠금도 풀림. 서버 관리자 본인이 잠기거나 잊으면 화면으로는 풀 수 없어 DB에서 풀어야 함 |
 | 완료 기준 | 모두 이메일과 비밀번호만으로 들어온다 / 5회 틀리면 시간이 지나도 서버 관리자가 풀어야 들어온다 / 비밀번호 원문이 DB와 응답 어디에도 남지 않는다 |
 
@@ -694,7 +694,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `403` | 권한 없음 | 안내 후 이전 화면 |
 | `404` | 대상 없음(`NOT_FOUND`, 없는 주소도 500이 아니라 404) | 목록으로 |
 | `409` | 지금 상태에서는 할 수 없음 | `STALE_VERSION`이면 새로고침 안내, 그 외 `message` 표시 |
-| `423` | 계정 잠김 | 관리팀에 해제 요청 안내 |
+| `423` | 계정 잠김 | 서버 관리자에게 해제 요청 안내 |
 
 ### 8.2 오류 코드
 
@@ -704,7 +704,9 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | | `FORBIDDEN` | 403 | 역할 권한 없음, 남의 문서·사진, 설정, 계정 지원 |
 | | `NOT_FOUND` | 404 | 문서·품목·사용자·차량 등 없음 |
 | | `STALE_VERSION` | 409 | 다른 사람이 먼저 고침 |
-| 로그인 | `EMAIL_NOT_REGISTERED` · `PASSWORD_NOT_SET` · `LOGIN_FAILED` · `TEMP_PASSWORD_EXPIRED` · `LOGIN_STEP_EXPIRED` | 401 | F-01 |
+| 로그인 | `LOGIN_FAILED` · `TEMP_PASSWORD_EXPIRED` · `LOGIN_STEP_EXPIRED` | 401 | F-01 |
+| | `SESSION_IDLE` · `SESSION_ENDED` | 401 | 오래 쓰지 않음 · 계정이 바뀌거나 중지됨 |
+| | `EMAIL_NOT_REGISTERED` | 401 | 비밀번호를 바꾸는 중에 계정이 중지됨 |
 | | `ACCOUNT_LOCKED` | 423 | 기준 횟수 연속 실패 |
 | | `PASSWORD_WEAK` · `PASSWORD_SAME` · `INVALID_INPUT` | 400 | 비밀번호 규칙 |
 | | `PASSWORD_ALREADY_CHANGED` · `NOT_LOCKED` | 409 | 단계가 맞지 않음 |
