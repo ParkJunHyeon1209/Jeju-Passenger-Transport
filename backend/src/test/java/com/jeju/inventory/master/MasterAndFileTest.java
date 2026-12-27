@@ -263,6 +263,31 @@ class MasterAndFileTest extends ApiTest {
                 "79아9101,E1,일렉시티Ⅱ EV,2026")), "79아9101")).containsExactly("차종: 일렉시티Ⅱ EV · 연식: 2026");
     }
 
+    /** 화면에서는 중지한 차종을 고를 수 없으므로 파일로도 새로 붙일 수 없다. 이미 그 차종인 차량은 전처럼 고칠 수 있다 */
+    @Test
+    void 중지한_차종은_파일로도_차량에_새로_붙일_수_없다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        String plate = jdbc.sql("""
+                SELECT MIN(v.plate_no) FROM vehicles v JOIN vehicle_types t ON t.id = v.vehicle_type_id
+                WHERE t.code = 'D5'""").query(String.class).single();
+        jdbc.sql("UPDATE vehicle_types SET active = FALSE WHERE code = 'D5'").update();
+        try {
+            JsonNode result = previewVehicles(admin, "차량번호,차종코드,차종,연식,사용\n"
+                    + "88아0031,,FX116 하모니,2024,사용\n79아3100,D5,,2024,사용\n" + plate + ",D5,,2025,사용\n");
+            String message = "중지한 차종 \"FX116 하모니\"입니다. 다시 쓰려면 차종을 먼저 복구해 주세요.";
+            assertThat(errors(result)).containsExactly("2번 줄 " + message, "3번 줄 " + message);
+            assertThat(changesOf(result, plate)).singleElement().asString().startsWith("연식: ").endsWith("→ 2025");
+
+            // 파일이 아니라 화면이 부르는 주소로 와도 같다
+            long typeId = jdbc.sql("SELECT id FROM vehicle_types WHERE code = 'D5'").query(Long.class).single();
+            assertThat(call(post("/api/master/vehicles"), admin,
+                    Map.of("plateNo", "88아0031", "vehicleTypeId", typeId, "modelYear", 2024), 400)
+                    .get("code").asText()).isEqualTo("TYPE_INACTIVE");
+        } finally {
+            jdbc.sql("UPDATE vehicle_types SET active = TRUE WHERE code = 'D5'").update();
+        }
+    }
+
     private JsonNode previewVehicles(MockHttpSession admin, String csv) throws Exception {
         return upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", csv.getBytes(StandardCharsets.UTF_8),
                 Map.of(), 200);
