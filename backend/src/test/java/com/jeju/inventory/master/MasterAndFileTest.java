@@ -203,6 +203,99 @@ class MasterAndFileTest extends ApiTest {
                 .getBytes(StandardCharsets.UTF_8), Map.of(), 400).get("code").asText()).isEqualTo("COLUMNS_MISSING");
     }
 
+    /** 관리자는 E1 같은 차종코드를 모르므로 차종 이름이 파일에 보이고, 이름만 적어도 된다 */
+    @Test
+    void 차량_파일은_차종_이름을_보여_주고_이름만_적어도_찾는다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        String exported = new String(download(admin, "/api/master/csv/vehicles"), StandardCharsets.UTF_8);
+        assertThat(exported).contains("차량번호,차종코드,차종,연식,사용").contains("79아3100,E1,일렉시티Ⅱ EV,2024,사용");
+
+        byte[] file = "차량번호,차종코드,차종,연식,사용\n88아0021,,뉴슈퍼에어로시티 F/L,2020,\n88아0022,D1,,2021,사용\n"
+                .getBytes(StandardCharsets.UTF_8);
+        JsonNode applied = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
+        assertThat(applied.get("applied").asBoolean()).as(String.valueOf(errors(applied))).isTrue();
+        assertThat(count("""
+                SELECT COUNT(*) FROM vehicles v JOIN vehicle_types t ON t.id = v.vehicle_type_id
+                WHERE (v.plate_no = '88아0021' AND t.code = 'D2' AND v.active)
+                   OR (v.plate_no = '88아0022' AND t.code = 'D1')""")).isEqualTo(2);
+        jdbc.sql("DELETE FROM vehicles WHERE plate_no IN ('88아0021', '88아0022')").update();
+
+        // 한쪽만 고쳐 서로 달라졌거나, 없는 이름이거나, 둘 다 비면 짐작하지 않고 오류로 알린다
+        byte[] wrong = ("차량번호,차종코드,차종,연식,사용\n88아0023,E1,뉴슈퍼에어로시티 F/L,2020,사용\n"
+                + "88아0024,,없는 차종,2020,사용\n88아0025,,,2020,사용\n").getBytes(StandardCharsets.UTF_8);
+        JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", wrong, Map.of(), 200);
+        assertThat(result.get("applied").asBoolean()).isFalse();
+        assertThat(errors(result)).containsExactly(
+                "2번 줄 차종코드와 차종이 서로 다릅니다: E1은(는) 일렉시티Ⅱ EV인데 차종 칸에는 뉴슈퍼에어로시티 F/L. "
+                        + "바꿀 차종만 남기고 한 칸은 비워 주세요.",
+                "3번 줄 차종 값이 올바르지 않습니다: 없는 차종",
+                "4번 줄 차종코드와 차종 칸이 모두 비어 있습니다. 둘 중 하나를 적어 주세요.");
+    }
+
+    @Test
+    void 차량_파일은_차종코드_순서로_묶고_그_안에서_차량번호_순서로_내보낸다() throws Exception {
+        String exported = new String(download(serverAdmin(), "/api/master/csv/vehicles"), StandardCharsets.UTF_8);
+        List<String> keys = exported.lines().skip(1).map(l -> l.split(",")).map(c -> c[1] + " " + c[0]).toList();
+        assertThat(keys).hasSizeGreaterThan(20).isSorted();
+        assertThat(keys.get(0)).startsWith("D1 ");
+        assertThat(keys.get(keys.size() - 1)).startsWith("E5 ");
+    }
+
+    /** 회사 목록에는 번호판 그대로 "제주79아3100"이라고 적혀 있을 수 있다. 같은 버스가 두 대로 등록되면 안 된다 */
+    @Test
+    void 차량번호_앞의_제주는_지우고_비교하고_저장한다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        byte[] file = "차량번호,차종코드,차종,연식,사용\n제주79아3100,E1,,2024,사용\n제주 88아0051,D1,,2020,사용\n"
+                .getBytes(StandardCharsets.UTF_8);
+        JsonNode applied = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
+        assertThat(applied.get("applied").asBoolean()).as(String.valueOf(errors(applied))).isTrue();
+        assertThat(applied.get("same").asInt()).isEqualTo(1);
+        assertThat(applied.get("created").asInt()).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0051'")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no LIKE '제주%'")).isZero();
+
+        // 이미 "제주"가 붙은 채 등록된 차도 새로 만들지 않고 그 차를 찾는다
+        jdbc.sql("UPDATE vehicles SET plate_no = '제주88아0051' WHERE plate_no = '88아0051'").update();
+        byte[] again = "차량번호,차종코드,차종,연식,사용\n88아0051,D1,,2020,사용\n".getBytes(StandardCharsets.UTF_8);
+        assertThat(upload(admin, "/api/master/csv/vehicles/preview", "차량.csv", again, Map.of(), 200)
+                .get("same").asInt()).isEqualTo(1);
+        jdbc.sql("DELETE FROM vehicles WHERE plate_no LIKE '%88아0051'").update();
+
+        byte[] twice = "차량번호,차종코드,차종,연식,사용\n79아3100,E1,,2024,사용\n제주79아3100,E1,,2024,사용\n제주3122,D1,,2018,사용\n"
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(errors(upload(admin, "/api/master/csv/vehicles", "차량.csv", twice, Map.of(), 200)))
+                .containsExactly("3번 줄 2번 줄과 같은 값입니다.", "4번 줄 차량번호를 전부 적어 주세요(예: 79아3122): 3122");
+    }
+
+    /** 손으로 적다 생기는 "2024년", 소문자 코드는 받고, 무엇이 맞는지 모르는 줄은 막는다 */
+    @Test
+    void 차량_파일의_연식_글자와_소문자_코드는_받고_비거나_겹친_줄은_막는다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        byte[] file = "차량번호,차종코드,차종,연식,사용\n88아0031,e1,,2024년,사용\n88아0032,d2,뉴슈퍼에어로시티 F/L,2020 년,사용\n"
+                .getBytes(StandardCharsets.UTF_8);
+        JsonNode applied = upload(admin, "/api/master/csv/vehicles", "차량.csv", file, Map.of(), 200);
+        assertThat(applied.get("applied").asBoolean()).as(String.valueOf(errors(applied))).isTrue();
+        assertThat(count("""
+                SELECT COUNT(*) FROM vehicles v JOIN vehicle_types t ON t.id = v.vehicle_type_id
+                WHERE (v.plate_no = '88아0031' AND t.code = 'E1' AND v.model_year = 2024)
+                   OR (v.plate_no = '88아0032' AND t.code = 'D2' AND v.model_year = 2020)""")).isEqualTo(2);
+        jdbc.sql("DELETE FROM vehicles WHERE plate_no IN ('88아0031', '88아0032')").update();
+
+        int maxYear = LocalDate.now(clock).getYear() + 1; // 화면과 같이 내년 연식까지
+        // 같은 차량번호가 두 번이면 차종이 달라도 어느 줄이 맞는지 알 수 없어 막는다
+        byte[] wrong = ("차량번호,차종코드,차종,연식,사용\n88아0033,E1,,2024,사용\n88아0033,D1,,2024,사용\n"
+                + ",E1,,2024,사용\n88아0034,E1,,,사용\n88아0035,E1,,24년식,사용\n"
+                + "3100,E1,,2024,사용\n79아3100,E1,,20,사용\n88아0036,E1,,1985,사용\n").getBytes(StandardCharsets.UTF_8);
+        JsonNode result = upload(admin, "/api/master/csv/vehicles", "차량.csv", wrong, Map.of(), 200);
+        assertThat(result.get("applied").asBoolean()).isFalse();
+        assertThat(errors(result)).containsExactly("3번 줄 2번 줄과 같은 값입니다.", "4번 줄 차량번호 칸이 비어 있습니다.",
+                "5번 줄 연식 칸이 비어 있습니다.", "6번 줄 연식 값이 올바르지 않습니다: 24년식",
+                "7번 줄 차량번호를 전부 적어 주세요(예: 79아3122): 3100",
+                "8번 줄 연식은 네 자리를 전부 적어 주세요(예: 1990): 20",
+                "9번 줄 연식은 1990~" + maxYear + " 사이로 적어 주세요: 1985");
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no LIKE '88아003%' OR plate_no = '3100'")).isZero();
+    }
+
     @Test
     void 엑셀에서_수식으로_실행될_글자는_막는다() {
         String csv = new String(TableFiles.csv(List.of("a", "b", "c"),
