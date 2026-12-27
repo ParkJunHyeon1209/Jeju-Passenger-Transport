@@ -277,7 +277,7 @@ public class DocumentReadApplier {
         // 코드 결정은 서류마다 그 서류의 차량으로 한다(출고 고정코드도 차량 조건을 본다)
         for (DocumentItem item : doc.getItems()) {
             ResolveResult r = Resolutions.fresh(resolver, doc, item);
-            item.applyResolution(r, resolver.unitsPerSet(r.partId()));
+            item.applyResolution(r, resolver.part(r.partId()));
         }
         doc.markReadDone(now);
     }

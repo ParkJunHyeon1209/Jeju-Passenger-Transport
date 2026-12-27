@@ -139,7 +139,7 @@ class RejectAndItemTest extends ApiTest {
                 VALUES (:id, 1, '(판독 실패) 시간 초과', 'READ_FAILED')""").param("id", id).update();
         jdbc.sql("UPDATE documents SET read_status = 'FAILED', read_error = '시간 초과' WHERE id = :id")
                 .param("id", id).update();
-        Map<String, Object> add = body(read(admin, "/api/documents/" + id), "rawName", "엔진오일");
+        Map<String, Object> add = body(read(admin, "/api/documents/" + id), "rawName", "오일필타");
         add.put("quantity", 1);
         JsonNode doc = call(post("/api/documents/" + id + "/items"), admin, add, 200);
         assertThat(doc.get("items")).hasSize(1);

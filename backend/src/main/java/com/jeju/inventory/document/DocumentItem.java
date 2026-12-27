@@ -1,6 +1,8 @@
 package com.jeju.inventory.document;
 
+import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.resolve.MappingMethod;
+import com.jeju.inventory.resolve.PartInfo;
 import com.jeju.inventory.resolve.ResolveResult;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -62,15 +64,32 @@ public class DocumentItem {
     /** 서류에 적힌 단위 글자 그대로(SET, 세트, 개 등). 증빙이라 고치지 않는다 */
     private String rawUnit;
 
-    /** 이 줄을 SET로 볼지 낱개로 볼지. 모르면 null이고, SET로 관리하는 부품이면 관리팀이 고른다(단위 확인 필요) */
+    /** 이 줄의 단위. 모르면 null이고, 단위에 따라 재고가 달라지는 부품이면 관리팀이 고른다(단위 확인 필요) */
     @Enumerated(EnumType.STRING)
     private UnitKind unitKind;
+
+    /** 관리팀이 단위를 직접 골랐는지. 골랐으면 코드를 다시 정해도 적힌 단위로 되돌리지 않는다 */
+    private boolean unitConfirmed;
+
+    /** 적힌 수량에 곱해 둔 수(SET당 개수 또는 용기당 용량, 바꾸지 않았으면 1). 금액을 SQL로 더할 때도 이 값을 쓴다 */
+    private BigDecimal unitFactor = BigDecimal.ONE;
 
     /**
      * 표준코드를 정한 그때 그 부품의 SET당 개수(비면 SET로 관리하지 않는 부품). 수량·단가는 이 값으로 환산한 낱개 기준이다.
      * 부품의 값이 나중에 바뀌어도 이 줄은 그때 값으로 남는다(규칙 값은 그 줄에 남긴다)
      */
     private Integer unitsPerSet;
+
+    /**
+     * 표준코드를 정한 그때 그 부품의 용기당 용량·사 오는 단위(통·드럼·L)·재고 단위(L·KG). 용량 환산 부품이 아니면 모두 null.
+     * 값이 있으면 수량·단가는 L·KG 기준이다(부동액 2드럼 → 400L)
+     */
+    private BigDecimal containerCapacity;
+
+    private String containerUnit;
+
+    @Enumerated(EnumType.STRING)
+    private UnitKind capacityUnit;
 
     public DocumentItem(int lineNo, String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {
         this(lineNo, rawName, rawPartNo, quantity, unitPrice, null);
@@ -100,71 +119,124 @@ public class DocumentItem {
     }
 
     /**
-     * 표준코드를 정한다. 부품이 바뀌면 SET당 개수도 바뀌므로 수량·단가를 그 부품 기준으로 다시 환산한다.
+     * 표준코드를 정한다. 부품이 바뀌면 SET당 개수·용기당 용량도 바뀌므로 수량·단가를 그 부품 기준으로 다시 환산한다.
      *
-     * @param partUnitsPerSet 정한 부품의 SET당 개수(부품이 없거나 SET로 관리하지 않으면 null)
+     * @param part 정한 부품(코드를 정하지 못했으면 null)
      */
-    public void applyResolution(ResolveResult result, Integer partUnitsPerSet) {
+    public void applyResolution(ResolveResult result, PartInfo part) {
         this.mappingMethod = result.method();
         this.partKindId = result.kindId();
         this.partId = result.partId();
-        convertUnits(unitKind, result.partId() == null ? null : partUnitsPerSet);
+        this.unitsPerSet = part == null ? null : part.unitsPerSet();
+        this.containerCapacity = part == null ? null : part.containerCapacity();
+        this.containerUnit = part == null ? null : part.containerUnit();
+        this.capacityUnit = containerCapacity == null ? null : UnitKind.fromWritten(part.unit());
+        if (!unitConfirmed) {
+            UnitKind written = UnitKind.fromWritten(rawUnit);
+            // 용량 환산 부품이 아니면 통·L은 재고에 쓰이지 않는 글자라 모름으로 둔다
+            this.unitKind = capacityUnit != null || written == UnitKind.SET || written == UnitKind.EA ? written : null;
+        }
+        rescale();
     }
 
     /** 관리팀이 단위를 고른다(단위 확인 필요). 수량·단가를 고른 단위 기준으로 다시 환산한다 */
     public void chooseUnit(UnitKind kind) {
-        convertUnits(kind, unitsPerSet);
+        this.unitKind = kind;
+        this.unitConfirmed = true;
+        rescale();
     }
 
-    /** SET로 관리하는 부품인데 SET인지 낱개인지 모르는 줄. 승인을 막는다 */
-    public boolean unitCheckRequired() {
-        return unitsPerSet != null && unitKind == null;
+    /** 관리팀이 수량을 재고 단위(L·KG)로 직접 넣었다. 화면의 수량이 이미 재고 단위라 숫자는 바꾸지 않고 단위만 정한다 */
+    void confirmCapacityUnit() {
+        this.unitKind = capacityUnit;
+        this.unitConfirmed = true;
+        this.unitFactor = BigDecimal.ONE;
     }
 
-    /** 지금 수량·단가에 곱해진 개수(SET 줄이면 SET당 개수, 아니면 1) */
-    public int unitFactor() {
-        return unitKind == UnitKind.SET && unitsPerSet != null ? unitsPerSet : 1;
+    /** 관리팀이 이 줄에서 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품이다 */
+    public List<UnitKind> unitChoices() {
+        if (capacityUnit != null) {
+            return List.of(capacityUnit, UnitKind.CONTAINER);
+        }
+        return unitsPerSet == null ? List.of() : List.of(UnitKind.SET, UnitKind.EA);
     }
 
     /**
-     * 단위나 SET당 개수가 바뀌면 지금 값에서 비율로 바꾼다(2SET → 20개, 단가 30,000 → 3,000).
+     * 단위에 따라 재고가 달라지는 부품인데 단위를 모르는 줄. 승인을 막는다.
+     * 용량 환산 부품의 출고는 쓴 양(L·KG)이 적혀야 한다. "1통"은 한 통을 다 쓴 것인지 알 수 없어 관리팀이 고른다(DB v4.3 설정 탭).
+     */
+    public boolean unitCheckRequired() {
+        List<UnitKind> choices = unitChoices();
+        if (choices.isEmpty() || unitAssumed()) {
+            return false;
+        }
+        if (unitKind == null || !choices.contains(unitKind)) {
+            return true;
+        }
+        return unitKind == UnitKind.CONTAINER && !unitConfirmed && document.getDirection() == Direction.OUT;
+    }
+
+    /**
+     * 단위가 적혀 있지 않아 부품의 사 오는 단위로 본 입고 줄(부동액 1 → 1드럼, 요소수 2000 → 2000L).
+     * 실제 대장에 요소수 600L를 "1"로 적은 줄이 있어, 단가가 직전단가와 크게 다르면 DocumentChecker가 단위 확인 필요로 막는다.
+     */
+    public boolean unitAssumed() {
+        return capacityUnit != null && !unitConfirmed && Texts.isBlank(rawUnit)
+                && document.getDirection() == Direction.IN;
+    }
+
+    /** 구분(입고·출고)이 바뀌어 곱한 수가 지금 규칙과 달라졌는지. 코드가 그대로여도 다시 환산해야 한다 */
+    boolean unitFactorOutdated() {
+        return unitFactor.compareTo(currentFactor()) != 0;
+    }
+
+    private BigDecimal currentFactor() {
+        if (capacityUnit != null) {
+            boolean byContainer = unitAssumed() ? UnitKind.fromWritten(containerUnit) == UnitKind.CONTAINER
+                    : unitKind == UnitKind.CONTAINER && !unitCheckRequired();
+            return byContainer ? containerCapacity : BigDecimal.ONE;
+        }
+        return unitKind == UnitKind.SET && unitsPerSet != null ? BigDecimal.valueOf(unitsPerSet) : BigDecimal.ONE;
+    }
+
+    /**
+     * 곱할 수가 바뀌면 지금 값에서 비율로 바꾼다(2SET → 20개, 단가 30,000 → 3,000).
      * 적힌 값에서 다시 계산하지 않고 지금 값에서 바꾸어, 관리팀이 고친 수량·단가가 사라지지 않게 한다.
      */
-    private void convertUnits(UnitKind kind, Integer newUnitsPerSet) {
-        int before = unitFactor();
-        this.unitKind = kind;
-        this.unitsPerSet = newUnitsPerSet;
-        int after = unitFactor();
-        if (before == after) {
+    private void rescale() {
+        BigDecimal before = unitFactor;
+        BigDecimal after = currentFactor();
+        this.unitFactor = after;
+        if (before.compareTo(after) == 0) {
             return;
         }
         if (quantity != null) {
-            quantity = quantity.multiply(BigDecimal.valueOf(after))
-                    .divide(BigDecimal.valueOf(before), 2, RoundingMode.HALF_UP);
+            quantity = quantity.multiply(after).divide(before, 2, RoundingMode.HALF_UP);
         }
         if (unitPrice != null) {
-            unitPrice = perSet(unitPrice, before).divide(BigDecimal.valueOf(after), 2, RoundingMode.HALF_UP);
+            // L당 단가는 200을 되곱해도 1원이 어긋나지 않게 소수 넷째 자리까지 둔다
+            unitPrice = writtenPrice(unitPrice, before)
+                    .divide(after, capacityUnit == null ? 2 : 4, RoundingMode.HALF_UP);
         }
     }
 
     /**
      * 줄 금액(서류에 적힌 금액). 수량이나 단가가 없으면 null.
-     * SET 줄은 개당 단가가 나누어떨어지지 않으면(대메달 330,000원 ÷ 7 = 47,142.86원) 그대로 곱했을 때 330,000.02원이 되므로,
-     * SET 단가로 되돌려 계산하고 원 단위로 맞춘다. SQL로 더하는 {@link DocumentAmounts#WRITTEN}과 같은 규칙
+     * SET·통 줄은 나눈 단가가 나누어떨어지지 않으면(대메달 330,000원 ÷ 7 = 47,142.86원) 그대로 곱했을 때 330,000.02원이 되므로,
+     * 적힌 단가로 되돌려 계산하고 원 단위로 맞춘다. SQL로 더하는 {@link DocumentAmounts#WRITTEN}과 같은 규칙
      */
     public BigDecimal amount() {
         if (quantity == null || unitPrice == null) {
             return null;
         }
-        int factor = unitFactor();
-        return factor == 1 ? quantity.multiply(unitPrice)
-                : quantity.multiply(perSet(unitPrice, factor)).divide(BigDecimal.valueOf(factor), 0, RoundingMode.HALF_UP);
+        return unitFactor.compareTo(BigDecimal.ONE) == 0 ? quantity.multiply(unitPrice)
+                : quantity.multiply(writtenPrice(unitPrice, unitFactor)).divide(unitFactor, 0, RoundingMode.HALF_UP);
     }
 
-    /** 개당 단가 → SET 단가. 개당으로 나눌 때 소수 둘째 자리에서 반올림한 차이를 원 단위로 맞춰 없앤다 */
-    private static BigDecimal perSet(BigDecimal unitPrice, int factor) {
-        return factor == 1 ? unitPrice
-                : unitPrice.multiply(BigDecimal.valueOf(factor)).setScale(0, RoundingMode.HALF_UP);
+    /** 재고 단위당 단가 → 서류에 적힌 SET·통 단가. 나눌 때 반올림한 차이를 원 단위로 맞춰 없앤다 */
+    private static BigDecimal writtenPrice(BigDecimal unitPrice, BigDecimal factor) {
+        return factor.compareTo(BigDecimal.ONE) == 0 ? unitPrice
+                : unitPrice.multiply(factor).setScale(0, RoundingMode.HALF_UP);
     }
 
     public void applyRecommendations(List<String> kindNames) {

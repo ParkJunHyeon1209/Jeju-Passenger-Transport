@@ -22,9 +22,22 @@ class UnitKindTest {
     }
 
     @Test
-    void SET도_낱개도_아닌_단위나_빈칸은_모름() {
-        for (String u : new String[] {null, "", " ", "L", "통", "KG", "드럼", "셋셋"}) {
+    void 모르는_단위나_빈칸은_모름() {
+        for (String u : new String[] {null, "", " ", "ml", "G", "셋셋", "말"}) {
             assertThat(UnitKind.fromWritten(u)).as(String.valueOf(u)).isNull();
+        }
+    }
+
+    @Test
+    void 통과_L과_KG() {
+        for (String u : new String[] {"통", "드럼", "말통"}) {
+            assertThat(UnitKind.fromWritten(u)).as(u).isEqualTo(UnitKind.CONTAINER);
+        }
+        for (String u : new String[] {"L", "l", "ℓ", "리터"}) {
+            assertThat(UnitKind.fromWritten(u)).as(u).isEqualTo(UnitKind.L);
+        }
+        for (String u : new String[] {"KG", "kg", "㎏"}) {
+            assertThat(UnitKind.fromWritten(u)).as(u).isEqualTo(UnitKind.KG);
         }
     }
 }

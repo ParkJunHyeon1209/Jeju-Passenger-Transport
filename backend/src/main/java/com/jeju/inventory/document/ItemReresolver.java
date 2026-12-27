@@ -8,6 +8,7 @@ import com.jeju.inventory.resolve.MappingMethod;
 import com.jeju.inventory.resolve.MasterSnapshot;
 import com.jeju.inventory.resolve.MasterSnapshotLoader;
 import com.jeju.inventory.resolve.ResolveResult;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -76,7 +77,8 @@ class ItemReresolver {
                           String reason) {
         boolean codeChanged = !Objects.equals(item.getPartId(), r.partId());
         boolean methodChanged = item.getMappingMethod() != r.method();
-        if (!codeChanged && !methodChanged && Objects.equals(item.getPartKindId(), r.kindId())) {
+        // 입고·출고를 바꾸면 코드는 그대로여도 단위가 없는 오일류의 수량이 달라진다
+        if (!codeChanged && !methodChanged && !item.unitFactorOutdated() && Objects.equals(item.getPartKindId(), r.kindId())) {
             return false;
         }
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -85,11 +87,17 @@ class ItemReresolver {
         detail.put("차량", doc.getVehicle() == null ? doc.getRawPlate() : doc.getVehicle().getPlateNo());
         // 무엇 때문에 다시 정했는지(차량번호 변경 등)는 사람이 입력한 사유가 아니므로 상세에 남긴다
         detail.put("작업", reason);
+        String partBefore = codeOf(snapshot, item.getPartId());
+        BigDecimal quantityBefore = item.getQuantity();
+        item.applyResolution(r, snapshot.part(r.partId()).orElse(null));
+        if (!Objects.equals(quantityBefore, item.getQuantity())) {
+            detail.put("수량_전", quantityBefore);
+            detail.put("수량_후", item.getQuantity());
+        }
         audit.entry(AuditAction.ITEM_RERESOLVE, AuditTarget.ITEM, item.getId())
                 .label(item.itemNo()).document(doc.getId())
-                .field("part", codeOf(snapshot, item.getPartId()), codeOf(snapshot, r.partId()))
+                .field("part", partBefore, codeOf(snapshot, r.partId()))
                 .detail(detail).by(userId).save();
-        item.applyResolution(r, snapshot.part(r.partId()).map(p -> p.unitsPerSet()).orElse(null));
         return true;
     }
 
