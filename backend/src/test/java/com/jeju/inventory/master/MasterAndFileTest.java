@@ -234,7 +234,7 @@ class MasterAndFileTest extends ApiTest {
         assertThat(changes(part, 0).get(1)).startsWith("적용 조건: 차종").contains("E1").endsWith(" → 공통");
 
         JsonNode vendor = upload(admin, "/api/master/csv/vendors/preview", "거래처.csv",
-                "거래처명,표기,사용\n새한상사,새한테스트,중지\n".getBytes(StandardCharsets.UTF_8), Map.of(), 200);
+                "거래처명,표기,사용\n새한상사,제주새한상사;제주 새한상사;새한;새한테스트,중지\n".getBytes(StandardCharsets.UTF_8), Map.of(), 200);
         assertThat(errors(vendor)).isEmpty();
         assertThat(changes(vendor, 0)).containsExactly("다른 표기: 없음 → 새한테스트", "상태: 사용 → 중지");
         assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '88아0061'")).isZero();
@@ -286,6 +286,117 @@ class MasterAndFileTest extends ApiTest {
         } finally {
             jdbc.sql("UPDATE vehicle_types SET active = TRUE WHERE code = 'D5'").update();
         }
+    }
+
+    /** 부품·별칭·거래처도 차량처럼, 엑셀에서 첫 열을 고치면 하나 더 생긴다고 알린다 */
+    @Test
+    void 엑셀에서_표준코드_별칭_거래처명을_고치면_예전_것이_파일에_없다고_알린다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        String parts = export(admin, "parts");
+        JsonNode part = preview(admin, "parts", parts.replace("AIR-D2-002,", "AIR-D2-099,"));
+        assertThat(errors(part)).isEmpty();
+        assertThat(changesOf(part, "AIR-D2-099")).contains(
+                "등록된 AIR-D2-002 부품이 파일에 없습니다. 표준코드는 바꿀 수 없으니, 코드를 바꾼 것이라면 원래 코드로 되돌려 주세요.");
+
+        String vendors = export(admin, "vendors");
+        JsonNode vendor = preview(admin, "vendors", vendors.replace("\n조양상사,", "\n조양상회,"));
+        assertThat(errors(vendor)).isEmpty();
+        assertThat(changesOf(vendor, "조양상회")).contains(
+                "등록된 조양상사 거래처가 파일에 없습니다. 이름을 바꾼 것이라면 이 줄을 빼고 화면에서 수정해 주세요.");
+
+        String aliases = export(admin, "aliases");
+        assertThat(aliases).contains("\n셀쿨러,셉쿨러,");
+        String notice = "등록된 \"셀쿨러\" 별칭이 파일에 없습니다. 지워지지 않고 남으니, 더는 쓰지 않으면 화면에서 삭제해 주세요.";
+        JsonNode alias = preview(admin, "aliases", aliases.replace("\n셀쿨러,셉쿨러,", "\n쎌쿨러,셉쿨러,"));
+        assertThat(errors(alias)).isEmpty();
+        assertThat(changesOf(alias, "쎌쿨러")).contains(notice);
+        // 고정거래처만 고쳐도 별칭이 하나 더 생긴다
+        assertThat(changesOf(preview(admin, "aliases", aliases.replace("\n셀쿨러,셉쿨러,,,", "\n셀쿨러,셉쿨러,,새한상사,")),
+                "셀쿨러")).contains(notice);
+
+        // 새 항목을 더하기만 한 파일, 새 항목만 적은 파일에는 나오지 않는다
+        String added = "시험거래처,,사용\n";
+        assertThat(changesOf(preview(admin, "vendors", vendors.stripTrailing() + "\n" + added), "시험거래처")).isEmpty();
+        assertThat(changesOf(preview(admin, "vendors", "거래처명,표기,사용\n" + added), "시험거래처")).isEmpty();
+    }
+
+    /** 띄어쓰기만 다른 거래처가 둘이 되거나, 지운 표기가 남았는데 "그대로"로 보이면 안 된다 */
+    @Test
+    void 거래처_파일은_띄어쓰기가_달라도_같은_거래처로_보고_표기를_지우면_알린다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        JsonNode same = preview(admin, "vendors", "거래처명,표기,사용\n조양 상사,조양,사용\n");
+        assertThat(errors(same)).isEmpty();
+        assertThat(same.get("same").asInt()).isEqualTo(1);
+        JsonNode alias = preview(admin, "aliases", "별칭,부품종류,고정코드,고정거래처,사용\n시험쿨러,셉쿨러,,조양 상사,사용\n");
+        assertThat(errors(alias)).isEmpty();
+        assertThat(changes(alias, 0).get(0)).contains("고정거래처: 조양상사");
+
+        assertThat(errors(preview(admin, "vendors", "거래처명,표기,사용\n조양상사,,사용\n새한상사,새한,사용\n")))
+                .containsExactly("2번 줄 파일로는 표기를 지울 수 없습니다. 빠진 표기(\"조양\")를 다시 적거나, 화면에서 먼저 지워 주세요.",
+                        "3번 줄 파일로는 표기를 지울 수 없습니다. 빠진 표기(\"제주새한상사\", \"제주 새한상사\")를 다시 적거나, "
+                                + "화면에서 먼저 지워 주세요.");
+    }
+
+    @Test
+    void 부품_파일의_적용차종은_이름도_받고_잘못_적은_칸은_고칠_방법을_알린다() throws Exception {
+        MockHttpSession admin = serverAdmin();
+        String head = "표준코드,품명,부품종류,적용범위,동력원,적용차종,연식시작,연식끝,단위,안전재고,기초재고,초기단가,사용\n";
+        jdbc.sql("UPDATE vehicle_types SET active = FALSE WHERE code = 'D5'").update();
+        try { // 중지한 차종도 이미 있는 버스가 다니므로 그 부품은 등록할 수 있어야 한다
+            JsonNode ok = preview(admin, "parts", head
+                    + "AIR-E1-091,시험 1,셉쿨러,차종,,일렉시티Ⅱ EV;e2,,,EA,1,,,\n"
+                    + "AIR-E1-092,시험 2,셉쿨러,차종+연식,,E1;일렉시티Ⅱ EV,2024년,,EA,1,,,\n"
+                    + "AIR-D5-091,시험 3,셉쿨러,차종,,FX116 하모니,,,EA,1,,,\n");
+            assertThat(errors(ok)).isEmpty();
+            assertThat(changes(ok, 0).get(0)).contains("적용차종: E1, E2");
+            assertThat(changes(ok, 1).get(0)).contains("적용차종: E1 ");
+        } finally {
+            jdbc.sql("UPDATE vehicle_types SET active = TRUE WHERE code = 'D5'").update();
+        }
+
+        JsonNode wrong = preview(admin, "parts", head
+                + "AIR-E1-091,시험,브레이크 호스,공통,,,,,EA,1,,,\n"
+                + "AIR-E1-092,시험,셉쿨러,,,,,,EA,1,,,\n"
+                + "AIR-E1-093,시험,셉쿨러,전체,,,,,EA,1,,,\n"
+                + "AIR-E1-094,시험,셉쿨러,동력원,,,,,EA,1,,,\n"
+                + "AIR-E1-095,시험,셉쿨러,동력원,가스,,,,EA,1,,,\n"
+                + "AIR-E1-096,시험,셉쿨러,차종,,,,,EA,1,,,\n"
+                + "AIR-E1-097,시험,셉쿨러,차종,,E1;없는 차종,,,EA,1,,,\n"
+                + "AIR-E1-098,시험,셉쿨러,차종+연식,,E1,,,EA,1,,,\n"
+                + "AIR-E1-099,시험,셉쿨러,차종+연식,,E1,24,,EA,1,,,\n"
+                + "AIR-E1-100,시험,셉쿨러,공통,,,,,EA,한개,,,\n");
+        assertThat(errors(wrong)).containsExactly(
+                "2번 줄 등록되지 않은 부품종류 \"브레이크 호스\"입니다. 이름을 확인해 주세요.",
+                "3번 줄 적용범위 칸이 비어 있습니다.",
+                "4번 줄 적용범위는 네 가지 중 하나로 적어 주세요: 공통, 동력원, 차종, 차종+연식",
+                "5번 줄 동력원 칸이 비어 있습니다. 디젤 또는 전기로 적어 주세요.",
+                "6번 줄 동력원은 디젤 또는 전기로 적어 주세요.",
+                "7번 줄 적용차종 칸이 비어 있습니다. 어느 차종에 쓰는지 적어 주세요.",
+                "8번 줄 등록되지 않은 적용차종 \"없는 차종\"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.",
+                "9번 줄 연식시작과 연식끝 칸이 모두 비어 있습니다. 둘 중 하나는 적어 주세요.",
+                "10번 줄 연식시작은 숫자 네 자리로 적어 주세요(예: 2024).",
+                "11번 줄 안전재고는 숫자로만 적어 주세요(예: 3).");
+
+        // 오일류는 재고를 L로 센다. 내보낸 줄에서 단위만 통으로 바꿔 본다
+        String oil = export(admin, "parts").lines().filter(l -> l.startsWith("OIL-ALL-004,")).findFirst().orElseThrow();
+        assertThat(errors(preview(admin, "parts", head + oil.replace(",L,", ",통,") + "\n")))
+                .containsExactly("2번 줄 재고를 L로 세는 부품이라 단위를 바꿀 수 없습니다. L로 적어 주세요.");
+
+        assertThat(errors(preview(admin, "aliases", "별칭,부품종류,고정코드,고정거래처,사용\n시험1,셉쿨러,ZZ-1,,사용\n"
+                + "시험2,셉쿨러,,없는 상사,사용\n시험3,셉쿨러,BRK-E1-001,,사용\n"))).containsExactly(
+                "2번 줄 등록되지 않은 고정코드 \"ZZ-1\"입니다. 부품목록에 있는 표준코드로 적어 주세요.",
+                "3번 줄 등록되지 않은 고정거래처 \"없는 상사\"입니다. 이름을 확인하고, 새 거래처면 거래처 관리에서 먼저 추가해 주세요.",
+                "4번 줄 고정코드가 다른 부품종류의 표준코드입니다. 부품종류와 고정코드를 맞춰 주세요.");
+    }
+
+    /** 내보낸 파일. 줄바꿈을 \n으로 맞춰 줄의 첫 열만 골라 바꿀 수 있게 한다 */
+    private String export(MockHttpSession admin, String type) throws Exception {
+        return new String(download(admin, "/api/master/csv/" + type), StandardCharsets.UTF_8).replace("\r\n", "\n");
+    }
+
+    private JsonNode preview(MockHttpSession admin, String type, String csv) throws Exception {
+        return upload(admin, "/api/master/csv/" + type + "/preview", type + ".csv", csv.getBytes(StandardCharsets.UTF_8),
+                Map.of(), 200);
     }
 
     private JsonNode previewVehicles(MockHttpSession admin, String csv) throws Exception {
