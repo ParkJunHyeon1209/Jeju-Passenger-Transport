@@ -38,7 +38,8 @@ it('오류 줄을 맨 위에 모으고, 골라서 빼거나 하나씩 고치면 
 
   await userEvent.click(box.getByRole('button', { name: '3번 줄 고치기' }))
   expect(box.getByRole('button', { name: '4번 줄 고치기' })).toBeDisabled()
-  await pick('3번 줄 차종코드', `${type} · ${type}`)
+  await pick('3번 줄 차종코드', db.vehicleTypes[0].code)
+  expect(screen.getByRole('combobox', { name: '3번 줄 차종' })).toHaveTextContent(type)
   await userEvent.click(box.getByRole('button', { name: '고친 내용 저장' }))
   await waitFor(() => expect(box.queryByLabelText('3번 줄 연식')).not.toBeInTheDocument())
 
@@ -70,4 +71,18 @@ it('열 이름이 양식과 다르면 열을 맞춘 뒤 확인한다', async () 
   await pick('차량번호에 넣을 열', '번호')
   await userEvent.click(confirm)
   expect(await box.findByRole('button', { name: '1건 반영' })).toBeEnabled()
+})
+
+it('차종코드 칸은 코드만, 차종 칸은 이름만 보이고 서로 채운다', async () => {
+  const [a, b] = db.vehicleTypes
+  const box = await upload(`차량번호,차종코드,차종,연식,사용\n79아9906,${a.code},,이천,사용\n`)
+  await userEvent.click(await box.findByRole('button', { name: '2번 줄 고치기' }))
+  // 파일에 코드만 적었어도 이름이 함께 보임
+  const code = screen.getByRole('combobox', { name: '2번 줄 차종코드' })
+  const name = screen.getByRole('combobox', { name: '2번 줄 차종' })
+  await waitFor(() => expect(name).toHaveTextContent(a.name))
+  expect(code.textContent).toBe(a.code)
+
+  await pick('2번 줄 차종', b.name)
+  expect(code.textContent).toBe(b.code)
 })

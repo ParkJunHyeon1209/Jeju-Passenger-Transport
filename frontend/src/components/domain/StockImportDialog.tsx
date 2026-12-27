@@ -227,6 +227,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
             columns={STOCK_COLUMNS}
             table={unmatched.table}
             match={unmatched.match}
+            required={['표준코드', '수량']}
             onChange={(match) => fix.setUnmatched({ ...unmatched, match })}
           />
         </Section>

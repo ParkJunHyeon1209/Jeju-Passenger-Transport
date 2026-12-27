@@ -94,16 +94,24 @@ function ChoiceCell({ column, cells, label, invalid, disabled, onChange, options
   )
 }
 
-/** 차종코드와 차종은 늘 짝이 맞아야 하므로, 어느 칸에서 고르든 둘 다 채움 */
-function VehicleTypeCell({ onChange, ...props }: CellProps) {
-  const types = (useVehicleTypesQuery().data ?? []).filter((t) => t.active)
-  const byCode = props.column === '차종코드'
+const sameText = (a: string, b: string) => a.replace(/\s+/g, '').toUpperCase() === b.replace(/\s+/g, '').toUpperCase()
+
+/**
+ * 차종코드 칸은 코드만, 차종 칸은 이름만 보임. 어느 칸에서 고르든 둘 다 채움.
+ * 파일에 한쪽만 적혀 있으면(서버가 나머지를 찾음) 짝이 되는 값도 보여 줌
+ */
+function VehicleTypeCell({ cells, onChange, ...props }: CellProps) {
+  const types = useVehicleTypesQuery().data ?? []
+  const [mine, other] = props.column === '차종코드' ? (['code', 'name'] as const) : (['name', 'code'] as const)
+  const otherText = cells[props.column === '차종코드' ? '차종' : '차종코드'] ?? ''
+  const pair = cells[props.column] || !otherText ? undefined : types.find((t) => sameText(t[other], otherText))
   return (
     <ChoiceCell
       {...props}
-      options={types.map((t) => ({ value: byCode ? t.code : t.name, label: byCode ? `${t.code} · ${t.name}` : t.name }))}
+      cells={pair ? { ...cells, [props.column]: pair[mine] } : cells}
+      options={types.filter((t) => t.active).map((t) => ({ value: t[mine], label: t[mine] }))}
       onChange={(picked) => {
-        const type = types.find((t) => (byCode ? t.code : t.name) === picked[props.column])
+        const type = types.find((t) => t[mine] === picked[props.column])
         if (type) onChange({ 차종코드: type.code, 차종: type.name })
       }}
     />
@@ -303,11 +311,13 @@ interface MatchColumnsProps {
   columns: string[]
   table: TableFile
   match: ColumnMatch
+  /** 꼭 골라야 하는 열. 주면 열마다 필수·선택을 표시함 */
+  required?: string[]
   onChange: (match: ColumnMatch) => void
 }
 
 /** 파일의 열 이름이 양식과 다를 때, 양식의 열마다 파일의 어느 열을 넣을지 고름 */
-export function MatchColumns({ columns, table, match, onChange }: MatchColumnsProps) {
+export function MatchColumns({ columns, table, match, required, onChange }: MatchColumnsProps) {
   const options = [
     { value: -1, label: '비워 두기' },
     ...table.columns.map((name, value) => ({ value, label: name || `${value + 1}번째 열` })),
@@ -326,7 +336,10 @@ export function MatchColumns({ columns, table, match, onChange }: MatchColumnsPr
         <tbody>
           {columns.map((column) => (
             <tr key={column}>
-              <td>{column}</td>
+              <td>
+                {column}
+                {required && (required.includes(column) ? ' (필수)' : ' (선택)')}
+              </td>
               <td>
                 <Dropdown
                   minWidth={200}
