@@ -163,6 +163,8 @@ export const theme = {
     active: { bg: '#3163f5', fg: '#ffffff' },
     tint: { bg: '#e7edf8', fg: '#14274e', border: '#b5c6e8' },
     alert: { bg: '#e02424', fg: '#ffffff' },
+    /** 급하지 않은 주의(부족 재고). 노란 바탕이라 흰 숫자 대신 짙은 갈색(8.0:1) */
+    warning: { bg: '#f2c13d', fg: '#3d2c00' },
   },
   /** 입고·출고 색. 모든 차트와 표시에서 같은 색(색은 항목을 따라감) */
   chart: {
