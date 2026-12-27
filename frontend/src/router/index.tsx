@@ -7,6 +7,7 @@ import { ErrorPage } from '@/pages/ErrorPage'
 import { LandingPage } from '@/pages/LandingPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { connectDialogHistory } from '@/lib/dialogHistory'
 
 /**
  * 관리팀·정비원 화면은 첫 로딩에서 빼고 화면마다 따로 받음(정비원 휴대폰이 관리팀 화면까지 받지 않게).
@@ -136,3 +137,5 @@ export const router = createBrowserRouter([
     ]),
   },
 ])
+
+connectDialogHistory(router)

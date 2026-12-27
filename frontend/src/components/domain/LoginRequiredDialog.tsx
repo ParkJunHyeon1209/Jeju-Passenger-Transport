@@ -30,6 +30,7 @@ export function LoginRequiredDialog({ open, onConfirm, onClose }: LoginRequiredD
       open={open}
       title={<Heading>로그인이 필요합니다</Heading>}
       onClose={onClose}
+      closeOnBack={false}
       footer={
         <Button variant="primary" onClick={onConfirm}>
           확인

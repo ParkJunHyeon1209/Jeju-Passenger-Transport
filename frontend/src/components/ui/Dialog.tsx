@@ -1,5 +1,6 @@
 import styled from '@emotion/styled'
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { trackDialog } from '@/lib/dialogHistory'
 import { Button, type ButtonVariant } from './Button'
 
 const Backdrop = styled.div`
@@ -83,10 +84,12 @@ interface DialogProps {
   onClose: () => void
   footer?: ReactNode
   wide?: boolean
+  /** 뒤로 가기로 창만 닫을지. 창 뒤에 돌아갈 화면이 없으면 false로 두어 이전 화면으로 가게 함 */
+  closeOnBack?: boolean
 }
 
-/** 기본 대화상자. Esc·바깥 클릭으로 닫힘(겹쳐 있으면 맨 위 창만) */
-export function Dialog({ open, title, children, onClose, footer, wide = false }: DialogProps) {
+/** 기본 대화상자. Esc·바깥 클릭·뒤로 가기로 닫힘(겹쳐 있으면 맨 위 창만) */
+export function Dialog({ open, title, children, onClose, footer, wide = false, closeOnBack = true }: DialogProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -118,6 +121,10 @@ export function Dialog({ open, title, children, onClose, footer, wide = false }:
       previous?.focus?.()
     }
   }, [open])
+
+  useEffect(() => {
+    if (open && closeOnBack) return trackDialog(() => onCloseRef.current())
+  }, [open, closeOnBack])
 
   if (!open) return null
 
