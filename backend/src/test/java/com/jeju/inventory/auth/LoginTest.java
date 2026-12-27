@@ -46,6 +46,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 class LoginTest {
 
     private static final String PASSWORD = "bus-garage-77";
+    private static final String NOT_REGISTERED_COUNT =
+            "SELECT COUNT(*) FROM login_history WHERE event = 'NOT_REGISTERED' AND user_id IS NULL";
     private static final AtomicInteger SEQ = new AtomicInteger();
 
     @Autowired
@@ -218,15 +220,52 @@ class LoginTest {
     // ───────────── 들어가지지 않아야 하는 것 ─────────────
 
     @Test
-    void 등록되지_않았거나_사용_중지된_이메일은_들어올_수_없다() throws Exception {
-        assertThat(call(new MockHttpSession(), "login",
-                Map.of("email", "nobody@example.com", "password", PASSWORD), 401).get("code").asText())
-                .isEqualTo("EMAIL_NOT_REGISTERED");
+    void 무엇이_틀렸든_응답은_똑같고_접속기록에만_이유가_남는다() throws Exception {
         User admin = ready(Role.SERVER_ADMIN);
-        User mech = ready(Role.MECHANIC);
-        mvc.perform(put("/api/users/" + mech.getId() + "/active").session(loginAs(admin)).with(csrf())
+        User stopped = ready(Role.MECHANIC);
+        mvc.perform(put("/api/users/" + stopped.getId() + "/active").session(loginAs(admin)).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}")).andExpect(status().isOk());
-        assertThat(login(mech, PASSWORD, 401).get("code").asText()).isEqualTo("EMAIL_NOT_REGISTERED");
+        User noPassword = user(Role.MECHANIC);
+        User mech = ready(Role.MECHANIC);
+        int ghosts = count(NOT_REGISTERED_COUNT);
+
+        JsonNode wrong = login(mech, "wrong-1", 401);
+        assertThat(wrong.get("code").asText()).isEqualTo("LOGIN_FAILED");
+        assertThat(wrong.get("message").asText()).isEqualTo("이메일 또는 비밀번호가 맞지 않습니다. 5번 틀리면 계정이 잠깁니다.");
+        // 번호·코드·문구가 모두 같아야 등록된 이메일인지 알 수 없다. 두 번째 틀려도 횟수가 나오지 않는다
+        assertThat(login(mech, "wrong-2", 401)).isEqualTo(wrong);
+        assertThat(login(stopped, PASSWORD, 401)).isEqualTo(wrong);
+        assertThat(login(noPassword, PASSWORD, 401)).isEqualTo(wrong);
+        assertThat(call(new MockHttpSession(), "login",
+                Map.of("email", "nobody@example.com", "password", PASSWORD), 401)).isEqualTo(wrong);
+
+        assertThat(events(mech)).containsExactly("PASSWORD_WRONG", "PASSWORD_WRONG");
+        assertThat(events(stopped)).containsExactly("INACTIVE");
+        assertThat(events(noPassword)).containsExactly("PASSWORD_NOT_READY");
+        assertThat(count(NOT_REGISTERED_COUNT)).isEqualTo(ghosts + 1);
+    }
+
+    @Test
+    void 빈칸이거나_형식이_틀리면_등록된_이메일이든_아니든_400() throws Exception {
+        User mech = ready(Role.MECHANIC);
+        for (String email : List.of(mech.getEmail(), "nobody@example.com")) {
+            JsonNode blank = call(new MockHttpSession(), "login", Map.of("email", email, "password", ""), 400);
+            assertThat(blank.get("code").asText()).isEqualTo("INVALID_INPUT");
+            assertThat(blank.get("message").asText()).isEqualTo("비밀번호를 넣어 주세요.");
+        }
+        for (String email : List.of("", " ", "123")) {
+            JsonNode invalid = call(new MockHttpSession(), "login", Map.of("email", email, "password", PASSWORD), 400);
+            assertThat(invalid.get("code").asText()).isEqualTo("INVALID_INPUT");
+            assertThat(invalid.get("message").asText()).as(email).isEqualTo("이메일 형식이 올바르지 않습니다.");
+        }
+    }
+
+    @Test
+    void 로그인한_본인이_비밀번호를_바꾸다_틀리면_몇_번_틀렸는지_알려_준다() throws Exception {
+        MockHttpSession session = loginAs(ready(Role.MECHANIC));
+        assertThat(call(session, "password/change",
+                Map.of("currentPassword", "wrong-one-1", "newPassword", "another-tool-8"), 401).get("message").asText())
+                .isEqualTo("지금 비밀번호가 맞지 않습니다. 1번 틀렸고, 5번 틀리면 잠깁니다.");
     }
 
     @Test
@@ -238,8 +277,6 @@ class LoginTest {
         User mech = ready(Role.MECHANIC);
         call(new MockHttpSession(), "login", Map.of("email", mech.getEmail()), 400);
         call(new MockHttpSession(), "login", Map.of("email", mech.getEmail(), "password", " "), 400);
-        User noPassword = user(Role.MECHANIC);
-        assertThat(login(noPassword, PASSWORD, 401).get("code").asText()).isEqualTo("PASSWORD_NOT_SET");
     }
 
     @Test
@@ -361,6 +398,12 @@ class LoginTest {
     private int audits(User user, String action) {
         return count("SELECT COUNT(*) FROM audit_logs WHERE action = '%s' AND target_id = %d AND target_type = 'USER'"
                 .formatted(action, user.getId()));
+    }
+
+    /** 그 사람의 접속기록 종류를 남은 순서대로. */
+    private List<String> events(User user) {
+        return jdbc.sql("SELECT event FROM login_history WHERE user_id = :id ORDER BY id").param("id", user.getId())
+                .query(String.class).list();
     }
 
     private int count(String sql) {

@@ -127,5 +127,6 @@
 | `NOT_SET_PART` | 400 | SET로 관리하는 부품이 아니라 단위를 고를 수 없음 |
 | `READ_NOT_FINISHED` | 409 | 판독이 아직 안 끝남 |
 | `REASON_REQUIRED` | 400 | 사유 필요 |
-| `ACCOUNT_LOCKED` | 423 | 기준 횟수(기본 5)만큼 틀려 잠김. 관리팀이 풂 |
-| `EMAIL_NOT_REGISTERED` · `PASSWORD_NOT_SET` · `LOGIN_FAILED` | 401 | 없는 이메일 · 비밀번호 받은 적 없음 · 비밀번호 틀림 |
+| `ACCOUNT_LOCKED` | 423 | 기준 횟수(기본 5)만큼 틀려 잠김. 서버 관리자가 풂 |
+| `LOGIN_FAILED` | 401 | 이메일이나 비밀번호가 맞지 않음. 없는 이메일 · 사용 중지 · 비밀번호 없음 · 비밀번호 틀림이 모두 같은 응답이고, 진짜 이유는 접속기록에만 남음 |
+| `SESSION_IDLE` · `SESSION_ENDED` | 401 | 오래 쓰지 않아 로그아웃됨 · 계정이 바뀌거나 중지되어 로그아웃됨 |

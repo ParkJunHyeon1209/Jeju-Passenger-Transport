@@ -1,11 +1,13 @@
 package com.jeju.inventory.common;
 
+import jakarta.validation.ConstraintViolation;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,9 +41,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
-                .map(f -> f.getField() + ": " + f.getDefaultMessage())
+                .map(GlobalExceptionHandler::fieldMessage)
+                .distinct()
                 .collect(Collectors.joining(", "));
         return ResponseEntity.badRequest().body(new ErrorResponse("INVALID_INPUT", message));
+    }
+
+    /** 문구를 직접 정한 칸은 그 문구만 보낸다. 정하지 않은 칸은 기본 문구에 어느 칸인지가 없으므로 이름을 앞에 붙인다. */
+    private static String fieldMessage(FieldError f) {
+        boolean ownMessage = f.contains(ConstraintViolation.class)
+                && !f.unwrap(ConstraintViolation.class).getMessageTemplate().startsWith("{");
+        return ownMessage ? f.getDefaultMessage() : f.getField() + ": " + f.getDefaultMessage();
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class,

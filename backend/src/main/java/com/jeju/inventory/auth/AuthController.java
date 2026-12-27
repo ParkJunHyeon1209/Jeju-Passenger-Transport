@@ -59,7 +59,10 @@ public class AuthController {
     private final Clock clock;
     private final AppProperties properties;
 
-    public record LoginRequest(@NotBlank @Email String email, String password) {
+    private static final String EMAIL_INVALID = "이메일 형식이 올바르지 않습니다.";
+
+    public record LoginRequest(@NotBlank(message = EMAIL_INVALID) @Email(message = EMAIL_INVALID) String email,
+                               String password) {
     }
 
     public record PasswordRequest(@NotBlank String newPassword) {
@@ -145,10 +148,11 @@ public class AuthController {
         try {
             return step.get();
         } catch (ApiException e) {
-            LoginEvent event = switch (e.getCode()) {
-                case "EMAIL_NOT_REGISTERED" -> userId == null ? LoginEvent.NOT_REGISTERED : LoginEvent.INACTIVE;
+            // 로그인 실패는 밖으로 나가는 코드가 모두 같으므로 안에 담긴 이유로 남긴다
+            LoginEvent event = e instanceof LoginRejectedException rejected ? rejected.getReason() : switch (e.getCode()) {
+                case "EMAIL_NOT_REGISTERED" -> LoginEvent.INACTIVE;
                 case "LOGIN_FAILED" -> LoginEvent.PASSWORD_WRONG;
-                case "PASSWORD_NOT_SET", "TEMP_PASSWORD_EXPIRED" -> LoginEvent.PASSWORD_NOT_READY;
+                case "TEMP_PASSWORD_EXPIRED" -> LoginEvent.PASSWORD_NOT_READY;
                 case "ACCOUNT_LOCKED" -> LoginEvent.LOCKED;
                 default -> null;
             };
