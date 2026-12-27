@@ -360,7 +360,7 @@ class AcceptanceTest {
     void 등록되지_않은_이메일은_로그인할_수_없다() throws Exception {
         JsonNode error = body(mvc.perform(post("/api/auth/login").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"nobody@example.com\",\"password\":\"test-only-pass-1\"}")), 401);
-        assertThat(error.get("code").asText()).isEqualTo("EMAIL_NOT_REGISTERED");
+        assertThat(error.get("code").asText()).isEqualTo("LOGIN_FAILED");
     }
 
     @Test
@@ -374,11 +374,11 @@ class AcceptanceTest {
     @Test
     void 초기_데이터_DB_v4_개수() {
         assertThat(count("SELECT COUNT(*) FROM vehicles")).isGreaterThanOrEqualTo(90);
-        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(188);
-        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(88);
-        // DB v4 별칭 289개는 모두 초기 등록. 시험 중 배운 별칭은 더해질 수 있다
-        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(289);
-        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(289);
+        assertThat(count("SELECT COUNT(*) FROM parts")).isGreaterThanOrEqualTo(193);
+        assertThat(count("SELECT COUNT(*) FROM part_kinds")).isEqualTo(92);
+        // DB v4.3 별칭 302개는 모두 초기 등록. 시험 중 배운 별칭은 더해질 수 있다
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE source = 'INITIAL'")).isEqualTo(302);
+        assertThat(count("SELECT COUNT(*) FROM aliases")).isGreaterThanOrEqualTo(302);
         assertThat(count("SELECT COUNT(*) FROM vendors")).isGreaterThanOrEqualTo(49);
         // 바꿀 말이 빈 34번(L/R 지우기)까지 들어가야 34개
         assertThat(count("SELECT COUNT(*) FROM synonyms")).isEqualTo(34);

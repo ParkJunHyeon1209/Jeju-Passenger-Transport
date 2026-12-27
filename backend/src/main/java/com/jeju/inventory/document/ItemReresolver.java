@@ -89,7 +89,7 @@ class ItemReresolver {
                 .label(item.itemNo()).document(doc.getId())
                 .field("part", codeOf(snapshot, item.getPartId()), codeOf(snapshot, r.partId()))
                 .detail(detail).by(userId).save();
-        item.applyResolution(r);
+        item.applyResolution(r, snapshot.part(r.partId()).map(p -> p.unitsPerSet()).orElse(null));
         return true;
     }
 

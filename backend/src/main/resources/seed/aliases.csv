@@ -1,290 +1,303 @@
-alias_id,alias,kind,fixed_code,fixed_vendor,source
-A0001,브레이크 패드 앞,브레이크 패드,,,INITIAL
-A0002,B/PAD FR,브레이크 패드,,,INITIAL
-A0003,PD(전),브레이크 패드,,,INITIAL
-A0004,브래드 앞,브레이크 패드,,,INITIAL
-A0005,브레이크 패드 뒤,브레이크 패드,,,INITIAL
-A0006,B/PAD RR,브레이크 패드,,,INITIAL
-A0007,PD(후),브레이크 패드,,,INITIAL
-A0008,라이닝,브레이크 라이닝,,,INITIAL
-A0009,B/LINING,브레이크 라이닝,,,INITIAL
-A0010,챔버,브레이크 챔버,,,INITIAL
-A0011,B/CHAMBER,브레이크 챔버,,,INITIAL
-A0012,ABS센서,ABS 센서,,,INITIAL
-A0013,휠센서,ABS 센서,,,INITIAL
-A0014,E/OIL,엔진오일,,,INITIAL
-A0015,엔오 15W-40,엔진오일,,,INITIAL
-A0016,구리스,그리스,,,INITIAL
-A0017,GREASE,그리스,,,INITIAL
-A0018,그리이스,그리스,,,INITIAL
-A0019,부동액,냉각수,,,INITIAL
-A0020,쿨런트,냉각수,,,INITIAL
-A0021,COOLANT,냉각수,,,INITIAL
-A0022,T/M OIL,미션오일,,,INITIAL
-A0023,ATF,미션오일,,,INITIAL
-A0024,리덕션 기어오일,모터오일,,,INITIAL
-A0025,기어오일,액슬 기어오일,,,INITIAL
-A0026,데후오일,액슬 기어오일,,,INITIAL
-A0027,P/S OIL,파워스티어링 오일,,,INITIAL
-A0028,파워오일,파워스티어링 오일,,,INITIAL
-A0029,오일 휠타,오일필터,,,INITIAL
-A0030,O/FILTER,오일필터,,,INITIAL
-A0031,오일필타,오일필터,,,INITIAL
-A0032,에어 휠타,에어필터,,,INITIAL
-A0033,A/FILTER,에어필터,,,INITIAL
-A0034,에어크리너,에어필터,,,INITIAL
-A0035,에어 필타,에어필터,,,INITIAL
-A0036,쇼바 앞,쇽업소버(전),,,INITIAL
-A0037,쇼크업소바 FR,쇽업소버(전),,,INITIAL
-A0038,SHOCK ABS FR,쇽업소버(전),,,INITIAL
-A0039,쇼바 뒤,쇽업소버(후),,,INITIAL
-A0040,SHOCK ABS RR,쇽업소버(후),,,INITIAL
-A0041,에어백,에어스프링,,,INITIAL
-A0042,벨로우즈,에어스프링,,,INITIAL
-A0043,AIR SPRING,에어스프링,,,INITIAL
-A0044,스테비 링크,스태빌라이저 링크,,,INITIAL
-A0045,STAB LINK,스태빌라이저 링크,,,INITIAL
-A0046,LED 헤드램프,헤드램프,,,INITIAL
-A0047,와이퍼,와이퍼 블레이드,,,INITIAL
-A0048,와이퍼 고무,와이퍼 블레이드,,,INITIAL
-A0049,WIPER,와이퍼 블레이드,,,INITIAL
-A0050,밧데리,배터리(200AH),,,INITIAL
-A0051,후미등,테일램프,,,INITIAL
-A0052,테일램프,테일램프,,,INITIAL
-A0053,제네레다,제네레다,,,INITIAL
-A0054,ALT,제네레다,,,INITIAL
-A0055,세루모타,스타터 모터,,,INITIAL
-A0056,스타트모터,스타터 모터,,,INITIAL
-A0057,하차벨,하차벨 스위치,,,INITIAL
-A0058,벨 스위치,하차벨 스위치,,,INITIAL
-A0059,W/PUMP,워터펌프,,,INITIAL
-A0060,물펌프,워터펌프,,,INITIAL
-A0061,서머스타트,써모스탯,,,INITIAL
-A0062,온도조절기,써모스탯,,,INITIAL
-A0063,인젝타,인젝터,,,INITIAL
-A0064,타이어 22.5,타이어,,,INITIAL
-A0065,275/70R 22.5,타이어,,,INITIAL
-A0066,에어드라이어 필터,에어드라이어 카트리지,,,INITIAL
-A0067,드라이어 카트리지,에어드라이어 카트리지,,,INITIAL
-A0068,냉매,에어컨 가스,,,INITIAL
-A0069,R-134A,에어컨 가스,,,INITIAL
-A0070,DEF,요소수,,,INITIAL
-A0071,유레아,요소수,,,INITIAL
-A0072,백미러,사이드미러,,,INITIAL
-A0073,사이드 미라,사이드미러,,,INITIAL
-A0074,패드라이닝,브레이크 패드,,,INITIAL
-A0075,챔바,브레이크 챔버,,,INITIAL
-A0076,에어챔바,브레이크 챔버,,,INITIAL
-A0077,브레이크 챔바,브레이크 챔버,,,INITIAL
-A0078,허브리데나,허브 오일씰,,,INITIAL
-A0079,디스크,클러치 디스크,,,INITIAL
-A0080,디스크 어셈블리,클러치 디스크,,,INITIAL
-A0081,삼발이,클러치 커버,,,INITIAL
-A0082,클러치 삼발이,클러치 커버,,,INITIAL
-A0083,클러치미니빽,클러치 부스터,,,INITIAL
-A0084,클러치미니빽ASSY,클러치 부스터,,,INITIAL
-A0085,스러스트B/R,릴리스 베어링,,,INITIAL
-A0086,스러스트베아링ASSY,릴리스 베어링,,,INITIAL
-A0087,스러스트베아링,릴리스 베어링,,,INITIAL
-A0088,센터B/R,센터 베어링,,,INITIAL
-A0089,에어콤프오일,에어컴프 오일,,,INITIAL
-A0090,콤프오일,에어컴프 오일,,,INITIAL
-A0091,밋션오일,미션오일,,,INITIAL
-A0092,ZF밋션오일,미션오일,,,INITIAL
-A0093,파워유,파워스티어링 오일,,,INITIAL
-A0094,스폰지 에어크리너,스폰지 에어필터,,,INITIAL
-A0095,경유휠타 1차,연료필터(1차),,,INITIAL
-A0096,경유휠타 1차ASSY,연료필터(1차),,,INITIAL
-A0097,경유휠타 1차완품,연료필터(1차),,,INITIAL
-A0098,연료휠타 1차,연료필터(1차),,,INITIAL
-A0099,경유휠타 2차,연료필터(2차),,,INITIAL
-A0100,연료휠타 2차,연료필터(2차),,,INITIAL
-A0101,연료휠타 2차ASSY,연료필터(2차),,,INITIAL
-A0102,에어컨B/T,에어컨 벨트,,,INITIAL
-A0103,A/C밸트,에어컨 벨트,,,INITIAL
-A0104,제네레다B/T,제네레다 벨트,,,INITIAL
-A0105,제네레다 오토텐션,제네레다 오토텐셔너,,,INITIAL
-A0106,에어컨 오토텐션,에어컨 오토텐셔너,,,INITIAL
-A0107,A/C오토텐셔너,에어컨 오토텐셔너,,,INITIAL
-A0108,에어컨 아이들풀리,에어컨 아이들러,,,INITIAL
-A0109,A/C아이들풀리,에어컨 아이들러,,,INITIAL
-A0110,에어컨 아이들B/R,에어컨 아이들러,,,INITIAL
-A0111,써머스텟,써모스탯,,,INITIAL
-A0112,커민스 써머스텟,써모스탯,,,INITIAL
-A0113,인젝터 FR,인젝터,,,INITIAL
-A0114,인젝터 와이어링,인젝터 배선,,,INITIAL
-A0115,인젝터배선 와이어링,인젝터 배선,,,INITIAL
-A0116,엔진미미,엔진 마운트,,,INITIAL
-A0117,풀리측 엔진미미,엔진 마운트,,,INITIAL
-A0118,황쪽 엔진미미,엔진 마운트,,,INITIAL
-A0119,풀리쪽 엔진미미,엔진 마운트,,,INITIAL
-A0120,커민스 오일팬가스켓,오일팬 가스켓,,,INITIAL
-A0121,EGR쿨러ASSY,EGR 쿨러,,,INITIAL
-A0122,도징노즐,요소수 도징노즐,,,INITIAL
-A0123,유레아 도징노즐,요소수 도징노즐,,,INITIAL
-A0124,하이드로카본 도징노즐,HC 도징노즐,,,INITIAL
-A0125,HCI도징노즐,HC 도징노즐,,,INITIAL
-A0126,흡기녹스센서,녹스센서(전단),,,INITIAL
-A0127,출구녹스센서,녹스센서(후단),,,INITIAL
-A0128,요소수호스 3P,요소수 호스,,,INITIAL
-A0129,요소수호스 2P,요소수 호스,,,INITIAL
-A0130,요소수호스 T 자,요소수 호스,,,INITIAL
-A0131,쇼바고무 평,쇼바 고무,,,INITIAL
-A0132,에어샾고무,에어스프링,,,INITIAL
-A0133,에어샵고무,에어스프링,,,INITIAL
-A0134,활대메달고무,스태빌라이저 고무,,,INITIAL
-A0135,활대반달고무,스태빌라이저 고무,,,INITIAL
-A0136,활대붓싱,스태빌라이저 부싱,,,INITIAL
-A0137,활대링크,스태빌라이저 링크,,,INITIAL
-A0138,도큐롯도붓싱,토크로드 부싱,,,INITIAL
-A0139,드레그링크 1차,드래그 링크,,,INITIAL
-A0140,드레그링크 2차,드래그 링크,,,INITIAL
-A0141,드레그링크,드래그 링크,,,INITIAL
-A0142,1차 드레그링크,드래그 링크,,,INITIAL
-A0143,스프링샤클핀,샤클핀,,,INITIAL
-A0144,샤클핀 후,샤클핀,,,INITIAL
-A0145,밧데리 200A,배터리(200AH),,,INITIAL
-A0146,쎄루모다,스타터 모터,,,INITIAL
-A0147,사이드마커등 RH,사이드마커등,,,INITIAL
-A0148,맨뒤 사이드마커등,사이드마커등,,,INITIAL
-A0149,데루등ASSY,테일램프,,,INITIAL
-A0150,데루등,테일램프,,,INITIAL
-A0151,데루등깜빡이ASSY,테일램프,,,INITIAL
-A0152,라이트ASSY,헤드램프,,,INITIAL
-A0153,헤드램프ASSY RH,헤드램프,,,INITIAL
-A0154,조수석라이트ASSY,헤드램프,,,INITIAL
-A0155,하차벨S/W,하차벨 스위치,,,INITIAL
-A0156,정차벨S/W,하차벨 스위치,,,INITIAL
-A0157,퓨즈 400A,퓨즈,,,INITIAL
-A0158,컨텍터,고전압 컨텍터,,,INITIAL
-A0159,고압충전 컨텍터,고전압 컨텍터,,,INITIAL
-A0160,구동모터미미,구동모터 마운트,,,INITIAL
-A0161,구동모터 미미다이,구동모터 마운트,,,INITIAL
-A0162,에어드라이ASSY,에어드라이어,,,INITIAL
-A0163,에어드라이어ASSY,에어드라이어,,,INITIAL
-A0164,에어드라이 카트리지,에어드라이어 카트리지,,,INITIAL
-A0165,셀쿨러,셉쿨러,,,INITIAL
-A0166,에디슨 셀쿨러,셉쿨러,,,INITIAL
-A0167,빽미러,사이드미러,,,INITIAL
-A0168,빽미러완품,사이드미러,,,INITIAL
-A0169,빽미러 RH,사이드미러,,,INITIAL
-A0170,조수석빽미러 완품,사이드미러,,,INITIAL
-A0171,에어컨가스 완충,에어컨 가스,,,INITIAL
-A0172,에어컨가스 주입,에어컨 가스,,,INITIAL
-A0173,안전벨트 운전석,안전벨트,,,INITIAL
-A0174,챔버 FR 에어로시티,브레이크 챔버,BRK-D2-002,새한상사,INITIAL
-A0175,540 챔바 FR/RH M08,브레이크 챔버,BRK-D2-002,태우상사,INITIAL
-A0176,챔버 FR NEW BS106,브레이크 챔버,BRK-D1-002,새한상사,INITIAL
-A0177,ABS센서 FR ㅡ 자,ABS 센서,BRK-D2-003,새한상사,INITIAL
-A0178,허브리데나 에어로시티,허브 오일씰,BRK-D2-004,새한상사,INITIAL
-A0179,디스크 현대_에어로시티,클러치 디스크,DRV-D2-001,새한상사,INITIAL
-A0180,디스크:현대_에어로시티=29684,클러치 디스크,DRV-D2-001,새한상사,INITIAL
-A0181,디스크 NEW BS106,클러치 디스크,DRV-D1-001,새한상사,INITIAL
-A0182,디스크 DW15T 16T 17,클러치 디스크,DRV-D1-001,새한상사,INITIAL
-A0183,디스크 DW15T 16T 17(10월 11일자 영수증),클러치 디스크,DRV-D1-001,새한상사,INITIAL
-A0184,디스크 현대_유니버스,클러치 디스크,DRV-D3-001,새한상사,INITIAL
-A0185,디스크:현대_유니버스,클러치 디스크,DRV-D3-001,새한상사,INITIAL
-A0186,삼발이 현대_에어로시티,클러치 커버,DRV-D2-002,새한상사,INITIAL
-A0187,삼발이:현대_에어로시티,클러치 커버,DRV-D2-002,새한상사,INITIAL
-A0188,삼발이 FX120(부채살),클러치 커버,DRV-D1-002,새한상사,INITIAL
-A0189,삼발이 BS106(원판),클러치 커버,DRV-D1-002,새한상사,INITIAL
-A0190,삼발이 BS106(원판)(10월 11일자 영수증),클러치 커버,DRV-D1-002,새한상사,INITIAL
-A0191,삼발이 현대_유니버스,클러치 커버,DRV-D3-002,새한상사,INITIAL
-A0192,삼발이:현대_유니버스(=49999),클러치 커버,DRV-D3-002,새한상사,INITIAL
-A0193,미니빽ASSY 현대에어로시티,클러치 부스터,DRV-D2-003,새한상사,INITIAL
-A0194,부스터 어셈블리-클러치,클러치 부스터,DRV-D2-003,조양상사,INITIAL
-A0195,미니빽ASSY ZF밋숀,클러치 부스터,DRV-D1-003,새한상사,INITIAL
-A0196,미니빽:ASSY:현대유니버스,클러치 부스터,DRV-D3-003,새한상사,INITIAL
-A0197,미니뺵ASSY:현대 유니버스,클러치 부스터,DRV-D3-003,새한상사,INITIAL
-A0198,클러치마스터실린더 현대,클러치 마스터 실린더,DRV-D2-004,새한상사,INITIAL
-A0199,클러치마스터실린더,클러치 마스터 실린더,DRV-D1-004,새한상사,INITIAL
-A0200,스러스트베아링ASSY(ZF),릴리스 베어링,DRV-D1-005,새한상사,INITIAL
-A0201,베아링 6206,센터 베어링,DRV-D2-006,새한상사,INITIAL
-A0202,베아링 6305,센터 베어링,DRV-D1-006,새한상사,INITIAL
-A0203,파워유 0.8L,파워스티어링 오일,OIL-ALL-002,새한상사,INITIAL
-A0204,휠타 오일 커민스,오일필터,FLT-D1-001,새한상사,INITIAL
-A0205,유수분리기 현대,연료필터(1차),FLT-D2-003,새한상사,INITIAL
-A0206,휠타 경유 에어로시티 2차,연료필터(2차),FLT-D2-004,새한상사,INITIAL
-A0207,에어브리더휠타 커민스,CCV 필터,FLT-D1-005,새한상사,INITIAL
-A0208,"커민스 휠타-라바까스 M15,유로6",CCV 필터,FLT-D1-005,태우상사,INITIAL
-A0209,톱니벨트 B40,후황 벨트(소),ENG-D1-001,새한상사,INITIAL
-A0210,톱니벨트 B39,후황 벨트(소),ENG-D1-001,새한상사,INITIAL
-A0211,톱니벨트:B39,후황 벨트(소),ENG-D1-001,새한상사,INITIAL
-A0212,"540 벨트-후왕 8K000,소,M08",후황 벨트(소),ENG-D2-001,태우상사,INITIAL
-A0213,"540 벨트-후왕 8K000,소",후황 벨트(소),ENG-D2-001,태우상사,INITIAL
-A0214,톱니벨트 B73,후황 벨트(대),ENG-D1-002,새한상사,INITIAL
-A0215,"540 벨트-후황 8K000,대,M08",후황 벨트(대),ENG-D2-002,태우상사,INITIAL
-A0216,"540 벨트-후왕 8K000,대",후황 벨트(대),ENG-D2-002,태우상사,INITIAL
-A0217,톱니벨트 B79,에어컨 벨트,ENG-D1-003,새한상사,INITIAL
-A0218,평벨트 8PK1963,에어컨 벨트,ENG-D2-003,새한상사,INITIAL
-A0219,유니 벨트-에어컨 8PK2052,에어컨 벨트,ENG-D3-001,태우상사,INITIAL
-A0220,유니 벨트-에어컨 8PK1963,에어컨 벨트,ENG-D3-001,태우상사,INITIAL
-A0221,"540 벨트-제네레다 82710,8PK1835",제네레다 벨트,ENG-D1-004,태우상사,INITIAL
-A0222,평벨트 8PK1835,제네레다 벨트,ENG-D1-004,새한상사,INITIAL
-A0223,유니 벨트-제네레다 84461,제네레다 벨트,ENG-D3-002,태우상사,INITIAL
-A0224,리브드 벨트-V(8PK-2105) 제네레다,제네레다 벨트,ENG-D3-002,조양상사,INITIAL
-A0225,아이들풀리:에어로시티,제네레다 오토텐셔너,ENG-D2-004,새한상사,INITIAL
-A0226,파워텍 오토텐션,제네레다 오토텐셔너,ENG-D3-003,태우상사,INITIAL
-A0227,오토 텐셔너,제네레다 오토텐셔너,ENG-D3-003,조양상사,INITIAL
-A0228,H엔진 오토텐션,에어컨 오토텐셔너,ENG-D2-005,태우상사,INITIAL
-A0229,유니 풀리-A/C아이들 M06.11,에어컨 아이들러,ENG-D2-006,태우상사,INITIAL
-A0230,수온기 커민스,써모스탯,ENG-D1-006,새한상사,INITIAL
-A0231,커민스 썸모스타트 M15,써모스탯,ENG-D1-006,태우상사,INITIAL
-A0232,수온기:유니버스,써모스탯,ENG-D3-004,새한상사,INITIAL
-A0233,워터펌프:에어로시티,워터펌프,ENG-D2-008,새한상사,INITIAL
-A0234,워터펌프 에어로시티,워터펌프,ENG-D2-008,새한상사,INITIAL
-A0235,워터펌프 커민스 ISL9,워터펌프,ENG-D1-007,새한상사,INITIAL
-A0236,워터펌프 커민스(11월 1일 영수증),워터펌프,ENG-D1-007,새한상사,INITIAL
-A0237,"인젝터 어셈블리-연료(4,5,6)",인젝터,ENG-D3-006,조양상사,INITIAL
-A0238,파워텍 배선-인젝터 M20 노제크[파워텍],인젝터 배선,ENG-D3-007,태우상사,INITIAL
-A0239,와이어링 어셈블리-인젝터,인젝터 배선,ENG-D3-007,조양상사,INITIAL
-A0240,터보차져,터보차저,ENG-D2-011,조양상사,INITIAL
-A0241,인슐레이터-엔진 마운팅,엔진 마운트,ENG-D3-009,조양상사,INITIAL
-A0242,커민스 G/S-오일팬,오일팬 가스켓,ENG-D1-011,태우상사,INITIAL
-A0243,커민스 쿨러-EGR M15,EGR 쿨러,ENG-D1-013,태우상사,INITIAL
-A0244,"540 소음기-미립자 M15,DPF",DPF,EXH-D2-001,태우상사,INITIAL
-A0245,가스켓 DPF,DPF 가스켓(대),EXH-D2-002,새한상사,INITIAL
-A0246,가스켓 DPF(소),DPF 가스켓(소),EXH-D2-003,새한상사,INITIAL
-A0247,가스켓 DPF(유니버스),DPF 가스켓(CCC),EXH-D2-004,새한상사,INITIAL
-A0248,가스켓:DPF(유니버스),DPF 가스켓(CCC),EXH-D2-004,새한상사,INITIAL
-A0249,유레아도싱모듈(현대순정),요소수 도징노즐,EXH-D2-006,새한상사,INITIAL
-A0250,노즐 하이드로카본 도징,HC 도징노즐,EXH-D2-007,대산종합상사,INITIAL
-A0251,유레아도싱모듈 가스켓,도징노즐 가스켓,EXH-D2-008,새한상사,INITIAL
-A0252,녹스센서 전단,녹스센서(전단),EXH-D2-009,새한상사,INITIAL
-A0253,녹스센서 후단,녹스센서(후단),EXH-D2-010,새한상사,INITIAL
-A0254,차압센서 현대버스,DPF 차압센서,EXH-D2-011,새한상사,INITIAL
-A0255,하이버드 쇼바 RR 촛대 M19,쇽업소버(후),SUS-E2-002,태우상사,INITIAL
-A0256,쇼바고무 대,쇼바 고무,SUS-ALL-001,새한상사,INITIAL
-A0257,에어샵고무 644(터키),에어스프링,SUS-E1-003,새한상사,INITIAL
-A0258,에어샵고무:644(터키),에어스프링,SUS-E1-003,새한상사,INITIAL
-A0259,에어샵고무 661(CONTINENTAL),에어스프링,SUS-E3-001,새한상사,INITIAL
-A0260,유니 고무-활대반달(전/후),스태빌라이저 고무,SUS-D3-001,태우상사,INITIAL
-A0261,활대반달고무 유니버스,스태빌라이저 고무,SUS-D3-001,새한상사,INITIAL
-A0262,"하이버드 고무-활대,검정 FR M19",스태빌라이저 고무,SUS-E2-003,태우상사,INITIAL
-A0263,유니 부싱-활대 RR ㄷ 자쪽,스태빌라이저 부싱,SUS-D3-002,태우상사,INITIAL
-A0264,활대부싱,스태빌라이저 부싱,SUS-D3-002,새한상사,INITIAL
-A0265,하이버드 링크-활대 FR,스태빌라이저 링크,SUS-E2-004,태우상사,INITIAL
-A0266,유니 부싱-도큐로드,토크로드 부싱,SUS-D3-003,태우상사,INITIAL
-A0267,유니 부싱-도끼롯드,토크로드 부싱,SUS-D3-003,태우상사,INITIAL
-A0268,540 링크-드레그 1차,드래그 링크,SUS-D2-004,태우상사,INITIAL
-A0269,샤클핀 에어로시티 전,샤클핀,SUS-D2-005,새한상사,INITIAL
-A0270,샤클핀:에어로시티:전,샤클핀,SUS-D2-005,새한상사,INITIAL
-A0271,유니 펌프-핸들 M13,핸들 펌프,SUS-D3-005,태우상사,INITIAL
-A0272,제네레다 커민스,제네레다,ELC-D1-001,새한상사,INITIAL
-A0273,데루등ASSY 에어로시티,테일램프,ELC-D2-003,새한상사,INITIAL
-A0274,데루등ASSY:스톱램프,테일램프,ELC-D1-003,새한상사,INITIAL
-A0275,106 데루등 적색 M08,테일램프,ELC-D1-003,태우상사,INITIAL
-A0276,540 라이트 LH,헤드램프,ELC-D2-004,태우상사,INITIAL
-A0277,정차벨스위치,하차벨 스위치,ELC-D1-005,새한상사,INITIAL
-A0278,하이버드 보단-하차벨 당가봉 오뚜기,하차벨 스위치,ELC-E2-002,태우상사,INITIAL
-A0279,유니 브러쉬 28,와이퍼 블레이드,ELC-D3-003,태우상사,INITIAL
-A0280,윈도브러쉬:에어로시티,와이퍼 블레이드,ELC-D3-003,새한상사,INITIAL
-A0281,540 미미-구동모터 M17,구동모터 마운트,EVP-E1-001,태우상사,INITIAL
-A0282,에어드라이어ASSY 유니버스(9월 19일자),에어드라이어,AIR-D3-001,새한상사,INITIAL
-A0283,에어드라이어ASSY 유니버스,에어드라이어,AIR-D3-001,새한상사,INITIAL
-A0284,세퍼레이쿨러 유니버스(9월 19일자),셉쿨러,AIR-D3-003,새한상사,INITIAL
-A0285,세퍼레이터쿨러 유니버스,셉쿨러,AIR-D3-003,새한상사,INITIAL
-A0286,세퍼레이터쿨러,셉쿨러,AIR-D1-002,새한상사,INITIAL
-A0287,106 밸브-셉쿨러(컨셉),셉쿨러,AIR-D1-002,태우상사,INITIAL
-A0288,엔진세척제,엔진세척제,BDY-ALL-004,새한상사,INITIAL
-A0289,가스켓본드 록타이트5,가스켓 본드,BDY-ALL-005,새한상사,INITIAL
+alias_id,alias,kind,fixed_code,fixed_vendor,source,active
+A0001,브레이크 패드 앞,브레이크 패드,,,INITIAL,true
+A0002,B/PAD FR,브레이크 패드,,,INITIAL,true
+A0003,PD(전),브레이크 패드,,,INITIAL,true
+A0004,브래드 앞,브레이크 패드,,,INITIAL,true
+A0005,브레이크 패드 뒤,브레이크 패드,,,INITIAL,true
+A0006,B/PAD RR,브레이크 패드,,,INITIAL,true
+A0007,PD(후),브레이크 패드,,,INITIAL,true
+A0008,라이닝,브레이크 라이닝,,,INITIAL,true
+A0009,B/LINING,브레이크 라이닝,,,INITIAL,true
+A0010,챔버,브레이크 챔버,,,INITIAL,true
+A0011,B/CHAMBER,브레이크 챔버,,,INITIAL,true
+A0012,ABS센서,ABS 센서,,,INITIAL,true
+A0013,휠센서,ABS 센서,,,INITIAL,true
+A0014,E/OIL,엔진오일,,,INITIAL,true
+A0015,엔오 15W-40,엔진오일,,,INITIAL,true
+A0016,구리스,그리스,,,INITIAL,true
+A0017,GREASE,그리스,,,INITIAL,true
+A0018,그리이스,그리스,,,INITIAL,true
+A0019,냉각수,부동액,,,INITIAL,true
+A0020,쿨런트,부동액,,,INITIAL,true
+A0021,COOLANT,부동액,,,INITIAL,true
+A0022,T/M OIL,미션오일,,,INITIAL,true
+A0023,ATF,미션오일,,,INITIAL,true
+A0024,리덕션 기어오일,모터오일,,,INITIAL,true
+A0025,기어오일,액슬 기어오일,,,INITIAL,true
+A0026,데후오일,액슬 기어오일,,,INITIAL,true
+A0027,P/S OIL,파워스티어링 오일,,,INITIAL,true
+A0028,파워오일,파워스티어링 오일,,,INITIAL,true
+A0029,오일 휠타,오일필터,,,INITIAL,true
+A0030,O/FILTER,오일필터,,,INITIAL,true
+A0031,오일필타,오일필터,,,INITIAL,true
+A0032,에어 휠타,에어필터,,,INITIAL,true
+A0033,A/FILTER,에어필터,,,INITIAL,true
+A0034,에어크리너,에어필터,,,INITIAL,true
+A0035,에어 필타,에어필터,,,INITIAL,true
+A0036,쇼바 앞,쇽업소버(전),,,INITIAL,true
+A0037,쇼크업소바 FR,쇽업소버(전),,,INITIAL,true
+A0038,SHOCK ABS FR,쇽업소버(전),,,INITIAL,true
+A0039,쇼바 뒤,쇽업소버(후),,,INITIAL,true
+A0040,SHOCK ABS RR,쇽업소버(후),,,INITIAL,true
+A0041,에어백,에어스프링,,,INITIAL,true
+A0042,벨로우즈,에어스프링,,,INITIAL,true
+A0043,AIR SPRING,에어스프링,,,INITIAL,true
+A0044,스테비 링크,스태빌라이저 링크,,,INITIAL,true
+A0045,STAB LINK,스태빌라이저 링크,,,INITIAL,true
+A0046,LED 헤드램프,헤드램프,,,INITIAL,true
+A0047,와이퍼,와이퍼 블레이드,,,INITIAL,true
+A0048,와이퍼 고무,와이퍼 블레이드,,,INITIAL,true
+A0049,WIPER,와이퍼 블레이드,,,INITIAL,true
+A0050,밧데리,배터리(200AH),,,INITIAL,true
+A0051,후미등,테일램프,,,INITIAL,true
+A0052,테일램프,테일램프,,,INITIAL,true
+A0053,제네레다,제네레다,,,INITIAL,true
+A0054,ALT,제네레다,,,INITIAL,true
+A0055,세루모타,스타터 모터,,,INITIAL,true
+A0056,스타트모터,스타터 모터,,,INITIAL,true
+A0057,하차벨,하차벨 스위치,,,INITIAL,true
+A0058,벨 스위치,하차벨 스위치,,,INITIAL,true
+A0059,W/PUMP,워터펌프,,,INITIAL,true
+A0060,물펌프,워터펌프,,,INITIAL,true
+A0061,서머스타트,써모스탯,,,INITIAL,true
+A0062,온도조절기,써모스탯,,,INITIAL,true
+A0063,인젝타,인젝터,,,INITIAL,true
+A0064,타이어 22.5,타이어,,,INITIAL,true
+A0065,275/70R 22.5,타이어,,,INITIAL,true
+A0066,에어드라이어 필터,에어드라이어 카트리지,,,INITIAL,true
+A0067,드라이어 카트리지,에어드라이어 카트리지,,,INITIAL,true
+A0068,냉매,에어컨 가스,,,INITIAL,true
+A0069,R-134A,에어컨 가스,,,INITIAL,true
+A0070,DEF,요소수,,,INITIAL,true
+A0071,유레아,요소수,,,INITIAL,true
+A0072,백미러,사이드미러,,,INITIAL,true
+A0073,사이드 미라,사이드미러,,,INITIAL,true
+A0074,패드라이닝,브레이크 패드,,,INITIAL,true
+A0075,챔바,브레이크 챔버,,,INITIAL,true
+A0076,에어챔바,브레이크 챔버,,,INITIAL,true
+A0077,브레이크 챔바,브레이크 챔버,,,INITIAL,true
+A0078,허브리데나,허브 오일씰,,,INITIAL,true
+A0079,디스크,클러치 디스크,,,INITIAL,true
+A0080,디스크 어셈블리,클러치 디스크,,,INITIAL,true
+A0081,삼발이,클러치 커버,,,INITIAL,true
+A0082,클러치 삼발이,클러치 커버,,,INITIAL,true
+A0083,클러치미니빽,클러치 부스터,,,INITIAL,true
+A0084,클러치미니빽ASSY,클러치 부스터,,,INITIAL,true
+A0085,스러스트B/R,릴리스 베어링,,,INITIAL,true
+A0086,스러스트베아링ASSY,릴리스 베어링,,,INITIAL,true
+A0087,스러스트베아링,릴리스 베어링,,,INITIAL,true
+A0088,센터B/R,센터 베어링,,,INITIAL,true
+A0089,에어콤프오일,에어컴프 오일,,,INITIAL,true
+A0090,콤프오일,에어컴프 오일,,,INITIAL,true
+A0091,밋션오일,미션오일,,,INITIAL,true
+A0092,ZF밋션오일,미션오일,,,INITIAL,true
+A0093,파워유,파워스티어링 오일,,,INITIAL,true
+A0094,스폰지 에어크리너,스폰지 에어필터,,,INITIAL,true
+A0095,경유휠타 1차,연료필터(1차),,,INITIAL,true
+A0096,경유휠타 1차ASSY,연료필터(1차),,,INITIAL,true
+A0097,경유휠타 1차완품,연료필터(1차),,,INITIAL,true
+A0098,연료휠타 1차,연료필터(1차),,,INITIAL,true
+A0099,경유휠타 2차,연료필터(2차),,,INITIAL,true
+A0100,연료휠타 2차,연료필터(2차),,,INITIAL,true
+A0101,연료휠타 2차ASSY,연료필터(2차),,,INITIAL,true
+A0102,에어컨B/T,에어컨 벨트,,,INITIAL,true
+A0103,A/C밸트,에어컨 벨트,,,INITIAL,true
+A0104,제네레다B/T,제네레다 벨트,,,INITIAL,true
+A0105,제네레다 오토텐션,제네레다 오토텐셔너,,,INITIAL,true
+A0106,에어컨 오토텐션,에어컨 오토텐셔너,,,INITIAL,true
+A0107,A/C오토텐셔너,에어컨 오토텐셔너,,,INITIAL,true
+A0108,에어컨 아이들풀리,에어컨 아이들러,,,INITIAL,true
+A0109,A/C아이들풀리,에어컨 아이들러,,,INITIAL,true
+A0110,에어컨 아이들B/R,에어컨 아이들러,,,INITIAL,true
+A0111,써머스텟,써모스탯,,,INITIAL,true
+A0112,커민스 써머스텟,써모스탯,,,INITIAL,true
+A0113,인젝터 FR,인젝터,,,INITIAL,true
+A0114,인젝터 와이어링,인젝터 배선,,,INITIAL,true
+A0115,인젝터배선 와이어링,인젝터 배선,,,INITIAL,true
+A0116,엔진미미,엔진 마운트,,,INITIAL,true
+A0117,풀리측 엔진미미,엔진 마운트,,,INITIAL,true
+A0118,황쪽 엔진미미,엔진 마운트,,,INITIAL,true
+A0119,풀리쪽 엔진미미,엔진 마운트,,,INITIAL,true
+A0120,커민스 오일팬가스켓,오일팬 가스켓,,,INITIAL,true
+A0121,EGR쿨러ASSY,EGR 쿨러,,,INITIAL,true
+A0122,도징노즐,요소수 도징노즐,,,INITIAL,true
+A0123,유레아 도징노즐,요소수 도징노즐,,,INITIAL,true
+A0124,하이드로카본 도징노즐,HC 도징노즐,,,INITIAL,true
+A0125,HCI도징노즐,HC 도징노즐,,,INITIAL,true
+A0126,흡기녹스센서,녹스센서(전단),,,INITIAL,true
+A0127,출구녹스센서,녹스센서(후단),,,INITIAL,true
+A0128,요소수호스 3P,요소수 호스,,,INITIAL,true
+A0129,요소수호스 2P,요소수 호스,,,INITIAL,true
+A0130,요소수호스 T 자,요소수 호스,,,INITIAL,true
+A0131,쇼바고무 평,쇼바 고무,,,INITIAL,true
+A0132,에어샾고무,에어스프링,,,INITIAL,true
+A0133,에어샵고무,에어스프링,,,INITIAL,true
+A0134,활대메달고무,스태빌라이저 고무,,,INITIAL,true
+A0135,활대반달고무,스태빌라이저 고무,,,INITIAL,true
+A0136,활대붓싱,스태빌라이저 부싱,,,INITIAL,true
+A0137,활대링크,스태빌라이저 링크,,,INITIAL,true
+A0138,도큐롯도붓싱,토크로드 부싱,,,INITIAL,true
+A0139,드레그링크 1차,드래그 링크,,,INITIAL,true
+A0140,드레그링크 2차,드래그 링크,,,INITIAL,true
+A0141,드레그링크,드래그 링크,,,INITIAL,true
+A0142,1차 드레그링크,드래그 링크,,,INITIAL,true
+A0143,스프링샤클핀,샤클핀,,,INITIAL,true
+A0144,샤클핀 후,샤클핀,,,INITIAL,true
+A0145,밧데리 200A,배터리(200AH),,,INITIAL,true
+A0146,쎄루모다,스타터 모터,,,INITIAL,true
+A0147,사이드마커등 RH,사이드마커등,,,INITIAL,true
+A0148,맨뒤 사이드마커등,사이드마커등,,,INITIAL,true
+A0149,데루등ASSY,테일램프,,,INITIAL,true
+A0150,데루등,테일램프,,,INITIAL,true
+A0151,데루등깜빡이ASSY,테일램프,,,INITIAL,true
+A0152,라이트ASSY,헤드램프,,,INITIAL,true
+A0153,헤드램프ASSY RH,헤드램프,,,INITIAL,true
+A0154,조수석라이트ASSY,헤드램프,,,INITIAL,true
+A0155,하차벨S/W,하차벨 스위치,,,INITIAL,true
+A0156,정차벨S/W,하차벨 스위치,,,INITIAL,true
+A0157,퓨즈 400A,퓨즈,,,INITIAL,true
+A0158,컨텍터,고전압 컨텍터,,,INITIAL,true
+A0159,고압충전 컨텍터,고전압 컨텍터,,,INITIAL,true
+A0160,구동모터미미,구동모터 마운트,,,INITIAL,true
+A0161,구동모터 미미다이,구동모터 마운트,,,INITIAL,true
+A0162,에어드라이ASSY,에어드라이어,,,INITIAL,true
+A0163,에어드라이어ASSY,에어드라이어,,,INITIAL,true
+A0164,에어드라이 카트리지,에어드라이어 카트리지,,,INITIAL,true
+A0165,셀쿨러,셉쿨러,,,INITIAL,true
+A0166,에디슨 셀쿨러,셉쿨러,,,INITIAL,true
+A0167,빽미러,사이드미러,,,INITIAL,true
+A0168,빽미러완품,사이드미러,,,INITIAL,true
+A0169,빽미러 RH,사이드미러,,,INITIAL,true
+A0170,조수석빽미러 완품,사이드미러,,,INITIAL,true
+A0171,에어컨가스 완충,에어컨 가스,,,INITIAL,true
+A0172,에어컨가스 주입,에어컨 가스,,,INITIAL,true
+A0173,안전벨트 운전석,안전벨트,,,INITIAL,true
+A0174,챔버 FR 에어로시티,브레이크 챔버,BRK-D2-002,새한상사,INITIAL,true
+A0175,540 챔바 FR/RH M08,브레이크 챔버,BRK-D2-002,태우상사,INITIAL,true
+A0176,챔버 FR NEW BS106,브레이크 챔버,BRK-D1-002,새한상사,INITIAL,true
+A0177,ABS센서 FR ㅡ 자,ABS 센서,BRK-D2-003,새한상사,INITIAL,true
+A0178,허브리데나 에어로시티,허브 오일씰,BRK-D2-004,새한상사,INITIAL,true
+A0179,디스크 현대_에어로시티,클러치 디스크,DRV-D2-001,새한상사,INITIAL,true
+A0180,디스크:현대_에어로시티=29684,클러치 디스크,DRV-D2-001,새한상사,INITIAL,true
+A0181,디스크 NEW BS106,클러치 디스크,DRV-D1-001,새한상사,INITIAL,true
+A0182,디스크 DW15T 16T 17,클러치 디스크,DRV-D1-001,새한상사,INITIAL,true
+A0183,디스크 DW15T 16T 17(10월 11일자 영수증),클러치 디스크,DRV-D1-001,새한상사,INITIAL,true
+A0184,디스크 현대_유니버스,클러치 디스크,DRV-D3-001,새한상사,INITIAL,true
+A0185,디스크:현대_유니버스,클러치 디스크,DRV-D3-001,새한상사,INITIAL,true
+A0186,삼발이 현대_에어로시티,클러치 커버,DRV-D2-002,새한상사,INITIAL,true
+A0187,삼발이:현대_에어로시티,클러치 커버,DRV-D2-002,새한상사,INITIAL,true
+A0188,삼발이 FX120(부채살),클러치 커버,DRV-D1-002,새한상사,INITIAL,true
+A0189,삼발이 BS106(원판),클러치 커버,DRV-D1-002,새한상사,INITIAL,true
+A0190,삼발이 BS106(원판)(10월 11일자 영수증),클러치 커버,DRV-D1-002,새한상사,INITIAL,true
+A0191,삼발이 현대_유니버스,클러치 커버,DRV-D3-002,새한상사,INITIAL,true
+A0192,삼발이:현대_유니버스(=49999),클러치 커버,DRV-D3-002,새한상사,INITIAL,true
+A0193,미니빽ASSY 현대에어로시티,클러치 부스터,DRV-D2-003,새한상사,INITIAL,true
+A0194,부스터 어셈블리-클러치,클러치 부스터,,,INITIAL,true
+A0195,미니빽ASSY ZF밋숀,클러치 부스터,DRV-D1-003,새한상사,INITIAL,true
+A0196,미니빽:ASSY:현대유니버스,클러치 부스터,DRV-D3-003,새한상사,INITIAL,true
+A0197,미니뺵ASSY:현대 유니버스,클러치 부스터,DRV-D3-003,새한상사,INITIAL,true
+A0198,클러치마스터실린더 현대,클러치 마스터 실린더,DRV-D2-004,새한상사,INITIAL,true
+A0199,클러치마스터실린더,클러치 마스터 실린더,DRV-D1-004,새한상사,INITIAL,true
+A0200,스러스트베아링ASSY(ZF),릴리스 베어링,DRV-D1-005,새한상사,INITIAL,true
+A0201,베아링 6206,센터 베어링,DRV-D2-006,새한상사,INITIAL,true
+A0202,베아링 6305,센터 베어링,DRV-D1-006,새한상사,INITIAL,true
+A0203,파워유 0.8L,파워스티어링 오일,OIL-ALL-002,새한상사,INITIAL,true
+A0204,휠타 오일 커민스,오일필터,FLT-D1-001,새한상사,INITIAL,true
+A0205,유수분리기 현대,연료필터(1차),FLT-D2-003,새한상사,INITIAL,true
+A0206,휠타 경유 에어로시티 2차,연료필터(2차),FLT-D2-004,새한상사,INITIAL,true
+A0207,에어브리더휠타 커민스,CCV 필터,FLT-D1-005,새한상사,INITIAL,true
+A0208,"커민스 휠타-라바까스 M15,유로6",CCV 필터,FLT-D1-005,태우상사,INITIAL,true
+A0209,톱니벨트 B40,후황 벨트(소),ENG-D1-001,새한상사,INITIAL,true
+A0210,톱니벨트 B39,후황 벨트(소),ENG-D1-001,새한상사,INITIAL,true
+A0211,톱니벨트:B39,후황 벨트(소),ENG-D1-001,새한상사,INITIAL,true
+A0212,"540 벨트-후왕 8K000,소,M08",후황 벨트(소),ENG-D2-001,태우상사,INITIAL,true
+A0213,"540 벨트-후왕 8K000,소",후황 벨트(소),ENG-D2-001,태우상사,INITIAL,true
+A0214,톱니벨트 B73,후황 벨트(대),ENG-D1-002,새한상사,INITIAL,true
+A0215,"540 벨트-후황 8K000,대,M08",후황 벨트(대),ENG-D2-002,태우상사,INITIAL,true
+A0216,"540 벨트-후왕 8K000,대",후황 벨트(대),ENG-D2-002,태우상사,INITIAL,true
+A0217,톱니벨트 B79,에어컨 벨트,ENG-D1-003,새한상사,INITIAL,true
+A0218,평벨트 8PK1963,에어컨 벨트,ENG-D2-003,새한상사,INITIAL,true
+A0219,유니 벨트-에어컨 8PK2052,에어컨 벨트,ENG-D3-001,태우상사,INITIAL,true
+A0220,유니 벨트-에어컨 8PK1963,에어컨 벨트,ENG-D3-001,태우상사,INITIAL,true
+A0221,"540 벨트-제네레다 82710,8PK1835",제네레다 벨트,ENG-D1-004,태우상사,INITIAL,true
+A0222,평벨트 8PK1835,제네레다 벨트,ENG-D1-004,새한상사,INITIAL,true
+A0223,유니 벨트-제네레다 84461,제네레다 벨트,ENG-D3-002,태우상사,INITIAL,true
+A0224,리브드 벨트-V(8PK-2105) 제네레다,제네레다 벨트,ENG-D3-002,조양상사,INITIAL,true
+A0225,아이들풀리:에어로시티,제네레다 오토텐셔너,,,INITIAL,false
+A0226,파워텍 오토텐션,제네레다 오토텐셔너,ENG-D3-003,태우상사,INITIAL,true
+A0227,오토 텐셔너,제네레다 오토텐셔너,ENG-D3-003,조양상사,INITIAL,true
+A0228,H엔진 오토텐션,에어컨 오토텐셔너,ENG-D2-005,태우상사,INITIAL,true
+A0229,유니 풀리-A/C아이들 M06.11,에어컨 아이들러,ENG-D2-006,태우상사,INITIAL,true
+A0230,수온기 커민스,써모스탯,ENG-D1-006,새한상사,INITIAL,true
+A0231,커민스 썸모스타트 M15,써모스탯,ENG-D1-006,태우상사,INITIAL,true
+A0232,수온기:유니버스,써모스탯,ENG-D3-004,새한상사,INITIAL,true
+A0233,워터펌프:에어로시티,워터펌프,ENG-D2-008,새한상사,INITIAL,true
+A0234,워터펌프 에어로시티,워터펌프,ENG-D2-008,새한상사,INITIAL,true
+A0235,워터펌프 커민스 ISL9,워터펌프,ENG-D1-007,새한상사,INITIAL,true
+A0236,워터펌프 커민스(11월 1일 영수증),워터펌프,ENG-D1-007,새한상사,INITIAL,true
+A0237,"인젝터 어셈블리-연료(4,5,6)",인젝터,ENG-D3-006,조양상사,INITIAL,true
+A0238,파워텍 배선-인젝터 M20 노제크[파워텍],인젝터 배선,ENG-D3-007,태우상사,INITIAL,true
+A0239,와이어링 어셈블리-인젝터,인젝터 배선,,,INITIAL,true
+A0240,터보차져,터보차저,ENG-D2-011,조양상사,INITIAL,true
+A0241,인슐레이터-엔진 마운팅,엔진 마운트,ENG-D3-009,조양상사,INITIAL,true
+A0242,커민스 G/S-오일팬,오일팬 가스켓,ENG-D1-011,태우상사,INITIAL,true
+A0243,커민스 쿨러-EGR M15,EGR 쿨러,ENG-D1-013,태우상사,INITIAL,true
+A0244,"540 소음기-미립자 M15,DPF",DPF,EXH-D2-001,태우상사,INITIAL,true
+A0245,가스켓 DPF,DPF 가스켓(대),,,INITIAL,false
+A0246,가스켓 DPF(소),DPF 가스켓(소),EXH-D2-003,새한상사,INITIAL,true
+A0247,가스켓 DPF(유니버스),DPF 가스켓(CCC),,,INITIAL,false
+A0248,가스켓:DPF(유니버스),DPF 가스켓(CCC),,,INITIAL,false
+A0249,유레아도싱모듈(현대순정),요소수 도징노즐,EXH-D2-006,새한상사,INITIAL,true
+A0250,노즐 하이드로카본 도징,HC 도징노즐,EXH-D2-007,대산종합상사,INITIAL,true
+A0251,유레아도싱모듈 가스켓,도징노즐 가스켓,EXH-D2-008,새한상사,INITIAL,true
+A0252,녹스센서 전단,녹스센서(전단),EXH-D2-009,새한상사,INITIAL,true
+A0253,녹스센서 후단,녹스센서(후단),EXH-D2-010,새한상사,INITIAL,true
+A0254,차압센서 현대버스,DPF 차압센서,EXH-D2-011,새한상사,INITIAL,true
+A0255,하이버드 쇼바 RR 촛대 M19,쇽업소버(후),SUS-E2-002,태우상사,INITIAL,true
+A0256,쇼바고무 대,쇼바 고무,,,INITIAL,true
+A0257,에어샵고무 644(터키),에어스프링,SUS-E1-003,새한상사,INITIAL,true
+A0258,에어샵고무:644(터키),에어스프링,SUS-E1-003,새한상사,INITIAL,true
+A0259,에어샵고무 661(CONTINENTAL),에어스프링,SUS-E3-001,새한상사,INITIAL,true
+A0260,유니 고무-활대반달(전/후),스태빌라이저 고무,SUS-D3-001,태우상사,INITIAL,true
+A0261,활대반달고무 유니버스,스태빌라이저 고무,SUS-D3-001,새한상사,INITIAL,true
+A0262,"하이버드 고무-활대,검정 FR M19",스태빌라이저 고무,SUS-E2-003,태우상사,INITIAL,true
+A0263,유니 부싱-활대 RR ㄷ 자쪽,스태빌라이저 부싱,SUS-D3-002,태우상사,INITIAL,true
+A0264,활대부싱,스태빌라이저 부싱,SUS-D3-002,새한상사,INITIAL,true
+A0265,하이버드 링크-활대 FR,스태빌라이저 링크,SUS-E2-004,태우상사,INITIAL,true
+A0266,유니 부싱-도큐로드,토크로드 부싱,SUS-D3-003,태우상사,INITIAL,true
+A0267,유니 부싱-도끼롯드,토크로드 부싱,SUS-D3-003,태우상사,INITIAL,true
+A0268,540 링크-드레그 1차,드래그 링크,SUS-D2-004,태우상사,INITIAL,true
+A0269,샤클핀 에어로시티 전,샤클핀,,,INITIAL,true
+A0270,샤클핀:에어로시티:전,샤클핀,,,INITIAL,true
+A0271,유니 펌프-핸들 M13,핸들 펌프,SUS-D3-005,태우상사,INITIAL,true
+A0272,제네레다 커민스,제네레다,ELC-D1-001,새한상사,INITIAL,true
+A0273,데루등ASSY 에어로시티,테일램프,,,INITIAL,true
+A0274,데루등ASSY:스톱램프,테일램프,ELC-D1-003,새한상사,INITIAL,true
+A0275,106 데루등 적색 M08,테일램프,ELC-D1-003,태우상사,INITIAL,true
+A0276,540 라이트 LH,헤드램프,ELC-D2-004,태우상사,INITIAL,true
+A0277,정차벨스위치,하차벨 스위치,ELC-D1-005,새한상사,INITIAL,true
+A0278,하이버드 보단-하차벨 당가봉 오뚜기,하차벨 스위치,ELC-E2-002,태우상사,INITIAL,true
+A0279,유니 브러쉬 28,와이퍼 블레이드,ELC-D3-003,태우상사,INITIAL,true
+A0280,윈도브러쉬:에어로시티,와이퍼 블레이드,ELC-D3-003,새한상사,INITIAL,true
+A0281,540 미미-구동모터 M17,구동모터 마운트,EVP-E1-001,태우상사,INITIAL,true
+A0282,에어드라이어ASSY 유니버스(9월 19일자),에어드라이어,,,INITIAL,true
+A0283,에어드라이어ASSY 유니버스,에어드라이어,,,INITIAL,true
+A0284,세퍼레이쿨러 유니버스(9월 19일자),셉쿨러,AIR-D3-003,새한상사,INITIAL,true
+A0285,세퍼레이터쿨러 유니버스,셉쿨러,AIR-D3-003,새한상사,INITIAL,true
+A0286,세퍼레이터쿨러,셉쿨러,AIR-D1-002,새한상사,INITIAL,true
+A0287,106 밸브-셉쿨러(컨셉),셉쿨러,AIR-D1-002,태우상사,INITIAL,true
+A0288,엔진세척제,엔진세척제,BDY-ALL-004,새한상사,INITIAL,true
+A0289,가스켓본드 록타이트5,가스켓 본드,BDY-ALL-005,새한상사,INITIAL,true
+A0290,대메달,엔진 메달,,,INITIAL,true
+A0291,커민스 대메달,엔진 메달,,,INITIAL,true
+A0292,커민스메달-대(셋)센타유,엔진 메달,,,INITIAL,true
+A0293,커민스 메달-대(셋) 센타유,엔진 메달,ENG-D1-015,태우상사,INITIAL,true
+A0294,인젝터 오링 SET,인젝터 오링,,,INITIAL,true
+A0295,인젝타 오링,인젝터 오링,,,INITIAL,true
+A0296,오링(인젝터),인젝터 오링,,,INITIAL,true
+A0297,휠너트 SET,휠너트,,,INITIAL,true
+A0298,휠넛트,휠너트,,,INITIAL,true
+A0299,휠넛,휠너트,,,INITIAL,true
+A0300,전구 24V SET,전구 24V,,,INITIAL,true
+A0301,다마,전구 24V,,,INITIAL,true
+A0302,24V 전구,전구 24V,,,INITIAL,true

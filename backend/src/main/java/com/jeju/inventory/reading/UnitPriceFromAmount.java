@@ -45,7 +45,7 @@ public final class UnitPriceFromAmount {
                 changes.add(change);
             }
             lines.add(new ReadResult.Line(line.rawName(), line.rawPartNo(), qty, unitPrice, line.amount(),
-                    line.rawPlate(), line.newVehicle()));
+                    line.rawPlate(), line.newVehicle(), line.rawUnit()));
         }
         return new Filled(new ReadResult(r.docType(), r.vendor(), r.plate(), r.rawDate(), r.outcome(), r.failReason(),
                 lines, r.raw(), r.retakeReason()), changes);

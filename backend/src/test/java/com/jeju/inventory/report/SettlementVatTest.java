@@ -148,7 +148,7 @@ class SettlementVatTest extends ApiTest {
                 download(admin, "/api/report/settlement/excel?from=" + day + "&to=" + day)));
     }
 
-    /** 요약과 거래처별(거래처 하나)의 부가세 별도 · 부가세 · 포함 금액. */
+    /** 요약, 거래처별(거래처 하나), 코드별 합계의 부가세 별도 · 부가세 · 포함 금액. */
     private static void assertAmounts(Workbook book, double supply, double vat, double total) {
         Sheet summary = book.getSheet("요약");
         assertThat(number(summary.getRow(4), 1)).isEqualTo(supply);
@@ -159,6 +159,21 @@ class SettlementVatTest extends ApiTest {
         assertThat(number(vendors.getRow(1), 2)).isEqualTo(supply);
         assertThat(number(vendors.getRow(1), 3)).isEqualTo(vat);
         assertThat(number(vendors.getRow(1), 4)).isEqualTo(total);
+        Sheet parts = book.getSheet("코드별");
+        assertThat(parts.getRow(0).getCell(9).getStringCellValue()).isEqualTo("입고금액(부가세 별도)");
+        assertThat(parts.getRow(0).getCell(10).getStringCellValue()).isEqualTo("부가세(10%)");
+        assertThat(parts.getRow(0).getCell(11).getStringCellValue()).isEqualTo("입고금액(부가세 포함)");
+        assertThat(columnSum(parts, 9)).isEqualTo(supply);
+        assertThat(columnSum(parts, 10)).isEqualTo(vat);
+        assertThat(columnSum(parts, 11)).isEqualTo(total);
+    }
+
+    private static double columnSum(Sheet sheet, int column) {
+        double sum = 0;
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            sum += number(sheet.getRow(i), column);
+        }
+        return sum;
     }
 
     private static Row rowOf(Sheet sheet, String docNo) {

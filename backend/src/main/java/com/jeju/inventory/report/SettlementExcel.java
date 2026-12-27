@@ -58,8 +58,10 @@ public class SettlementExcel {
                 row("확정되지 않은 문서 수(이 결산에 빠져 있음)", s.unconfirmedCount()),
                 row("만든 시각", TIME.format(now)))));
         sheets.add(new SheetData("코드별", List.of("표준코드", "품명", "부품종류", "단위", "기초", "입고", "출고", "조정", "기말",
-                "입고금액" + EXCLUDED), s.byPart().stream().map(p -> row(p.code(), p.name(), p.kindName(), p.unit(), p.start(),
-                p.in(), p.out(), p.adjusted(), p.end(), p.inAmount())).toList()));
+                "입고금액" + EXCLUDED, "부가세(10%)", "입고금액(부가세 포함)"), s.byPart().stream()
+                .map(p -> row(p.code(), p.name(), p.kindName(), p.unit(), p.start(), p.in(), p.out(), p.adjusted(),
+                        p.end(), p.inAmount(), p.inAmountWithVat().subtract(p.inAmount()), p.inAmountWithVat()))
+                .toList()));
         sheets.add(new SheetData("거래처별", List.of("거래처", "문서 수", "입고금액" + EXCLUDED, "부가세(10%)",
                 "입고금액(부가세 포함)"), s.byVendor().stream()
                 .map(v -> row(v.vendorName(), v.documentCount(), v.amount(),
@@ -112,13 +114,13 @@ public class SettlementExcel {
         return new SheetData("품목", List.of("문서번호", "구분", "줄", "원문 품명", "원문 품번", "표준코드", "품명", "수량",
                 "단가(서류 그대로)", "금액(서류 그대로)", "부가세", "부품 아님"), jdbc.sql("""
                         SELECT d.doc_no, d.direction, di.line_no, di.raw_name, di.raw_part_no, p.code, p.name,
-                               di.quantity, di.unit_price, di.quantity * di.unit_price AS amount, di.not_part,
+                               di.quantity, di.unit_price, %3$s AS amount, di.not_part,
                                %2$s AS vat_included
                         FROM document_items di JOIN documents d ON d.id = di.document_id
                                                LEFT JOIN parts p ON p.id = di.part_id
                         WHERE d.status = 'CONFIRMED' AND %1$s BETWEEN :from AND :to
                         ORDER BY %1$s, d.doc_no, di.line_no""".formatted(SettlementService.DAY,
-                        DocumentAmounts.VAT_INCLUDED.formatted("d")))
+                        DocumentAmounts.VAT_INCLUDED.formatted("d"), DocumentAmounts.WRITTEN.formatted("di")))
                 .param("from", from).param("to", to).param("vatIncludedNames", amounts.vatIncludedNames())
                 .query((rs, i) -> row(rs.getString("doc_no"), Direction.valueOf(rs.getString("direction")).label(),
                         rs.getInt("line_no"), rs.getString("raw_name"), rs.getString("raw_part_no"),

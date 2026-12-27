@@ -3,6 +3,7 @@ package com.jeju.inventory.reading;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -18,6 +19,7 @@ import java.util.Objects;
  *       되돌아간다. 같은 일자가 OCR에 없으면 비우고 '일부'로 한다(비슷한 다른 날짜로 바꾸지 않음)</li>
  *   <li>수량·단가·금액: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
  *   <li>품목 줄의 차량번호: OCR 줄에 그대로 있으면 둔다. 없으면 비슷한 글자로 되돌리지 않고 비운다(checkPlate)</li>
+ *   <li>단위: OCR 글자에 그 단위가 없으면 비운다(checkUnit). 비면 SET로 관리하는 부품은 "단위 확인 필요"가 된다</li>
  * </ul>
  * 바꾼 것은 모두 changes로 돌려주어 판독 로그(ai_raw)에 남긴다.
  */
@@ -57,12 +59,13 @@ public final class OcrTextGuard {
             // 금액은 단가를 계산하는 데 쓰이므로 수량·단가처럼 OCR에 있는 숫자만 믿는다(2026-12-18)
             BigDecimal amount = checkNumber(at + "금액", line.amount(), allText, changes);
             String rawPlate = checkPlate(at + "차량번호", line.rawPlate(), texts, changes);
+            String rawUnit = checkUnit(at + "단위", line.rawUnit(), allText, changes);
             partial |= name.lost() || partNo.lost() || !same(quantity, line.quantity())
                     || !same(unitPrice, line.unitPrice()) || !same(amount, line.amount())
                     || !Objects.equals(rawPlate, line.rawPlate());
             // 번호가 적혀 있었다는 사실(newVehicle)은 그대로 둔다: 믿을 수 없는 번호여도 윗줄 차량에 붙이지 않고 새 "차량 미확인" 서류로
             lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount, rawPlate,
-                    line.newVehicle()));
+                    line.newVehicle(), rawUnit));
         }
 
         ReadResult.Outcome outcome = r.outcome();
@@ -178,6 +181,21 @@ public final class OcrTextGuard {
             return value;
         }
         changes.add(Map.of("칸", field, "AI", n, "처리", "OCR에 없는 숫자라 비움"));
+        return null;
+    }
+
+    /**
+     * 단위는 OCR 글자에 있을 때만 믿는다. AI가 지어낸 "SET"를 믿으면 수량이 SET당 개수만큼 곱해지기 때문이다(DB v4.2).
+     * 비워도 판독상태를 '일부'로 바꾸지 않는다: 단위는 SET로 관리하는 부품에서만 쓰고, 그때는 "단위 확인 필요"로 관리팀이 고른다
+     */
+    private static String checkUnit(String field, String value, String allText, List<Map<String, String>> changes) {
+        if (value == null) {
+            return null;
+        }
+        if (allText.toLowerCase(Locale.ROOT).contains(squash(value).toLowerCase(Locale.ROOT))) {
+            return value;
+        }
+        changes.add(Map.of("칸", field, "AI", value, "처리", "OCR에 없는 단위라 비움"));
         return null;
     }
 
