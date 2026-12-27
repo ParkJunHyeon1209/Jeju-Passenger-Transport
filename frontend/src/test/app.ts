@@ -25,7 +25,7 @@ export const server = setupServer(...handlers)
 // 화면이 여러 번 조회한 뒤에야 다 그려지므로 기본값(1초)보다 넉넉히 기다림
 configure({ asyncUtilTimeout: 5_000 })
 
-const TABLES = [db.docs, db.parts, db.aliases, db.vendors, db.vehicles, db.vehicleTypes, db.users, db.settings, db.stockAdjustments] as unknown[][]
+const TABLES = [db.docs, db.parts, db.aliases, db.vendors, db.vehicles, db.vehicleTypes, db.users, db.settings, db.stockAdjustments, db.partApplications, db.partNumbers, db.synonyms, db.masterAuditLogs] as unknown[][]
 const initial = TABLES.map((rows) => structuredClone(rows))
 const initialClosings = [...db.closings]
 

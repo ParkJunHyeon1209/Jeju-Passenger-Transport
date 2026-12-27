@@ -74,6 +74,47 @@ class MasterAndFileTest extends ApiTest {
     }
 
     @Test
+    void 품번을_고치면_저장되고_이력이_남는다() throws Exception {
+        MockHttpSession admin = admin();
+        long part = jdbc.sql("SELECT id FROM parts WHERE code = 'BRK-E1-001'").query(Long.class).single();
+        long other = jdbc.sql("SELECT id FROM parts WHERE id <> :id ORDER BY id LIMIT 1").param("id", part)
+                .query(Long.class).single();
+        long vendor = jdbc.sql("SELECT id FROM vendors ORDER BY id LIMIT 1").query(Long.class).single();
+        long id = call(post("/api/master/part-numbers"), admin, Map.of("partId", part, "partNo", "EDIT-1"), 200)
+                .get("id").asLong();
+        long taken = call(post("/api/master/part-numbers"), admin, Map.of("partId", other, "partNo", "EDIT-2"), 200)
+                .get("id").asLong();
+        String url = "/api/master/part-numbers/" + id;
+        String logs = "SELECT COUNT(*) FROM audit_logs WHERE target_type = 'PART' AND field = 'partNo'"
+                + " AND user_id IS NOT NULL AND target_id = ";
+
+        // 다른 줄이 쓰는 품번·빈 품번은 거절하고, 그대로 저장하면 이력이 늘지 않는다
+        assertThat(call(put(url), admin, Map.of("partId", part, "partNo", "edit-2"), 409).get("code").asText())
+                .isEqualTo("PART_NO_EXISTS");
+        assertThat(call(put(url), admin, Map.of("partId", part, "partNo", " "), 400).get("code").asText())
+                .isEqualTo("PART_NO_REQUIRED");
+        long before = count(logs + part);
+        call(put(url), admin, Map.of("partId", part, "partNo", "EDIT-1"), 200);
+        assertThat(count(logs + part)).isEqualTo(before);
+
+        // 품번·거래처만 바꾸면 한 줄로 남는다
+        JsonNode changed = call(put(url), admin, Map.of("partId", part, "partNo", " EDIT-3 ", "vendorId", vendor), 200);
+        assertThat(changed.get("partNo").asText()).isEqualTo("EDIT-3");
+        assertThat(changed.get("vendorId").asLong()).isEqualTo(vendor);
+        assertThat(count(logs + part + " AND before_value = 'EDIT-1' AND after_value LIKE 'EDIT-3 (%'")).isEqualTo(1);
+
+        // 부품을 바꾸면 옛 부품과 새 부품에 각각 남는다
+        changed = call(put(url), admin, Map.of("partId", other, "partNo", "EDIT-3"), 200);
+        assertThat(changed.get("partId").asLong()).isEqualTo(other);
+        assertThat(count(logs + part + " AND before_value LIKE 'EDIT-3 (%' AND after_value IS NULL")).isEqualTo(1);
+        assertThat(count(logs + other + " AND before_value IS NULL AND after_value = 'EDIT-3'")).isEqualTo(1);
+
+        call(delete(url), admin, Map.of(), 200); // 초기 데이터 개수 시험과 섞이지 않게
+        call(delete("/api/master/part-numbers/" + taken), admin, Map.of(), 200);
+        call(put(url), admin, Map.of("partId", part, "partNo", "EDIT-1"), 404);
+    }
+
+    @Test
     void 차량번호를_고치면_저장되고_이력이_남는다() throws Exception {
         MockHttpSession admin = admin();
         long type = jdbc.sql("SELECT id FROM vehicle_types WHERE code = 'E1'").query(Long.class).single();

@@ -134,6 +134,8 @@ describe('DB 관리', () => {
 
   it('차량번호를 고치면 목록에 새 번호로 나온다', async () => {
     await openPage('/admin/db?tab=vehicles', ADMIN)
+    // 차종을 거치지 않고 차량번호로 바로 찾음
+    await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '제주70자')
     const row = await screen.findByRole('row', { name: /제주70자2203/ })
     await userEvent.click(within(row).getByRole('button', { name: '수정' }))
     const form = await dialog('차량 수정')
@@ -166,11 +168,15 @@ describe('DB 관리', () => {
     expect(vehicles.some((v) => v.plateNo === '제주70자7777')).toBe(false)
     expect(vehicleTypes.at(-1)).toMatchObject({ code: 'E1', name: '새전기버스', powertrain: 'ELECTRIC' })
     await userEvent.click(form.getByRole('button', { name: '추가' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '차량 추가' })).not.toBeInTheDocument())
+    await userEvent.type(screen.getByRole('searchbox', { name: '검색' }), '7777')
     expect(await screen.findByRole('row', { name: /제주70자7777.*새전기버스/ })).toBeInTheDocument()
   })
 
   it('차종 추가 창에서 Esc를 누르면 그 창만 닫히고 차량 창의 값은 그대로다', async () => {
     await openPage('/admin/db?tab=vehicles', ADMIN)
+    // 차종을 거치지 않고 차량번호로 바로 찾음
+    await userEvent.type(await screen.findByRole('searchbox', { name: '검색' }), '제주70자')
     const row = await screen.findByRole('row', { name: /제주70자2203/ })
     await userEvent.click(within(row).getByRole('button', { name: '수정' }))
     const form = await dialog('차량 수정')
@@ -223,7 +229,11 @@ describe('설정', () => {
     const group = await screen.findByRole('button', { name: '설정' })
     await userEvent.click(group)
     const list = within(screen.getByRole('list', { name: '설정 목록' }))
-    expect(list.getAllByRole('link').map((a) => a.textContent)).toEqual(['계정 관리권한 없음', '운영 설정권한 없음'])
+    expect(list.getAllByRole('link').map((a) => a.textContent)).toEqual([
+      '계정 관리권한 없음',
+      '운영 설정권한 없음',
+      '서버 상태권한 없음',
+    ])
     await userEvent.click(list.getByRole('link', { name: '운영 설정' }))
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeInTheDocument()
     expect(currentUrl()).toBe('/admin')

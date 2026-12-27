@@ -73,6 +73,7 @@ export const ADMIN_MENU: MenuGroup[] = [
       { label: '부품목록', to: '/admin/db?tab=parts', value: 'parts' },
       { label: '차량 관리', to: '/admin/db?tab=vehicles', value: 'vehicles' },
       { label: '거래처 관리', to: '/admin/db?tab=vendors', value: 'vendors' },
+      { label: '변경 이력', to: '/admin/db?tab=history', value: 'history' },
       { label: '기존 기록 정리', to: '/admin/db?tab=import', value: 'import', serverAdminOnly: true },
     ],
   },
@@ -85,6 +86,7 @@ export const ADMIN_MENU: MenuGroup[] = [
     children: [
       { label: '계정 관리', to: '/admin/settings', value: 'users' },
       { label: '운영 설정', to: '/admin/settings?tab=system', value: 'system' },
+      { label: '서버 상태', to: '/admin/settings?tab=health', value: 'health' },
     ],
   },
 ]

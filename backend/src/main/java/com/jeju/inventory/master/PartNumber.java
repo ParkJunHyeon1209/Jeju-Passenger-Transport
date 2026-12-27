@@ -38,4 +38,10 @@ public class PartNumber {
         this.partNo = partNo;
         this.vendor = vendor;
     }
+
+    public void change(Part part, String partNo, Vendor vendor) {
+        this.part = part;
+        this.partNo = partNo;
+        this.vendor = vendor;
+    }
 }

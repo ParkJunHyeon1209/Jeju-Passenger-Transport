@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
+import { HealthCard } from '@/components/domain/HealthCard'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
 import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
@@ -14,7 +15,12 @@ import { Table, TableWrap } from '@/components/ui/Table'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { ROLE_LABEL, SHIFT_LABEL, type SettingItem, type UserAccount } from '@/types/domain'
 
-type Tab = 'users' | 'system'
+type Tab = 'users' | 'system' | 'health'
+const TABS: Tab[] = ['users', 'system', 'health']
+
+const DESCRIPTION: Partial<Record<Tab, string>> = {
+  health: '서버가 일하는 데 필요한 연결과 설정을 확인합니다.',
+}
 
 type AccountAction = 'unlock' | 'handOver' | 'reactivate' | 'edit' | 'delete'
 
@@ -165,17 +171,17 @@ function SystemSettings({ group, onGroup }: { group: string | null; onGroup: (gr
   )
 }
 
-/** 설정(서버 관리자 전용): 계정 관리, 운영 설정. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
+/** 설정(서버 관리자 전용): 계정 관리, 운영 설정, 서버 상태. 탭과 분류는 주소에 남아 새로고침해도 그대로 */
 export function SettingsPage() {
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'system' ? 'system' : 'users'
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'users'
 
   return (
     <>
-      <MenuPageHeader />
-      {tab === 'users' ? (
-        <UsersCard />
-      ) : (
+      <MenuPageHeader description={DESCRIPTION[tab]} />
+      {tab === 'users' && <UsersCard />}
+      {tab === 'health' && <HealthCard />}
+      {tab === 'system' && (
         <SystemSettings
           group={params.get('group')}
           onGroup={(group) => setParams({ tab: 'system', group }, { replace: true })}

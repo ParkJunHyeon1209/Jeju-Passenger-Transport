@@ -7,9 +7,12 @@ import type {
   ClosingResult,
   Direction,
   DocStatus,
+  PartApplication,
+  PartNumber,
   Powertrain,
   Role,
   ShiftType,
+  Synonym,
   User,
   UserAccount,
 } from '@/types/domain'
@@ -47,6 +50,7 @@ import type {
   Dashboard,
   DocumentPageDto,
   DocumentSummaryDto,
+  HealthView,
   LoginResponse,
   LoginStep,
   MechanicDocumentView,
@@ -88,6 +92,8 @@ export const keys = {
   stockAdjustments: (query: StockAdjustmentsParams) => ['stocks', 'adjustments', query] as const,
   settlement: (from: string, to: string) => ['settlement', from, to] as const,
   master: (name: string) => ['master', name] as const,
+  auditLogs: ['audit-logs'] as const,
+  health: ['health'] as const,
 }
 
 const isReading = (doc: { readStatus: string } | undefined) =>
@@ -463,6 +469,10 @@ export const useApproveMutation = (id: number) =>
 export const useRereadMutation = (id: number) =>
   useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/reread`, { version }))
 
+/** 코드 다시 정하기: 별칭·품번·적용 조건을 고친 뒤 이 문서에 반영함. 사람이 고르거나 승인한 줄은 서버가 그대로 둠 */
+export const useReresolveMutation = (id: number) =>
+  useDocumentAction(id, (version: number) => api.post<AdminDocumentDetail>(`/documents/${id}/reresolve`, { version }))
+
 /** 반려: 정비원에게 사유와 함께 돌려보냄(정비원이 다시 촬영하거나 등록을 취소함) */
 export const useRejectMutation = (id: number) =>
   useDocumentAction(id, ({ version, reason }: { version: number; reason: string }) =>
@@ -741,6 +751,9 @@ export const usePartKindsQuery = () =>
 export const usePartsQuery = () => useMaster<PartView, ReturnType<typeof toPart>>('parts', '/master/parts', toPart)
 export const useVehicleTypesQuery = () =>
   useMaster<VehicleTypeView, ReturnType<typeof toVehicleType>>('vehicle-types', '/master/vehicle-types', toVehicleType)
+const same = <T,>(value: T) => value
+export const usePartNumbersQuery = () => useMaster<PartNumber, PartNumber>('part-numbers', '/master/part-numbers', same)
+export const useSynonymsQuery = () => useMaster<Synonym, Synonym>('synonyms', '/master/synonyms', same)
 export const useSettingsQuery = () =>
   useMaster<SettingView, ReturnType<typeof toSetting>>('settings', '/settings', toSetting)
 export const useUsersQuery = () => useMaster<UserResponse, UserAccount>('users', '/users', toUserAccount)
@@ -827,7 +840,8 @@ export function useUpdateSettingMutation() {
 /** 기준 정보 한 줄 수정. 백엔드 PUT /master/{type}/{id} (항목마다 바꿀 수 있는 칸이 다름) */
 export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
-  | { type: 'parts'; id: number; name: string; unit: string; safetyStock: number }
+  // 적용 조건은 바꿀 때만 보냄(안 보내면 서버가 그대로 둠)
+  | ({ type: 'parts'; id: number; name: string; unit: string; safetyStock: number } & Partial<PartApplication>)
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
 
@@ -869,32 +883,18 @@ export function useUpdateMasterMutation() {
   })
 }
 
-/** 부품 적용범위(백엔드 PartScope). 빈칸 = 조건 없음 */
-export type PartScope = 'ALL' | 'POWERTRAIN' | 'TYPE' | 'TYPE_YEAR'
-export const PART_SCOPE_LABEL: Record<PartScope, string> = {
-  ALL: '공통',
-  POWERTRAIN: '동력원',
-  TYPE: '차종',
-  TYPE_YEAR: '차종+연식',
-}
-
 /** 기준 정보 한 줄 추가. 백엔드 POST /master/{type} */
 export type MasterCreate =
   | { type: 'aliases'; aliasText: string; partKindId: number; fixedPartId: number | null; fixedVendorId: number | null }
-  | {
+  | ({
       type: 'parts'
       code: string
       name: string
       partKindId: number
-      scope: PartScope
-      powertrain: Powertrain | null
-      yearFrom: number | null
-      yearTo: number | null
-      vehicleTypeIds: number[]
       unit: string
       safetyStock: number
       lastPrice: number | null
-    }
+    } & PartApplication)
   | { type: 'vehicles'; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; name: string }
 
@@ -922,6 +922,77 @@ export function useCreateVehicleTypeMutation() {
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('vehicle-types') }),
   })
 }
+
+/** 차종 수정(이름·제조사·차급). 차량 목록에도 차종 이름이 나와 함께 다시 받음. 백엔드 PUT /master/vehicle-types/{id} */
+export function useUpdateVehicleTypeMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; name: string; maker: string | null; segment: string | null }) =>
+      api.put<VehicleTypeView>(`/master/vehicle-types/${id}`, body),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 차종 사용 중지·복구. 백엔드 PUT /master/vehicle-types/{id}/active */
+export function useSetVehicleTypeActiveMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, active }: { id: number; active: boolean }) =>
+      api.put<VehicleTypeView>(`/master/vehicle-types/${id}/active`, { active }),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 품번 등록(id 없음)·수정. 같은 품번(같은 거래처)이 있으면 409 PART_NO_EXISTS. 백엔드 POST·PUT /master/part-numbers */
+export function useSavePartNumberMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id?: number; partId: number; partNo: string; vendorId: number | null }) =>
+      id == null
+        ? api.post<PartNumber>('/master/part-numbers', body)
+        : api.put<PartNumber>(`/master/part-numbers/${id}`, body),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 품번 삭제. 다른 기록이 가리키지 않아 사용 중지 없이 지움. 백엔드 DELETE /master/part-numbers/{id} */
+export function useDeletePartNumberMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/master/part-numbers/${id}`),
+    onSuccess: () => invalidateMaster(client),
+  })
+}
+
+/** 표기 묶기 규칙 추가(id 없음)·수정. sortOrder가 null이면 추가는 맨 뒤, 수정은 그대로. 백엔드 POST·PUT /master/synonyms */
+export function useSaveSynonymMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: Omit<Synonym, 'id' | 'sortOrder'> & { id?: number; sortOrder: number | null }) =>
+      id == null ? api.post<Synonym>('/master/synonyms', body) : api.put<Synonym>(`/master/synonyms/${id}`, body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('synonyms') }),
+  })
+}
+
+/** 표기 묶기 규칙 삭제. 백엔드 DELETE /master/synonyms/{id} */
+export function useDeleteSynonymMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api.delete<void>(`/master/synonyms/${id}`),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('synonyms') }),
+  })
+}
+
+/** GET /audit가 한 번에 주는 줄 수(서버 고정). 문서 이력까지 합친 수 */
+export const AUDIT_LOG_LIMIT = 200
+
+/** 모든 대상의 최근 수정이력, 최근 것부터. 백엔드 GET /audit */
+export const useAuditLogsQuery = () =>
+  useQuery({ queryKey: keys.auditLogs, queryFn: () => api.get<AuditLogView[]>('/audit'), staleTime: 0 })
+
+/** 서버 상태 점검(서버 관리자만). 백엔드 GET /system/health */
+export const useHealthQuery = () =>
+  useQuery({ queryKey: keys.health, queryFn: () => api.get<HealthView>('/system/health'), staleTime: 0 })
 
 /** 다음 표준코드 제안(같은 앞부분의 가장 큰 번호 + 1). prefix 예: BRK-D1 */
 export const fetchNextPartCode = (prefix: string) =>
