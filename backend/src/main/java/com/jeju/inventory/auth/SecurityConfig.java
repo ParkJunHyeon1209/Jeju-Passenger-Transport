@@ -67,7 +67,8 @@ public class SecurityConfig {
                         // 로그인한 사람 모두
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/password/change")
                         .authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/stock/alerts", "/api/photos/*").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/stock/alerts", "/api/stock/alerts/*",
+                                "/api/photos/*").authenticated()
                         // 정비원: 본인 문서와 본인 근무조
                         .requestMatchers("/api/documents/mine", "/api/documents/mine/**", "/api/shift/mine",
                                 "/api/shift/mine/**").hasRole("MECHANIC")

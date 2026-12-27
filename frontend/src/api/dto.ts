@@ -323,6 +323,27 @@ export interface StockRow {
   status: StockStatus
   statusLabel: string
   active: boolean
+  /** 마지막으로 입고된 거래처. 구매 기록이 없으면 null */
+  lastVendorName: string | null
+}
+
+/** 부족·음수 품목의 구매 정보 GET /api/stock/alerts/{partId}. 부족·음수가 아니면 404 NOT_IN_ALERTS */
+export interface StockAlertDetail {
+  partId: number
+  code: string
+  name: string
+  /** 단가의 기준 단위 */
+  unit: string
+  /** 거래처별 마지막 입고, 최근 순 */
+  vendors: {
+    vendorName: string
+    /** 서류 일자(YYYY-MM-DD) */
+    lastInDate: string
+    /** 부가세를 뺀 단가. 기록이 없으면 null */
+    lastUnitPrice: number | null
+  }[]
+  /** vendorName이 있으면 그 거래처에서만 쓰는 품번 */
+  partNumbers: { partNo: string; vendorName: string | null }[]
 }
 
 /**

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.jeju.inventory.support.ApiTest;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -13,6 +14,9 @@ import org.springframework.test.context.TestPropertySource;
  */
 @TestPropertySource(properties = "test.own-database=seed_loader")
 class SeedLoaderTest extends ApiTest {
+
+    @Autowired
+    private SeedLoader seedLoader;
 
     @Test
     void 엑셀과_같은_개수가_들어간다() {
@@ -24,6 +28,24 @@ class SeedLoaderTest extends ApiTest {
         assertThat(count("SELECT COUNT(*) FROM part_vehicle_types")).isEqualTo(355);
         assertThat(count("SELECT COUNT(*) FROM part_numbers")).isEqualTo(125);
         assertThat(count("SELECT COUNT(*) FROM aliases")).isEqualTo(302);
+        assertThat(count("SELECT COUNT(*) FROM part_vendors")).isEqualTo(247);
+    }
+
+    @Test
+    void 구매_거래처는_이미_쓰던_DB에도_비어_있을_때만_넣는다() {
+        jdbc.sql("DELETE FROM part_vendors").update();
+        seedLoader.run(null);
+        assertThat(count("SELECT COUNT(*) FROM part_vendors")).isEqualTo(247);
+        seedLoader.run(null);
+        assertThat(count("SELECT COUNT(*) FROM part_vendors")).isEqualTo(247);
+        assertThat(count("""
+                SELECT COUNT(*) FROM part_vendors pv JOIN parts p ON p.id = pv.part_id JOIN vendors v ON v.id = pv.vendor_id
+                WHERE p.code = 'BRK-D2-002' AND v.name = '태우상사' AND pv.last_in_date = '2026-11-24'
+                  AND pv.last_unit_price = 105000""")).isEqualTo(1);
+        // 시트 단가가 리터당인 요소수는 부품 단위(통)와 달라 단가를 넣지 않는다
+        assertThat(count("""
+                SELECT COUNT(*) FROM part_vendors pv JOIN parts p ON p.id = pv.part_id
+                WHERE p.code = 'EXH-IC-001' AND pv.last_unit_price IS NULL""")).isEqualTo(1);
     }
 
     @Test

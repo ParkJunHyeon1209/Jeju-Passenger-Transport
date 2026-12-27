@@ -11,6 +11,7 @@ import type {
   Settlement,
   ShiftStatusView,
   StockImportPreview,
+  StockAlertDetail,
   StockImportRow,
   WeekRow,
 } from '@/api/dto'
@@ -37,6 +38,7 @@ import {
   partApplications,
   partKinds,
   partNumbers,
+  partPurchases,
   parts,
   refreshDerived,
   SAMPLE_PHOTOS,
@@ -1361,6 +1363,24 @@ export const handlers = [
     return HttpResponse.json(lowStocks())
   }),
 
+  http.get(`${API}/stock/alerts/:partId`, async ({ params }) => {
+    await delay(200)
+    const part = partById(Number(params.partId))
+    if (!part) return fail(404, 'NOT_FOUND', '표준코드을(를) 찾을 수 없습니다.')
+    if (!part.active || part.status === 'NORMAL')
+      return fail(404, 'NOT_IN_ALERTS', '지금은 부족·음수 재고가 아닌 품목입니다.')
+    return HttpResponse.json({
+      partId: part.partId,
+      code: part.partCode,
+      name: part.partName,
+      unit: part.unit,
+      vendors: partPurchases(part.partCode),
+      partNumbers: partNumbers
+        .filter((n) => n.partId === part.partId)
+        .map((n) => ({ partNo: n.partNo, vendorName: vendors.find((v) => v.id === n.vendorId)?.name ?? null })),
+    } satisfies StockAlertDetail)
+  }),
+
   /* ---------- 리포트 ---------- */
 
   http.get(`${API}/report/dashboard`, async () => {
@@ -1641,6 +1661,7 @@ export const handlers = [
       safetyStock: safety,
       status: stockStatus(opening, safety),
       active: true,
+      lastVendorName: null,
       price: body.lastPrice ?? 0,
     })
     return HttpResponse.json({ id: partId, code })

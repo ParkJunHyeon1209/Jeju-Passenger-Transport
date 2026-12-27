@@ -59,6 +59,7 @@ import type {
   SettingView,
   Settlement,
   ShiftStatusView,
+  StockAlertDetail,
   StockRow,
   StockHistoryDto,
   StockAdjustmentPage,
@@ -85,6 +86,7 @@ export const keys = {
   document: (id: number) => ['documents', 'detail', id] as const,
   stocks: (vehicleId?: number) => ['stocks', vehicleId ?? 'all'] as const,
   stockAlerts: ['stocks', 'alerts'] as const,
+  stockAlert: (partId: number) => ['stocks', 'alerts', partId] as const,
   stockHistory: (partId: number, query: StockHistoryParams) => ['stocks', 'history', partId, query] as const,
   dashboard: ['dashboard'] as const,
   mechanicDocuments: (mechanicId: number | null, direction: Direction | 'ALL', from: string, to: string) =>
@@ -696,6 +698,14 @@ export const useStockAlertsQuery = (refetchInterval?: number) =>
   useQuery({
     queryKey: keys.stockAlerts,
     queryFn: () => api.get<StockRow[]>('/stock/alerts').then((list) => list.map(toStockItem)),
+    refetchInterval,
+  })
+
+/** 부족·음수 품목 하나의 거래처별 마지막 입고와 품번 */
+export const useStockAlertDetailQuery = (partId: number, refetchInterval?: number) =>
+  useQuery({
+    queryKey: keys.stockAlert(partId),
+    queryFn: () => api.get<StockAlertDetail>(`/stock/alerts/${partId}`),
     refetchInterval,
   })
 

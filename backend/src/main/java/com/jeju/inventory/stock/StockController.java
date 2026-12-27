@@ -37,6 +37,12 @@ public class StockController {
         return stockQueryService.alerts();
     }
 
+    /** 부족·음수 품목 하나의 거래처별 마지막 입고와 품번. 정비원이 주문할 곳을 찾는다(M-07). */
+    @GetMapping("/api/stock/alerts/{partId}")
+    public StockQueryService.AlertDetail alertDetail(@PathVariable Long partId) {
+        return stockQueryService.alertDetail(partId);
+    }
+
     /** 화면에 보이는 것과 같은 재고 목록을 엑셀로. */
     @GetMapping("/api/stock/excel")
     public ResponseEntity<byte[]> excel(@RequestParam(required = false) Long vehicleId) {

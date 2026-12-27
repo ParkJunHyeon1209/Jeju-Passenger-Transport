@@ -29,17 +29,66 @@ describe('부족 재고', () => {
     expect(await rows()).toHaveLength(1)
   })
 
-  it('줄인 품명을 누르면 전체 품명이 펼쳐지고, 다시 누르면 접힌다', async () => {
-    const full = '에어스프링 일렉시티Ⅱ EV·뉴 E-화이버드 EV'
-    const list = (await (await fetch('/api/stock/alerts')).json()) as { name: string }[]
-    server.use(http.get('/api/stock/alerts', () => HttpResponse.json([{ ...list[0], name: full }])))
+  it('서버가 많이 모자란 순으로 주어도 음수를 먼저, 나머지는 받은 순서대로 보여 준다', async () => {
+    const list = (await (await fetch('/api/stock/alerts')).json()) as { code: string; status: string }[]
+    const shortage = list.filter((s) => s.status === 'SHORTAGE')
+    const negative = list.filter((s) => s.status === 'NEGATIVE')
+    server.use(http.get('/api/stock/alerts', () => HttpResponse.json([...shortage, ...negative])))
     await openPage('/mechanic/stock', MECHANIC)
-    const toggle = await screen.findByRole('button', { name: '에어스프링 일렉시티Ⅱ EV…' })
-    await userEvent.click(toggle)
-    expect(toggle).toHaveTextContent(full)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await userEvent.click(toggle)
-    expect(toggle).not.toHaveTextContent(full)
+    const shown = await rows()
+    ;[...negative, ...shortage].forEach((s, i) => expect(shown[i]).toHaveTextContent(s.code))
+  })
+
+  it('마지막 입고 거래처를 보여 주고, 누르면 거래처별 마지막 입고와 품번이 나온다', async () => {
+    const full = '에어스프링 일렉시티Ⅱ EV·뉴 E-화이버드 EV'
+    const [first, second] = (await (await fetch('/api/stock/alerts')).json()) as { partId: number; code: string }[]
+    server.use(
+      http.get('/api/stock/alerts', () =>
+        HttpResponse.json([
+          { ...first, name: full, lastVendorName: '새한상사' },
+          { ...second, lastVendorName: null },
+        ]),
+      ),
+      http.get('/api/stock/alerts/:partId', ({ params }) =>
+        HttpResponse.json({
+          partId: Number(params.partId),
+          code: first.code,
+          name: full,
+          unit: 'EA',
+          vendors: [
+            { vendorName: '새한상사', lastInDate: '2026-11-24', lastUnitPrice: 105000 },
+            { vendorName: '태우상사', lastInDate: '2026-09-23', lastUnitPrice: null },
+          ],
+          partNumbers: [{ partNo: '55330-8A700', vendorName: '태우상사' }],
+        }),
+      ),
+    )
+    await openPage('/mechanic/stock', MECHANIC)
+    const [row, noVendor] = await rows()
+    expect(row).toHaveTextContent(`${first.code} · 새한상사`)
+    expect(noVendor).toHaveTextContent(`${second.code} · 구매 기록 없음`)
+
+    await userEvent.click(screen.getByRole('button', { name: '에어스프링 일렉시티Ⅱ EV…' }))
+    const dialog = await screen.findByRole('dialog', { name: full })
+    const [saehan, taewoo, partNo] = await within(dialog).findAllByRole('listitem')
+    expect(saehan).toHaveTextContent('새한상사마지막 입고 2026-11-24105,000원')
+    expect(taewoo).toHaveTextContent('태우상사마지막 입고 2026-09-23단가 기록 없음')
+    expect(partNo).toHaveTextContent('55330-8A700태우상사')
+    await userEvent.click(within(dialog).getByRole('button', { name: '닫기' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('구매 기록과 품번이 없는 품목도 상세 창에서 없다고 알린다', async () => {
+    server.use(
+      http.get('/api/stock/alerts/:partId', () =>
+        HttpResponse.json({ partId: 1, code: 'X', name: 'X', unit: 'EA', vendors: [], partNumbers: [] }),
+      ),
+    )
+    await openPage('/mechanic/stock', MECHANIC)
+    await userEvent.click((await rows())[0])
+    const dialog = await screen.findByRole('dialog')
+    expect(await within(dialog).findByText('구매 기록 없음')).toBeInTheDocument()
+    expect(within(dialog).getByText('등록된 품번 없음')).toBeInTheDocument()
   })
 
   it('불러오지 못하면 알리고, 다시 시도하면 보여 준다', async () => {

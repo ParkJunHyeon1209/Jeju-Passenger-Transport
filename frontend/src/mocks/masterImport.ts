@@ -237,7 +237,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
             onHand: opening,
             safetyStock: safety,
             status: stockStatus(opening, safety),
-            active: true,
+            active: true, lastVendorName: null,
             price: price ?? 0,
           })
         },
