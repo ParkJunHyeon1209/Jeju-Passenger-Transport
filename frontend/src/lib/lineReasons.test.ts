@@ -29,6 +29,21 @@ describe('reasonsOf', () => {
   })
 })
 
+describe('오일류 단위 문장', () => {
+  const text = (over: object, direction: 'IN' | 'OUT') =>
+    reasonsOf(documentItem({ stockUnit: 'L', checkCodes: ['UNIT_CHECK_REQUIRED'], ...over }), documentDetail({ direction }))
+      .filter((r) => r.tone === 'bad')
+      .map((r) => r.text)
+      .join()
+
+  it('단위를 골라야 하는 까닭을 줄에 맞게 알려 준다', () => {
+    expect(text({ quantity: 17 }, 'OUT')).toContain('L인지 통·드럼인지 알 수 없어요')
+    expect(text({ rawUnit: '통', unit: 'CONTAINER' }, 'OUT')).toContain('몇 L인지 알 수 없어요')
+    expect(text({}, 'IN')).toContain('서류에 단위가 없어 L로 봤는데')
+    expect(text({ unitFactor: 200, containerUnit: '드럼' }, 'IN')).toContain('드럼으로 봤는데')
+  })
+})
+
 describe('lineStatusOf', () => {
   it('승인을 막으면 빨강, 경고만 있으면 주황, 없으면 초록', () => {
     expect(lineStatusOf(documentItem({ issue: '수량 없음', warnings: ['단가 오차'] })).tone).toBe('danger')

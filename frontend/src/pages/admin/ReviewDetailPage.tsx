@@ -56,6 +56,7 @@ import {
   type Draft,
   type Drafts,
   factorOf,
+  unitPicked,
   type HeaderDraft,
   isDirty,
   type KindDraft,
@@ -63,6 +64,7 @@ import {
   notPartOf,
   pickedNew,
   valuesOf,
+  withContainers,
 } from "./reviewDetail/drafts";
 import {
   type SaveCheck,
@@ -194,8 +196,9 @@ interface Ask {
 
 export function ReviewDetailPage() {
   const id = Number(useParams().id);
-  const { data: doc, isPending, error, refetch } = useDocumentQuery(id);
+  const { data, isPending, error, refetch } = useDocumentQuery(id);
   const { data: parts } = usePartsQuery();
+  const doc = data && withContainers(data, parts);
   const { data: kinds } = usePartKindsQuery();
   const approve = useApproveMutation(id);
   const latestStocks = useLatestStocksMutation();
@@ -456,8 +459,8 @@ export function ReviewDetailPage() {
           const patch: ItemPatch = { itemId: item.id, version };
           if (
             draft.unit !== undefined &&
-            draft.unit !== current.unit &&
-            current.unitsPerSet != null
+            unitPicked(current, draft) &&
+            current.unitChoices.includes(draft.unit)
           )
             patch.unit = draft.unit;
           // 직접 고친 수량·단가만 보냄. 단위만 골랐으면 서버가 환산한 값을 그대로 둠
@@ -467,10 +470,22 @@ export function ReviewDetailPage() {
             shown.quantity !== untouched.quantity ||
             (isIn && shown.unitPrice !== untouched.unitPrice)
           ) {
-            const unit = patch.unit ?? current.unit;
-            const factor = unitFactor({ ...current, unit });
-            const typed = convertValues(shown, factorOf(item, draft), factor);
-            const kept = convertValues(current, unitFactor(current), factor);
+            const factor = patch.unit
+              ? factorOf(item, draft)
+              : unitFactor(current);
+            const { stockUnit } = current;
+            const typed = convertValues(
+              shown,
+              factorOf(item, draft),
+              factor,
+              stockUnit,
+            );
+            const kept = convertValues(
+              current,
+              unitFactor(current),
+              factor,
+              stockUnit,
+            );
             patch.values = {
               quantity:
                 shown.quantity !== untouched.quantity

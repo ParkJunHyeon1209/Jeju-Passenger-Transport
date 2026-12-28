@@ -2,9 +2,9 @@
  * 화면에서 쓰는 도메인 타입. 코드값(enum)은 백엔드와 같은 영문 코드를 쓰고, 화면 문구는 *_LABEL로 정함.
  * 서버 응답 모양(백엔드 record)은 `@/api/dto`에 있고, `@/api/adapters`가 이 타입으로 바꿈.
  */
-import type { UnitKind } from '@/lib/units'
+import type { StockUnit, UnitKind } from '@/lib/units'
 
-export type { UnitKind }
+export type { StockUnit, UnitKind }
 export type Role = 'MECHANIC' | 'ADMIN' | 'SERVER_ADMIN'
 export const ROLE_LABEL: Record<Role, string> = { MECHANIC: '정비원', ADMIN: '관리팀', SERVER_ADMIN: '서버 관리자' }
 export type ShiftType = 'DAY' | 'NIGHT'
@@ -203,17 +203,26 @@ export interface DocumentItem {
   recommendations: string[]
   /** 정한 부품종류 안의 표준코드 후보 */
   candidates: CodeCandidate[]
-  /** 수량·단가는 낱개로 바꾼 값(서류의 2SET → 20) */
+  /** 수량·단가는 낱개(오일류는 L·KG)로 바꾼 값(서류의 2SET → 20, 1드럼 → 200) */
   quantity: number | null
   unitPrice: number | null
   /** 서버가 계산한 줄 금액. 수량이나 단가가 없으면 null */
   amount: number | null
   /** 서류에 적힌 단위 글자 그대로 */
   rawUnit: string | null
-  /** SET로 볼지 낱개로 볼지. 모르면 null */
+  /** 서류의 수량을 무엇으로 볼지. 모르면 null */
   unit: UnitKind | null
   /** SET당 개수. SET로 관리하지 않는 부품이면 null */
   unitsPerSet: number | null
+  /** 오일류의 재고 단위. 그 밖은 null */
+  stockUnit: StockUnit | null
+  /** 서버가 적힌 수량에 곱해 둔 수. 안 바꿨으면 1 */
+  unitFactor: number
+  /** 고를 수 있는 단위. 비어 있으면 단위를 고르지 않는 부품 */
+  unitChoices: UnitKind[]
+  /** 통·드럼 하나에 든 양과 사 오는 단위. 기준 정보(부품)에서 채움 */
+  containerCapacity?: number | null
+  containerUnit?: string | null
   notPart: boolean
   /** 승인을 막는 까닭(서버 판단). 없으면 null */
   issue: string | null
@@ -449,6 +458,9 @@ export interface Part {
   name: string
   kindName: string
   active: boolean
+  /** 통·드럼 하나에 든 양(L·KG)과 사 오는 단위. 오일류가 아니면 null */
+  containerCapacity: number | null
+  containerUnit: string | null
   application: PartApplication
 }
 

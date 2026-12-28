@@ -179,7 +179,13 @@ export const toDocumentSummary = (d: DocumentSummaryDto): DocumentSummary => ({
 
 /** 단위 칸과 줄 금액. 금액을 안 주는 예전 응답일 때만 직접 계산함 */
 function toItemUnits(i: MechanicItemView | AdminItemView) {
-  const units = { rawUnit: i.rawUnit ?? null, unit: i.unit ?? null, unitsPerSet: i.unitsPerSet ?? null }
+  const units = {
+    rawUnit: i.rawUnit ?? null,
+    unit: i.unit ?? null,
+    unitsPerSet: i.unitsPerSet ?? null,
+    stockUnit: i.stockUnit ?? null,
+    unitFactor: i.unitFactor ?? 1,
+  }
   return { ...units, amount: i.amount !== undefined ? i.amount : lineAmount(i, unitFactor(units)) }
 }
 
@@ -200,6 +206,7 @@ function toAdminItem(i: AdminItemView): DocumentItem {
     quantity: i.quantity,
     unitPrice: i.unitPrice,
     ...toItemUnits(i),
+    unitChoices: i.unitChoices ?? (i.unitsPerSet != null ? ['SET', 'EA'] : []),
     notPart: i.notPart,
     issue: i.notPart ? null : (blocking[0]?.label ?? null),
     warnings: i.checks.filter((c) => !c.blocking).map((c) => c.label),
@@ -278,6 +285,7 @@ function toMechanicItem(i: MechanicItemView): DocumentItem {
     quantity: i.quantity,
     unitPrice: i.unitPrice,
     ...toItemUnits(i),
+    unitChoices: [],
     notPart: i.notPart,
     issue: i.needsCheck ? '관리팀 확인 필요' : null,
     warnings: [],
@@ -525,6 +533,8 @@ export const toPart = (p: PartView): Part => ({
   name: p.name,
   kindName: p.kindName,
   active: p.active,
+  containerCapacity: p.containerCapacity ?? null,
+  containerUnit: p.containerUnit ?? null,
   application: {
     scope: p.scope,
     powertrain: p.powertrain,

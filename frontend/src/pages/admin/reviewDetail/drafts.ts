@@ -1,5 +1,5 @@
 import { convertValues, lineAmount, unitFactor, type UnitKind } from "@/lib/units";
-import type { DocumentDetail, DocumentItem } from "@/types/domain";
+import type { DocumentDetail, DocumentItem, Part } from "@/types/domain";
 
 /** 부품종류 바꾸기(저장 전). AI 추천 승인이면 recommended */
 export interface KindDraft {
@@ -59,16 +59,73 @@ export const notPartOf = (item: DocumentItem, draft: Draft | undefined) =>
 
 const toNum = (v: string) => (v.trim() === "" ? null : Number(v));
 
-/** 고른 단위를 반영한, 지금 수량·단가에 곱해진 개수 */
+/** 오일류 줄에 부품의 용기당 용량과 사 오는 단위를 채움(서류 응답에는 없음) */
+export const withContainers = (
+  doc: DocumentDetail,
+  parts: Part[] | undefined,
+): DocumentDetail => ({
+  ...doc,
+  items: doc.items.map((item) => {
+    if (!item.stockUnit) return item;
+    const part = parts?.find((p) => p.id === item.partId);
+    return {
+      ...item,
+      // 이미 통으로 환산한 줄은 그때 쓴 용량을 그대로 씀
+      containerCapacity:
+        item.unitFactor !== 1 ? item.unitFactor : part?.containerCapacity,
+      containerUnit: part?.containerUnit,
+    };
+  }),
+});
+
+/** 단위를 골라야 승인할 수 있는 줄 */
+const needsUnit = (item: DocumentItem) =>
+  item.checkCodes.includes("UNIT_CHECK_REQUIRED");
+
+/** 이 단위를 고르면 적힌 수량에 곱할 수 */
+const factorOfUnit = (item: DocumentItem, unit: UnitKind) =>
+  unit === "SET"
+    ? (item.unitsPerSet ?? 1)
+    : unit === "CONTAINER"
+      ? (item.containerCapacity ?? 1)
+      : 1;
+
+/** 고른 단위를 반영한, 지금 수량·단가에 곱해진 수 */
 export const factorOf = (item: DocumentItem, draft: Draft | undefined) =>
-  unitFactor({
-    unit: draft?.unit ?? item.unit,
-    unitsPerSet: item.unitsPerSet,
-  });
+  draft?.unit ? factorOfUnit(item, draft.unit) : unitFactor(item);
+
+/** 단위를 새로 골랐는지. "1통"을 통으로 정하면 단위는 같아도 막힌 것이 풀리므로 저장해야 함 */
+export const unitPicked = (item: DocumentItem, draft: Draft | undefined) =>
+  draft?.unit !== undefined && (draft.unit !== item.unit || needsUnit(item));
+
+/** 고친 값을 반영한 단위. 화면에 눌린 단위와 "1 드럼 = 200L" 표시에 씀 */
+export function unitsOf(item: DocumentItem, draft: Draft | undefined) {
+  if (draft?.unit) return { unit: draft.unit, unitFactor: factorOf(item, draft) };
+  if (item.stockUnit && (needsUnit(item) || item.unit === null)) {
+    // 단위를 모르던 오일류의 수량을 직접 고치면 서버가 L·KG로 정함
+    if (
+      draft?.quantity !== undefined &&
+      toNum(draft.quantity) !== item.quantity
+    )
+      return { unit: item.stockUnit, unitFactor: 1 };
+    if (needsUnit(item)) return { unit: null, unitFactor: item.unitFactor };
+    // 단위가 안 적힌 입고 줄은 서버가 부품의 사 오는 단위로 봄
+    return {
+      unit: item.unitFactor === 1 ? item.stockUnit : ("CONTAINER" as const),
+      unitFactor: item.unitFactor,
+    };
+  }
+  return { unit: item.unit, unitFactor: item.unitFactor };
+}
 
 /** 고친 값을 반영한 수량·단가 */
 export function valuesOf(item: DocumentItem, draft: Draft | undefined) {
-  const base = convertValues(item, unitFactor(item), factorOf(item, draft));
+  const base = convertValues(
+    item,
+    unitFactor(item),
+    factorOf(item, draft),
+    item.stockUnit,
+  );
   return {
     quantity:
       draft?.quantity !== undefined ? toNum(draft.quantity) : base.quantity,
@@ -94,7 +151,8 @@ export function chooseUnit(
   const v = convertValues(
     valuesOf(item, draft),
     factorOf(item, draft),
-    factorOf(item, { unit }),
+    factorOfUnit(item, unit),
+    item.stockUnit,
   );
   const text = (n: number | null) => (n == null ? "" : String(n));
   return {
@@ -113,7 +171,7 @@ export function isDirty(item: DocumentItem, draft: Draft | undefined) {
     notPartOf(item, draft) !== item.notPart ||
     draft.kind !== undefined ||
     (draft.partId !== undefined && draft.partId !== item.partId) ||
-    (draft.unit !== undefined && draft.unit !== item.unit) ||
+    unitPicked(item, draft) ||
     v.quantity !== item.quantity ||
     v.unitPrice !== item.unitPrice
   );

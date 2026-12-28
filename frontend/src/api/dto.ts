@@ -15,6 +15,7 @@ import type {
   ShiftType,
   StockStatus,
   UnitKind,
+  StockUnit,
 } from '@/types/domain'
 
 export interface IdName {
@@ -98,6 +99,10 @@ export interface MechanicItemView {
   unit?: UnitKind | null
   unitsPerSet?: number | null
   amount?: number | null
+  /** 적힌 수량에 곱해 둔 수(PR #153). 예전 응답에는 없음 */
+  unitFactor?: number
+  /** 오일류의 재고 단위. 그 밖은 null(PR #153) */
+  stockUnit?: StockUnit | null
 }
 
 export interface MechanicDocumentView {
@@ -216,10 +221,16 @@ export interface AdminItemView {
   candidates: Candidate[]
   /** 서류에 적힌 단위 글자 그대로(PR #116) */
   rawUnit?: string | null
-  /** SET로 볼지 낱개로 볼지. 모르면 null */
+  /** 서류의 수량을 무엇으로 볼지. 모르면 null */
   unit?: UnitKind | null
   /** SET당 개수. SET로 관리하지 않으면 null */
   unitsPerSet?: number | null
+  /** 이 줄에서 고를 수 있는 단위. 비어 있으면 고르지 않는 부품(PR #153) */
+  unitChoices?: UnitKind[]
+  /** 적힌 수량에 곱해 둔 수(1드럼 → 200). 안 바꿨으면 1(PR #153) */
+  unitFactor?: number
+  /** 오일류의 재고 단위. 그 밖은 null(PR #153) */
+  stockUnit?: StockUnit | null
 }
 
 export interface AdminDocumentDetail {
@@ -629,6 +640,9 @@ export interface PartView {
   yearTo: number | null
   vehicleTypeIds: number[]
   active: boolean
+  /** 통·드럼 하나에 든 양(L·KG)과 사 오는 단위. 오일류가 아니면 null(PR #153) */
+  containerCapacity?: number | null
+  containerUnit?: string | null
 }
 
 export interface AliasView {

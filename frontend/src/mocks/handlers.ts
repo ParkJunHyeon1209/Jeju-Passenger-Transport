@@ -965,11 +965,12 @@ export const handlers = [
 
   http.put(`${API}/documents/:id/items/:itemId/unit`, ({ params, request }) =>
     editItem(params, request, (_doc, item, body) => {
-      if (item.unitsPerSet == null)
-        return fail(400, 'NOT_SET_PART', 'SET로 관리하는 부품이 아니라 단위를 고를 수 없습니다.')
+      if (item.unitsPerSet == null && !item.stockUnit)
+        return fail(400, 'NOT_SET_PART', 'SET나 용량으로 환산하는 부품이 아니라 단위를 고를 수 없습니다.')
       const before = unitFactor(item)
       item.unit = body.unit as UnitKind
-      Object.assign(item, convertValues(item, before, unitFactor(item)))
+      item.unitFactor = item.unit === 'CONTAINER' ? (item.containerCapacity ?? 1) : 1
+      Object.assign(item, convertValues(item, before, unitFactor(item), item.stockUnit))
     }),
   ),
 
@@ -1975,6 +1976,8 @@ export const handlers = [
         kindName: p.partKind,
         ...applicationOf(p.partId),
         active: p.active,
+        containerCapacity: p.containerCapacity ?? null,
+        containerUnit: p.containerUnit ?? null,
       })),
     ),
   ),
