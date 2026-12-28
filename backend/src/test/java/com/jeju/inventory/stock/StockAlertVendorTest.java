@@ -93,13 +93,24 @@ class StockAlertVendorTest extends ApiTest {
     }
 
     @Test
-    void 부족하지_않거나_사용_중지한_품목은_주지_않는다() throws Exception {
+    void 부족하지_않은_품목은_주지_않는다() throws Exception {
         jdbc.sql("UPDATE parts SET safety_stock = 0 WHERE id = :id").param("id", partId).update();
-        assertThat(read(mechanic, url(), 404).get("code").asText()).isEqualTo("NOT_IN_ALERTS");
-        jdbc.sql("UPDATE parts SET safety_stock = 9999, active = false WHERE id = :id").param("id", partId).update();
         assertThat(read(mechanic, url(), 404).get("code").asText()).isEqualTo("NOT_IN_ALERTS");
         assertThat(read(mechanic, "/api/stock/alerts/999999999", 404).get("code").asText()).isEqualTo("NOT_FOUND");
         read(new MockHttpSession(), url(), 401);
+    }
+
+    @Test
+    void 사용_중지한_부품도_부족하면_재고_현황과_똑같이_센다() throws Exception {
+        jdbc.sql("UPDATE parts SET active = false WHERE id = :id").param("id", partId).update();
+        assertThat(alertRow().get("active").asBoolean()).isFalse();
+        assertThat(detail().get("unit").asText()).isEqualTo("EA");
+
+        long low = StreamSupport.stream(read(admin, "/api/stock").spliterator(), false)
+                .filter(r -> !r.get("status").asText().equals("NORMAL")).count();
+        JsonNode dashboard = read(admin, "/api/report/dashboard");
+        assertThat(read(mechanic, "/api/stock/alerts")).hasSize((int) low);
+        assertThat(dashboard.get("stockNegative").asLong() + dashboard.get("stockShortage").asLong()).isEqualTo(low);
     }
 
     // ───────────── 도우미 ─────────────

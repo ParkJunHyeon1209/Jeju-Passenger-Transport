@@ -396,7 +396,7 @@ const signed = (e: { direction: Direction | null; quantity: number }) => (e.dire
 
 const lowStocks = () =>
   parts
-    .filter((p) => p.active && p.status !== 'NORMAL')
+    .filter((p) => p.status !== 'NORMAL')
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'NEGATIVE' ? -1 : 1
       return a.onHand - a.safetyStock - (b.onHand - b.safetyStock)
@@ -1391,7 +1391,7 @@ export const handlers = [
     await delay(200)
     const part = partById(Number(params.partId))
     if (!part) return fail(404, 'NOT_FOUND', '표준코드을(를) 찾을 수 없습니다.')
-    if (!part.active || part.status === 'NORMAL')
+    if (part.status === 'NORMAL')
       return fail(404, 'NOT_IN_ALERTS', '지금은 부족·음수 재고가 아닌 품목입니다.')
     return HttpResponse.json({
       partId: part.partId,
