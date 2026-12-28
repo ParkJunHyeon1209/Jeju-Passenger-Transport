@@ -2,8 +2,10 @@ package com.jeju.inventory.shift;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.jeju.inventory.common.TimeConfig;
 import com.jeju.inventory.support.ApiTest;
 import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.ShiftType;
@@ -33,6 +35,25 @@ class ClosingTimeTest extends ApiTest {
         assertThat(close(mech, day, "NO_USAGE", 200).at("/closing/result").asText()).isEqualTo("NO_USAGE");
         assertThat(closings(user)).isEqualTo(1);
         assertThat(closeLogs(user)).isEqualTo(1);
+    }
+
+    @Test
+    void 야간_시작_시각을_바꾸면_근무조_응답의_시각과_마감_시작이_함께_바뀐다() throws Exception {
+        User user = user(Role.MECHANIC);
+        clock.advanceTo(LocalTime.of(13, 30));
+        call(put("/api/settings/shift.night_start"), serverAdmin(), Map.of("value", "15:30"), 200);
+        try {
+            MockHttpSession mech = login(user);
+            JsonNode shift = read(mech, "/api/shift/mine").get(0);
+            LocalDate day = LocalDate.parse(shift.get("shiftDate").asText());
+            assertThat(shift.get("shiftStartAt").asText()).isEqualTo(kst(day, "04:30"));
+            assertThat(shift.get("shiftEndAt").asText()).isEqualTo(kst(day, "15:30"));
+            assertThat(shift.get("closingOpensAt").asText()).isEqualTo(kst(day, "14:30"));
+            assertThat(close(mech, day.toString(), "NO_USAGE", 409).get("message").asText())
+                    .endsWith(" 14:30부터 마감할 수 있습니다.");
+        } finally {
+            call(put("/api/settings/shift.night_start"), serverAdmin(), Map.of("value", "14:00"), 200);
+        }
     }
 
     @Test
@@ -126,6 +147,10 @@ class ClosingTimeTest extends ApiTest {
                 Map.of("userId", lateUser.getId(), "shiftDate", day, "result", "DAY_OFF"), 404);
         assertThat(unclosed(admin, lateUser, day)).isTrue();
         assertThat(closings(lateUser)).isZero();
+    }
+
+    private static String kst(LocalDate day, String time) {
+        return day.atTime(LocalTime.parse(time)).atZone(TimeConfig.KST).toInstant().toString();
     }
 
     private User night(String name) {

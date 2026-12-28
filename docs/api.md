@@ -50,7 +50,7 @@
 | `POST /documents/mine/{id}/reread` | 재판독. 같은 사진을 다시 읽음(확인 대기 문서만). 읽는 동안 확인 기한을 비우고 끝나면 다시 정함 |
 | `GET /documents/mine/rejected` | 다시 찍어야 할 문서: 처리할 반려 문서 + AI 재촬영 요구 문서(`retakeReason` 있음) |
 | `POST /documents/mine/{id}/reshoot` · `/withdraw` | 반려·재촬영 요구 문서 다시 촬영(form `photo`) · 등록 취소 |
-| `GET /shift/mine` · `POST /shift/mine` | 지금·바로 전 근무조 상태 · 마감 `{shiftDate, result, note}`(퇴근 1시간 전부터 마감 기한 전까지. 밖이면 409 `CLOSING_NOT_OPEN`·`CLOSING_DEADLINE_PASSED`) |
+| `GET /shift/mine` · `POST /shift/mine` | 지금·바로 전 근무조 상태(근무 시작·퇴근 `shiftStartAt`·`shiftEndAt`, 마감 가능 시간 `closingOpensAt`·`closingDeadlineAt` 포함) · 마감 `{shiftDate, result, note}`(퇴근 1시간 전부터 마감 기한 전까지. 밖이면 409 `CLOSING_NOT_OPEN`·`CLOSING_DEADLINE_PASSED`) |
 
 ## 관리팀
 

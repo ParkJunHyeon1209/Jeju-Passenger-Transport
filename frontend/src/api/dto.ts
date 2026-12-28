@@ -293,11 +293,15 @@ export interface ClosingView {
 export interface ShiftStatusView {
   shiftDate: string
   shiftType: ShiftType
+  shiftStartAt: string
+  shiftEndAt: string
   outCount: number
   pendingMechanicCount: number
   openRejectedCount: number
   /** AI 판독이 재촬영을 요구했는데 아직 다시 찍거나 취소하지 않은 문서 수(백엔드 미구현이면 0) */
   openRetakeCount?: number
+  /** 마감할 수 있게 되는 시각(퇴근 1시간 전) */
+  closingOpensAt: string
   closingDeadlineAt: string
   closing: ClosingView | null
   canRegisteredAll: boolean
