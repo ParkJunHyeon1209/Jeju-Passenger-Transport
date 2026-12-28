@@ -49,7 +49,7 @@ import { DocumentInfo } from "./reviewDetail/DocumentInfo";
 import { DocumentLines } from "./reviewDetail/DocumentLines";
 import { HeaderDialog } from "./reviewDetail/HeaderDialog";
 import { NegativeStockDialog } from "./reviewDetail/NegativeStockDialog";
-import { PhotoPanel } from "./reviewDetail/PhotoPanel";
+import { PhotoPanel, RotatedPhoto } from "./reviewDetail/PhotoPanel";
 import { Totals } from "./reviewDetail/Totals";
 import {
   amountOf,
@@ -147,6 +147,29 @@ const ReadingBox = styled.div`
   color: ${({ theme }) => theme.colors.textBody};
 `;
 
+/** 왼쪽 원본 사진, 오른쪽 문서 내용. 창 폭이 아니라 본문 폭으로 정해야 메뉴를 펼쳤을 때도 칸이 좁아지지 않음 */
+const Body = styled.div`
+  container: review / inline-size;
+`;
+
+const Columns = styled.div<{ $photo: boolean }>`
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+
+  @container review (min-width: 800px) {
+    ${({ $photo }) => $photo && "grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);"}
+
+    /* 줄이 많아 아래로 내려가도 사진을 보며 맞춰 볼 수 있게 붙여 둠 */
+    > .photo {
+      --photo-height: min(640px, calc(100dvh - ${({ theme }) => theme.layout.pageTabsHeight} - 32px));
+      position: sticky;
+      top: calc(${({ theme }) => theme.layout.pageTabsHeight} + 16px);
+    }
+  }
+`;
+
 const TableTop = styled.div`
   display: flex;
   align-items: center;
@@ -239,6 +262,8 @@ export function ReviewDetailPage() {
   const [dialog, setDialog] = useState<
     "approve" | "negative" | "cancel" | "reread" | "reresolve" | "photo" | "audit" | null
   >(null);
+  // 크게 보기 창에 이어 줄 사진 각도
+  const [photoRotate, setPhotoRotate] = useState(0);
   // 승인하면 재고가 음수가 되는 부품(경고 창에 보여 줌)
   const [negatives, setNegatives] = useState<NegativeStock[]>([]);
   const [reason, setReason] = useState("");
@@ -773,93 +798,102 @@ export function ReviewDetailPage() {
         </Actions>
       </Head>
 
-      {doc.photoUrl && (
-        <PhotoPanel
-          url={doc.photoUrl}
-          alt={`${doc.docType} 원본 사진`}
-          onOpen={() => setDialog("photo")}
-        />
-      )}
+      <Body>
+        <Columns $photo={Boolean(doc.photoUrl)}>
+          {doc.photoUrl && (
+            <div className="photo">
+              <PhotoPanel
+                url={doc.photoUrl}
+                alt={`${doc.docType} 원본 사진`}
+                onOpen={(rotate) => {
+                  setPhotoRotate(rotate);
+                  setDialog("photo");
+                }}
+              />
+            </div>
+          )}
 
-      <Card aria-labelledby="items-title">
-        <TableTop>
-          <h2 id="items-title">문서 내용</h2>
-          <p>
-            {editable
-              ? "고친 내용은 아래 ‘저장’을 눌러야 반영되고 ‘초기화’로 되돌릴 수 있습니다. 줄을 누르면 근거가 펼쳐집니다"
-              : "줄을 누르면 판단 근거가 펼쳐집니다. 검토 대기 문서만 고칠 수 있습니다."}
-          </p>
-        </TableTop>
-        <DocumentInfo
-          doc={doc}
-          header={header}
-          changed={headerChanged}
-          vendorName={headerDraft ? vendorName : doc.vendorName}
-          plateNo={plateNo}
-          vehicleLabel={vehicleLabel}
-          onEdit={editable ? () => setEditingHeader(true) : undefined}
-        />
-        {reading ? (
-          <ReadingBox role="status">
-            <Spinner /> AI가 아직 서류를 읽고 있습니다.
-          </ReadingBox>
-        ) : (
-          <>
-            <DocumentLines
+          <Card aria-labelledby="items-title">
+            <TableTop>
+              <h2 id="items-title">문서 내용</h2>
+              <p>
+                {editable
+                  ? "고친 내용은 아래 ‘저장’을 눌러야 반영되고 ‘초기화’로 되돌릴 수 있습니다. 줄을 누르면 근거가 펼쳐집니다"
+                  : "줄을 누르면 판단 근거가 펼쳐집니다. 검토 대기 문서만 고칠 수 있습니다."}
+              </p>
+            </TableTop>
+            <DocumentInfo
               doc={doc}
-              isIn={isIn}
-              editable={editable}
-              saving={saving}
-              drafts={drafts}
-              newLines={newLines}
-              kinds={kinds ?? []}
-              parts={parts ?? []}
-              fits={fits}
-              expanded={expanded}
-              onToggle={toggle}
-              onDraft={setDraft}
-              onEditDraft={editDraft}
-              onKind={changeKind}
-              onNotPart={markNotPart}
-              onRemove={setRemoving}
-              onRemoveNew={(key) =>
-                setNewLines((ls) => ls.filter((l) => l.key !== key))
-              }
-              onCreatePart={(item, name) => setCreatingPart({ item, name })}
+              header={header}
+              changed={headerChanged}
+              vendorName={headerDraft ? vendorName : doc.vendorName}
+              plateNo={plateNo}
+              vehicleLabel={vehicleLabel}
+              onEdit={editable ? () => setEditingHeader(true) : undefined}
             />
-            <Foot>
-              <div>
-                {editable && (
-                  <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
-                    줄 추가
-                  </Button>
-                )}
-              </div>
-              <FootRight>
-                {isIn && <Totals supply={supply} vatIncluded={vatIncluded} />}
-                {editable && (
-                  <Actions>
-                    <Button
-                      disabled={pendingCount === 0 || saving}
-                      onClick={resetAll}
-                    >
-                      초기화
-                    </Button>
-                    <Button
-                      variant="primary"
-                      loading={saving}
-                      disabled={pendingCount === 0}
-                      onClick={onSave}
-                    >
-                      저장
-                    </Button>
-                  </Actions>
-                )}
-              </FootRight>
-            </Foot>
-          </>
-        )}
-      </Card>
+            {reading ? (
+              <ReadingBox role="status">
+                <Spinner /> AI가 아직 서류를 읽고 있습니다.
+              </ReadingBox>
+            ) : (
+              <>
+                <DocumentLines
+                  doc={doc}
+                  isIn={isIn}
+                  editable={editable}
+                  saving={saving}
+                  drafts={drafts}
+                  newLines={newLines}
+                  kinds={kinds ?? []}
+                  parts={parts ?? []}
+                  fits={fits}
+                  expanded={expanded}
+                  onToggle={toggle}
+                  onDraft={setDraft}
+                  onEditDraft={editDraft}
+                  onKind={changeKind}
+                  onNotPart={markNotPart}
+                  onRemove={setRemoving}
+                  onRemoveNew={(key) =>
+                    setNewLines((ls) => ls.filter((l) => l.key !== key))
+                  }
+                  onCreatePart={(item, name) => setCreatingPart({ item, name })}
+                />
+                <Foot>
+                  <div>
+                    {editable && (
+                      <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+                        줄 추가
+                      </Button>
+                    )}
+                  </div>
+                  <FootRight>
+                    {isIn && <Totals supply={supply} vatIncluded={vatIncluded} />}
+                    {editable && (
+                      <Actions>
+                        <Button
+                          disabled={pendingCount === 0 || saving}
+                          onClick={resetAll}
+                        >
+                          초기화
+                        </Button>
+                        <Button
+                          variant="primary"
+                          loading={saving}
+                          disabled={pendingCount === 0}
+                          onClick={onSave}
+                        >
+                          저장
+                        </Button>
+                      </Actions>
+                    )}
+                  </FootRight>
+                </Foot>
+              </>
+            )}
+          </Card>
+        </Columns>
+      </Body>
 
       {adding && (
         <AddLineDialog
@@ -1069,10 +1103,10 @@ export function ReviewDetailPage() {
         wide
       >
         {doc.photoUrl && (
-          <img
-            src={doc.photoUrl}
+          <RotatedPhoto
+            url={doc.photoUrl}
             alt={`${doc.docType} 원본 사진`}
-            style={{ width: "100%", borderRadius: 8 }}
+            rotate={photoRotate}
           />
         )}
       </Dialog>

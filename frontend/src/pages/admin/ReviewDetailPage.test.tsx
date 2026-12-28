@@ -262,3 +262,13 @@ describe('오일류 단위 고르기', () => {
     expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'L', quantity: 17 })
   })
 })
+
+describe('사진 크게 보기', () => {
+  it('돌려 둔 각도 그대로 크게 보여 준다', async () => {
+    await open(READY_IN)
+    const panel = within(await screen.findByRole('region', { name: '원본 사진' }))
+    await click('사진 돌리기')
+    await userEvent.click(panel.getByRole('img'))
+    expect((await dialog(/원본 사진/)).getByRole('img').style.transform).toContain('rotate(90deg)')
+  })
+})
