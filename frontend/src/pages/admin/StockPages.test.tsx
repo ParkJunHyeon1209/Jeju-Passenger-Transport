@@ -1,9 +1,9 @@
-import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
+import { ADMIN, button, click, currentUrl, dialog, go, openPage, SERVER_ADMIN } from '@/test/app'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
-import { partByCode, stockAdjustments, vendors } from '@/mocks/data/db'
+import { partByCode, parts, stockAdjustments, vendors } from '@/mocks/data/db'
 
 const PART = 'BRK-EA-001'
 const rows = async () => within(await screen.findByRole('table', { name: '재고 현황' })).getAllByRole('row').slice(1)
@@ -26,6 +26,24 @@ describe('재고 현황', () => {
     expect(await rows()).toHaveLength(8)
     expect(screen.queryByText('정상')).not.toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '품목별' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('사용 중지한 부품은 부족·음수로 세지 않아 대시보드와 건수가 같다', async () => {
+    const stopped = parts.find((p) => p.status === 'SHORTAGE')!
+    stopped.active = false
+    await openPage('/admin', ADMIN)
+    expect(await screen.findByRole('heading', { name: '재고 부족·음수 품목 7' })).toBeInTheDocument()
+
+    await go('/admin/stock?status=LOW')
+    expect(await rows()).toHaveLength(7)
+    expect(await button('부족·음수7')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText(stopped.partCode)).not.toBeInTheDocument()
+
+    // 부품종류별 묶음에 붙는 음수·부족 개수도 같음
+    await go('/admin/stock?view=KIND')
+    const list = within(await screen.findByRole('list', { name: '부품종류' }))
+    const total = list.getAllByTitle(/^(음수|부족) \d+개$/).reduce((n, el) => n + parseInt(el.title.split(' ')[1]), 0)
+    expect(total).toBe(7)
   })
 
   it('조회 기준과 상태를 함께 걸고, 하나를 바꿔도 다른 하나는 그대로다', async () => {

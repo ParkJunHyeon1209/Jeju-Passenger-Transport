@@ -396,7 +396,7 @@ const signed = (e: { direction: Direction | null; quantity: number }) => (e.dire
 
 const lowStocks = () =>
   parts
-    .filter((p) => p.status !== 'NORMAL')
+    .filter((p) => p.active && p.status !== 'NORMAL')
     .sort((a, b) => {
       if (a.status !== b.status) return a.status === 'NEGATIVE' ? -1 : 1
       return a.onHand - a.safetyStock - (b.onHand - b.safetyStock)

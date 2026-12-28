@@ -3,6 +3,9 @@ import { STOCK_STATUS_LABEL, type DocumentItem, type StockItem } from '@/types/d
 
 const HEADER = ['상태', '표준코드', '표준품명', '부품종류', '단위', '입고', '출고', '조정', '현재고', '안전재고', '부족 수량', '사용']
 
+/** 부족·음수로 셀 품목. 사용 중지한 부품은 채울 필요가 없으므로 뺌(대시보드·정비원 화면의 서버 기준과 같음) */
+export const isLowStock = (s: StockItem) => s.active && s.status !== 'NORMAL'
+
 /**
  * 재고 현황 내보내기(A-07). 서버 엑셀은 차량 조건만 받아서, 탭에서 보고 있는 품목을 화면 순서 그대로 CSV(엑셀로 열림)로 만듦.
  * 엑셀에서 한글이 깨지지 않게 BOM을 붙임
