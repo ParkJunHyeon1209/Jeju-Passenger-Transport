@@ -19,29 +19,43 @@ public record WrittenDate(Integer year, int month, int day, String text) {
 
     private static final String SEP = "[.,/\\-·]";
 
-    /** 2026.12.10 · 26-12-10 · 2026,12.10 · 2026년 12월 10일 */
-    private static final String FULL = "(20\\d{2}|\\d{2})\\s*(?:" + SEP + "|년)\\s*(\\d{1,2})\\s*(?:" + SEP
-            + "|월)\\s*(\\d{1,2})(?:\\s*일)?";
+    /** 2026.12.10 · 26-12-10 · 2026,12.10 · 2026년 12월 10일 · 2026 年 12月 2日(한자로 인쇄된 명세서) */
+    private static final String FULL = "(20\\d{2}|\\d{2})\\s*(?:" + SEP + "|[년年])\\s*(\\d{1,2})\\s*(?:" + SEP
+            + "|[월月])\\s*(\\d{1,2})(?:\\s*[일日])?";
     /** 20261210 · 202612.10: 구분 기호가 빠져도 숫자 8개가 다 있으면 답이 하나뿐이다 */
     private static final String COMPACT = "(20\\d{2})[\\s.,/\\-·]*(\\d{2})[\\s.,/\\-·]*(\\d{2})";
     /** 12/3 · 11월 30일 */
-    private static final String NO_YEAR = "(\\d{1,2})\\s*(?:" + SEP + "|월)\\s*(\\d{1,2})(?:\\s*일)?";
+    private static final String NO_YEAR = "(\\d{1,2})\\s*(?:" + SEP + "|[월月])\\s*(\\d{1,2})(?:\\s*[일日])?";
 
     /**
      * 앞뒤로 숫자가 이어지면 일자가 아니다(서류 번호 2026-1207-20, 전화번호). 다만 영수증은 OCR이 일자와 시각을
      * 붙여 읽기도 해서(2026-12-0213:55) 바로 뒤가 시각이면 일자로 본다.
      */
-    private static final Pattern DATE = Pattern.compile("(?<!\\d)(?<!\\d" + SEP + ")(?:" + FULL + "|" + COMPACT + "|"
-            + NO_YEAR + ")(?:(?=\\d{2}:\\d{2})|(?!" + SEP + "?\\d))");
-    private static final Pattern TIME = Pattern.compile("\\d{1,2}:\\d{2}(?::\\d{2})?");
+    private static final String END = "(?:(?=\\d{2}:\\d{2})|(?!" + SEP + "?\\d))";
+    /**
+     * 그날 몇 번째 명세서인지 일자 뒤에 붙인 번호(2026/12/05-1). 네 자리 연도부터 일까지 다 적힌 일자 뒤의
+     * 한두 자리만 인정해, 서류 번호(2026-1207-20)나 전화번호는 지금처럼 일자로 보지 않는다.
+     */
+    private static final String SLIP_NO = "(?<=20\\d{2}\\D{1,4}\\d{1,2}\\D{1,4}\\d{1,2})(?=-\\d{1,2}(?!" + SEP + "?\\d))";
+    private static final Pattern DATE = Pattern.compile("(?<!\\d)(?<!\\d" + SEP + ")(?:" + FULL + "(?:" + END + "|"
+            + SLIP_NO + ")|(?:" + COMPACT + "|" + NO_YEAR + ")" + END + ")");
+    /** 일자 뒤에 적힌 시각: 13:55 · 08시 47분 05초 */
+    private static final Pattern TIME = Pattern.compile(
+            "\\d{1,2}(?::\\d{2}(?::\\d{2})?|\\s*시(?:\\s*\\d{1,2}\\s*분)?(?:\\s*\\d{1,2}\\s*초)?)");
+    private static final Pattern SLIP_NO_ONLY = Pattern.compile("\\s*-\\s*\\d{1,2}\\s*");
 
-    /** 일자 칸의 글자 하나를 읽는다. 앞뒤에는 숫자가 아닌 글자("(목)" 등)나 시각만 있어야 한다. 모양이 다르면 null. */
+    /** 일자 칸의 글자 하나를 읽는다. 앞뒤에는 숫자가 아닌 글자("(목)" 등)나 시각·명세서 번호(-1)만 있어야 한다. 모양이 다르면 null. */
     public static WrittenDate parse(String text) {
         if (text == null) {
             return null;
         }
         Matcher m = DATE.matcher(text);
-        if (!m.find() || hasDigit(text.substring(0, m.start())) || hasDigit(TIME.matcher(text.substring(m.end())).replaceFirst(""))) {
+        if (!m.find() || hasDigit(text.substring(0, m.start()))) {
+            return null;
+        }
+        String after = text.substring(m.end());
+        boolean slipNo = m.group(1) != null && m.group(1).length() == 4 && SLIP_NO_ONLY.matcher(after).matches();
+        if (!slipNo && hasDigit(TIME.matcher(after).replaceFirst(""))) {
             return null;
         }
         return of(m, text.trim());

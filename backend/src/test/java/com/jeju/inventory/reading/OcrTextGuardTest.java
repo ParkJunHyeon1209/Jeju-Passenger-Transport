@@ -73,6 +73,12 @@ class OcrTextGuardTest {
         assertThat(date("12/3", "2026.12.03").result().rawDate()).isEqualTo("2026.12.03"); // 적힌 연도를 AI가 빠뜨림
         assertThat(date("2026-12-03", "2026년", "12월", "3일").result().rawDate()).isEqualTo("2026년 12월 3일");
         assertThat(date("2026-12-02 13:55", "거래일시:2026-12-0213:55").result().rawDate()).isEqualTo("2026-12-02");
+        // 2026-12-28 staging: AI가 글자 그대로 옮겨도, 숫자 모양으로 바꿔 써도 OCR의 일자를 찾는다
+        assertThat(date("2026年12月2日", "西紀 2026 年 12月 2日", "12/2 P/S OIL").result().rawDate())
+                .isEqualTo("2026 年 12月 2日");
+        assertThat(date("2026-12-02", "2026 年 12月 2日").result().rawDate()).isEqualTo("2026 年 12月 2日");
+        assertThat(date("26-10-19 08시 47분 05초", "26-10-19 08시 47분 05초").result().rawDate()).isEqualTo("26-10-19");
+        assertThat(date("2026/12/05-1", "2026/12/05-1").result().rawDate()).isEqualTo("2026/12/05");
     }
 
     @Test
