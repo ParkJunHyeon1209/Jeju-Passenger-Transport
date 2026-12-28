@@ -452,7 +452,7 @@ export const toSettlement = (s: Settlement): SettlementData => ({
     outQty: p.out,
     adjustedQty: p.adjusted,
     endQty: p.end,
-    inAmount: withVat(p.inAmount),
+    inAmount: totalOf(p.inAmountWithVat, p.inAmount) ?? 0,
     inSupply: p.inAmount,
   })),
   vendors: s.byVendor.map((v) => ({

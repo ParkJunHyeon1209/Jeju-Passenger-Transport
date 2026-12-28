@@ -11,8 +11,10 @@ import {
   useUpdateMasterMutation,
   useVehicleTypesQuery,
   useVendorsQuery,
+  VendorPartialSaveError,
   type MasterCreate,
   type MasterUpdate,
+  type VendorSaveStep,
 } from '@/api/queries'
 import { Button, DeleteButton } from '@/components/ui/Button'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
@@ -21,6 +23,7 @@ import { Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
 import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
+import { StatusIcon } from '@/components/ui/StatusIcon'
 import { toast } from '@/components/ui/Toast'
 import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
 import { Field, Form, Grid2, Grid3, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
@@ -76,7 +79,12 @@ export function MasterEditDialog({ target, onClose }: { target: MasterTarget; on
         toast(`${TYPE_LABEL[target.type]} 정보를 고쳤습니다.`, 'success')
         onClose()
       },
-      onError: (e) => toast(errorMessage(e), 'danger'),
+      // 일부만 저장되면 무엇이 저장됐는지는 칸 옆 아이콘으로 보여 줌. 지우다 막힌 표기는 칸이 없어 까닭을 토스트로 알림
+      onError: (e) => {
+        const partial = e instanceof VendorPartialSaveError ? e : undefined
+        const shown = partial && partial.steps.find((s) => !s.saved)?.field !== 'removed'
+        toast(shown ? '확인이 필요합니다.' : errorMessage(partial ? partial.cause : e), 'danger')
+      },
     })
   }
 
@@ -100,7 +108,14 @@ export function MasterEditDialog({ target, onClose }: { target: MasterTarget; on
       {target.type === 'aliases' && <AliasForm id={formId} row={target.row} onSubmit={submit} />}
       {target.type === 'parts' && <PartForm id={formId} row={target.row} onSubmit={submit} />}
       {target.type === 'vehicles' && <VehicleForm id={formId} row={target.row} onSubmit={submit} />}
-      {target.type === 'vendors' && <VendorForm id={formId} row={target.row} onSubmit={submit} />}
+      {target.type === 'vendors' && (
+        <VendorForm
+          id={formId}
+          row={target.row}
+          partial={update.error instanceof VendorPartialSaveError ? update.error : undefined}
+          onSubmit={submit}
+        />
+      )}
     </Dialog>
   )
 }
@@ -455,6 +470,7 @@ const AliasFields = styled.fieldset`
 
 const AliasRow = styled.div`
   display: flex;
+  align-items: center;
   gap: 8px;
 
   > input {
@@ -467,11 +483,34 @@ type VatChoice = 'INCLUDED' | 'EXCLUDED' | 'UNKNOWN'
 const VAT_VALUE: Record<VatChoice, boolean | null> = { INCLUDED: true, EXCLUDED: false, UNKNOWN: null }
 const vatChoiceOf = (v: boolean | null): VatChoice => (v == null ? 'UNKNOWN' : v ? 'INCLUDED' : 'EXCLUDED')
 
-function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
+/** 칸 옆에 저장 결과를 붙인 줄 */
+const MarkRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  > input,
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+`
+
+/** 저장 결과 아이콘 자리. 결과가 없어도 비워 두어 칸 너비가 바뀌지 않게 함 */
+const MarkSlot = styled.span`
+  flex: none;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+`
+
+function VendorForm({ id, row, partial, onSubmit }: FormProps<Vendor> & { partial?: VendorPartialSaveError }) {
   const [name, setName] = useState(row.name)
   /** key는 화면에서 줄을 구분하는 값. 이미 저장된 표기는 그 id, 새 줄은 음수 */
   const [aliases, setAliases] = useState(() => row.aliasList.map((a) => ({ key: a.id, text: a.alias })))
   const [vat, setVat] = useState(vatChoiceOf(row.vatIncluded))
+  /** 저장된 표기와 저장을 눌러 보낸 표기. 일부만 저장된 뒤 지운 표기도 서버에서 지우려고 모아 둠 */
+  const [known, setKnown] = useState(() => row.aliasList.map((a) => a.alias))
   const nextKey = useRef(-1)
   const addRef = useRef<HTMLButtonElement>(null)
 
@@ -480,57 +519,98 @@ function VendorForm({ id, row, onSubmit }: FormProps<Vendor>) {
     // 비운 줄은 지운 것으로 봄
     const texts = aliases.map((a) => a.text.trim()).filter(Boolean)
     if (new Set(texts).size !== texts.length) return '같은 표기가 두 번 있습니다. 하나를 지워 주세요.'
+    const removedAliases = known.filter((a) => !texts.includes(a))
+    setKnown([...new Set([...known, ...texts])])
     return {
       type: 'vendors',
       id: row.id,
       name: name.trim(),
       aliases: texts,
-      removedAliasIds: row.aliasList.filter((a) => !texts.includes(a.alias)).map((a) => a.id),
+      removedAliases,
       vatIncluded: vat === vatChoiceOf(row.vatIncluded) ? undefined : VAT_VALUE[vat],
     }
   }
 
+  /** 이 칸의 저장 결과. 칸을 고치면 표시가 사라지게 보낸 값과 견줌 */
+  const stepOf = (field: VendorSaveStep['field'], value: string) =>
+    partial?.steps.find((s) => s.field === field && s.value === value.trim())
+  const nameStep = stepOf('name', name)
+  const vatStep = stepOf('vat', String(VAT_VALUE[vat]))
+  /** 저장이 막힌 칸(뒤의 칸은 막힌 것이 아니라 아직 안 보낸 것). 툴팁에 까닭을 붙임 */
+  const blocked = partial?.steps.find((s) => !s.saved)
+  const markOf = (step?: VendorSaveStep) => (
+    <MarkSlot>
+      {step?.saved && <StatusIcon tone="success" icon="check" label="저장됨" />}
+      {step?.saved === false && (
+        <StatusIcon
+          tone="danger"
+          icon="x"
+          label={step === blocked ? `저장 안 됨: ${errorMessage(partial?.cause)}` : '저장 안 됨'}
+        />
+      )}
+    </MarkSlot>
+  )
+
   return (
     <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
       <Field label="거래처명">
-        <Input value={name} onChange={(e) => setName(e.target.value)} required />
+        <MarkRow>
+          <Input
+            value={name}
+            aria-label="거래처명"
+            aria-invalid={nameStep?.saved === false || undefined}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          {markOf(nameStep)}
+        </MarkRow>
       </Field>
       <Field label="서류 단가의 부가세">
-        <Dropdown
-          value={vat}
-          aria-label="서류 단가의 부가세"
-          block
-          options={(['INCLUDED', 'EXCLUDED', 'UNKNOWN'] as const).map((value) => ({
-            value,
-            label: value === 'UNKNOWN' ? '모름 (서류 이름으로 판단)' : vendorVatLabel(VAT_VALUE[value]),
-          }))}
-          onChange={setVat}
-        />
+        <MarkRow>
+          <div>
+            <Dropdown
+              value={vat}
+              aria-label="서류 단가의 부가세"
+              block
+              options={(['INCLUDED', 'EXCLUDED', 'UNKNOWN'] as const).map((value) => ({
+                value,
+                label: value === 'UNKNOWN' ? '모름 (서류 이름으로 판단)' : vendorVatLabel(VAT_VALUE[value]),
+              }))}
+              onChange={setVat}
+            />
+          </div>
+          {markOf(vatStep)}
+        </MarkRow>
       </Field>
       {vat !== vatChoiceOf(row.vatIncluded) && (
         <Hint>저장하면 이 거래처의 지난 서류와 결산 금액도 새 기준으로 다시 계산됩니다.</Hint>
       )}
       <AliasFields>
         <legend>다른 표기</legend>
-        {aliases.map((a, i) => (
-          <AliasRow key={a.key}>
-            <Input
-              value={a.text}
-              maxLength={100}
-              aria-label={`다른 표기 ${i + 1}`}
-              placeholder="예: (주)한라부품상사"
-              autoFocus={a.key < 0}
-              onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
-            />
-            <DeleteButton
-              aria-label={`다른 표기 ${i + 1} 삭제`}
-              onClick={() => {
-                setAliases((list) => list.filter((x) => x.key !== a.key))
-                addRef.current?.focus()
-              }}
-            />
-          </AliasRow>
-        ))}
+        {aliases.map((a, i) => {
+          const step = stepOf('alias', a.text)
+          return (
+            <AliasRow key={a.key}>
+              <Input
+                value={a.text}
+                maxLength={100}
+                aria-label={`다른 표기 ${i + 1}`}
+                aria-invalid={step?.saved === false || undefined}
+                placeholder="예: (주)한라부품상사"
+                autoFocus={a.key < 0}
+                onChange={(e) => setAliases((list) => list.map((x) => (x.key === a.key ? { ...x, text: e.target.value } : x)))}
+              />
+              {markOf(step)}
+              <DeleteButton
+                aria-label={`다른 표기 ${i + 1} 삭제`}
+                onClick={() => {
+                  setAliases((list) => list.filter((x) => x.key !== a.key))
+                  addRef.current?.focus()
+                }}
+              />
+            </AliasRow>
+          )
+        })}
         <Button
           ref={addRef}
           size="sm"
