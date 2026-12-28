@@ -6,6 +6,7 @@ import com.jeju.inventory.audit.AuditTarget;
 import com.jeju.inventory.auth.LoginUser;
 import com.jeju.inventory.common.ApiException;
 import com.jeju.inventory.common.Texts;
+import com.jeju.inventory.document.UnitKind;
 import com.jeju.inventory.master.MasterViews.AliasView;
 import com.jeju.inventory.master.MasterViews.PartView;
 import com.jeju.inventory.master.MasterViews.VehicleView;
@@ -38,6 +39,8 @@ public class MasterAdminService {
 
     /** vehicles.plate_no 길이 */
     private static final int PLATE_MAX = 20;
+    /** 묶음 하나에 든 개수·양의 최댓값. 잘못 적은 큰 수를 막는다 */
+    private static final BigDecimal PACKAGING_MAX = BigDecimal.valueOf(100_000);
     private static final Pattern TYPE_CODE = Pattern.compile("^[A-Z0-9]{2,3}$");
     private static final Pattern CODE = Pattern.compile("^[A-Z]{3}-[A-Z0-9]{2,3}-\\d{3}$");
 
@@ -116,7 +119,17 @@ public class MasterAdminService {
 
     public record PartInput(String code, String name, Long partKindId, PartScope scope, Powertrain powertrain,
                             Integer yearFrom, Integer yearTo, List<Long> vehicleTypeIds, String unit,
-                            BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice) {
+                            BigDecimal safetyStock, BigDecimal openingStock, BigDecimal lastPrice,
+                            Packaging packaging) {
+    }
+
+    /**
+     * 묶음 단위(DB v4.2 SET 환산·v4.3 용량 환산). PartInput에 없으면 지금 값을 그대로 둔다.
+     *
+     * @param unit SET·통·드럼. 비우면 묶음으로 관리하지 않는 부품
+     * @param size 1SET에 든 개수, 또는 1통·1드럼에 든 양(부품의 단위 L·KG)
+     */
+    public record Packaging(String unit, BigDecimal size) {
     }
 
     /** 다음 표준코드 제안: 같은 앞부분(BRK-D1)의 가장 큰 번호 + 1. */
@@ -149,6 +162,10 @@ public class MasterAdminService {
         checkApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
         Part part = new Part(code, in.name().trim(), kind, in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(),
                 in.unit().trim(), orZero(in.safetyStock()), orZero(in.openingStock()), in.lastPrice());
+        if (in.packaging() != null) {
+            checkPackaging(part, in.packaging(), part.getUnit());
+            applyPackaging(part, in.packaging());
+        }
         part.changeApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
         part = partRepository.save(part);
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -157,6 +174,9 @@ public class MasterAdminService {
         detail.put("적용범위", part.getScope().name());
         detail.put("적용차종", types.stream().map(VehicleType::getCode).sorted().toList());
         detail.put("기초재고", part.getOpeningStock());
+        if (in.packaging() != null && !Texts.isBlank(in.packaging().unit())) {
+            detail.put("묶음 단위", describePackaging(part));
+        }
         audit.entry(AuditAction.PART_CREATE, AuditTarget.PART, part.getId()).label(part.getCode()).detail(detail)
                 .by(me.id()).save();
         return PartView.of(part);
@@ -174,9 +194,17 @@ public class MasterAdminService {
                     .field("name", part.getName(), in.name().trim()).by(me.id()).saveIfChanged();
             part.changeName(in.name().trim());
         }
+        String packagingBefore = describePackaging(part);
+        if (in.packaging() != null) {
+            String unit = Texts.isBlank(in.unit()) ? part.getUnit() : in.unit().trim();
+            checkPackaging(part, in.packaging(), unit);
+            checkStockUnitChange(part, in.packaging(), unit);
+            applyPackaging(part, in.packaging());
+        }
         if (!Texts.isBlank(in.unit())) {
             // 재고·단가가 모두 L·KG로 계산되어 있어 단위 글자만 "통"으로 바꾸면 200L가 200통으로 보인다
-            if (part.getContainerCapacity() != null && !in.unit().trim().equals(part.getUnit())) {
+            if (in.packaging() == null && part.getContainerCapacity() != null
+                    && !in.unit().trim().equals(part.getUnit())) {
                 throw ApiException.badRequest("UNIT_LOCKED", "재고를 " + part.getUnit() + "로 세는 부품이라 단위를 바꿀 수 없습니다. "
                         + part.getUnit() + "로 적어 주세요.");
             }
@@ -184,6 +212,8 @@ public class MasterAdminService {
                     .field("unit", part.getUnit(), in.unit().trim()).by(me.id()).saveIfChanged();
             part.changeUnit(in.unit().trim());
         }
+        audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
+                .field("packaging", packagingBefore, describePackaging(part)).by(me.id()).saveIfChanged();
         if (in.safetyStock() != null) {
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
                     .field("safetyStock", part.getSafetyStock(), in.safetyStock()).by(me.id()).saveIfChanged();
@@ -214,6 +244,79 @@ public class MasterAdminService {
             part.changeApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
         }
         return PartView.of(part);
+    }
+
+    /** 묶음 단위와 부품의 단위(재고를 세는 단위)가 서로 맞는지. SET은 낱개, 통·드럼은 L·KG로 센다. */
+    private static void checkPackaging(Part part, Packaging p, String stockUnit) {
+        if (Texts.isBlank(p.unit())) {
+            return;
+        }
+        String unit = p.unit().trim();
+        boolean set = unit.equals("SET");
+        // 요소수처럼 L로 사 오는 부품은 초기 데이터에만 있다. 이미 그런 부품은 다른 값을 고칠 수 있어야 한다
+        if (!set && !unit.equals("통") && !unit.equals("드럼") && !unit.equals(part.getContainerUnit())) {
+            throw ApiException.badRequest("INVALID_PACKAGING", "묶음 단위는 SET·통·드럼 중에서 고르세요.");
+        }
+        BigDecimal size = p.size();
+        if (set && (size == null || size.stripTrailingZeros().scale() > 0 || size.compareTo(BigDecimal.valueOf(2)) < 0
+                || size.compareTo(PACKAGING_MAX) > 0)) {
+            throw ApiException.badRequest("INVALID_PACKAGING_SIZE", "1SET에 든 개수는 2 이상 정수로 입력하세요.");
+        }
+        if (!set && (size == null || size.stripTrailingZeros().scale() > 2 || size.signum() <= 0
+                || size.compareTo(PACKAGING_MAX) > 0)) {
+            throw ApiException.badRequest("INVALID_PACKAGING_SIZE",
+                    "1" + packagingName(unit) + "에 든 양은 0보다 큰 수로, 소수 둘째 자리까지 입력하세요.");
+        }
+        UnitKind kind = UnitKind.fromWritten(stockUnit);
+        if (set ? kind != UnitKind.EA : kind != UnitKind.L && kind != UnitKind.KG) {
+            throw ApiException.badRequest("INVALID_STOCK_UNIT", set ? "SET로 관리하는 부품의 단위는 EA여야 합니다."
+                    : "통·드럼으로 관리하는 부품의 단위는 L 또는 KG여야 합니다.");
+        }
+    }
+
+    /**
+     * 묶음 단위 때문에 재고를 세는 단위가 바뀌면(EA → L) 지금까지의 숫자를 다른 뜻으로 읽게 된다(10개 → 10L).
+     * 재고·단가·서류가 하나도 없을 때만 바꾼다. 용량이나 개수만 고치는 것은 다음 서류부터 적용되므로 언제나 된다.
+     */
+    private void checkStockUnitChange(Part part, Packaging p, String unit) {
+        boolean packaged = part.getUnitsPerSet() != null || part.getContainerCapacity() != null
+                || !Texts.isBlank(p.unit());
+        UnitKind before = UnitKind.fromWritten(part.getUnit());
+        UnitKind after = UnitKind.fromWritten(unit);
+        if (!packaged || part.getUnit().equals(unit) || before != null && before == after) {
+            return;
+        }
+        Long used = jdbc.sql("""
+                        SELECT COUNT(*) FROM document_items di JOIN documents d ON d.id = di.document_id
+                        WHERE di.part_id = :id AND d.status NOT IN ('REJECTED', 'MECHANIC_CANCELLED') AND di.not_part = false
+                        """).param("id", part.getId()).query(Long.class).single()
+                + jdbc.sql("SELECT COUNT(*) FROM stock_adjustments WHERE part_id = :id")
+                        .param("id", part.getId()).query(Long.class).single();
+        if (used > 0 || part.getOpeningStock().signum() != 0 || part.getLastPrice() != null) {
+            throw ApiException.conflict("STOCK_UNIT_LOCKED", "재고·단가·서류 기록이 있는 부품은 재고 단위를 " + part.getUnit()
+                    + "에서 " + unit + "로 바꿀 수 없습니다. 새 부품으로 추가하고 이 부품은 사용 중지하세요.");
+        }
+    }
+
+    private static void applyPackaging(Part part, Packaging p) {
+        boolean none = Texts.isBlank(p.unit());
+        boolean set = !none && p.unit().trim().equals("SET");
+        part.changeUnitsPerSet(set ? p.size().intValueExact() : null);
+        part.changeContainer(none || set ? null : p.size(), none || set ? null : p.unit().trim());
+    }
+
+    /** 묶음을 부르는 말. 요소수처럼 L로 사 오는 부품은 통으로 부른다 */
+    private static String packagingName(String unit) {
+        return unit.equals("드럼") ? unit : "통";
+    }
+
+    /** 수정이력에 남길 글. 예: "1드럼 = 200L", "1SET = 10개". 묶음이 없으면 null */
+    private static String describePackaging(Part part) {
+        if (part.getContainerCapacity() != null) {
+            return "1" + packagingName(part.getContainerUnit()) + " = "
+                    + part.getContainerCapacity().stripTrailingZeros().toPlainString() + part.getUnit();
+        }
+        return part.getUnitsPerSet() == null ? null : "1SET = " + part.getUnitsPerSet() + "개";
     }
 
     @Transactional

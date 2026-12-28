@@ -394,7 +394,7 @@ public class MasterCsvService {
         BigDecimal lastPrice = decimal(c, "초기단가");
         var input = new MasterAdminService.PartInput(code, required(c, "품명"), kind.getId(), scope, powertrain,
                 yearFrom, yearTo, types, required(c, "단위"), decimal(c, "안전재고"),
-                decimal(c, "기초재고"), lastPrice);
+                decimal(c, "기초재고"), lastPrice, null);
         Part found = parts.findByCode(code).orElse(null);
         Long id;
         if (found == null) {
