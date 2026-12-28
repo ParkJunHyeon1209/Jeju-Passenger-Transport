@@ -4,7 +4,6 @@ import { useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { EmptyState } from '@/components/ui/States'
 import { formatNumber } from '@/lib/format'
-import { isLowStock } from '@/lib/stock'
 import { thinScrollbar } from '@/styles/scrollbar'
 import type { AppTheme } from '@/styles/theme'
 import type { StockItem } from '@/types/domain'
@@ -181,14 +180,11 @@ interface GroupedStockTableProps {
 export function orderGroups(groups: StockGroup[]) {
   return groups
     .filter((g) => g.items.length > 0 || g.keepEmpty)
-    .map((g) => {
-      const low = g.items.filter(isLowStock)
-      return {
-        ...g,
-        negative: low.filter((i) => i.status === 'NEGATIVE').length,
-        shortage: low.filter((i) => i.status === 'SHORTAGE').length,
-      }
-    })
+    .map((g) => ({
+      ...g,
+      negative: g.items.filter((i) => i.status === 'NEGATIVE').length,
+      shortage: g.items.filter((i) => i.status === 'SHORTAGE').length,
+    }))
     .sort(
       (a, b) =>
         Number(b.items.length > 0) - Number(a.items.length > 0) ||

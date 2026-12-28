@@ -20,13 +20,13 @@ import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { toYmd } from '@/lib/format'
-import { isLowStock, saveCsv, stockCsv } from '@/lib/stock'
+import { saveCsv, stockCsv } from '@/lib/stock'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
 /** 조회 기준(탭): 같은 재고를 무엇으로 묶어 볼지 */
 type View = 'PART' | 'KIND' | 'VENDOR' | 'VEHICLE'
 const VIEWS: View[] = ['PART', 'KIND', 'VENDOR', 'VEHICLE']
-/** 상태 필터: 어느 조회 기준에서나 함께 걸림. LOW는 부족·음수 품목(사용 중지한 부품은 뺌) */
+/** 상태 필터: 어느 조회 기준에서나 함께 걸림. LOW는 부족·음수 품목 */
 type StatusFilter = 'ALL' | 'LOW'
 
 const TABS: TabItem<View>[] = [
@@ -64,7 +64,7 @@ export function StockPage() {
   const inDocs = useConfirmedInDocumentsQuery()
 
   const all = useMemo(() => base.data ?? [], [base.data])
-  const low = useMemo(() => all.filter(isLowStock), [all])
+  const low = useMemo(() => all.filter((p) => p.status !== 'NORMAL'), [all])
   /** 고른 상태의 품목 */
   const scoped = status === 'LOW' ? low : all
 
