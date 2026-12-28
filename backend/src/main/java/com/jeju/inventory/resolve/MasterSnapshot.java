@@ -1,13 +1,16 @@
 package com.jeju.inventory.resolve;
 
 import com.jeju.inventory.common.Texts;
+import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -26,6 +29,16 @@ public final class MasterSnapshot {
 
     public record PartNumberInfo(String normalized, long partId, Long vendorId) {
     }
+
+    /** 품명으로 찾은 부품종류와 고정코드(없으면 null) */
+    record NameMatch(long kindId, PartInfo fixedPart) {
+    }
+
+    /**
+     * 품명을 느슨하게 비교할 때 지우는 기호. 숫자 사이의 기호(22.5, 1-2)는 지우면 다른 숫자(225, 12)가 되므로 남긴다.
+     */
+    private static final Pattern NAME_SYMBOLS = Pattern.compile(
+            "(?<![\\d[^\\p{L}\\p{N}]])[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]++(?!\\d)");
 
     private final Map<Long, KindInfo> kinds;
     private final Map<Long, PartInfo> parts;
@@ -90,6 +103,7 @@ public final class MasterSnapshot {
         }
         // 똑같은 품번이 없을 때만 헷갈리는 글자를 무시하고 본다. OCR이 품번의 영문 I를 숫자 1로,
         // 하이픈을 빠뜨리고 읽는 일이 잦다(2026-12-16 120장 시험: 58302-I10 → 58302-110, 79310-E310 → 79310E310).
+        // 손글씨 거래명세서에서는 영문 D를 0으로 읽었다(2026-12-28 staging: 57100-8D151 → 57100-80151).
         // 이렇게 봐서 부품이 둘 이상 걸리면 어느 것인지 모르므로 연결하지 않는다(다른 부품으로 잘못 넣지 않게)
         String loose = loosePartNo(normalizedPartNo);
         return findByPartNo(pn -> loosePartNo(pn.normalized()).equals(loose), vendorId, true);
@@ -117,9 +131,9 @@ public final class MasterSnapshot {
         return Optional.of(hits.get(0));
     }
 
-    /** 품번을 느슨하게 비교할 모양: 하이픈을 빼고 I→1, O→0으로 바꾼다(normalize로 이미 띄어쓰기 없음·대문자) */
+    /** 품번을 느슨하게 비교할 모양: 하이픈을 빼고 I→1, O·D→0으로 바꾼다(normalize로 이미 띄어쓰기 없음·대문자) */
     static String loosePartNo(String normalized) {
-        return normalized.replace("-", "").replace('I', '1').replace('O', '0');
+        return normalized.replace("-", "").replace('I', '1').replace('O', '0').replace('D', '0');
     }
 
     /**
@@ -139,5 +153,45 @@ public final class MasterSnapshot {
         return aliases.stream()
                 .filter(a -> a.active() && a.normalized().equals(normalizedName) && a.fixedVendorId() == null)
                 .findFirst();
+    }
+
+    /**
+     * 똑같은 품명이 없을 때만 기호와 전각·반각을 무시하고 별칭·부품종류명·표준품명에서 찾는다
+     * ("유니 펌프 핸들 M13" → "유니 펌프-핸들 M13", 2026-12-28). 이 거래처에 고정된 별칭이 있으면 그것만 본다.
+     * 부품종류가 둘 이상 걸리면 연결하지 않고, 종류는 하나인데 고정코드가 서로 다르면 종류만 정해 관리팀이 코드를 고르게 한다.
+     * 비슷한 글자(유사도)로는 찾지 않는다: 오일필터와 에어필터, 후황 벨트(소)와 (대)처럼 비슷한 다른 부품이 많다.
+     */
+    Optional<NameMatch> findByLooseName(String name, Long vendorId) {
+        String loose = looseName(name);
+        if (loose.isEmpty()) {
+            return Optional.empty();
+        }
+        List<AliasInfo> found = aliases.stream()
+                .filter(a -> a.active() && looseName(a.normalized()).equals(loose)).toList();
+        List<NameMatch> hits = found.stream()
+                .filter(a -> vendorId != null && vendorId.equals(a.fixedVendorId())).map(this::toMatch).toList();
+        if (hits.isEmpty()) {
+            hits = Stream.of(
+                    found.stream().filter(a -> a.fixedVendorId() == null).map(this::toMatch),
+                    kinds.values().stream().filter(k -> looseName(k.name()).equals(loose))
+                            .map(k -> new NameMatch(k.id(), null)),
+                    parts.values().stream().filter(p -> p.active() && looseName(p.name()).equals(loose))
+                            .map(p -> new NameMatch(p.kindId(), p))).flatMap(Function.identity()).toList();
+        }
+        if (hits.stream().map(NameMatch::kindId).distinct().count() != 1) {
+            return Optional.empty();
+        }
+        List<NameMatch> distinct = hits.stream().distinct().toList();
+        return Optional.of(distinct.size() == 1 ? distinct.get(0) : new NameMatch(distinct.get(0).kindId(), null));
+    }
+
+    private NameMatch toMatch(AliasInfo alias) {
+        return new NameMatch(alias.kindId(), part(alias.fixedPartId()).filter(PartInfo::active).orElse(null));
+    }
+
+    /** 품명을 느슨하게 비교할 모양. 전각 글자(ＡＳＳＹ)와 Ⅱ 같은 글자를 보통 글자로 바꾸고 기호를 뺀다 */
+    static String looseName(String name) {
+        String plain = Normalizer.normalize(name, Normalizer.Form.NFKC).replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+        return NAME_SYMBOLS.matcher(plain).replaceAll("");
     }
 }
