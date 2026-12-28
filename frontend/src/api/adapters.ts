@@ -525,7 +525,7 @@ export const toAlias = (a: AliasView): Alias => ({
   active: a.active,
 })
 
-export const toPartKind = (k: PartKindView): PartKind => ({ id: k.id, name: k.name })
+export const toPartKind = (k: PartKindView): PartKind => ({ id: k.id, name: k.name, partGroup: k.partGroup })
 
 export const toPart = (p: PartView): Part => ({
   id: p.id,

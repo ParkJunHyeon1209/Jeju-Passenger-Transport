@@ -967,14 +967,40 @@ export type MasterCreate =
       unit: string
       safetyStock: number
       lastPrice: number | null
+      /** 부품을 만든 뒤 이어서 등록할 품번 */
+      partNumbers: { partNo: string; vendorId: number | null }[]
     } & PartApplication)
   | { type: 'vehicles'; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; name: string }
 
+export interface MasterCreated {
+  id: number
+  /** 부품은 추가됐지만 등록하지 못한 품번 */
+  failedNumbers?: { partNo: string; error: unknown }[]
+}
+
+/** 부품을 추가하고 품번을 하나씩 등록. 품번이 막혀도 부품은 이미 저장됐으므로 실패로 보지 않고 못 넣은 품번을 돌려줌 */
+async function createPart({ type, partNumbers, ...body }: Extract<MasterCreate, { type: 'parts' }>): Promise<MasterCreated> {
+  const { id } = await api.post<{ id: number }>(`/master/${type}`, body)
+  const failedNumbers: { partNo: string; error: unknown }[] = []
+  for (const number of partNumbers) {
+    try {
+      await api.post<PartNumber>('/master/part-numbers', { partId: id, ...number })
+    } catch (error) {
+      failedNumbers.push({ partNo: number.partNo, error })
+    }
+  }
+  return { id, failedNumbers }
+}
+
 export function useCreateMasterMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ type, ...body }: MasterCreate) => api.post<unknown>(`/master/${type}`, body),
+    mutationFn: (create: MasterCreate): Promise<MasterCreated> => {
+      if (create.type === 'parts') return createPart(create)
+      const { type, ...body } = create
+      return api.post<MasterCreated>(`/master/${type}`, body)
+    },
     onSuccess: () => invalidateMaster(client),
   })
 }
@@ -985,6 +1011,15 @@ export interface VehicleTypeCreate {
   name: string
   powertrain: Powertrain
   maker: string | null
+}
+
+/** 부품종류 추가. 추가한 종류를 바로 고를 수 있게 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/part-kinds */
+export function useCreatePartKindMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { name: string; partGroup: string }) => api.post<PartKindView>('/master/part-kinds', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('part-kinds') }),
+  })
 }
 
 /** 차종 추가. 추가한 차종을 바로 고를 수 있게 차종 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/vehicle-types */

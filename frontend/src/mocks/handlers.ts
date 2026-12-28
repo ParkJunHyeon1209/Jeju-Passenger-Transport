@@ -1691,6 +1691,18 @@ export const handlers = [
     return HttpResponse.json({ id: partId, code })
   }),
 
+  http.post(`${API}/master/part-kinds`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { name: string; partGroup: string }
+    const name = body.name?.trim()
+    const partGroup = body.partGroup?.trim()
+    if (!name || !partGroup) return fail(400, 'KIND_REQUIRED', '부품종류 이름과 부품군을 입력하세요.')
+    if (partKinds.some((k) => k.name === name)) return fail(409, 'KIND_EXISTS', '이미 있는 부품종류입니다.')
+    const kind = { id: Math.max(0, ...partKinds.map((k) => k.id)) + 1, name, partGroup }
+    partKinds.push(kind)
+    return HttpResponse.json({ ...kind, codeCount: 0 })
+  }),
+
   http.post(`${API}/master/vehicle-types`, async ({ request }) => {
     await delay(300)
     const body = (await request.json()) as { code: string; name: string; powertrain: 'ELECTRIC' | 'DIESEL'; maker: string | null }
@@ -1991,7 +2003,6 @@ export const handlers = [
     HttpResponse.json(
       partKinds.map((k) => ({
         ...k,
-        partGroup: '',
         codeCount: parts.filter((p) => p.partKind === k.name).length,
       })),
     ),

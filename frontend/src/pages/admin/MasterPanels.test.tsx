@@ -2,7 +2,7 @@ import { ADMIN, click, dialog, go, openPage, seedDoc, SERVER_ADMIN } from '@/tes
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { aliases, partApplications, partNumbers, parts, synonyms, vehicles, vehicleTypes } from '@/mocks/data/db'
+import { aliases, partApplications, partKinds, partNumbers, parts, synonyms, vehicles, vehicleTypes } from '@/mocks/data/db'
 
 const pick = async (form: Pick<ReturnType<typeof within>, 'getByRole'>, combo: string, option: string | RegExp) => {
   await userEvent.click(form.getByRole('combobox', { name: combo }))
@@ -171,4 +171,118 @@ it('별칭에 고정 코드를 정한 뒤 코드 다시 정하기로 검토 대�
   await userEvent.click((await dialog('품목의 코드를 다시 정할까요?')).getByRole('button', { name: '다시 정하기' }))
   expect(await screen.findByText('품목 1줄의 연결이 바뀌었습니다.')).toBeInTheDocument()
   expect(item.partCode).toBe(part.partCode)
+})
+
+it('부품 추가에서 부품종류를 검색해 고른다', async () => {
+  await openPage('/admin/db?tab=parts', ADMIN)
+  await click('부품 추가')
+  const form = await dialog('부품 추가')
+  const kind = form.getByRole('combobox', { name: '부품종류' })
+  await waitFor(() => expect(kind).toBeEnabled())
+  await userEvent.click(kind)
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  await userEvent.type(kind, '없는종류')
+  expect(screen.getByText(/관련 항목이 없습니다/)).toBeInTheDocument()
+  await userEvent.clear(kind)
+  const { partKind } = parts[0]
+  await userEvent.type(kind, partKind.slice(0, 3))
+  await userEvent.click(await screen.findByRole('option', { name: new RegExp(`^${partKind.replace(/[()]/g, '\\$&')}`) }))
+  expect(kind).toHaveValue(partKind)
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  // 고르지 않고 떠나면 고른 이름으로 돌아감
+  await userEvent.type(kind, '아무말')
+  await userEvent.tab()
+  expect(kind).toHaveValue(partKind)
+})
+
+it('없는 부품종류는 확인 창에서 부품군을 고른 뒤에만 추가되고 바로 골라진다', async () => {
+  await openPage('/admin/db?tab=parts', ADMIN)
+  await click('부품 추가')
+  const kind = (await dialog('부품 추가')).getByRole('combobox', { name: '부품종류' })
+  await waitFor(() => expect(kind).toBeEnabled())
+
+  // 이미 있는 종류는 띄어쓰기가 달라도 추가 항목이 없음
+  await userEvent.type(kind, ` ${parts[0].partKind.split('').join(' ')}`)
+  expect(screen.queryByRole('option', { name: /새 부품종류로 추가/ })).not.toBeInTheDocument()
+  await userEvent.clear(kind)
+
+  const open = async () => {
+    await userEvent.type(kind, '새종류')
+    await userEvent.click(await screen.findByRole('option', { name: '‘새종류’ 새 부품종류로 추가' }))
+    return dialog(/‘새종류’을\(를\) 새로 추가할까요/)
+  }
+  const count = partKinds.length
+  await userEvent.click((await open()).getByRole('button', { name: '닫기' }))
+  expect(partKinds).toHaveLength(count)
+  expect(kind).toHaveValue('')
+
+  const ask = await open()
+  expect(ask.getByRole('button', { name: '추가' })).toBeDisabled()
+  await pick(ask, '부품군', '차체·기타')
+  await userEvent.click(ask.getByRole('button', { name: '추가' }))
+  await waitFor(() => expect(kind).toHaveValue('새종류'))
+  expect(partKinds.at(-1)).toMatchObject({ name: '새종류', partGroup: '차체·기타' })
+})
+
+describe('부품 추가 창의 품번', () => {
+  /** 품번 칸만 빼고 채운 부품 추가 창 */
+  const openFilled = async (code: string) => {
+    await openPage('/admin/db?tab=parts', ADMIN)
+    await click('부품 추가')
+    const add = await dialog('부품 추가')
+    const kind = add.getByRole('combobox', { name: '부품종류' })
+    await waitFor(() => expect(kind).toBeEnabled())
+    await userEvent.type(kind, parts[0].partKind)
+    await userEvent.click((await screen.findAllByRole('option'))[0])
+    await userEvent.type(add.getByLabelText('표준코드'), code)
+    await userEvent.type(add.getByLabelText('표준품명'), '시험 부품')
+    return add
+  }
+  const addNumber = async (partNo: string) => {
+    await click('품번 등록')
+    const form = await dialog('품번 등록')
+    await userEvent.type(form.getByLabelText('품번'), partNo)
+    await userEvent.click(form.getByRole('button', { name: '등록' }))
+    return form
+  }
+
+  it('적고 고치고 지운 품번을 부품을 추가할 때 함께 등록한다', async () => {
+    const before = partNumbers.length
+    const add = await openFilled('BRK-ALL-901')
+
+    // 이미 다른 부품에 있는 품번은 부품을 저장하기 전에 막음
+    const form = await addNumber('59130-8a700')
+    expect(await screen.findByText(/에 있는 품번입니다/)).toBeInTheDocument()
+    await userEvent.clear(form.getByLabelText('품번'))
+    await userEvent.type(form.getByLabelText('품번'), 'NEW-1')
+    await userEvent.click(form.getByRole('button', { name: '등록' }))
+    await addNumber('NEW-2')
+    expect(add.getByRole('heading', { name: '품번 2개' })).toBeInTheDocument()
+
+    await click('NEW-1 수정')
+    const change = await dialog('품번 수정')
+    await userEvent.type(change.getByLabelText('품번'), 'A')
+    await userEvent.click(change.getByRole('button', { name: '저장' }))
+    await click('NEW-2 삭제')
+    expect(add.getByRole('heading', { name: '품번 1개' })).toBeInTheDocument()
+    expect(partNumbers).toHaveLength(before)
+
+    await userEvent.click(add.getByRole('button', { name: '추가' }))
+    expect(await screen.findByText('부품을(를) 추가했습니다.')).toBeInTheDocument()
+    const part = parts.find((p) => p.partCode === 'BRK-ALL-901')!
+    expect(partNumbers).toHaveLength(before + 1)
+    expect(partNumbers.at(-1)).toMatchObject({ partId: part.partId, partNo: 'NEW-1A', vendorId: null })
+  })
+
+  it('품번 등록이 막히면 부품은 추가하고 못 넣은 품번을 알린다', async () => {
+    const add = await openFilled('BRK-ALL-902')
+    await addNumber('LATE-1')
+    await addNumber('LATE-2')
+    // 창을 연 사이 다른 사람이 같은 품번을 등록함
+    partNumbers.push({ id: 9001, partId: parts[0].partId, partNo: 'LATE-1', vendorId: null })
+    await userEvent.click(add.getByRole('button', { name: '추가' }))
+    expect(await screen.findByText(/부품은 추가했지만 품번 LATE-1은\(는\) 등록하지 못했습니다/)).toBeInTheDocument()
+    const part = parts.find((p) => p.partCode === 'BRK-ALL-902')!
+    expect(partNumbers.filter((n) => n.partId === part.partId).map((n) => n.partNo)).toEqual(['LATE-2'])
+  })
 })

@@ -1,9 +1,10 @@
 import { css } from '@emotion/react'
 import styled from '@emotion/styled'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { DeniedLabel, deniedStyle } from './Denied'
+import { DeniedLabel } from './Denied'
 import { Icon } from './Icon'
+import { Item, List, useListPosition } from './listbox'
 
 export interface DropdownOption<T extends string | number> {
   value: T
@@ -103,66 +104,6 @@ const Placeholder = styled.span`
   color: ${({ theme }) => theme.colors.textBody};
 `
 
-const List = styled.ul`
-  position: fixed;
-  z-index: 150;
-  width: max-content;
-  max-width: calc(100vw - 16px);
-  max-height: 280px;
-  margin: 0;
-  padding: 4px;
-  overflow-y: auto;
-  list-style: none;
-  background: #fff;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius.md};
-  box-shadow: ${({ theme }) => theme.shadow.raised};
-`
-
-const Item = styled.li<{ $active: boolean; $selected: boolean }>`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: 4px;
-  ${({ theme }) => theme.typography.body}
-  white-space: nowrap;
-  cursor: pointer;
-  color: ${({ theme, $selected }) => ($selected ? theme.colors.primary : theme.colors.text)};
-  font-weight: ${({ $selected }) => ($selected ? 600 : 400)};
-  background: ${({ theme, $active }) => ($active ? theme.colors.primarySoft : 'transparent')};
-
-  > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  > svg {
-    flex: none;
-  }
-
-  &[aria-disabled] {
-    ${deniedStyle}
-    color: ${({ theme }) => theme.colors.textMuted};
-  }
-
-  &[aria-disabled][data-active] .denied {
-    opacity: 1;
-  }
-`
-
-interface Position {
-  left: number
-  top: number
-  minWidth: number
-  maxHeight: number
-}
-
-const GAP = 4
-const MAX_HEIGHT = 280
-
 /**
  * 기본 select 대신 쓰는 드롭다운.
  * 목록은 body에 붙여 창(Dialog)의 스크롤 영역에 잘리지 않게 하고, 아래 공간이 모자라면 위로 엶.
@@ -186,7 +127,7 @@ export function Dropdown<T extends string | number>({
   const listRef = useRef<HTMLUListElement>(null)
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
-  const [pos, setPos] = useState<Position | null>(null)
+  const pos = useListPosition(open, triggerRef, listRef, options.length)
   const typed = useRef({ text: '', at: 0 })
 
   const selectedIndex = options.findIndex((o) => o.value === value)
@@ -207,36 +148,6 @@ export function Dropdown<T extends string | number>({
     close()
     if (option.value !== value) onChange(option.value)
   }
-
-  // 버튼 위치에 맞춰 목록을 놓음(아래가 좁으면 위로)
-  useLayoutEffect(() => {
-    if (!open) return
-    const place = () => {
-      const rect = triggerRef.current?.getBoundingClientRect()
-      if (!rect) return
-      const below = window.innerHeight - rect.bottom - GAP - 8
-      const above = rect.top - GAP - 8
-      const upward = below < Math.min(MAX_HEIGHT, 160) && above > below
-      const maxHeight = Math.min(MAX_HEIGHT, upward ? above : below)
-      const height = Math.min(listRef.current?.scrollHeight ?? MAX_HEIGHT, maxHeight)
-      // 목록이 버튼보다 넓어 오른쪽이 화면 밖으로 나가면 버튼 오른쪽 끝에 맞춤
-      const width = Math.max(listRef.current?.offsetWidth ?? rect.width, rect.width)
-      const overflows = rect.left + width > window.innerWidth - 8
-      setPos({
-        left: Math.max(8, overflows ? Math.min(rect.right, window.innerWidth - 8) - width : rect.left),
-        top: upward ? rect.top - GAP - height : rect.bottom + GAP,
-        minWidth: rect.width,
-        maxHeight,
-      })
-    }
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open, options.length])
 
   // 바깥을 누르면 닫음
   useEffect(() => {
@@ -343,11 +254,7 @@ export function Dropdown<T extends string | number>({
             id={`${id}-list`}
             role="listbox"
             aria-label={ariaLabel}
-            style={
-              pos
-                ? { left: pos.left, top: pos.top, minWidth: pos.minWidth, maxHeight: pos.maxHeight }
-                : { visibility: 'hidden' }
-            }
+            style={pos ?? { visibility: 'hidden' }}
             // 목록을 눌러도 버튼의 포커스를 뺏지 않음
             onMouseDown={(e) => e.preventDefault()}
           >

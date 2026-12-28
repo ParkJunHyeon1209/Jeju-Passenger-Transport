@@ -252,11 +252,11 @@ export const partByCode = (code: string) => parts.find((p) => p.partCode === cod
 export const partById = (id: number) => parts.find((p) => p.partId === id)
 
 /** 부품종류 목록(백엔드 part_kinds). 부품에 쓰인 종류 + 별칭에만 있는 종류 */
-export const partKinds: { id: number; name: string }[] = []
+export const partKinds: { id: number; name: string; partGroup: string }[] = []
 export const kindId = (name: string) => {
   let kind = partKinds.find((k) => k.name === name)
   if (!kind) {
-    kind = { id: partKinds.length + 1, name }
+    kind = { id: partKinds.length + 1, name, partGroup: '차체·기타' }
     partKinds.push(kind)
   }
   return kind.id
