@@ -603,6 +603,8 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 금액 = SET 단가(원 단위 반올림)로 되돌려 계산   예) 대메달 1SET(7개) 330,000원 → 47,142.86원이어도 금액은 330,000원
 ```
 
+SET당 개수는 부품 추가·수정의 ‘묶음 단위’에서 정한다(2 이상 정수, 부품의 단위는 EA).
+
 SET·세트·BOX·롤 같은 묶음 단위는 SET, 개·EA 같은 단위는 낱개로 본다. 그 밖이거나 단위가 없으면 단위 확인 필요로 승인을 막고 관리팀이 고른다.
 
 #### 7.2.5 용량 환산(오일류)
@@ -617,6 +619,8 @@ SET·세트·BOX·롤 같은 묶음 단위는 SET, 개·EA 같은 단위는 낱�
 | 그 밖(개·ml 등) | 단위 확인 필요 | 단위 확인 필요 |
 
 단가는 L·KG당으로 바꾸고(1드럼 1,054,545원 → 5,272.725원, 소수 넷째 자리), 금액은 적힌 단가로 되돌려 계산해 서류와 같다. 관리팀이 단위를 고르거나 수량을 L·KG로 고치면 풀린다.
+
+용기당 용량은 부품 추가·수정의 ‘묶음 단위’에서 통·드럼을 골라 정한다(0보다 큰 수, 소수 둘째 자리까지. 부품의 단위는 L 또는 KG). 용량이나 SET당 개수를 고치면 다음 서류부터 적용하고 확정 문서는 그대로 둔다. 재고를 세는 단위가 바뀌는 수정(EA → L)은 재고·단가·서류가 하나도 없는 부품만 할 수 있다(`409 STOCK_UNIT_LOCKED`).
 
 #### 7.2.6 승인 가능 판정
 
@@ -738,8 +742,8 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | 근무조 | `NO_SHIFT` · `INVALID_RESULT` · `INVALID_SHIFT_DATE` · `NOT_MECHANIC` | 400 | 입력 |
 | | `CLOSING_NOT_OPEN` · `CLOSING_DEADLINE_PASSED` | 409 | 마감 가능 시간이 아님 |
 | | `NO_OUT_DOCUMENT` · `REJECTED_EXISTS` · `OUT_DOCUMENT_EXISTS` · `ALREADY_CLOSED` | 409 | 마감 조건 불충족 |
-| 기준 정보 | `INVALID_CODE` · `INVALID_PREFIX` · `INVALID_TYPE_CODE` · `*_REQUIRED` · `KIND_LOCKED` · `KIND_MISMATCH` · `PRICE_LOCKED` · `VALUE_INVALID` | 400 | 형식·필수값 |
-| | `CODE_EXISTS` · `KIND_EXISTS` · `TYPE_EXISTS` · `PLATE_EXISTS` · `VENDOR_EXISTS` · `ALIAS_EXISTS` · `PART_NO_EXISTS` · `OPENING_LOCKED` | 409 | 중복·잠김 |
+| 기준 정보 | `INVALID_CODE` · `INVALID_PREFIX` · `INVALID_TYPE_CODE` · `*_REQUIRED` · `KIND_LOCKED` · `KIND_MISMATCH` · `PRICE_LOCKED` · `VALUE_INVALID` · `INVALID_PACKAGING` · `INVALID_PACKAGING_SIZE` · `INVALID_STOCK_UNIT` · `UNIT_LOCKED` | 400 | 형식·필수값 |
+| | `CODE_EXISTS` · `KIND_EXISTS` · `TYPE_EXISTS` · `PLATE_EXISTS` · `VENDOR_EXISTS` · `ALIAS_EXISTS` · `PART_NO_EXISTS` · `OPENING_LOCKED` · `STOCK_UNIT_LOCKED` | 409 | 중복·잠김 |
 | 파일 | `FILE_REQUIRED` · `FILE_TYPE` · `FILE_EMPTY` · `FILE_READ` · `FILE_UNREADABLE` · `COLUMN_NOT_FOUND` · `COLUMNS_MISSING` · `TOO_MANY_ROWS` · `IDS_REQUIRED` | 400 | CSV·엑셀 |
 | | `ALREADY_PROCESSED` | 409 | 이미 처리한 후보 |
 | 정산·설정 | `INVALID_PERIOD` · `INVALID_SETTING` | 400 | 기간·설정값 형식 |
