@@ -107,6 +107,40 @@ describe('DB 관리', () => {
     expect(vendors[0]).toMatchObject({ name: '한라부품상사', aliases: '한라상사, 한라상사2' })
   })
 
+  it('다른 거래처의 표기를 넣으면 거래처명은 그대로 두고, 저장된 것과 안 된 것을 칸 옆에 보여 준다', async () => {
+    await openPage('/admin/db?tab=vendors', ADMIN)
+    const row = await screen.findByRole('row', { name: /제일모터스/ })
+    await userEvent.click(within(row).getByRole('button', { name: '수정' }))
+    const form = await dialog('거래처 수정')
+    const name = form.getByLabelText('거래처명')
+    await userEvent.clear(name)
+    await userEvent.type(name, '제일부품')
+    await userEvent.click(form.getByRole('button', { name: '표기 추가' }))
+    await userEvent.type(form.getByLabelText('다른 표기 3'), '제일')
+    await userEvent.click(form.getByRole('button', { name: '표기 추가' }))
+    await userEvent.type(form.getByLabelText('다른 표기 4'), '탐라 오토')
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    expect(await screen.findByText('확인이 필요합니다.')).toBeInTheDocument()
+    const rowOf = (label: string) => form.getByLabelText(label).parentElement!
+    const markOf = (label: string) => within(rowOf(label)).queryByRole('img')?.getAttribute('aria-label')
+    expect(markOf('다른 표기 1')).toBeUndefined()
+    expect(markOf('다른 표기 3')).toBe('저장됨')
+    expect(markOf('다른 표기 4')).toBe(
+      '저장 안 됨: "탐라 오토" 표기는 이미 탐라오토파츠에 있습니다. 한 거래처에만 적어 주세요.',
+    )
+    expect(markOf('거래처명')).toBe('저장 안 됨')
+    const saved = vendors.find((v) => v.id === 2)!
+    expect(saved).toMatchObject({ name: '제일모터스', aliases: '(주)제일모터스, 제일모타스, 제일' })
+
+    // 고친 칸의 표시는 사라지고, 겹친 표기와 방금 저장된 표기를 비우고 다시 저장하면 둘 다 남지 않음
+    await userEvent.clear(form.getByLabelText('다른 표기 3'))
+    await userEvent.clear(form.getByLabelText('다른 표기 4'))
+    expect(markOf('다른 표기 4')).toBeUndefined()
+    await userEvent.click(form.getByRole('button', { name: '저장' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '거래처 수정' })).not.toBeInTheDocument())
+    expect(saved).toMatchObject({ name: '제일부품', aliases: '(주)제일모터스, 제일모타스, 제일모터스' })
+  })
+
   it('거래처의 부가세 구분을 바꾸면 목록에 나온다', async () => {
     await openPage('/admin/db?tab=vendors', ADMIN)
     const row = await screen.findByRole('row', { name: /제일모터스/ })

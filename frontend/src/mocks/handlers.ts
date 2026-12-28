@@ -207,10 +207,13 @@ function settle(from: string, to: string): Settlement {
         adjusted: 0,
         end: part.onHand,
         inAmount: 0,
+        inAmountWithVat: 0,
       }
       if (doc.direction === 'IN') {
         row.in += item.quantity
-        row.inAmount += item.quantity * (item.unitPrice ?? 0)
+        const money = vatAmounts(item.quantity * (item.unitPrice ?? 0), doc.vatIncluded)
+        row.inAmount += money.supply
+        row.inAmountWithVat = (row.inAmountWithVat ?? 0) + money.withVat
       } else row.out += item.quantity
       byPart.set(part.partCode, row)
     }
@@ -1925,6 +1928,13 @@ export const handlers = [
     if (!alias) return fail(400, 'ALIAS_REQUIRED', '거래처 표기를 입력하세요.')
     const names = vendorAliasNames(found)
     if (names.includes(alias)) return fail(409, 'ALIAS_EXISTS', '이미 있는 거래처 표기입니다.')
+    // 다른 거래처의 이름·표기와 겹치면 막음. 띄어쓰기는 무시하고 중지한 거래처는 보지 않음(백엔드와 같음)
+    const key = (text: string) => text.replace(/\s+/g, '').toUpperCase()
+    const owner = vendors.find(
+      (v) => v.id !== found.id && v.active && [v.name, ...vendorAliasNames(v)].some((n) => key(n) === key(alias)),
+    )
+    if (owner)
+      return fail(409, 'ALIAS_EXISTS', `"${alias}" 표기는 이미 ${owner.name}에 있습니다. 한 거래처에만 적어 주세요.`)
     found.aliases = [...names, alias].join(', ')
     return HttpResponse.json(vendorView(found))
   }),

@@ -536,6 +536,8 @@ export interface Settlement {
     end: number
     /** 공급가액(부가세 제외) */
     inAmount: number
+    /** 부가세 포함(PR #147) */
+    inAmountWithVat?: number
   }[]
   byVendor: {
     vendorId: number | null

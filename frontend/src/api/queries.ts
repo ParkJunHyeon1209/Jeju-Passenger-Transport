@@ -853,27 +853,78 @@ export type MasterUpdate =
   // 적용 조건은 바꿀 때만 보냄(안 보내면 서버가 그대로 둠)
   | ({ type: 'parts'; id: number; name: string; unit: string; safetyStock: number } & Partial<PartApplication>)
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
-  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliasIds: number[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
+  | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliases: string[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
 
 const invalidateMaster = (client: QueryClient) => {
   client.invalidateQueries({ queryKey: ['master'] })
   client.invalidateQueries({ queryKey: ['stocks'] })
 }
 
+/** 거래처 저장에서 서버로 보내는 한 가지. 화면은 field와 보낸 값으로 칸을 찾음(removed는 지운 표기라 칸이 없음) */
+export interface VendorSaveStep {
+  field: 'name' | 'alias' | 'removed' | 'vat'
+  value: string
+  saved: boolean
+}
+
+/** 거래처가 일부만 저장됨. steps는 보낸 순서이고, 저장 안 된 첫 항목이 막힌 것(까닭은 cause) */
+export class VendorPartialSaveError extends Error {
+  readonly steps: VendorSaveStep[]
+
+  constructor(steps: VendorSaveStep[], cause: unknown) {
+    super('거래처가 일부만 저장되었습니다.', { cause })
+    this.name = 'VendorPartialSaveError'
+    this.steps = steps
+  }
+}
+
 /**
  * 거래처 이름과 다른 표기를 함께 저장. 표기는 한 번에 바꾸는 API가 없어 추가·삭제를 하나씩 보냄.
- * 이름을 바꾸면 서버가 옛 이름을 표기로 남기므로, 이름 저장 응답의 표기를 기준으로 비교함.
- * 중간에 실패해도 다시 저장하면 남은 것만 보냄.
+ * 다른 거래처와 겹쳐 막히기 쉬운 표기 추가를 먼저 보내, 막히면 이름이 바뀌지 않게 함.
+ * 지금 등록된 것과 견줘 달라진 것만 보내므로, 중간에 실패해도 다시 저장하면 남은 것만 저장함.
  */
-async function updateVendor({ id, name, aliases, removedAliasIds, vatIncluded }: Extract<MasterUpdate, { type: 'vendors' }>) {
-  const saved = await api.put<VendorView>(`/master/vendors/${id}`, { name })
-  for (const alias of new Set(aliases)) {
-    if (!saved.aliases.some((a) => a.alias === alias)) await api.post<VendorView>(`/master/vendors/${id}/aliases`, { alias })
+async function updateVendor({ id, name, aliases, removedAliases, vatIncluded }: Extract<MasterUpdate, { type: 'vendors' }>) {
+  const before = (await api.get<VendorView[]>('/master/vendors')).find((v) => v.id === id)
+  const registered = before?.aliases ?? []
+  const url = `/master/vendors/${id}`
+  const steps: (Omit<VendorSaveStep, 'saved'> & { send: () => Promise<unknown> })[] = [
+    ...aliases
+      .filter((alias) => !registered.some((a) => a.alias === alias))
+      .map((alias) => ({
+        field: 'alias' as const,
+        value: alias,
+        send: () => api.post<VendorView>(`${url}/aliases`, { alias }),
+      })),
+    ...(before?.name === name
+      ? []
+      : [{
+          field: 'name' as const,
+          value: name,
+          send: () => api.put<VendorView>(url, { name }),
+        }]),
+    ...registered
+      .filter((a) => removedAliases.includes(a.alias))
+      .map((a) => ({
+        field: 'removed' as const,
+        value: a.alias,
+        send: () => api.delete<VendorView>(`/master/vendors/aliases/${a.id}`),
+      })),
+    ...(vatIncluded === undefined || vatIncluded === before?.vatIncluded
+      ? []
+      : [{
+          field: 'vat' as const,
+          value: String(vatIncluded),
+          send: () => api.put<VendorView>(`${url}/vat-included`, { vatIncluded }),
+        }]),
+  ]
+  for (const [at, step] of steps.entries()) {
+    try {
+      await step.send()
+    } catch (e) {
+      if (at === 0) throw e
+      throw new VendorPartialSaveError(steps.map(({ field, value }, i) => ({ field, value, saved: i < at })), e)
+    }
   }
-  for (const a of saved.aliases) {
-    if (removedAliasIds.includes(a.id) && !aliases.includes(a.alias)) await api.delete<VendorView>(`/master/vendors/aliases/${a.id}`)
-  }
-  if (vatIncluded !== undefined) await api.put<VendorView>(`/master/vendors/${id}/vat-included`, { vatIncluded })
 }
 
 export function useUpdateMasterMutation() {
