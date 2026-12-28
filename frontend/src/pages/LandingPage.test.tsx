@@ -15,14 +15,14 @@ describe('로그인', () => {
     [MECHANIC, '/mechanic'],
     [ADMIN, '/admin'],
   ])('%s은 자기 역할의 첫 화면(%s)으로 간다', async (email, home) => {
-    await openPage('/login')
+    await openPage('/')
     expect(await screen.findByRole('button', { name: '로그인' })).toBeDisabled()
     await signIn(email)
     await waitFor(() => expect(currentUrl()).toBe(home))
   })
 
   it('비밀번호를 쓰면 보기·지우기 버튼이 나온다', async () => {
-    await openPage('/login')
+    await openPage('/')
     const input = await screen.findByRole('textbox', { name: '비밀번호' })
     expect(screen.queryByRole('button', { name: /비밀번호/ })).not.toBeInTheDocument()
     await userEvent.type(input, 'test-value')
@@ -40,27 +40,29 @@ describe('로그인', () => {
     expect(input).toHaveFocus()
     expect(input).toHaveAttribute('data-masked', 'true')
     expect(screen.queryByRole('button', { name: /비밀번호/ })).not.toBeInTheDocument()
-    expect(currentUrl()).toBe('/login')
+    expect(currentUrl()).toBe('/')
   })
 
   it('보려던 화면이 있으면 로그인 뒤 그 화면으로 돌아간다', async () => {
-    await openPage('/login?next=%2Fadmin%2Freview')
-    expect(await screen.findByRole('heading', { name: /관리팀 로그인/ })).toBeInTheDocument()
+    await openPage('/admin/review')
+    await click('확인')
+    expect(currentUrl()).toBe('/')
     await signIn(ADMIN)
     await waitFor(() => expect(currentUrl()).toBe('/admin/review'))
   })
 
   it('다른 역할의 화면으로는 돌아가지 않는다', async () => {
-    await openPage('/login?next=%2Fadmin%2Freview')
+    await openPage('/admin/review')
+    await click('확인')
     await signIn(MECHANIC)
     await waitFor(() => expect(currentUrl()).toBe('/mechanic'))
   })
 
   it('등록되지 않은 이메일이면 이유를 보여 주고 머문다', async () => {
-    await openPage('/login')
+    await openPage('/')
     await signIn('nobody@example.com')
     expect(await screen.findByRole('alert')).toHaveTextContent('이메일 또는 비밀번호가 맞지 않습니다.')
-    expect(currentUrl()).toBe('/login')
+    expect(currentUrl()).toBe('/')
     expect(useAuthStore.getState().user).toBeNull()
   })
 
@@ -76,7 +78,7 @@ describe('로그인', () => {
       step('login', { next: 'PASSWORD_CHANGE', user: null }),
       step('password/first', { next: 'DONE', user }),
     )
-    await openPage('/login')
+    await openPage('/')
     await signIn(ADMIN)
 
     await userEvent.type(await screen.findByLabelText('새 비밀번호'), 'test-value')
@@ -94,17 +96,30 @@ it('로그아웃하면 첫 화면으로 가고 보호된 화면은 다시 막힌
   expect(useAuthStore.getState().user).toBeNull()
 })
 
-it('쓰는 중에 세션이 끝나면(401) 첫 화면으로 보낸다', async () => {
-  server.use(http.get('/api/stock', () => HttpResponse.json({ code: 'UNAUTHORIZED' }, { status: 401 })))
+it('쓰는 중에 세션이 끝나면(401) 만료 안내와 함께 첫 화면으로 보내고, 로그인하면 보던 화면으로 돌아간다', async () => {
+  server.use(
+    http.get('/api/stock', () => HttpResponse.json({ code: 'SESSION_IDLE' }, { status: 401 }), { once: true }),
+  )
   await openPage('/admin/stock', ADMIN)
-  await waitFor(() => expect(currentUrl()).toBe('/'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    '로그인 세션이 만료되어 로그아웃되었습니다. 다시 로그인해 주세요.',
+  )
+  expect(currentUrl()).toBe('/')
   expect(useAuthStore.getState().user).toBeNull()
+  await signIn(ADMIN)
+  await waitFor(() => expect(currentUrl()).toBe('/admin/stock'))
+  expect(useAuthStore.getState().expired).toBeNull()
 })
 
-it('로그인하지 않고 주소로 들어오면 안내한 뒤 로그인 화면으로 보낸다', async () => {
+it('로그인하지 않고 주소로 들어오면 안내한 뒤 첫 화면으로 보낸다', async () => {
   await openPage('/admin/stock')
   await click('확인')
-  expect(currentUrl()).toBe('/login?next=%2Fadmin%2Fstock')
+  expect(currentUrl()).toBe('/')
+})
+
+it('따로 있던 로그인 화면(/login)은 없앴다', async () => {
+  await openPage('/login')
+  expect(await screen.findByText('페이지를 찾을 수 없습니다')).toBeInTheDocument()
 })
 
 it('없는 주소는 안내 화면을 보여 준다', async () => {

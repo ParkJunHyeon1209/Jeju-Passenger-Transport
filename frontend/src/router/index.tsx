@@ -5,7 +5,6 @@ import { RequireRole, ServerAdminOnly } from '@/components/layout/RequireRole'
 import { Loading } from '@/components/ui/States'
 import { ErrorPage } from '@/pages/ErrorPage'
 import { LandingPage } from '@/pages/LandingPage'
-import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { connectDialogHistory } from '@/lib/dialogHistory'
 
@@ -69,7 +68,6 @@ export const router = createBrowserRouter([
     errorElement: <ErrorPage fullScreen />,
     children: [
       { index: true, element: <LandingPage /> },
-      { path: 'login', element: <LoginPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

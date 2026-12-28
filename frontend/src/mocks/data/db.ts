@@ -959,6 +959,8 @@ export const settings = [
   ['shift.night_start', '14:00', '야간 근무조 시작 시각'],
   ['closing.deadline_time', '07:00', '마감 기한(다음 날). 이 시각까지 마감이 없으면 정비원별 현황에 미확인으로 표시'],
   ['mechanic.confirm_minutes', '3', '정비원 확인 기한(분)'],
+  ['login.idle_minutes_admin', '30', '관리팀 자동 로그아웃(분). 이 시간 동안 쓰지 않으면 로그아웃'],
+  ['login.idle_minutes_mechanic', '720', '정비원 자동 로그아웃(분). 이 시간 동안 쓰지 않으면 로그아웃'],
   ['reading.in_doc_names', '거래명세서,거래명세표,영수증', '입고 서류 이름. 판독한 문서종류에 이 이름이 있으면 입고 서류로 봄'],
   ['reading.out_doc_names', '정비일지', '출고 서류 이름'],
   ['reading.mode', 'SIMULATION', 'AI 판독 방식(SIMULATION·AI)'],
@@ -969,7 +971,7 @@ export const settings = [
     'JSON',
   ],
 ].map(([key, value, description, type = 'STRING']) => ({
-  group: (/^(shift|closing|mechanic)\./.test(key) ? 'SHIFT' : key.startsWith('reading.') ? 'READING' : 'REVIEW') as SettingGroup,
+  group: (/^(shift|closing|mechanic)\./.test(key) ? 'SHIFT' : key.startsWith('reading.') ? 'READING' : key.startsWith('login.') ? 'LOGIN' : 'REVIEW') as SettingGroup,
   key,
   value,
   defaultValue: value,

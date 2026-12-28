@@ -23,6 +23,7 @@ import { DeniedLabel, deniedStyle } from '@/components/ui/Denied'
 import { Icon } from '@/components/ui/Icon'
 import { useIsServerAdmin } from '@/hooks/useIsServerAdmin'
 import { SCROLL_GUARD, useScrollGuard } from '@/hooks/useScrollGuard'
+import { IdleWarningDialog } from '@/components/domain/IdleWarningDialog'
 import { toastNoPermission } from '@/lib/noPermission'
 import { IN_PANE, listenToOther, sendToOther, type PaneMessage } from '@/lib/pageWindow'
 import { useAuthStore } from '@/stores/useAuthStore'
@@ -793,6 +794,7 @@ function FullLayout() {
   const splitting = split.url !== null
   const openTab = usePageTabsStore((s) => s.open)
   const clearUser = useAuthStore((s) => s.clear)
+  const expireUser = useAuthStore((s) => s.expire)
   const onMessage = useEffectEvent((m: PaneMessage) => {
     if (m.type === 'open') navigate(m.tab.url, { state: m.tab.state })
     if (m.type === 'at') split.setUrl(m.url)
@@ -800,7 +802,10 @@ function FullLayout() {
       m.tabs.forEach(openTab)
       split.end()
     }
-    if (m.type === 'signedOut') clearUser()
+    if (m.type === 'signedOut') {
+      if (m.reason) expireUser(m.reason)
+      else clearUser()
+    }
   })
   useEffect(() => listenToOther((m) => onMessage(m)), [])
 
@@ -1030,6 +1035,7 @@ function FullLayout() {
       </Tip>
       <PageArea tabs={tabs} activeKey={activeKey} />
       {splitting && <SplitPane />}
+      <IdleWarningDialog onSignOut={signOut} />
     </Shell>
   )
 }

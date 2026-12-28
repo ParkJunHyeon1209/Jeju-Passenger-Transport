@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError, setUnauthorizedHandler } from './client'
+import { api, ApiError, download, setIdleLogoutCheck, setUnauthorizedHandler } from './client'
 
 const fetchMock = vi.fn<typeof fetch>()
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -62,6 +62,38 @@ describe('요청 만들기', () => {
   })
 })
 
+describe('자동 새로고침 표시', () => {
+  const marked = () => lastCall().headers.has('X-Auto-Refresh')
+
+  it('사람이 쓴 뒤의 첫 조회만 쓴 것으로 치고, 그다음 조회부터는 자동 새로고침으로 표시한다', async () => {
+    fetchMock.mockImplementation(async () => json([]))
+    for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) {
+      window.dispatchEvent(new Event(type))
+      await api.get('/report/dashboard')
+      expect(marked()).toBe(false)
+      await api.get('/report/dashboard')
+      expect(marked()).toBe(true)
+    }
+  })
+
+  it('자동 로그아웃을 쓰지 않는 사람(정비원)의 조회에는 붙이지 않는다', async () => {
+    fetchMock.mockImplementation(async () => json([]))
+    setIdleLogoutCheck(() => false)
+    await api.get('/documents/mine')
+    await api.get('/documents/mine')
+    expect(marked()).toBe(false)
+    setIdleLogoutCheck(() => true)
+  })
+
+  it('저장 요청에는 붙이지 않는다', async () => {
+    document.cookie = 'XSRF-TOKEN=t'
+    fetchMock.mockImplementation(async () => json({}))
+    await api.get('/stock')
+    await api.post('/documents', {})
+    expect(marked()).toBe(false)
+  })
+})
+
 describe('응답 처리', () => {
   it('204는 undefined', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
@@ -83,5 +115,13 @@ describe('응답 처리', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
     await expect(api.get('/stock')).rejects.toThrow(ApiError)
     expect(onUnauthorized).toHaveBeenCalledOnce()
+  })
+
+  it('파일을 받다가 401이어도 로그인을 푼다', async () => {
+    const onUnauthorized = vi.fn()
+    setUnauthorizedHandler(onUnauthorized)
+    fetchMock.mockResolvedValue(json({ code: 'SESSION_IDLE', message: '오래 쓰지 않음' }, 401))
+    await expect(download('/stock/excel', 'a.xlsx')).rejects.toThrow('오래 쓰지 않음')
+    expect(onUnauthorized).toHaveBeenCalledWith(expect.objectContaining({ code: 'SESSION_IDLE' }))
   })
 })

@@ -20,7 +20,7 @@
 | `POST /auth/login` | `{email, password}`. 비밀번호는 개발 DB에서도 꼭 필요함 |
 | `GET /auth/login-options` | `{devLoginEnabled}`. 개발용 로그인(가상 계정의 개발용 비밀번호)이 켜져 있는지(운영은 항상 `false`) |
 | `POST /auth/password/first` | `{newPassword}`. 첫 서버 관리자가 배포할 때 받은 임시 비밀번호로 들어온 뒤 새 비밀번호 정하기 |
-| `GET /auth/me` | 지금 로그인한 사람. 로그인 전에는 `401`(CSRF 쿠키도 이때 받음) |
+| `GET /auth/me` | 지금 로그인한 사람. `idleMinutes`는 자동 로그아웃까지의 시간(분, 설정값). 로그인 전에는 `401`(CSRF 쿠키도 이때 받음) |
 | `GET /meta/codes` | 코드값과 기본 이름 |
 
 로그인 단계 응답은 모두 `{next, user}`이고, 화면은 `next`를 보고 다음 칸을 보여 줍니다. 중간 단계는 10분이 지나면 `401 LOGIN_STEP_EXPIRED`.

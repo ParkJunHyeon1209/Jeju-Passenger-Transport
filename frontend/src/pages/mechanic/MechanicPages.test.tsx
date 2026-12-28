@@ -13,7 +13,8 @@ describe('홈', () => {
 
   it('정비원은 관리팀 화면에 들어갈 수 없다', async () => {
     await openPage('/admin/review', MECHANIC)
-    expect(await screen.findByRole('dialog', { name: '로그인이 필요합니다' })).toBeInTheDocument()
+    expect(await screen.findByText('관리팀만 이용할 수 있는 화면입니다.')).toBeInTheDocument()
+    expect(currentUrl()).toBe('/mechanic')
     expect(screen.queryByRole('heading', { name: '문서 검토' })).not.toBeInTheDocument()
   })
 })

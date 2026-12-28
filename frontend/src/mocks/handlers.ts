@@ -637,6 +637,12 @@ const vendorView = (v: (typeof vendors)[number]) => ({
   aliases: vendorAliasNames(v).map((alias) => ({ id: vendorAliasId(v.id, alias), alias })),
 })
 
+/** 내 정보: 역할에 맞는 자동 로그아웃 시간(설정값)을 함께 줌 */
+const toMyInfo = (user: (typeof users)[number]) => {
+  const key = `login.idle_minutes_${user.role === 'MECHANIC' ? 'mechanic' : 'admin'}`
+  return { ...toUserResponse(user), idleMinutes: Number(settings.find((s) => s.key === key)!.value) }
+}
+
 export const handlers = [
   // 모든 요청 전에 자동 넘김 처리(응답을 돌려주지 않으므로 다음 핸들러로 이어짐)
   http.all(`${API}/*`, () => {
@@ -650,7 +656,7 @@ export const handlers = [
   http.get(`${API}/auth/me`, () => {
     const user = users.find((u) => u.id === currentUserId)
     if (!user) return fail(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
-    return HttpResponse.json(toUserResponse(user))
+    return HttpResponse.json(toMyInfo(user))
   }),
 
   http.post(`${API}/auth/login`, async ({ request }) => {
@@ -660,7 +666,7 @@ export const handlers = [
     if (!user) return fail(401, 'LOGIN_FAILED', '이메일 또는 비밀번호가 맞지 않습니다.')
     currentUserId = user.id
     // 목업은 개발 DB처럼 비밀번호를 확인하지 않고 바로 로그인(next: DONE)
-    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user) }
+    const body: LoginResponse = { next: 'DONE', user: toMyInfo(user) }
     return HttpResponse.json(body)
   }),
 
@@ -674,7 +680,7 @@ export const handlers = [
       return fail(401, 'LOGIN_FAILED', '지금 비밀번호가 맞지 않습니다. 1번 틀렸고, 5번 틀리면 잠깁니다.')
     if (newPassword.length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
     if (newPassword === currentPassword) return fail(400, 'PASSWORD_SAME', '지금과 다른 비밀번호로 정해 주세요.')
-    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user) }
+    const body: LoginResponse = { next: 'DONE', user: toMyInfo(user) }
     return HttpResponse.json(body)
   }),
 

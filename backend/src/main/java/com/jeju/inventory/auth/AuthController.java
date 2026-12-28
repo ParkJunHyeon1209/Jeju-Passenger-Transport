@@ -2,6 +2,7 @@ package com.jeju.inventory.auth;
 
 import com.jeju.inventory.common.ApiException;
 import com.jeju.inventory.common.AppProperties;
+import com.jeju.inventory.setting.SettingService;
 import com.jeju.inventory.user.Role;
 import com.jeju.inventory.user.ShiftType;
 import com.jeju.inventory.user.User;
@@ -58,6 +59,7 @@ public class AuthController {
     private final SecurityContextRepository securityContextRepository;
     private final Clock clock;
     private final AppProperties properties;
+    private final SettingService settings;
 
     private static final String EMAIL_INVALID = "이메일 형식이 올바르지 않습니다.";
 
@@ -71,13 +73,14 @@ public class AuthController {
     public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {
     }
 
+    /** idleMinutes는 자동 로그아웃까지의 시간(분). 화면이 로그아웃되기 전에 미리 알리는 데 쓴다. */
     public record MeResponse(Long id, String name, String email, Role role,
-                             ShiftType shiftType) {
+                             ShiftType shiftType, int idleMinutes) {
+    }
 
-        static MeResponse of(LoginUser user) {
-            return new MeResponse(user.id(), user.name(), user.email(), user.role(),
-                    user.shiftType());
-        }
+    private MeResponse meResponse(LoginUser user) {
+        return new MeResponse(user.id(), user.name(), user.email(), user.role(),
+                user.shiftType(), settings.loginIdleMinutes(user.isManager()));
     }
 
     /** 로그인 화면이 미리 알아야 하는 서버 설정. 화면이 이 값을 보고 버튼·안내를 정한다. */
@@ -130,7 +133,7 @@ public class AuthController {
         if (authentication == null || !(authentication.getPrincipal() instanceof LoginUser loginUser)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "로그인이 필요합니다.");
         }
-        return MeResponse.of(loginUser);
+        return meResponse(loginUser);
     }
 
     @PostMapping("/logout")
@@ -193,7 +196,7 @@ public class AuthController {
         // 중간 단계면 빈 값을 저장해, 같은 브라우저에 남아 있던 다른 사람의 로그인도 함께 끝낸다
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, request, response);
-        return new LoginResponse(result.next(), done ? MeResponse.of(result.user()) : null);
+        return new LoginResponse(result.next(), done ? meResponse(result.user()) : null);
     }
 
     private Long requirePending(HttpServletRequest request, LoginStep step) {

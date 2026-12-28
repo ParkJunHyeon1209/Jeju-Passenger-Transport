@@ -216,6 +216,26 @@ class SessionAndRoleTest extends ApiTest {
     }
 
     @Test
+    void 내_정보에_지금_설정된_자동_로그아웃_시간을_알려_준다() throws Exception {
+        MockHttpSession admin = admin();
+        MockHttpSession server = serverAdmin();
+        assertThat(read(admin, "/api/auth/me").get("idleMinutes").asInt()).isEqualTo(30);
+        assertThat(read(mechanic(), "/api/auth/me").get("idleMinutes").asInt()).isEqualTo(720);
+        try {
+            call(put("/api/settings/login.idle_minutes_admin"), server, Map.of("value", "10"), 200);
+            // 이미 들어와 있던 로그인에도 바로 적용되고, 알려 주는 시간과 실제로 끝나는 시간이 같다
+            assertThat(read(admin, "/api/auth/me").get("idleMinutes").asInt()).isEqualTo(10);
+            clock.advance(Duration.ofMinutes(9));
+            assertThat(mvc.perform(get("/api/auth/me").session(admin).header("X-Auto-Refresh", "1"))
+                    .andReturn().getResponse().getStatus()).isEqualTo(200);
+            clock.advance(Duration.ofMinutes(1));
+            assertThat(read(admin, "/api/auth/me", 401).get("code").asText()).isEqualTo("SESSION_IDLE");
+        } finally {
+            call(put("/api/settings/login.idle_minutes_admin"), serverAdmin(), Map.of("value", "30"), 200);
+        }
+    }
+
+    @Test
     void 접속기록_보관_기간은_일년보다_짧게_둘_수_없다() throws Exception {
         MockHttpSession admin = serverAdmin();
         call(put("/api/settings/login.history_days"), admin, Map.of("value", "364"), 400);
