@@ -42,6 +42,12 @@ public class HeaderMatcher {
     /** 차량번호를 앞부분(79아)과 끝 4자리로 나눈다. 앞의 "제주"와 뒤의 "호·번차"는 뺀다 */
     private static final Pattern FRONT_AND_LAST =
             Pattern.compile("(?:제주)?(.*?)(\\d{4})(?:[호번차][가-힣]{0,2})?");
+    /**
+     * 비스듬히 쓴 1을 /로 읽은 번호(3/81 → 3181, 3//6 → 3116). 숫자와 /를 합쳐 꼭 네 자리일 때만 본다. 숫자가 틀리거나
+     * 빠진 번호(7143, 147, 3/447)는 무엇이 맞는지 알 수 없어 고치지 않는다(2026-12-28 staging 정비일지 3장).
+     */
+    private static final Pattern SLASH_FOR_ONE =
+            Pattern.compile("(?:제주)?(?:\\d{2}[가-힣])?(\\d(?=\\d*/)[\\d/]{3})(?:[호번차][가-힣]{0,2})?");
     /** OCR이 "아"를 잘못 읽은 모양: 7903114, 79013114, 79+3114, 790+3114 */
     private static final Pattern MISREAD_A = Pattern.compile("(?:0?\\+|01?)$");
 
@@ -72,6 +78,7 @@ public class HeaderMatcher {
      * 차량번호(공백 없이 저장)와 같으면 그 차량. 사용 중지 차량은 연결하지 않는다.
      * 같은 차량이 없으면 끝 4자리로 찾는다: 정비원은 "3114호"처럼 끝 4자리만 적는 일이 많고 OCR도 "아"를 0으로 읽곤 해서,
      * 정비일지 58장 중 번호 전체가 같은 것은 10장뿐이었다(2026-12-16). 그 4자리로 끝나는 차량이 딱 1대일 때만 연결한다.
+     * 4자리로도 못 찾으면 1을 /로 읽은 번호인지 본다(SLASH_FOR_ONE).
      * 끝 2자리만 적힌 번호("34번차", "72")로는 연결하지 않는다(2026-12-21 결정): 시험해 보니 "34번차"가 79아3134에 붙는 등
      * 잘못 연결될 위험이 커서, 차량 미확인으로 두고 관리팀이 사진을 보고 고르게 한다.
      */
@@ -120,9 +127,14 @@ public class HeaderMatcher {
         }
         String last = lastDigits(raw);
         if (last == null) {
-            return null;
+            Matcher slash = SLASH_FOR_ONE.matcher(key);
+            if (!slash.matches()) {
+                return null;
+            }
+            last = slash.group(1).replace('/', '1');
         }
-        List<Vehicle> sameEnd = active.stream().filter(v -> last.equals(lastDigits(v.getPlateNo()))).toList();
+        String end = last;
+        List<Vehicle> sameEnd = active.stream().filter(v -> end.equals(lastDigits(v.getPlateNo()))).toList();
         return sameEnd.size() == 1 ? sameEnd.get(0) : null;
     }
 

@@ -263,6 +263,19 @@ class SplitByVehicleTest extends ApiTest {
         assertThat(aiRaw(id).get("품명에서_나눈_칸").toString()).contains("톱니벨트B79 1개 교환");
     }
 
+    @Test
+    void 빗금으로_읽힌_차량번호도_같은_차량_서류로_모이고_틀린_번호는_따로_둔다() throws Exception {
+        // 정비일지 11/21: 네 줄 모두 3147인데 3/47, 3147, 3/447로 읽혔다
+        ocrAnswer.set(ocr("정비일지", "11/21", "3/47", "경유휠타 1차", "1", "3147", "연료휠타 2차", "1개", "3/447",
+                "드라이어 카트리지", "1EA"));
+        aiContent.set(header("") + line("3/47", "경유휠타 1차", 1, "") + "," + line("3147", "연료휠타 2차", 1, "개") + ","
+                + line("3/447", "드라이어 카트리지", 1, "EA") + "]}");
+        long id = registerPhoto(mechanic(), "OUT");
+        assertThat(rowsOfPhoto(id)).containsExactly(
+                "3/47 | 79아3147 | 경유휠타 1차(1), 연료휠타 2차(1)", // 적힌 글자는 그대로 남는다
+                "3/447 | 미확인 | 드라이어 카트리지(1)");
+    }
+
     // ───── 6. 정비원 취소는 누른 차량 한 건만, 확인은 같은 사진의 서류 모두 ─────
 
     @Test

@@ -25,7 +25,8 @@ public enum UnitKind implements LabeledCode {
     private static final Set<String> EA_WORDS = Set.of("ea", "개", "낱개", "pcs", "pc");
     private static final Set<String> CONTAINER_WORDS = Set.of("통", "말통", "드럼", "드럼통", "drum");
     /** ml·g은 넣지 않는다. 숫자를 그대로 L·KG로 보면 1,000배가 되므로 관리팀이 확인한다 */
-    private static final Set<String> LITER_WORDS = Set.of("l", "ℓ", "리터");
+    // ㄴ은 손으로 쓴 L을 OCR이 한글로 읽은 것이다("24L" → "24 ㄴ", 2026-12-28 staging). 단위 칸에 ㄴ만 적을 일은 없다
+    private static final Set<String> LITER_WORDS = Set.of("l", "ℓ", "리터", "ㄴ");
     private static final Set<String> KG_WORDS = Set.of("kg", "㎏", "킬로", "키로");
 
     private final String label;

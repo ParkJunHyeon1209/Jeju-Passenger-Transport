@@ -17,6 +17,8 @@ class QuantityFromNameTest {
         assertThat(split("챔바 1EA", null)).isEqualTo("챔바 | 1 | EA");
         assertThat(split("디스크 x1", null)).isEqualTo("디스크 | 1 | null");
         assertThat(split("밋션오일 x 8L", null)).isEqualTo("밋션오일 | 8 | L");
+        assertThat(split("톱니 벨트 B79 1개 교환", "0")).isEqualTo("톱니 벨트 B79 | 1 | 개"); // AI가 빈칸 대신 0을 씀
+        assertThat(split("엔오 15W-40 x 24ㄴ", null)).isEqualTo("엔오 15W-40 | 24 | ㄴ");
         assertThat(split("에어샵고무2개 교환", "2")).isEqualTo("에어샵고무 | 2 | 개");
     }
 
@@ -24,6 +26,8 @@ class QuantityFromNameTest {
     void 수량이_안_적혔으면_1로_채우지_않고_비워_둔다() {
         assertThat(split("미니빽 ASSY 교환", null)).isEqualTo("미니빽 ASSY | null | null");
         assertThat(split("구리스", null)).isEqualTo("구리스 | null | null");
+        assertThat(split("미니빽 ASSY 교환", "0")).isEqualTo("미니빽 ASSY | 0 | null"); // 0도 수량 누락으로 막힌다
+        assertThat(split("톱니 벨트 B791개", "0")).isEqualTo("톱니 벨트 B791개 | 0 | null"); // 붙어 읽히면 나눌 수 없다
     }
 
     @Test

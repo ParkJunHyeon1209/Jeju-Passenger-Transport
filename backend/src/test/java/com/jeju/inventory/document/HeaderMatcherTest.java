@@ -61,6 +61,23 @@ class HeaderMatcherTest {
     }
 
     @Test
+    void 비스듬히_쓴_1을_빗금으로_읽은_번호는_1로_보고_찾는다() {
+        // 2026-12-28 staging 정비일지: 3181 → 3/81, 3132 → 3/32, 3147 → 3/47
+        assertThat(plate("3/74")).isEqualTo("79아3174");
+        assertThat(plate("3 / 74")).isEqualTo("79아3174");
+        assertThat(plate("3//4")).isEqualTo("79아3114");
+        assertThat(plate("314/")).isEqualTo("79아3141");
+        assertThat(plate("79아3/74")).isEqualTo("79아3174");
+        assertThat(HeaderMatcher.matchedOnlyByLastDigits("3/74", car("79아3174"))).isFalse();
+        // 숫자가 틀리거나 빠지거나 더 들어간 번호, 등록되지 않은 번호, 사용 중지 차량은 짐작하지 않는다
+        for (String read : List.of("7174", "174", "3/474", "/74", "/174", "3/99", "3/88", "12/9", "2026/3/74")) {
+            assertThat(plate(read)).as(read).isNull();
+        }
+        // 날짜(3/14)와 헷갈리지 않게, 사진 전체 글자에서 차량을 셀 때는 쓰지 않는다
+        assertThat(found("3/14", "3/74")).isEmpty();
+    }
+
+    @Test
     void 알_수_없는_번호는_연결하지_않는다() {
         assertThat(plate("34번차")).isNull();
         assertThat(plate("310번")).isNull();

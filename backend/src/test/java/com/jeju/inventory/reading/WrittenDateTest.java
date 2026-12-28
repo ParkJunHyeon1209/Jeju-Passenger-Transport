@@ -23,6 +23,16 @@ class WrittenDateTest {
         assertThat(WrittenDate.parse(written).year()).isNotNull(); // 연도 보완이 아님
     }
 
+    /** staging에서 올린 실제 명세서의 일자 모양(2026-12-28). 글자를 맞게 읽어도 서류 일자가 비었다 */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "2026 年 12月 2日|2026-12-02", "2026年12月2日|2026-12-02",       // 한자로 인쇄된 명세서
+            "26-10-19 08시 47분 05초|2026-10-19", "26-10-19 08시47분|2026-10-19", // 출력일시
+            "2026/12/05 -1|2026-12-05", "2026/12/05-1|2026-12-05"})          // 그날 첫 번째 명세서
+    void 한자와_시각과_명세서_번호가_붙은_일자도_읽는다(String written, LocalDate expected) {
+        assertThat(resolve(written, LocalDate.of(2026, 12, 28))).isEqualTo(expected);
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "2026,12.10|2026-12-10", "20261130|2026-11-30", "202612.01|2026-12-01", "2026.12,01|2026-12-01"})
@@ -52,7 +62,8 @@ class WrittenDateTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "일자", "2026.12", "20:6 1210", "12", "261210", "3114 12/3", "2026-1207-20"})
+    @ValueSource(strings = {"", "일자", "2026.12", "20:6 1210", "12", "261210", "3114 12/3", "2026-1207-20",
+            "2026-12-05-123", "26-12-05-1", "2026/12/05 3114", "26-10-19 08시 47분 3114"})
     void 일자_모양이_아니면_읽지_않는다(String written) {
         assertThat(WrittenDate.parse(written)).isNull();
     }

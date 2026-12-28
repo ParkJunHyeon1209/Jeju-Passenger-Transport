@@ -33,7 +33,7 @@ class UnitKindTest {
         for (String u : new String[] {"통", "드럼", "말통"}) {
             assertThat(UnitKind.fromWritten(u)).as(u).isEqualTo(UnitKind.CONTAINER);
         }
-        for (String u : new String[] {"L", "l", "ℓ", "리터"}) {
+        for (String u : new String[] {"L", "l", "ℓ", "리터", "ㄴ"}) {
             assertThat(UnitKind.fromWritten(u)).as(u).isEqualTo(UnitKind.L);
         }
         for (String u : new String[] {"KG", "kg", "㎏"}) {

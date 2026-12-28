@@ -27,7 +27,7 @@ public final class QuantityFromName {
     /** 앞이 띄어쓰기·한글·괄호일 때만 수량으로 본다. "B791개"처럼 붙은 숫자는 어디부터 수량인지 알 수 없다 */
     private static final Pattern QUANTITY = Pattern.compile("(.*?[\\s가-힣)])(?:"
             + "[xX×]\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)(?=\\s*[^\\s\\d]))"
-            + "\\s*(개|EA|통|드럼|L|KG|SET|세트|BOX|박스)?", Pattern.CASE_INSENSITIVE);
+            + "\\s*(개|EA|통|드럼|L|리터|ㄴ|KG|SET|세트|BOX|박스)?", Pattern.CASE_INSENSITIVE);
 
     public record Split(ReadResult result, List<Map<String, String>> changes) {
     }
@@ -67,7 +67,8 @@ public final class QuantityFromName {
         Matcher m = QUANTITY.matcher(name);
         if (m.matches() && !m.group(1).isBlank()) {
             BigDecimal found = new BigDecimal(m.group(2) != null ? m.group(2) : m.group(3));
-            if (quantity == null || quantity.compareTo(found) == 0) {
+            // AI는 수량을 못 찾으면 빈칸 대신 0을 쓰기도 한다(2026-12-28 staging)
+            if (quantity == null || quantity.signum() == 0 || quantity.compareTo(found) == 0) {
                 name = m.group(1).strip();
                 quantity = found;
                 unit = unit == null ? m.group(4) : unit;
