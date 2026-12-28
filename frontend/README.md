@@ -99,6 +99,7 @@ http://localhost:5173 에서 열립니다.
 | `/admin/mechanics` | 정비원별 현황 (마감 현황 / 입출고 기록) |
 | `/admin/books` | 장부 (월 결산, 입출고 대장, 정비일지, 증빙 문서). 옛 주소 `/admin/settlement`도 여기로 옴 |
 | `/admin/db` | DB 관리 (부품 별칭, 부품 목록과 품번, 차종별 차량, 거래처, 변경 이력, 기존 기록 정리와 표기 묶기 규칙) |
+| `/admin/db/vehicles/:typeId` | 차종별 차량 |
 | `/admin/settings` | 설정 (서버 관리자만) |
 
 ## 문서 상태 흐름

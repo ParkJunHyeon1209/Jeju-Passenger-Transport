@@ -244,6 +244,23 @@ describe('DB 관리', () => {
     expect(await screen.findByRole('row', { name: /제주70자7777.*새전기버스/ })).toBeInTheDocument()
   })
 
+  it('차종 상세는 별도 탭으로 열리고, 차량 관리는 왼쪽 메뉴에서도 위쪽 탭에서도 차종 목록을 연다', async () => {
+    await openPage('/admin/db?tab=vehicles', ADMIN)
+    const type = vehicleTypes[0]
+    const nav = (name: string) => within(screen.getByRole('navigation', { name }))
+    await userEvent.click(await screen.findByRole('link', { name: type.name }))
+    expect(await screen.findByRole('heading', { level: 1, name: type.name })).toBeInTheDocument()
+
+    for (const area of ['관리팀 메뉴', '열린 화면']) {
+      await userEvent.click(nav(area).getByRole('link', { name: '차량 관리' }))
+      await waitFor(() => expect(currentUrl()).toBe('/admin/db?tab=vehicles'))
+      expect(await screen.findByRole('table', { name: '차종' })).toBeInTheDocument()
+      // 열어 둔 차종 탭은 그대로 남아 다시 볼 수 있음
+      await userEvent.click(nav('열린 화면').getByRole('link', { name: `${type.name} 차량` }))
+      await waitFor(() => expect(currentUrl()).toBe(`/admin/db/vehicles/${type.id}`))
+    }
+  })
+
   it('차종 추가 창에서 Esc를 누르면 그 창만 닫히고 차량 창의 값은 그대로다', async () => {
     await openPage('/admin/db?tab=vehicles', ADMIN)
     // 차종을 거치지 않고 차량번호로 바로 찾음

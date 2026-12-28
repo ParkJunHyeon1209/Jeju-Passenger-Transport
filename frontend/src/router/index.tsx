@@ -22,6 +22,7 @@ const ADMIN_PAGES = {
   mechanics: () => import('@/pages/admin/MechanicsPage'),
   books: () => import('@/pages/admin/BooksPage'),
   db: () => import('@/pages/admin/DbPage'),
+  vehicleType: () => import('@/pages/admin/VehiclesPanel'),
   settings: () => import('@/pages/admin/SettingsPage'),
 }
 
@@ -124,6 +125,7 @@ export const router = createBrowserRouter([
       // 옛 주소(결산·증빙). 예전 링크·즐겨찾기가 장부로 오게, 탭·차량 같은 주소 값은 그대로 넘김
       { path: 'settlement', lazy: page(ADMIN_PAGES.books, 'SettlementRedirect') },
       { path: 'db', lazy: page(ADMIN_PAGES.db, 'DbPage'), handle: WIDE },
+      { path: 'db/vehicles/:typeId', lazy: page(ADMIN_PAGES.vehicleType, 'VehicleTypePage'), handle: WIDE },
       { path: 'import', element: <Navigate to="/admin/db?tab=import" replace /> },
       {
         path: 'settings',

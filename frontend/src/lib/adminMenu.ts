@@ -107,10 +107,11 @@ export function withShared(group: string, url: string, from: string): string {
   return params.size > 0 ? `${path}?${params}` : path
 }
 
-/** 메뉴에는 없고 목록에서 눌러 들어가는 상세 화면. 문서·품목마다 탭이 따로 열림. title은 이름을 불러오기 전까지만 보임 */
+/** 메뉴에는 없고 목록에서 눌러 들어가는 상세 화면. 문서·품목·차종마다 탭이 따로 열림. title은 이름을 불러오기 전까지만 보임 */
 const DETAILS: { pattern: RegExp; group: string; title: string }[] = [
   { pattern: /^\/admin\/review\/\d+$/, group: '/admin/review', title: '문서 상세' },
   { pattern: /^\/admin\/stock\/\d+$/, group: '/admin/stock', title: '입출고 내역' },
+  { pattern: /^\/admin\/db\/vehicles\/\d+$/, group: '/admin/db', title: '차종 상세' },
 ]
 
 export interface PageInfo {

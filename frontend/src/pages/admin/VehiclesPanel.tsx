@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import {
   downloadMasterCsv,
   useSetVehicleTypeActiveMutation,
@@ -21,7 +21,7 @@ import { MasterImportDialog } from '@/components/domain/MasterImportDialog'
 import { Active, RowActions } from '@/components/domain/MasterRow'
 import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Button, EditButton } from '@/components/ui/Button'
-import { Card, CardBody, CardHeader } from '@/components/ui/Card'
+import { Card, CardBody, PageHeader } from '@/components/ui/Card'
 import { ConfirmDialog, Dialog } from '@/components/ui/Dialog'
 import { Input, Toolbar, ToolbarSearch } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
@@ -29,6 +29,7 @@ import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, errorMessage, ErrorState, Loading } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
+import { usePageTab } from '@/hooks/usePageTab'
 import { includesKeyword } from '@/lib/search'
 import { POWERTRAIN_LABEL, type Vehicle, type VehicleType } from '@/types/domain'
 
@@ -55,7 +56,7 @@ const SectionTitle = styled.h2`
 `
 
 const LIST = '/admin/db?tab=vehicles'
-const typeUrl = (id: number) => `${LIST}&type=${id}`
+const typeUrl = (id: number) => `/admin/db/vehicles/${id}`
 
 /** 차종 수정. 코드는 표준코드에 들어 있고 동력원은 부품 적용 조건이라 바꿀 수 없음 */
 function EditDialog({ type, onClose }: { type: VehicleType; onClose: () => void }) {
@@ -355,25 +356,21 @@ function TypeList({
 }
 
 /** 차종 하나의 차량 목록 */
-function TypeVehicles({ type, vehicles }: { type: VehicleType; vehicles?: Vehicle[] }) {
+function TypeVehicles({ type, vehicles }: { type: VehicleType; vehicles: Vehicle[] }) {
   const [keyword, setKeyword] = useState('')
   const [creating, setCreating] = useState(false)
-  const all = (vehicles ?? []).filter((v) => v.typeId === type.id)
+  const all = vehicles.filter((v) => v.typeId === type.id)
   const rows = all.filter((v) => includesKeyword(keyword, v.plateNo, v.modelYear))
 
   return (
     <>
-      <Back to={LIST}>
-        <Icon name="chevronLeft" size={18} />
-        차종 목록
-      </Back>
+      <PageHeader
+        title={`${type.name}${type.active ? '' : ' (중지)'}`}
+        description={[type.code, POWERTRAIN_LABEL[type.powertrain], type.maker, type.segment, `차량 ${all.length}대`]
+          .filter(Boolean)
+          .join(' · ')}
+      />
       <Card>
-        <CardHeader
-          title={`${type.name}${type.active ? '' : ' (중지)'}`}
-          description={[type.code, POWERTRAIN_LABEL[type.powertrain], type.maker, type.segment, vehicles && `차량 ${all.length}대`]
-            .filter(Boolean)
-            .join(' · ')}
-        />
         <CardBody>
           <Toolbar>
             <ToolbarSearch>
@@ -395,9 +392,7 @@ function TypeVehicles({ type, vehicles }: { type: VehicleType; vehicles?: Vehicl
               차량 추가
             </Button>
           </Toolbar>
-          {!vehicles ? (
-            <Loading />
-          ) : rows.length === 0 ? (
+          {rows.length === 0 ? (
             <EmptyState>{all.length === 0 ? '이 차종의 차량이 없습니다.' : '맞는 차량이 없습니다.'}</EmptyState>
           ) : (
             <VehicleTable rows={rows} resetKey={keyword} />
@@ -411,14 +406,39 @@ function TypeVehicles({ type, vehicles }: { type: VehicleType; vehicles?: Vehicl
   )
 }
 
-/** A-13 차량 관리(DB 관리 > 차량 관리). 차종 목록에서 차종을 누르면(주소의 type) 그 차종의 차량이 나옴 */
-export function VehiclesPanel() {
-  const [params] = useSearchParams()
+/** 차종 상세(차량 관리에서 차종을 눌러 들어옴). 차종마다 탭이 따로 열려 차량 관리 탭은 늘 차종 목록임 */
+export function VehicleTypePage() {
+  const typeId = Number(useParams().typeId)
   const types = useVehicleTypesQuery()
   const vehicles = useVehiclesQuery()
-  /** 차종에 들어갔다 돌아와도 검색어가 남게 여기 둠 */
+  const type = types.data?.find((t) => t.id === typeId)
+  const failed = [types, vehicles].find((q) => q.error)
+  usePageTab({ title: type && `${type.name} 차량` })
+
+  return (
+    <>
+      <Back to={LIST}>
+        <Icon name="chevronLeft" size={18} />
+        차종 목록
+      </Back>
+      {failed ? (
+        <ErrorState error={failed.error} onRetry={() => failed.refetch()} />
+      ) : !types.data || !vehicles.data ? (
+        <Loading />
+      ) : type ? (
+        <TypeVehicles type={type} vehicles={vehicles.data} />
+      ) : (
+        <EmptyState>없는 차종입니다.</EmptyState>
+      )}
+    </>
+  )
+}
+
+/** A-13 차량 관리(DB 관리 > 차량 관리). 차종 목록. 차종을 누르면 그 차종의 차량이 새 탭(VehicleTypePage)으로 열림 */
+export function VehiclesPanel() {
+  const types = useVehicleTypesQuery()
+  const vehicles = useVehiclesQuery()
   const [keyword, setKeyword] = useState('')
-  const type = types.data?.find((t) => t.id === Number(params.get('type')))
   const failed = [types, vehicles].find((q) => q.error)
 
   return (
@@ -428,8 +448,6 @@ export function VehiclesPanel() {
         <ErrorState error={failed.error} onRetry={() => failed.refetch()} />
       ) : !types.data ? (
         <Loading />
-      ) : type ? (
-        <TypeVehicles key={type.id} type={type} vehicles={vehicles.data} />
       ) : (
         <TypeList types={types.data} vehicles={vehicles.data} keyword={keyword} onKeyword={setKeyword} />
       )}
