@@ -190,7 +190,7 @@
 | 입력 | `direction`, `photo`(JPG·PNG·WEBP, 최대 15MB). 화면이 긴 변 1600px JPEG(품질 0.85)로 줄여 보냄 |
 | 처리 | 1) 형식 확인(SVG 등 코드가 담길 수 있는 형식 거부)<br>2) 사진 저장(`APP_PHOTO_STORE`: `local` 디스크 / `azure` Blob)<br>3) 문서번호 발급 `D{YYMMDD}-{일련 3자리}`(등록일 Asia/Seoul, 동시에 등록해도 겹치지 않음)<br>4) **근무조 날짜**를 이 순간 설정값으로 계산해 저장([7.4](#74-근무조-계산))<br>5) 상태 `MECHANIC_PENDING`, 판독 상태 `WAITING`, 판독 작업(`READ`)을 넣고 **바로 응답**(판독을 기다리지 않음) |
 | 출력 | 내 문서 보기(문서번호, 구분, 상태, 판독 상태, 근무조 날짜 등) |
-| 예외 | 구분 없음 `400 DIRECTION_REQUIRED`, 사진 없음 `400 PHOTO_REQUIRED`, 형식 오류 `400 PHOTO_TYPE`, 읽기 실패 `400 PHOTO_READ` |
+| 예외 | 구분·사진 항목 없음 `400 INVALID_INPUT`, 빈 사진 파일 `400 PHOTO_REQUIRED`, 형식 오류 `400 PHOTO_TYPE`, 읽기 실패 `400 PHOTO_READ` |
 | 완료 기준 | 등록 직후 응답이 오고 문서가 "판독 대기"로 보인다 / 같은 날 등록한 문서번호가 1씩 증가한다 / 주간 정비원은 04:30 전, 야간 정비원은 14:00 전 등록이 전날 근무조로 잡힌다 |
 
 ### F-03 판독·AI 추천 (시스템)
@@ -731,7 +731,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | | `PASSWORD_ALREADY_CHANGED` · `NOT_LOCKED` | 409 | 단계가 맞지 않음 |
 | 사용자 | `SELF_ROLE` · `SELF_DEACTIVATE` · `SELF_DELETE` · `SELF_NOT_ALLOWED` | 400 | 자기 자신 제한 |
 | | `EMAIL_EXISTS` · `USER_HAS_RECORDS` | 409 | 이메일 중복 · 기록이 있어 삭제할 수 없음 |
-| 정비원 문서 | `DIRECTION_REQUIRED` · `PHOTO_REQUIRED` · `PHOTO_TYPE` · `PHOTO_READ` | 400 | 등록 입력 |
+| 정비원 문서 | `INVALID_INPUT`(구분·사진 항목 없음) · `PHOTO_REQUIRED` · `PHOTO_TYPE` · `PHOTO_READ` | 400 | 등록 입력 |
 | | `NOT_MECHANIC_PENDING` · `READ_NOT_FINISHED` · `NOT_REJECTED` | 409 | 상태가 맞지 않음 |
 | 관리팀 검토 | `NOT_EDITABLE` | 409 | 검토 대기 문서가 아님 |
 | | `APPROVAL_BLOCKED` | 409 | 막는 확인 항목 남음 |
