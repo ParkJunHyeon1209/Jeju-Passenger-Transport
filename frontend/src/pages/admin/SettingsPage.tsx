@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router'
 import { useSettingsQuery, useUsersQuery } from '@/api/queries'
 import { HealthCard } from '@/components/domain/HealthCard'
 import { SettingsBrowser } from '@/components/domain/SettingsBrowser'
-import { SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
+import { MyPasswordDialog, SettingEditDialog, UserFormDialog } from '@/components/domain/SettingsDialogs'
 import { DeleteUserDialog, HandOverDialog, ReactivateDialog, UnlockDialog } from '@/components/domain/UserAccountDialogs'
 import { MenuPageHeader } from '@/components/layout/MenuPageHeader'
 import { Badge } from '@/components/ui/Badge'
@@ -22,7 +22,7 @@ const DESCRIPTION: Partial<Record<Tab, string>> = {
   health: '서버가 일하는 데 필요한 연결과 설정을 확인합니다.',
 }
 
-type AccountAction = 'unlock' | 'handOver' | 'reactivate' | 'edit' | 'delete'
+type AccountAction = 'unlock' | 'handOver' | 'reactivate' | 'password' | 'edit' | 'delete'
 
 /** 로그인할 수 있는 상태인지. 문제가 없으면 배지 없이 글자만 */
 function AccountStatus({ user }: { user: UserAccount }) {
@@ -33,13 +33,18 @@ function AccountStatus({ user }: { user: UserAccount }) {
   return <span className="muted">정상</span>
 }
 
-/** 계정 관리 버튼. 자기 계정은 수정만 할 수 있음 */
+/** 계정 관리 버튼. 자기 계정은 비밀번호 변경과 수정만 할 수 있음 */
 function AccountActions({ user, onAction }: { user: UserAccount; onAction: (action: AccountAction) => void }) {
   const myId = useAuthStore((s) => s.user?.id)
   const self = user.id === myId
   const canSignIn = !user.locked && user.passwordSet && !user.passwordTemporary
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, whiteSpace: 'nowrap' }}>
+      {self && (
+        <Button size="sm" aria-label="내 비밀번호 변경" onClick={() => onAction('password')}>
+          비밀번호 변경
+        </Button>
+      )}
       {!self && user.active && user.locked && (
         <Button size="sm" aria-label={`${user.name} 잠금 해제`} onClick={() => onAction('unlock')}>
           잠금 해제
@@ -76,6 +81,7 @@ const ACCOUNT_DIALOG = {
   unlock: UnlockDialog,
   handOver: HandOverDialog,
   reactivate: ReactivateDialog,
+  password: MyPasswordDialog,
   edit: UserFormDialog,
   delete: DeleteUserDialog,
 }

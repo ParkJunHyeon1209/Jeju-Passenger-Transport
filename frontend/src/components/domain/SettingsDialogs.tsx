@@ -1,13 +1,21 @@
 import styled from '@emotion/styled'
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { useCreateUserMutation, useUpdateSettingMutation, useUpdateUserMutation } from '@/api/queries'
+import { useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { ApiError } from '@/api/client'
+import {
+  useChangeMyPasswordMutation,
+  useCreateUserMutation,
+  useUpdateSettingMutation,
+  useUpdateUserMutation,
+} from '@/api/queries'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Input, Label, Textarea } from '@/components/ui/Field'
+import { Icon } from '@/components/ui/Icon'
 import { PasswordInput } from '@/components/ui/PasswordInput'
 import { errorMessage } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
+import { passwordProblems } from '@/lib/passwordPolicy'
 import { useAuthStore } from '@/stores/useAuthStore'
 import {
   isLongSetting,
@@ -39,6 +47,24 @@ const Hint = styled.p`
   overflow-wrap: anywhere;
 `
 
+const FieldBox = styled.div`
+  display: grid;
+  gap: 6px;
+`
+
+const ErrorText = styled.p`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  ${({ theme }) => theme.typography.bodySub}
+  color: ${({ theme }) => theme.status.danger.fg};
+
+  svg {
+    flex-shrink: 0;
+  }
+`
+
 const Mono = styled(Textarea)`
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   ${({ theme }) => theme.typography.caption}
@@ -68,7 +94,7 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
   const create = useCreateUserMutation()
   const update = useUpdateUserMutation()
   const myId = useAuthStore((s) => s.user?.id)
-  // 자기 역할·비밀번호는 여기서 바꿀 수 없음(서버도 막음)
+  // 자기 역할·비밀번호는 여기서 바꿀 수 없음(서버도 막음). 비밀번호는 MyPasswordDialog에서 바꿈
   const self = user !== undefined && user.id === myId
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
@@ -160,6 +186,140 @@ export function UserFormDialog({ user, onClose }: { user?: UserAccount; onClose:
             </Hint>
           </>
         )}
+      </Form>
+    </Dialog>
+  )
+}
+
+type SecretField = 'current' | 'next' | 'confirm'
+
+/** 서버 오류를 어느 칸 아래에 보일지. 여기 없는 오류(잠김, 연결 끊김 등)는 맨 아래에 보임 */
+const SECRET_ERROR_FIELD: Record<string, SecretField> = {
+  LOGIN_FAILED: 'current',
+  PASSWORD_WEAK: 'next',
+  PASSWORD_SAME: 'next',
+}
+
+type SecretErrors = Partial<Record<SecretField | 'form', string[]>>
+
+function ErrorList({ id, errors }: { id?: string; errors: string[] }) {
+  return (
+    <FieldBox id={id} role="alert">
+      {errors.map((message) => (
+        <ErrorText key={message}>
+          <Icon name="alertCircle" size={16} />
+          {message}
+        </ErrorText>
+      ))}
+    </FieldBox>
+  )
+}
+
+/** 비밀번호 칸 하나와 그 아래 오류(여러 개면 모두) */
+function SecretInput({
+  id,
+  label,
+  errors,
+  ...props
+}: { id: string; label: string; errors?: string[] } & Pick<
+  ComponentProps<typeof PasswordInput>,
+  'value' | 'onChange' | 'autoFocus'
+>) {
+  return (
+    <FieldBox>
+      <Field label={label}>
+        <PasswordInput
+          name={id}
+          aria-label={label}
+          aria-required
+          aria-invalid={errors !== undefined}
+          aria-describedby={errors && `${id}-error`}
+          {...props}
+        />
+      </Field>
+      {errors && <ErrorList id={`${id}-error`} errors={errors} />}
+    </FieldBox>
+  )
+}
+
+/** 내 비밀번호 변경. 켜 둔 화면을 남이 만져 바꾸지 못하게 지금 비밀번호도 확인함. 어긋난 조건은 모두 해당 칸 아래에 보임 */
+export function MyPasswordDialog({ onClose }: { onClose: () => void }) {
+  const change = useChangeMyPasswordMutation()
+  const [values, setValues] = useState<Record<SecretField, string>>({ current: '', next: '', confirm: '' })
+  const [errors, setErrors] = useState<SecretErrors>({})
+  const email = useAuthStore((s) => s.user?.email ?? '')
+
+  const field = (name: SecretField) => ({
+    value: values[name],
+    onChange: (value: string) => {
+      setValues((v) => ({ ...v, [name]: value }))
+      // 새 비밀번호를 고치면 확인 칸의 "서로 다릅니다"도 다시 봐야 함
+      setErrors((e) => ({ ...e, form: undefined, [name]: undefined, ...(name === 'next' && { confirm: undefined }) }))
+    },
+    errors: errors[name],
+  })
+
+  const submit = () => {
+    const { current, next, confirm } = values
+    const nextErrors = next ? passwordProblems(next, email) : ['새 비밀번호를 입력해 주세요.']
+    if (next && next === current) nextErrors.push('지금과 다른 비밀번호로 정해 주세요.')
+    const found: SecretErrors = {}
+    // 서버가 틀렸다고 한 값을 고치지 않았으면 그대로 둠. 다시 보내면 틀린 횟수만 늘어 계정이 잠김
+    if (!current) found.current = ['지금 비밀번호를 입력해 주세요.']
+    else if (errors.current) found.current = errors.current
+    if (nextErrors.length) found.next = nextErrors
+    if (!confirm) found.confirm = ['새 비밀번호를 한 번 더 입력해 주세요.']
+    else if (next !== confirm) found.confirm = ['새 비밀번호와 확인이 서로 다릅니다.']
+    setErrors(found)
+    if (found.current) return
+
+    // 새 비밀번호에 문제가 있어도 지금 비밀번호가 맞는지는 서버에 물어 함께 보여 줌.
+    // 이때는 새 비밀번호 자리에 지금 비밀번호를 보냄: 맞더라도 서버가 항상 거절(PASSWORD_SAME·WEAK)해 바뀌지 않음
+    const checkOnly = Boolean(found.next || found.confirm)
+    change.mutate(
+      { currentPassword: current, newPassword: checkOnly ? current : next },
+      {
+        onSuccess: () => {
+          toast('비밀번호가 변경되었습니다.', 'success')
+          onClose()
+        },
+        onError: (err) => {
+          const name = (err instanceof ApiError && err.code && SECRET_ERROR_FIELD[err.code]) || 'form'
+          if (checkOnly && name === 'next') return
+          setErrors((e) => ({ ...e, [name]: [errorMessage(err)] }))
+        },
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      open
+      title="비밀번호 변경"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="primary" type="submit" form="my-password-form" loading={change.isPending}>
+            변경
+          </Button>
+        </>
+      }
+    >
+      <Form id="my-password-form" onSubmit={prevent(submit)} autoComplete="off">
+        <SecretInput id="jeju-current-secret" label="지금 비밀번호" {...field('current')} autoFocus />
+        <SecretInput id="jeju-new-secret" label="새 비밀번호" {...field('next')} />
+        <SecretInput id="jeju-confirm-secret" label="새 비밀번호 확인" {...field('confirm')} />
+        {errors.form && <ErrorList errors={errors.form} />}
+        <Hint>
+          8자 이상이고 글자를 섞어야 합니다. 이메일 아이디는 넣을 수 없습니다. 비밀번호를 바꾸면 이 기기만 로그인이
+          이어지고 다른 기기에서는 로그아웃됩니다.
+        </Hint>
+        <Hint>
+          지금 비밀번호를 여러 번 틀리면 계정이 잠깁니다. 서버 관리자 계정이 잠기면 화면에서 풀 수 없으니 주의해 주세요.
+        </Hint>
       </Form>
     </Dialog>
   )

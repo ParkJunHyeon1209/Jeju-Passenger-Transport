@@ -18,7 +18,7 @@ import type {
 } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import { toYmd } from '@/lib/format'
-import { api, download } from './client'
+import { api, ApiError, download } from './client'
 import {
   toAlias,
   toCheckReasonCounts,
@@ -125,6 +125,18 @@ export const useFirstPasswordMutation = () =>
   useMutation({
     mutationFn: (newPassword: string) =>
       api.post<LoginResponse>('/auth/password/first', { newPassword }).then(toLoginResult),
+  })
+
+/** 로그인한 사람이 자기 비밀번호 바꾸기. 다른 기기의 로그인은 끝나고 지금 로그인은 이어짐. 백엔드 POST /auth/password/change */
+export const useChangeMyPasswordMutation = () =>
+  useMutation({
+    mutationFn: (body: { currentPassword: string; newPassword: string }) =>
+      api.post<LoginResponse>('/auth/password/change', body).then(toLoginResult),
+    onError: (error) => {
+      // /auth/* 요청의 401은 공통으로 처리하지 않음. 지금 비밀번호가 틀린 것이 아니면 로그인이 끝난 것
+      if (error instanceof ApiError && error.status === 401 && error.code !== 'LOGIN_FAILED')
+        useAuthStore.getState().clear()
+    },
   })
 
 export const useLogoutMutation = () => useMutation({ mutationFn: () => api.post<void>('/auth/logout') })
