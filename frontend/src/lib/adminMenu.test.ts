@@ -31,8 +31,9 @@ describe('pageOf', () => {
     expect(pageOf('/admin/stock/adjustments', '')?.key).toBe('/admin/stock/adjustments')
   })
 
-  it('상세 화면은 문서마다 탭이 따로 열린다', () => {
+  it('상세 화면은 문서·차종마다 탭이 따로 열린다', () => {
     expect(pageOf('/admin/review/12', '')).toEqual({ key: '/admin/review/12', group: '/admin/review', title: '문서 상세' })
+    expect(pageOf('/admin/db/vehicles/3', '')).toEqual({ key: '/admin/db/vehicles/3', group: '/admin/db', title: '차종 상세' })
   })
 
   it('기존 기록 정리는 서버 관리자 전용, 모르는 주소는 null', () => {
