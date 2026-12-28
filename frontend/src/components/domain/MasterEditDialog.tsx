@@ -841,7 +841,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [code, setCode] = useState('')
   const [suggesting, setSuggesting] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
-  const [unit, setUnit] = useState('개')
+  const [unit, setUnit] = useState('EA')
   const [application, setApplication] = useState(() => toApplicationDraft())
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
