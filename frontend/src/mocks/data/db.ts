@@ -142,7 +142,8 @@ export const vendorByName = (name: string | null) => vendors.find((v) => v.name 
 
 export interface PartRecord extends StockItem {
   price: number
-  /** 오일류의 용기당 용량과 사 오는 단위. 시험에서 직접 넣음 */
+  /** 묶음 단위(SET당 개수, 용기당 용량과 사 오는 단위) */
+  unitsPerSet?: number
   containerCapacity?: number
   containerUnit?: string
 }

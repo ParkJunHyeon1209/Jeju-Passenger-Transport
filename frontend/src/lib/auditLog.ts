@@ -25,6 +25,7 @@ const FIELD_LABEL: Record<string, string> = {
   safetyStock: '안전재고',
   openingStock: '기초재고',
   application: '적용 조건',
+  packaging: '묶음 단위',
   partNo: '품번',
   plateNo: '차량번호',
   vehicle: '차종·연식',

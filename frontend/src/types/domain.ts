@@ -460,6 +460,8 @@ export interface Part {
   name: string
   kindName: string
   active: boolean
+  /** 1SET에 든 개수. SET로 관리하지 않으면 null */
+  unitsPerSet: number | null
   /** 통·드럼 하나에 든 양(L·KG)과 사 오는 단위. 오일류가 아니면 null */
   containerCapacity: number | null
   containerUnit: string | null

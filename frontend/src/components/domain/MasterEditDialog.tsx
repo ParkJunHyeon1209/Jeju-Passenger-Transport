@@ -31,7 +31,19 @@ import { StatusIcon } from '@/components/ui/StatusIcon'
 import { toast } from '@/components/ui/Toast'
 import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
 import { squash, suggestPartKinds } from '@/lib/partKindSearch'
-import { Field, Form, Grid2, Grid3, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
+import { buildPackaging, samePackaging, stockUnitOf, toPackagingDraft, type PackagingDraft } from '@/lib/partPackaging'
+import {
+  Field,
+  FixedInput,
+  Form,
+  Grid2,
+  Grid3,
+  Hint,
+  PartApplicationFields,
+  PartPackagingFields,
+  PartUnitField,
+  ReadOnly,
+} from './masterFormParts'
 import {
   PartNumberDialogs,
   PartNumberDraftDialog,
@@ -216,26 +228,29 @@ function PartForm(props: FormProps<StockItem>) {
   const part = parts.data?.find((p) => p.id === props.row.partId)
   if (parts.isPending) return <Loading />
   if (!part) return <ErrorState error={parts.error} onRetry={() => parts.refetch()} />
-  return <PartFields {...props} current={part.application} />
+  return <PartFields {...props} current={part.application} currentPackaging={toPackagingDraft(part, props.row.unit)} />
 }
 
-/** 바꿀 수 없는 칸은 회색으로 둠 */
-const FixedInput = styled(Input)`
-  background: ${({ theme }) => theme.colors.surface};
-  color: ${({ theme }) => theme.colors.textMuted};
-`
-
-function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { current: PartApplication }) {
+function PartFields({
+  id,
+  row,
+  current,
+  currentPackaging,
+  onSubmit,
+}: FormProps<StockItem> & { current: PartApplication; currentPackaging: PackagingDraft }) {
   const [application, setApplication] = useState(() => toApplicationDraft(current))
   const [name, setName] = useState(row.partName)
   const [unit, setUnit] = useState(row.unit)
+  const [packaging, setPackaging] = useState(currentPackaging)
   const [safety, setSafety] = useState(String(row.safetyStock))
   const [numberAction, setNumberAction] = useState<PartNumberAction | null>(null)
 
   const build = (): MasterUpdate | string => {
     const safetyStock = toNumber(safety)
     if (!name.trim()) return '표준품명을 입력해 주세요.'
-    if (!unit.trim()) return '단위를 입력해 주세요.'
+    if (!stockUnitOf(packaging, unit)) return '단위를 입력해 주세요.'
+    const packed = buildPackaging(packaging)
+    if (typeof packed === 'string') return packed
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
     const applied = buildApplication(application)
     if (typeof applied === 'string') return applied
@@ -243,8 +258,9 @@ function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { cur
       type: 'parts',
       id: row.partId,
       name: name.trim(),
-      unit: unit.trim(),
+      unit: stockUnitOf(packaging, unit),
       safetyStock,
+      ...(!samePackaging(packaging, currentPackaging) && { packaging: packed }),
       ...(!sameApplication(applied, current) && applied),
     }
   }
@@ -262,17 +278,16 @@ function PartFields({ id, row, current, onSubmit }: FormProps<StockItem> & { cur
           <Field label="부품종류">
             <FixedInput value={row.partKind} disabled />
           </Field>
-          <Field label="단위">
-            <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-          </Field>
+          <PartUnitField value={unit} packaging={packaging} onChange={setUnit} />
           <Field label="안전재고">
             <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
           </Field>
         </Grid3>
+        <PartPackagingFields value={packaging} onChange={setPackaging} />
         <PartNumberTable partId={row.partId} onAction={setNumberAction} />
         <PartApplicationFields value={application} onChange={setApplication} />
         <Hint>
-          적용 조건을 바꿔도 확정 문서의 코드는 그대로입니다. 검토 대기 문서에는 문서 상세의 ‘코드 다시 정하기’로 반영합니다.
+          적용 조건이나 묶음 단위를 바꿔도 확정 문서는 그대로입니다. 검토 대기 문서에는 문서 상세의 ‘코드 다시 정하기’로 반영합니다.
         </Hint>
       </Form>
       <PartNumberDialogs part={row} action={numberAction} onClose={() => setNumberAction(null)} />
@@ -919,6 +934,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [suggesting, setSuggesting] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [unit, setUnit] = useState('EA')
+  const [packaging, setPackaging] = useState(() => toPackagingDraft())
   const [application, setApplication] = useState(() => toApplicationDraft())
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
@@ -941,7 +957,9 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
     if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(c)) return '표준코드 형식은 부품군-적용-번호입니다(예: BRK-D1-007).'
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!kind) return '부품종류를 골라 주세요.'
-    if (!unit.trim()) return '단위를 입력해 주세요.'
+    if (!stockUnitOf(packaging, unit)) return '단위를 입력해 주세요.'
+    const packed = buildPackaging(packaging)
+    if (typeof packed === 'string') return packed
     const applied = buildApplication(application)
     if (typeof applied === 'string') return applied
     const safetyStock = toNumber(safety)
@@ -954,9 +972,10 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       name: name.trim(),
       partKindId: kind,
       ...applied,
-      unit: unit.trim(),
+      unit: stockUnitOf(packaging, unit),
       safetyStock,
       lastPrice,
+      packaging: packed,
       partNumbers: numbers.map(({ partNo, vendorId }) => ({ partNo, vendorId })),
     }
   }
@@ -998,13 +1017,12 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
               onCreate={setNewKind}
             />
           </Field>
-          <Field label="단위">
-            <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-          </Field>
+          <PartUnitField value={unit} packaging={packaging} onChange={setUnit} />
           <Field label="안전재고">
             <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
           </Field>
         </Grid3>
+        <PartPackagingFields value={packaging} onChange={setPackaging} />
         <PartNumberDraftTable value={numbers} onChange={setNumbers} onOpen={(target) => setNumberForm({ target })} />
         <PartApplicationFields value={application} onChange={setApplication} />
         <Field label="기준단가 (선택)">
