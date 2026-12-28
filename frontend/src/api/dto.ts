@@ -35,9 +35,15 @@ export interface MeResponse {
   shiftType: ShiftType | null
 }
 
+/** GET /auth/me와 로그인 응답의 내 정보 */
+export interface MyInfoResponse extends MeResponse {
+  /** 자동 로그아웃까지의 시간(분). 서버 설정값 */
+  idleMinutes: number
+}
+
 export interface LoginResponse {
   next: LoginStep
-  user: MeResponse | null
+  user: MyInfoResponse | null
 }
 
 export interface UserResponse extends MeResponse {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { user } from '@/test/fixtures'
-import { useAuthStore } from './useAuthStore'
+import { ApiError } from '@/api/client'
+import { endSession, SESSION_OVER_MESSAGE, useAuthStore } from './useAuthStore'
 import { usePageTabsStore } from './usePageTabsStore'
 import { useSplitStore } from './useSplitStore'
 
@@ -8,7 +9,7 @@ const tabs = () => usePageTabsStore.getState()
 const tab = (key: string, url = key) => ({ key, group: '/admin/stock', title: key, url })
 
 beforeEach(() => {
-  useAuthStore.setState({ user: user('ADMIN'), signedOut: false })
+  useAuthStore.setState({ user: user('ADMIN'), signedOut: false, expired: null })
   tabs().reset()
   useSplitStore.setState({ url: null, ratio: 0.5 })
 })
@@ -46,6 +47,17 @@ describe('사용자가 바뀔 때', () => {
     useAuthStore.getState().clear()
     expect(JSON.parse(localStorage.getItem('jeju-auth')!).state).toEqual({ user: null })
   })
+})
+
+it('여러 요청이 함께 401이면 계정이 바뀐 까닭은 늦게 와도 남긴다', () => {
+  const fail = (code: string, message: string) => endSession(new ApiError(401, { code, message }))
+  fail('UNAUTHORIZED', '로그인이 필요합니다.')
+  expect(useAuthStore.getState()).toMatchObject({ user: null, signedOut: false, expired: SESSION_OVER_MESSAGE })
+  fail('SESSION_IDLE', '30분 동안 쓰지 않음')
+  expect(useAuthStore.getState().expired).toBe(SESSION_OVER_MESSAGE)
+  fail('SESSION_ENDED', '계정 정보가 바뀜')
+  fail('UNAUTHORIZED', '로그인이 필요합니다.')
+  expect(useAuthStore.getState().expired).toBe('계정 정보가 바뀜')
 })
 
 it('나란히 보기는 양쪽 모두 1/4 이상 남긴다', () => {

@@ -43,5 +43,5 @@ export const useSplitStore = create<SplitState>()(
 useAuthStore.subscribe((now, before) => {
   if (now.user?.id === before.user?.id) return
   if (!IN_PANE) useSplitStore.getState().end()
-  else if (!now.user) sendToOther({ type: 'signedOut' })
+  else if (!now.user) sendToOther({ type: 'signedOut', reason: now.expired })
 })

@@ -59,6 +59,11 @@ public class SettingService implements ApplicationRunner {
         return Integer.parseInt(get(key).trim());
     }
 
+    /** 자동 로그아웃까지의 시간(분). manager는 관리팀·서버 관리자인지. */
+    public int loginIdleMinutes(boolean manager) {
+        return getInt(manager ? SettingKey.LOGIN_IDLE_MINUTES_ADMIN : SettingKey.LOGIN_IDLE_MINUTES_MECHANIC);
+    }
+
     public LocalTime getTime(SettingKey key) {
         return LocalTime.parse(get(key).trim());
     }

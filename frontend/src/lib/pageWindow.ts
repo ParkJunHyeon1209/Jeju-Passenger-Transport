@@ -39,8 +39,8 @@ export type PaneMessage =
   | { type: 'at'; url: string }
   /** 나란히 보기를 끝냄. 남은 탭은 왼쪽으로 옮김 */
   | { type: 'close'; tabs: PageTab[] }
-  /** 오른쪽에서 로그인이 풀림 */
-  | { type: 'signedOut' }
+  /** 오른쪽에서 로그인이 풀림. reason은 서버가 끝낸 까닭(스스로 로그아웃했으면 null) */
+  | { type: 'signedOut'; reason: string | null }
 
 const otherWindow = () => (IN_PANE ? window.parent : document.querySelector<HTMLIFrameElement>(`iframe[name="${PANE_NAME}"]`)?.contentWindow)
 

@@ -16,6 +16,9 @@ export const DEMO_ACCOUNTS: Record<Role, { email: string; label: string }> = {
   SERVER_ADMIN: { email: 'admin.a@example.com', label: '서버 관리자 admin.a' },
 }
 
+/** 로그인 뒤에 갈 주소. 보던 화면(next)이 자기 역할의 것이면 그리로, 아니면 역할의 첫 화면으로 */
+export const pageAfterLogin = (role: Role, next?: string) => (next?.startsWith(HOME_BY_ROLE[role]) ? next : HOME_BY_ROLE[role])
+
 export function useSession() {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -29,12 +32,12 @@ export function useSession() {
   const finish = (signed: User, next?: string) => {
     client.clear()
     setUser(signed)
-    navigate(next && next.startsWith(HOME_BY_ROLE[signed.role]) ? next : HOME_BY_ROLE[signed.role])
+    navigate(pageAfterLogin(signed.role, next))
   }
 
   /**
    * 이메일·비밀번호 로그인. 서버가 다음 단계(비밀번호 변경)를 요구하면 그 결과를 그대로 돌려주고,
-   * 화면(LoginPage)이 단계를 이어서 진행함.
+   * 로그인 카드(LoginCard)가 단계를 이어서 진행함.
    */
   const signIn = async (email: string, password: string, next?: string): Promise<LoginResult> => {
     const result = await login.mutateAsync({ email, password })

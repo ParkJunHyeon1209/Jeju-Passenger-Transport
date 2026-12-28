@@ -8,6 +8,7 @@ import { NO_PASSWORD_MANAGER, PasswordInput } from "@/components/ui/PasswordInpu
 import { useFirstPasswordMutation, type LoginResult } from "@/api/queries";
 import type { LoginStep } from "@/api/dto";
 import { DEMO_ACCOUNTS, useSession } from "@/hooks/useSession";
+import { useAuthStore } from "@/stores/useAuthStore";
 
 const Panel = styled.form`
   display: flex;
@@ -43,6 +44,14 @@ const ErrorText = styled.p`
   color: ${({ theme }) => theme.status.danger.fg} !important;
 `;
 
+/** 쓰는 중에 로그인이 끝난 까닭 */
+const Notice = styled(ErrorText)`
+  background: ${({ theme }) => theme.status.warning.bg};
+  color: ${({ theme }) => theme.status.warning.fg} !important;
+  /* 문구에 넣은 줄바꿈을 그대로 보여 줌 */
+  white-space: pre-line;
+`;
+
 const Demo = styled.div`
   padding-top: 16px;
   border-top: 1px dashed ${({ theme }) => theme.colors.border};
@@ -64,26 +73,21 @@ const Demo = styled.div`
 interface LoginCardProps {
   /** 로그인 뒤 돌아갈 주소(보호된 화면에서 넘어온 경우) */
   next?: string;
-  className?: string;
 }
 
 /**
  * 로그인 카드. 이메일·비밀번호 → (임시 비밀번호였으면) 새 비밀번호 순서로
- * 같은 카드 안에서 이어서 진행함. 첫 화면과 /login 화면이 같이 씀.
+ * 같은 카드 안에서 이어서 진행함. 첫 화면에 있음.
  */
-export function LoginCard({ next = "", className }: LoginCardProps) {
+export function LoginCard({ next = "" }: LoginCardProps) {
   const { signIn, finish, signingIn } = useSession();
   const firstPassword = useFirstPasswordMutation();
+  const expired = useAuthStore((s) => s.expired);
   const [step, setStep] = useState<LoginStep | "LOGIN">("LOGIN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const team = next.startsWith("/mechanic")
-    ? "정비팀"
-    : next.startsWith("/admin")
-      ? "관리팀"
-      : null;
 
   /** 서버 응답의 next에 따라 다음 단계로 */
   const proceed = (result: LoginResult) => {
@@ -120,7 +124,6 @@ export function LoginCard({ next = "", className }: LoginCardProps) {
   if (step === "PASSWORD_CHANGE") {
     return (
       <Panel
-        className={className}
         onSubmit={submitPassword}
         noValidate
         autoComplete="off"
@@ -158,15 +161,21 @@ export function LoginCard({ next = "", className }: LoginCardProps) {
 
   return (
     <Panel
-      className={className}
       onSubmit={submitLogin}
       noValidate
       autoComplete="off"
     >
       <div>
-        <h1>{team ? `${team} 로그인` : "로그인"}</h1>
+        <h1>로그인</h1>
         <p>서버 관리자가 등록한 이메일로만 로그인할 수 있습니다.</p>
       </div>
+
+      {expired && !error && (
+        <Notice role="alert">
+          <Icon name="alertCircle" size={16} />
+          {expired}
+        </Notice>
+      )}
 
       <Label>
         이메일

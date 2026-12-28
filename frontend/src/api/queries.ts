@@ -73,7 +73,7 @@ import type {
   VehicleTypeView,
   VendorView,
 } from './dto'
-import { useAuthStore } from '@/stores/useAuthStore'
+import { endSession, useAuthStore } from '@/stores/useAuthStore'
 import { PAGE_SIZE } from '@/lib/pagination'
 import type { UnitKind } from '@/lib/units'
 import { REFETCH_INTERVAL } from './queryClient'
@@ -135,7 +135,7 @@ export const useChangeMyPasswordMutation = () =>
     onError: (error) => {
       // /auth/* 요청의 401은 공통으로 처리하지 않음. 지금 비밀번호가 틀린 것이 아니면 로그인이 끝난 것
       if (error instanceof ApiError && error.status === 401 && error.code !== 'LOGIN_FAILED')
-        useAuthStore.getState().clear()
+        endSession(error)
     },
   })
 

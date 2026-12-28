@@ -44,7 +44,7 @@ afterEach(async () => {
   server.resetHandlers()
   queryClient.clear()
   useToastStore.setState({ items: [] })
-  useAuthStore.setState({ user: null, signedOut: false })
+  useAuthStore.setState({ user: null, signedOut: false, expired: null })
   await router.navigate('/')
 })
 

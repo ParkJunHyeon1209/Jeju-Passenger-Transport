@@ -17,7 +17,7 @@ const Message = styled.p`
 
 interface LoginRequiredDialogProps {
   open: boolean
-  /** ‘확인’: 로그인 화면으로 보냄 */
+  /** ‘확인’: 로그인하는 첫 화면으로 보냄 */
   onConfirm: () => void
   /** Esc·바깥 클릭으로 닫을 때 */
   onClose: () => void

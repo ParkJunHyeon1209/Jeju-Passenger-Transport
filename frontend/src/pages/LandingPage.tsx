@@ -1,8 +1,8 @@
 import styled from '@emotion/styled'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import logoUrl from '@/assets/logo.svg'
 import { LoginCard } from '@/components/domain/LoginCard'
-import { HOME_BY_ROLE } from '@/hooks/useSession'
+import { pageAfterLogin } from '@/hooks/useSession'
 import { useAuthStore } from '@/stores/useAuthStore'
 
 // 위·아래 여백을 같게: 화면이 남으면 위(파란 영역)와 아래(BottomSpace)가 똑같이 늘어남
@@ -103,10 +103,14 @@ const BottomSpace = styled.div`
   }
 `
 
+/** 보호된 화면에서 넘어올 때 가져오는 값. next는 로그인 뒤 돌아갈 주소 */
+export type LandingState = { next?: string } | null
+
 export function LandingPage() {
   const user = useAuthStore((s) => s.user)
+  const next = (useLocation().state as LandingState)?.next
   // 이미 로그인했으면 첫 화면 대신 자기 역할 화면으로
-  if (user) return <Navigate to={HOME_BY_ROLE[user.role]} replace />
+  if (user) return <Navigate to={pageAfterLogin(user.role, next)} replace />
 
   return (
     <Page>
@@ -119,7 +123,7 @@ export function LandingPage() {
       </Hero>
 
       <LoginSlot>
-        <LoginCard />
+        <LoginCard next={next} />
       </LoginSlot>
 
       <BottomSpace />
