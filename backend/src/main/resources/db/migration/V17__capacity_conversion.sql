@@ -87,7 +87,7 @@ WITH lines AS (
 )
 UPDATE document_items di
 SET unit_kind = v.kind, unit_factor = v.f,
-    unit_confirmed = di.unit_confirmed OR (v.status = 'CONFIRMED' AND v.direction = 'OUT' AND v.kind = 'CONTAINER'),
+    unit_confirmed = di.unit_confirmed OR (v.status = 'CONFIRMED' AND v.direction = 'OUT' AND COALESCE(v.kind = 'CONTAINER', false)),
     container_capacity = v.capacity, container_unit = v.container_unit, capacity_unit = v.capacity_unit,
     quantity = ROUND(di.quantity * v.f, 2), unit_price = ROUND(di.unit_price / v.f, 4)
 FROM converted v WHERE v.id = di.id;
