@@ -328,7 +328,7 @@ const Title = styled.h2`
 | **체크박스** `CheckInput` | 18px 네모. 고르면 남색 바탕에 흰 체크, 일부만 고르면 가로줄. 글자가 있으면 `Checkbox`로 감쌈. 브라우저 기본 체크박스는 쓰지 않음 | `components/ui/Field.tsx` |
 | **드롭다운** `Dropdown` | 목록에서 하나 고르기 | `components/ui/Dropdown.tsx` |
 | **탭** `Tabs` | 같은 화면 안에서 묶음 바꾸기 | `components/ui/Tabs.tsx` |
-| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. `info`는 고른 탭이면 파랑 `#3163F5`, 아니면 연한 파랑 `#E7EDF8`. `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` | `components/ui/CountBadge.tsx` |
+| **숫자 칩** `CountBadge` | 탭 · 칩 옆 개수. 고른 탭은 색을 채우고, 나머지는 같은 계열의 연한 색. `info`는 파랑 `#3163F5` / 연한 파랑 `#E7EDF8`, `alert`(부족·음수, 검토 대기)는 빨강 `#E02424` / 연한 빨강 `#F7E4E1`(‘음수’ 상태 뱃지와 같은 색), `warning`(정비원 화면의 부족)은 노랑 `#F2C13D` / 연한 노랑 `#F8F1DD`(‘부족’ 상태 뱃지와 같은 색) | `components/ui/CountBadge.tsx` |
 | **아이콘** `Icon` | 선 아이콘 40여 개 | `components/ui/Icon.tsx` |
 
 </details>

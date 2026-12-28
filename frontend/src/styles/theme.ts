@@ -163,8 +163,12 @@ export const theme = {
     active: { bg: '#3163f5', fg: '#ffffff' },
     tint: { bg: '#e7edf8', fg: '#14274e', border: '#b5c6e8' },
     alert: { bg: '#e02424', fg: '#ffffff' },
+    /** 고르지 않은 탭의 alert. 목록의 ‘음수’ 상태 뱃지(status.danger)와 같은 색 */
+    alertTint: { bg: '#f7e4e1', fg: '#a4493d', border: '#e2b3ab' },
     /** 급하지 않은 주의(부족 재고). 노란 바탕이라 흰 숫자 대신 짙은 갈색(8.0:1) */
     warning: { bg: '#f2c13d', fg: '#3d2c00' },
+    /** 고르지 않은 탭의 warning. 목록의 ‘부족’ 상태 뱃지(status.warning)와 같은 색 */
+    warningTint: { bg: '#f8f1dd', fg: '#86672e', border: '#e3c25e' },
   },
   /** 입고·출고 색. 모든 차트와 표시에서 같은 색(색은 항목을 따라감) */
   chart: {
