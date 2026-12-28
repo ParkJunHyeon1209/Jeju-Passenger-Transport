@@ -533,6 +533,7 @@ export const toPart = (p: PartView): Part => ({
   name: p.name,
   kindName: p.kindName,
   active: p.active,
+  unitsPerSet: p.unitsPerSet ?? null,
   containerCapacity: p.containerCapacity ?? null,
   containerUnit: p.containerUnit ?? null,
   application: {

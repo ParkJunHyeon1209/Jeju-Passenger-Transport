@@ -2,6 +2,7 @@
  * 목업 서버(MSW). 주소·요청·응답 모양은 실제 백엔드(docs/api.md, backend/ 컨트롤러)와 같게 맞춤.
  * 정비원별 확인 기한 자동 넘김, 근무조 시각 계산 같은 세부 규칙은 단순하게 흉내만 냄.
  */
+import type { Packaging } from '@/lib/partPackaging'
 import { bypass, delay, http, HttpResponse, type JsonBodyType } from 'msw'
 import type {
   AuditLogView,
@@ -642,6 +643,13 @@ const toMyInfo = (user: (typeof users)[number]) => {
   const key = `login.idle_minutes_${user.role === 'MECHANIC' ? 'mechanic' : 'admin'}`
   return { ...toUserResponse(user), idleMinutes: Number(settings.find((s) => s.key === key)!.value) }
 }
+
+/** 묶음 단위를 부품 칸으로 나눔 */
+const packagingFields = (p?: Packaging) => ({
+  unitsPerSet: p?.unit === 'SET' ? p.size! : undefined,
+  containerCapacity: p?.unit && p.unit !== 'SET' ? p.size! : undefined,
+  containerUnit: p?.unit && p.unit !== 'SET' ? p.unit : undefined,
+})
 
 export const handlers = [
   // 모든 요청 전에 자동 넘김 처리(응답을 돌려주지 않으므로 다음 핸들러로 이어짐)
@@ -1653,6 +1661,7 @@ export const handlers = [
       safetyStock: number
       openingStock?: number
       lastPrice: number | null
+      packaging?: Packaging
     }
     const code = body.code?.trim() ?? ''
     if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(code))
@@ -1687,6 +1696,7 @@ export const handlers = [
       active: true,
       lastVendorName: null,
       price: body.lastPrice ?? 0,
+      ...packagingFields(body.packaging),
     })
     return HttpResponse.json({ id: partId, code })
   }),
@@ -1885,11 +1895,14 @@ export const handlers = [
     await delay(300)
     const found = partById(Number(params.id))
     if (!found) return fail(404, 'NOT_FOUND', '부품을 찾을 수 없습니다.')
-    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number } & Partial<PartApplication>
+    const body = (await request.json()) as { name: string; unit: string; safetyStock: number; openingStock?: number; packaging?: Packaging } & Partial<PartApplication>
     // 안 보내면 기초재고는 그대로(백엔드와 같음)
     const opening = body.openingStock ?? found.opening
     if (opening !== found.opening && (found.confirmedIn > 0 || found.confirmedOut > 0 || stockAdjustments.some((a) => a.partId === found.partId)))
       return fail(409, 'OPENING_LOCKED', '확정된 입출고나 재고 조정이 있는 부품은 기초재고를 바꿀 수 없습니다.')
+    if (body.packaging && body.unit.trim() !== found.unit && (found.opening || found.confirmedIn || found.confirmedOut))
+      return fail(409, 'STOCK_UNIT_LOCKED', `재고·단가·서류 기록이 있는 부품은 재고 단위를 ${found.unit}에서 ${body.unit.trim()}로 바꿀 수 없습니다.`)
+    if (body.packaging) Object.assign(found, packagingFields(body.packaging))
     if (body.name?.trim()) found.partName = body.name.trim()
     if (body.unit?.trim()) found.unit = body.unit.trim()
     found.safetyStock = body.safetyStock
@@ -2017,6 +2030,7 @@ export const handlers = [
         kindName: p.partKind,
         ...applicationOf(p.partId),
         active: p.active,
+        unitsPerSet: p.unitsPerSet ?? null,
         containerCapacity: p.containerCapacity ?? null,
         containerUnit: p.containerUnit ?? null,
       })),

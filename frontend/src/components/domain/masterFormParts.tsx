@@ -3,7 +3,9 @@ import type { ReactNode } from 'react'
 import { useVehicleTypesQuery } from '@/api/queries'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { Checkbox, CheckInput, Input, Label } from '@/components/ui/Field'
+import { formatNumber } from '@/lib/format'
 import { maxYear, selectableTypes, type ApplicationDraft } from '@/lib/partApplication'
+import { buildPackaging, PACKAGING_UNITS, packagingName, stockUnitOf, type CapacityUnit, type PackagingDraft } from '@/lib/partPackaging'
 import { PART_SCOPE_LABEL, POWERTRAIN_LABEL, type PartScope, type Powertrain } from '@/types/domain'
 
 /* 기준 정보 추가·수정 창이 함께 쓰는 칸 */
@@ -25,6 +27,12 @@ export const Grid2 = styled.div`
 
 export const Grid3 = styled(Grid2)`
   grid-template-columns: repeat(3, minmax(0, 1fr));
+`
+
+/** 바꿀 수 없는 칸은 회색으로 둠 */
+export const FixedInput = styled(Input)`
+  background: ${({ theme }) => theme.colors.surface};
+  color: ${({ theme }) => theme.colors.textMuted};
 `
 
 export const ReadOnly = styled.div`
@@ -139,5 +147,81 @@ export function PartApplicationFields({
         </Grid2>
       )}
     </>
+  )
+}
+
+const CAPACITY_UNITS: CapacityUnit[] = ['L', 'KG']
+
+/** 서류의 묶음 수량이 재고에 얼마로 들어가는지 보여 주는 글 */
+function packagingHint(value: PackagingDraft) {
+  if (!value.unit) return 'SET·통·드럼으로 들어오는 부품이면 고르세요. 서류의 수량을 재고 단위로 바꿔 넣습니다.'
+  const built = buildPackaging(value)
+  const stockUnit = value.unit === 'SET' ? '개' : value.capacityUnit
+  const example =
+    typeof built === 'string' || !PACKAGING_UNITS.includes(value.unit)
+      ? ''
+      : `입고 서류의 2${value.unit}은 재고에 ${formatNumber(Math.round(built.size! * 200) / 100)}${stockUnit}로 들어갑니다. `
+  return `${example}재고·안전재고·기준단가는 모두 ${stockUnit} 기준입니다.`
+}
+
+/** 묶음 단위(SET당 개수, 통·드럼에 든 양). 부품 추가·수정이 함께 씀 */
+export function PartPackagingFields({ value, onChange }: { value: PackagingDraft; onChange: (value: PackagingDraft) => void }) {
+  const set = (patch: Partial<PackagingDraft>) => onChange({ ...value, ...patch })
+  // 요소수처럼 L로 사 오는 부품은 지금 값도 목록에 보여 줌
+  const units = value.unit && !PACKAGING_UNITS.includes(value.unit) ? [...PACKAGING_UNITS, value.unit] : PACKAGING_UNITS
+
+  return (
+    <div>
+      <Grid3>
+        <Field label="묶음 단위">
+          <Dropdown
+            block
+            value={value.unit}
+            aria-label="묶음 단위"
+            options={[{ value: '', label: '없음' }, ...units.map((u) => ({ value: u, label: PACKAGING_UNITS.includes(u) ? u : `${u}로 사 옴` }))]}
+            onChange={(unit) => set({ unit })}
+          />
+        </Field>
+        {value.unit && (
+          <Field label={value.unit === 'SET' ? '1SET에 든 개수' : `1${packagingName(value.unit)}에 든 양`}>
+            <Input
+              type="number"
+              min={value.unit === 'SET' ? 2 : 0}
+              step={value.unit === 'SET' ? 1 : 'any'}
+              inputMode="decimal"
+              value={value.size}
+              onChange={(e) => set({ size: e.target.value })}
+              placeholder={value.unit === 'SET' ? '예: 10' : value.unit === '드럼' ? '예: 200' : '예: 20'}
+              required
+            />
+          </Field>
+        )}
+        {value.unit && value.unit !== 'SET' && (
+          <Field label="양의 단위">
+            <Dropdown
+              block
+              value={value.capacityUnit}
+              aria-label="양의 단위"
+              options={CAPACITY_UNITS.map((u) => ({ value: u, label: u }))}
+              onChange={(capacityUnit) => set({ capacityUnit })}
+            />
+          </Field>
+        )}
+      </Grid3>
+      <Hint style={{ marginTop: 8 }}>{packagingHint(value)}</Hint>
+    </div>
+  )
+}
+
+/** 부품의 단위. 묶음 단위를 고르면 재고를 세는 단위가 정해져 바꿀 수 없음 */
+export function PartUnitField({ value, packaging, onChange }: { value: string; packaging: PackagingDraft; onChange: (value: string) => void }) {
+  return (
+    <Field label="단위">
+      {packaging.unit ? (
+        <FixedInput value={stockUnitOf(packaging, value)} disabled />
+      ) : (
+        <Input value={value} onChange={(e) => onChange(e.target.value)} required />
+      )}
+    </Field>
   )
 }

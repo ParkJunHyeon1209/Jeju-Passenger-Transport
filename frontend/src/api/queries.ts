@@ -17,6 +17,7 @@ import type {
   UserAccount,
 } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
+import type { Packaging } from '@/lib/partPackaging'
 import { toYmd } from '@/lib/format'
 import { api, ApiError, download } from './client'
 import {
@@ -862,8 +863,8 @@ export function useUpdateSettingMutation() {
 /** 기준 정보 한 줄 수정. 백엔드 PUT /master/{type}/{id} (항목마다 바꿀 수 있는 칸이 다름) */
 export type MasterUpdate =
   | { type: 'aliases'; id: number; partKindId: number; fixedPartId: number | null }
-  // 적용 조건은 바꿀 때만 보냄(안 보내면 서버가 그대로 둠)
-  | ({ type: 'parts'; id: number; name: string; unit: string; safetyStock: number } & Partial<PartApplication>)
+  // 적용 조건과 묶음 단위는 바꿀 때만 보냄(안 보내면 서버가 그대로 둠)
+  | ({ type: 'parts'; id: number; name: string; unit: string; safetyStock: number; packaging?: Packaging } & Partial<PartApplication>)
   | { type: 'vehicles'; id: number; plateNo: string; vehicleTypeId: number; modelYear: number }
   | { type: 'vendors'; id: number; name: string; aliases: string[]; removedAliases: string[]; /** 바꿀 때만 보냄 */ vatIncluded?: boolean | null }
 
@@ -967,6 +968,7 @@ export type MasterCreate =
       unit: string
       safetyStock: number
       lastPrice: number | null
+      packaging: Packaging
       /** 부품을 만든 뒤 이어서 등록할 품번 */
       partNumbers: { partNo: string; vendorId: number | null }[]
     } & PartApplication)

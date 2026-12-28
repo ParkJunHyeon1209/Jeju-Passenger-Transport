@@ -286,3 +286,34 @@ describe('부품 추가 창의 품번', () => {
     expect(partNumbers.filter((n) => n.partId === part.partId).map((n) => n.partNo)).toEqual(['LATE-2'])
   })
 })
+
+it('부품 추가·수정에서 SET당 개수와 통·드럼에 든 양을 정한다', async () => {
+  await openPage('/admin/db?tab=parts', ADMIN)
+  await click('부품 추가')
+  const add = await dialog('부품 추가')
+  await userEvent.type(add.getByLabelText('표준코드'), 'OIL-ALL-903')
+  await userEvent.type(add.getByLabelText('표준품명'), '시험 오일')
+  const kind = add.getByRole('combobox', { name: '부품종류' })
+  await waitFor(() => expect(kind).toBeEnabled())
+  await userEvent.type(kind, parts[0].partKind)
+  await userEvent.click((await screen.findAllByRole('option'))[0])
+
+  await pick(add, '묶음 단위', '드럼')
+  expect(add.getByLabelText('단위')).toBeDisabled()
+  expect(add.getByLabelText('단위')).toHaveValue('L')
+  await userEvent.type(add.getByLabelText('1드럼에 든 양'), '200')
+  expect(add.getByText(/2드럼은 재고에 400L로/)).toBeInTheDocument()
+  await userEvent.click(add.getByRole('button', { name: '추가' }))
+  expect(await screen.findByText('부품을(를) 추가했습니다.')).toBeInTheDocument()
+  expect(parts.find((p) => p.partCode === 'OIL-ALL-903')).toMatchObject({ unit: 'L', containerCapacity: 200, containerUnit: '드럼' })
+
+  // 수정 창에서 SET으로 바꿈
+  const part = parts[0]
+  await userEvent.click(within((await screen.findByText(part.partCode)).closest('tr')!).getByRole('button', { name: /수정/ }))
+  const edit = await dialog('부품 수정')
+  await waitFor(() => expect(edit.getByRole('combobox', { name: '묶음 단위' })).toHaveTextContent('없음'))
+  await pick(edit, '묶음 단위', 'SET')
+  await userEvent.type(edit.getByLabelText('1SET에 든 개수'), '10')
+  await userEvent.click(edit.getByRole('button', { name: '저장' }))
+  await waitFor(() => expect(part).toMatchObject({ unit: '개', unitsPerSet: 10 }))
+})
