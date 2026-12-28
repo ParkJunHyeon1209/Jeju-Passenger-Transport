@@ -215,3 +215,50 @@ describe('단위 고르기', () => {
     expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'SET', quantity: 14, unitPrice: 47_142.86, amount: 660_000 })
   })
 })
+
+describe('오일류 단위 고르기', () => {
+  /** 1번 줄을 1드럼 200L인 부품으로 바꿈 */
+  const makeOilLine = (over: object) => {
+    const doc = seedDoc(READY_IN)
+    Object.assign(partByCode(doc.items[0].partCode!)!, { containerCapacity: 200, containerUnit: '드럼' })
+    Object.assign(doc.items[0], {
+      quantity: 1,
+      unitPrice: 663_636,
+      stockUnit: 'L',
+      unitChoices: ['L', 'CONTAINER'],
+      containerCapacity: 200,
+      ...over,
+    })
+    doc.items.splice(1)
+    refreshDerived(doc)
+  }
+
+  it('통·드럼을 고르면 L로 환산해 보여 주고 저장하면 승인할 수 있다', async () => {
+    makeOilLine({})
+    await open(READY_IN)
+    expect(await button('승인')).toBeDisabled()
+    await click('1번 줄 판단 근거 펼치기')
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument()
+    expect(await button('통·드럼')).toHaveAttribute('aria-pressed', 'false')
+    await waitFor(async () => expect(await button('통·드럼')).toBeEnabled())
+    await click('통·드럼')
+    expect(await quantity(1)).toHaveValue(200)
+    expect(screen.getByText('1 드럼 = 200L')).toBeInTheDocument()
+    expect(screen.getByText('663,636원')).toBeInTheDocument()
+    await click('저장')
+    await screen.findByText('1건을 저장했습니다.')
+    expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'CONTAINER', quantity: 200, unitPrice: 3_318.18, amount: 663_636 })
+    await waitFor(async () => expect(await button('승인')).toBeEnabled())
+  })
+
+  it('숫자는 맞고 단위만 없는 줄은 L만 골라 저장할 수 있다', async () => {
+    makeOilLine({ quantity: 17 })
+    await open(READY_IN)
+    await click('1번 줄 판단 근거 펼치기')
+    await click('L')
+    expect(await quantity(1)).toHaveValue(17)
+    await click('저장')
+    await screen.findByText('1건을 저장했습니다.')
+    expect(seedDoc(READY_IN).items[0]).toMatchObject({ unit: 'L', quantity: 17 })
+  })
+})

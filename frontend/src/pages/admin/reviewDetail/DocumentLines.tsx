@@ -5,7 +5,7 @@ import { ItemName } from "@/components/ui/ItemName";
 import { formatNumber, formatWon } from "@/lib/format";
 import { lineStatusOf } from "@/lib/lineReasons";
 import { StatusIcon } from "@/components/ui/StatusIcon";
-import { setQuantityText } from "@/lib/units";
+import { convertedQuantityText } from "@/lib/units";
 import {
   MAPPING_METHOD_LABEL,
   type DocumentDetail,
@@ -23,6 +23,7 @@ import {
   type NewLine,
   notPartOf,
   type PartOpt,
+  unitsOf,
   valuesOf,
 } from "./drafts";
 import { NARROW_LINES, Raw } from "./styles";
@@ -187,8 +188,8 @@ const NoLines = styled.p`
   color: ${({ theme }) => theme.colors.textBody};
 `;
 
-/** 서류 표기 아래 "2 SET = 20개" */
-const SetText = styled.span`
+/** 서류 표기 아래 "2 SET = 20개", "1 드럼 = 200L" */
+const ConvertedText = styled.span`
   ${({ theme }) => theme.typography.caption}
   color: ${({ theme }) => theme.colors.textMuted};
 `;
@@ -297,10 +298,10 @@ export function DocumentLines({
           const status = lineStatusOf(item);
           const open = expanded === item.id;
           const v = valuesOf(item, draft);
-          const setText = setQuantityText({
+          const convertedText = convertedQuantityText({
             ...item,
             ...v,
-            unit: draft?.unit ?? item.unit,
+            ...unitsOf(item, draft),
           });
           const notPart = notPartOf(item, draft);
           const removed = draft?.removeReason !== undefined;
@@ -334,7 +335,9 @@ export function DocumentLines({
                   <Raw>
                     <ItemName name={item.rawName} />
                     {item.rawPartNo && <small>{item.rawPartNo}</small>}
-                    {setText && <SetText>{setText}</SetText>}
+                    {convertedText && (
+                      <ConvertedText>{convertedText}</ConvertedText>
+                    )}
                   </Raw>
                 </div>
                 <div className="c-part">

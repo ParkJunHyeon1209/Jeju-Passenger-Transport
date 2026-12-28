@@ -4,11 +4,12 @@ import { Button, DeleteButton } from "@/components/ui/Button";
 import { Checkbox, CheckInput, Input } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ItemName } from "@/components/ui/ItemName";
+import { formatNumber } from "@/lib/format";
 import { reasonsOf } from "@/lib/lineReasons";
-import { UNIT_KIND_LABEL, type UnitKind } from "@/lib/units";
+import { containerWord, UNIT_KIND_LABEL, type UnitKind } from "@/lib/units";
 import { Segmented } from "@/components/ui/Segmented";
 import type { DocumentDetail, DocumentItem } from "@/types/domain";
-import { type Draft, notPartOf, type PartOpt, pickedNew } from "./drafts";
+import { type Draft, notPartOf, type PartOpt, pickedNew, unitsOf } from "./drafts";
 import { Choice, Choices, NARROW_LINES } from "./styles";
 
 /* 펼친 줄(연파랑 바탕) 위에서도 또렷하게: 흰 바탕 + 진한 테두리 + 본문색 제목 */
@@ -163,6 +164,15 @@ export function LineDetail({
   const notPart = notPartOf(item, draft);
   const removed = draft?.removeReason !== undefined;
   const picked = pickedNew(item, draft);
+  const unit = unitsOf(item, draft).unit;
+  const unitNote = [
+    item.unitsPerSet != null && `1SET = ${item.unitsPerSet}개`,
+    item.containerCapacity != null &&
+      `1${containerWord(item)} = ${formatNumber(item.containerCapacity)}${item.stockUnit}`,
+    item.rawUnit && `서류에 적힌 단위 ‘${item.rawUnit}’`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const results = useMemo(() => {
     const k = search.trim().toLowerCase();
     if (!k) return [];
@@ -211,28 +221,29 @@ export function LineDetail({
             </Button>
           </ActionBar>
         )}
-        {editable && !removed && !notPart && item.unitsPerSet != null && (
+        {editable && !removed && !notPart && item.unitChoices.length > 0 && (
           <ActionBar
             aria-label={`${item.lineNo}번 줄 단위 고르기`}
             role="group"
           >
             <BarNote>서류의 수량은</BarNote>
             <Segmented>
-              {(["SET", "EA"] as const).map((unit) => (
+              {item.unitChoices.map((choice) => (
                 <button
-                  key={unit}
+                  key={choice}
                   type="button"
-                  aria-pressed={(draft?.unit ?? item.unit) === unit}
-                  onClick={() => onUnit(unit)}
+                  aria-pressed={unit === choice}
+                  // 기준 정보를 받기 전에는 통당 용량을 몰라 수량을 바꿔 보여 줄 수 없음
+                  disabled={
+                    choice === "CONTAINER" && item.containerCapacity == null
+                  }
+                  onClick={() => onUnit(choice)}
                 >
-                  {UNIT_KIND_LABEL[unit]}
+                  {UNIT_KIND_LABEL[choice]}
                 </button>
               ))}
             </Segmented>
-            <BarNote>
-              1SET = {item.unitsPerSet}개
-              {item.rawUnit && ` · 서류에 적힌 단위 ‘${item.rawUnit}’`}
-            </BarNote>
+            {unitNote && <BarNote>{unitNote}</BarNote>}
           </ActionBar>
         )}
         {editable && !removed && (

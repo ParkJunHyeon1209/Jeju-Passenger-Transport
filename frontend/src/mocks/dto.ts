@@ -10,6 +10,7 @@ import type {
   StockRow,
   UserResponse,
 } from '@/api/dto'
+import { unitFactor } from '@/lib/units'
 import type { User } from '@/types/domain'
 import { CHECK_LABEL, documentChecks, itemCheck, kindId, partByCode, partPurchases, userById, vatAmounts, vehicleByPlate, vendorByName } from './data/db'
 import { inactiveUserIds, type DocRecord, type PartRecord } from './data/db'
@@ -165,6 +166,9 @@ export function toDetailDto(doc: DocRecord): AdminDocumentDetail {
         rawUnit: item.rawUnit,
         unit: item.unit,
         unitsPerSet: item.unitsPerSet,
+        unitChoices: item.unitsPerSet != null ? ['SET', 'EA'] : item.unitChoices,
+        unitFactor: unitFactor(item),
+        stockUnit: item.stockUnit,
         notPart: item.notPart,
         referencePrice: part?.price ?? null,
         referenceSource: part ? 'INITIAL' : null,
@@ -216,6 +220,8 @@ export function toMechanicDto(doc: DocRecord): MechanicDocumentView {
       rawUnit: item.rawUnit,
       unit: item.unit,
       unitsPerSet: item.unitsPerSet,
+      unitFactor: unitFactor(item),
+      stockUnit: item.stockUnit,
       mappingMethod: item.mappingMethod,
       needsCheck: Boolean(item.issue),
       notPart: item.notPart,

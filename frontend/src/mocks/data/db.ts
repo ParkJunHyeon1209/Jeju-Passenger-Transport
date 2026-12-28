@@ -142,6 +142,9 @@ export const vendorByName = (name: string | null) => vendors.find((v) => v.name 
 
 export interface PartRecord extends StockItem {
   price: number
+  /** 오일류의 용기당 용량과 사 오는 단위. 시험에서 직접 넣음 */
+  containerCapacity?: number
+  containerUnit?: string
 }
 
 // [표준코드, 표준품명, 부품종류, 단위, 기초, 확정입고, 확정출고, 안전재고, 기준단가]
@@ -436,11 +439,14 @@ export function buildItems(seeds: ItemSeed[], direction: Direction, plateNo: str
       issue: null,
       quantity: s.qty,
       unitPrice: direction === 'IN' ? (s.price === undefined ? (part?.price ?? null) : s.price) : null,
-      // SET로 관리하는 부품은 목업에 없음. 시험에서 줄 값을 직접 바꿔 씀
+      // SET·용량으로 환산하는 부품은 목업에 없음. 시험에서 줄 값을 직접 바꿔 씀
       amount: null,
       rawUnit: null,
       unit: null,
       unitsPerSet: null,
+      stockUnit: null,
+      unitFactor: 1,
+      unitChoices: [],
       notPart: s.notPart ?? false,
       warnings: [],
       checkCodes: [],
@@ -628,7 +634,7 @@ export function itemCheck(item: DocumentItem, direction: Direction): string | nu
   }
   if (!item.partCode) return 'CODE_MISSING'
   if (item.quantity == null) return 'QUANTITY_MISSING'
-  if (item.unitsPerSet != null && item.unit == null) return 'UNIT_CHECK_REQUIRED'
+  if ((item.unitsPerSet != null || item.stockUnit) && item.unit == null) return 'UNIT_CHECK_REQUIRED'
   if (direction === 'IN' && item.unitPrice == null) return 'PRICE_MISSING'
   return null
 }

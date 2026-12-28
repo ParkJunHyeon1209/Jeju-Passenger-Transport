@@ -1,6 +1,6 @@
 import type { IconName } from '@/components/ui/Icon'
 import { formatWon } from '@/lib/format'
-import { setQuantityText, unitPriceText } from '@/lib/units'
+import { containerWord, convertedQuantityText, UNIT_KIND_LABEL, unitPriceText } from '@/lib/units'
 import type { StatusTone } from '@/styles/theme'
 import type { DocumentDetail, DocumentItem } from '@/types/domain'
 
@@ -18,6 +18,26 @@ function josa(word: string, withFinal: string, withoutFinal: string) {
 }
 
 const q = (s: string) => `‘${s}’`
+
+/** 오일류의 단위를 관리팀이 골라야 하는 까닭 */
+function oilUnitText(item: DocumentItem, isIn: boolean) {
+  const stock = item.stockUnit
+  const word = containerWord(item)
+  if (isIn && !item.rawUnit?.trim())
+    return (
+      `서류에 단위가 없어 ${item.unitFactor === 1 ? `${stock}로` : `${word}으로`} 봤는데 단가가 직전 입고와 크게 달라요. ` +
+      `서류를 보고 ${stock}인지 통·드럼인지 골라 주세요.`
+    )
+  if (!isIn && item.unit === 'CONTAINER')
+    return (
+      `쓴 양이 ${q(item.rawUnit ?? word)}으로 적혀 몇 ${stock}인지 알 수 없어요. ` +
+      `다 썼으면 ‘통·드럼’을, 아니면 ‘${stock}’을 고르고 쓴 양을 넣어 주세요.`
+    )
+  return (
+    `재고를 ${stock}로 세는 부품인데 서류의 수량이 ${stock}인지 통·드럼인지 알 수 없어요` +
+    `${item.rawUnit ? ` (적힌 단위 ${q(item.rawUnit)})` : ''}. 서류를 보고 단위를 골라 주세요.`
+  )
+}
 
 /**
  * 줄 하나의 판단 근거를 문장으로 풀어 씀(PRD 7장 마-3, 시안 결정 12/14).
@@ -106,15 +126,23 @@ export function reasonsOf(item: DocumentItem, doc: DocumentDetail): Reason[] {
   if (codes.has('QUANTITY_MISSING')) out.push({ tone: 'bad', text: '수량을 읽지 못했어요. 서류를 보고 넣어 주세요.' })
   if (codes.has('PRICE_MISSING')) out.push({ tone: 'bad', text: '단가를 읽지 못했어요. 서류를 보고 넣어 주세요.' })
 
-  const setText = setQuantityText(item)
+  const converted = convertedQuantityText(item)
+  const price = isIn && item.unitPrice != null ? `, ${unitPriceText(item)}` : ''
   if (codes.has('UNIT_CHECK_REQUIRED'))
     out.push({
       tone: 'bad',
-      text:
-        `1SET가 ${item.unitsPerSet}개인 부품인데 서류의 수량이 SET인지 낱개인지 알 수 없어요` +
-        `${item.rawUnit ? ` (적힌 단위 ${q(item.rawUnit)})` : ''}. 서류를 보고 단위를 골라 주세요.`,
+      text: item.stockUnit
+        ? oilUnitText(item, isIn)
+        : `1SET가 ${item.unitsPerSet}개인 부품인데 서류의 수량이 SET인지 낱개인지 알 수 없어요` +
+          `${item.rawUnit ? ` (적힌 단위 ${q(item.rawUnit)})` : ''}. 서류를 보고 단위를 골라 주세요.`,
     })
-  else if (setText) out.push({ tone: 'ok', text: `1SET가 ${item.unitsPerSet}개라 낱개로 바꿨어요. ${setText}${isIn && item.unitPrice != null ? `, ${unitPriceText(item)}` : ''}` })
+  else if (converted)
+    out.push({
+      tone: 'ok',
+      text: item.stockUnit
+        ? `재고를 ${item.stockUnit}로 세는 부품이라 바꿨어요. ${converted}${price}`
+        : `1SET가 ${item.unitsPerSet}개라 낱개로 바꿨어요. ${converted}${price}`,
+    })
 
   // 직전 입고 단가와 비교(입고만). 기준을 넘으면 경고
   if (isIn && item.referencePrice && item.unitPrice != null) {
@@ -165,7 +193,7 @@ export function lineStatusOf(item: DocumentItem): { tone: StatusTone; icon: Icon
     }
     if (codes.has('QUANTITY_MISSING') || codes.has('PRICE_MISSING'))
       return { tone: 'danger', icon: 'edit', label: item.issue }
-    if (codes.has('UNIT_CHECK_REQUIRED')) return { tone: 'danger', icon: 'edit', label: '단위 고르기 · SET 또는 낱개' }
+    if (codes.has('UNIT_CHECK_REQUIRED')) return { tone: 'danger', icon: 'edit', label: `단위 고르기 · ${item.unitChoices.map((u) => UNIT_KIND_LABEL[u]).join(' 또는 ')}` }
     return { tone: 'danger', icon: 'alertCircle', label: item.issue }
   }
   if (item.warnings.length > 0) {
