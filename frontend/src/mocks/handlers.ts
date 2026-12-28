@@ -664,6 +664,20 @@ export const handlers = [
     return HttpResponse.json(body)
   }),
 
+  // 목업은 비밀번호를 저장하지 않으므로 'wrong'만 틀린 비밀번호로 봄
+  http.post(`${API}/auth/password/change`, async ({ request }) => {
+    await delay(300)
+    const user = users.find((u) => u.id === currentUserId)
+    if (!user) return fail(401, 'UNAUTHORIZED', '로그인이 필요합니다.')
+    const { currentPassword, newPassword } = (await request.json()) as { currentPassword: string; newPassword: string }
+    if (currentPassword === 'wrong')
+      return fail(401, 'LOGIN_FAILED', '지금 비밀번호가 맞지 않습니다. 1번 틀렸고, 5번 틀리면 잠깁니다.')
+    if (newPassword.length < 8) return fail(400, 'PASSWORD_WEAK', '비밀번호는 8자 이상이어야 합니다.')
+    if (newPassword === currentPassword) return fail(400, 'PASSWORD_SAME', '지금과 다른 비밀번호로 정해 주세요.')
+    const body: LoginResponse = { next: 'DONE', user: toUserResponse(user) }
+    return HttpResponse.json(body)
+  }),
+
   http.post(`${API}/auth/logout`, () => {
     currentUserId = null
     return new HttpResponse(null, { status: 200 })

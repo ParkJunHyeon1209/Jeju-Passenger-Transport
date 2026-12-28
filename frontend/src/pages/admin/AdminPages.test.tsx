@@ -336,4 +336,42 @@ describe('설정', () => {
     expect(form.queryByLabelText('새 비밀번호')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '오상우 삭제' })).not.toBeInTheDocument()
   })
+  it('서버 관리자는 지금 비밀번호를 확인하고 자기 비밀번호를 바꿀 수 있다', async () => {
+    await openPage('/admin/settings', SERVER_ADMIN)
+    await click('내 비밀번호 변경')
+    const form = await dialog('비밀번호 변경')
+    const submit = () => userEvent.click(form.getByRole('button', { name: '변경' }))
+    // 어긋난 조건은 토스트가 아니라 창 안의 해당 칸 아래에 한꺼번에 나옴
+    await submit()
+    expect(form.getAllByRole('alert').map((e) => e.textContent)).toEqual([
+      '지금 비밀번호를 입력해 주세요.',
+      '새 비밀번호를 입력해 주세요.',
+      '새 비밀번호를 한 번 더 입력해 주세요.',
+    ])
+
+    await userEvent.type(form.getByLabelText('지금 비밀번호'), 'wrong')
+    await userEvent.type(form.getByLabelText('새 비밀번호'), '1111')
+    await userEvent.type(form.getByLabelText('새 비밀번호 확인'), '1112')
+    await submit()
+    // 새 비밀번호가 잘못됐어도 지금 비밀번호가 틀린 것까지 함께 나옴
+    await waitFor(() => expect(form.getByLabelText('지금 비밀번호')).toBeInvalid())
+    expect(form.getByLabelText('지금 비밀번호')).toHaveAccessibleDescription(/지금 비밀번호가 맞지 않습니다/)
+    expect(form.getByLabelText('새 비밀번호')).toHaveAccessibleDescription(/8자 이상.*숫자만으로는.*4개 이상/)
+    expect(form.getByLabelText('새 비밀번호 확인')).toHaveAccessibleDescription('새 비밀번호와 확인이 서로 다릅니다.')
+
+    // 지금 비밀번호가 맞아도 다른 조건이 어긋나면 바뀌지 않음
+    await userEvent.clear(form.getByLabelText('지금 비밀번호'))
+    await userEvent.type(form.getByLabelText('지금 비밀번호'), 'old-garage-7')
+    await userEvent.clear(form.getByLabelText('새 비밀번호'))
+    await userEvent.type(form.getByLabelText('새 비밀번호'), 'new-garage-7')
+    await submit()
+    await waitFor(() => expect(form.getByRole('button', { name: '변경' })).toBeEnabled())
+    expect(form.getAllByRole('alert').map((e) => e.textContent)).toEqual(['새 비밀번호와 확인이 서로 다릅니다.'])
+
+    await userEvent.clear(form.getByLabelText('새 비밀번호 확인'))
+    await userEvent.type(form.getByLabelText('새 비밀번호 확인'), 'new-garage-7')
+    await submit()
+    expect(await screen.findByText('비밀번호가 변경되었습니다.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '비밀번호 변경' })).not.toBeInTheDocument())
+  })
 })

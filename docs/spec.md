@@ -152,7 +152,7 @@
 - 자기 역할은 바꿀 수 없음(`SELF_ROLE`). 서버 관리자가 없어지지 않게 하기 위함.
 - 서버 관리자는 비밀번호를 정했고 잠기거나 중지되지 않은 사람에게만 넘길 수 있음(`SERVER_ADMIN_NOT_READY`). 새로 등록하면서 정할 수도 없음.
 - 자기 계정은 사용 중지하거나 삭제할 수 없음(`SELF_DEACTIVATE`, `SELF_DELETE`).
-- 사용자 수정에서 자기 비밀번호는 바꿀 수 없음(`SELF_NOT_ALLOWED`). 지금 비밀번호를 확인하는 `POST /auth/password/change`로만 바꿈.
+- 사용자 수정에서 자기 비밀번호는 바꿀 수 없음(`SELF_NOT_ALLOWED`). 지금 비밀번호를 확인하는 `POST /auth/password/change`로만 바꿈. 화면은 [설정] → 계정 관리의 자기 줄에 있는 `비밀번호 변경`(서버 관리자).
 
 로그인 유지 검사(`SessionGuardFilter`, 요청마다):
 
