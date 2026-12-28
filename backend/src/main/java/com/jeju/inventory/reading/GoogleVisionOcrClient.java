@@ -147,10 +147,16 @@ public class GoogleVisionOcrClient {
                     for (JsonNode word : para.path("words")) {
                         boolean endLine = false;
                         boolean written = false;
+                        boolean afterUnsure = false;
                         for (JsonNode sym : word.path("symbols")) {
                             String brk = sym.path("property").path("detectedBreak").path("type").asText("");
-                            if (!samePhoto || !isTableLine(sym, gray, tableLines)) {
-                                line.text.append(sym.path("text").asText(""));
+                            TableLine.Verdict verdict = samePhoto ? tableLine(sym, gray, tableLines)
+                                    : TableLine.Verdict.NO;
+                            String text = sym.path("text").asText("");
+                            line.lineInNumber |= afterUnsure && !text.isEmpty() && Character.isDigit(text.charAt(0));
+                            afterUnsure = verdict == TableLine.Verdict.UNSURE;
+                            if (verdict != TableLine.Verdict.YES) {
+                                line.text.append(text);
                                 written = true;
                             }
                             if (SPACES.contains(brk)) {
@@ -182,9 +188,9 @@ public class GoogleVisionOcrClient {
     }
 
     /** 표의 세로선을 읽은 1인지. 표 선에 걸친 1은 빼지 않았어도 위치를 남겨 왜 그대로인지 보이게 한다 */
-    private static boolean isTableLine(JsonNode sym, double[][] gray, List<Map<String, Object>> tableLines) {
+    private static TableLine.Verdict tableLine(JsonNode sym, double[][] gray, List<Map<String, Object>> tableLines) {
         if (!"1".equals(sym.path("text").asText(""))) {
-            return false;
+            return TableLine.Verdict.NO;
         }
         int[] box = box(sym.path("boundingBox").path("vertices"));
         TableLine.Verdict verdict = TableLine.judge(gray, box);
@@ -192,7 +198,7 @@ public class GoogleVisionOcrClient {
             tableLines.add(Map.of("위치", List.of(box[0], box[1], box[2], box[3]), "처리",
                     verdict == TableLine.Verdict.YES ? "표 선이라 뺌" : "다른 획도 있어 그대로 둠"));
         }
-        return verdict == TableLine.Verdict.YES;
+        return verdict;
     }
 
     /** 구글은 0인 좌표를 빼고 보낸다(예: {"y": 10}이면 x=0). [x1, y1, x2, y2] */
@@ -213,6 +219,7 @@ public class GoogleVisionOcrClient {
         private final StringBuilder text = new StringBuilder();
         private final List<Double> scores = new ArrayList<>();
         private final List<int[]> boxes = new ArrayList<>();
+        private boolean lineInNumber;
 
         void addWord(double score, int[] box) {
             scores.add(score);
@@ -228,11 +235,12 @@ public class GoogleVisionOcrClient {
                         boxes.stream().mapToInt(b -> b[0]).min().orElse(0),
                         boxes.stream().mapToInt(b -> b[1]).min().orElse(0),
                         boxes.stream().mapToInt(b -> b[2]).max().orElse(0),
-                        boxes.stream().mapToInt(b -> b[3]).max().orElse(0))));
+                        boxes.stream().mapToInt(b -> b[3]).max().orElse(0)), lineInNumber));
             }
             text.setLength(0);
             scores.clear();
             boxes.clear();
+            lineInNumber = false;
         }
     }
 }

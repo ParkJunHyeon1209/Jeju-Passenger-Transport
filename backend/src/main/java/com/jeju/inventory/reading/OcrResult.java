@@ -13,7 +13,15 @@ import java.util.Map;
 public record OcrResult(double seconds, List<Integer> size, double avgScore, List<Line> lines,
                         List<Map<String, Object>> tableLines) {
 
-    /** 글자 줄 하나. box는 사진 안 위치 [x1, y1, x2, y2] */
-    public record Line(String text, double score, List<Integer> box) {
+    /**
+     * 글자 줄 하나. box는 사진 안 위치 [x1, y1, x2, y2]
+     *
+     * @param lineInNumber 표 선에 걸친 1로 시작해 숫자가 이어지는 줄("11개"). 선까지 숫자로 읽었을 수 있어 수량으로 믿지 않는다
+     */
+    public record Line(String text, double score, List<Integer> box, boolean lineInNumber) {
+
+        public Line(String text, double score, List<Integer> box) {
+            this(text, score, box, false);
+        }
     }
 }

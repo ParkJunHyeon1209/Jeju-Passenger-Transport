@@ -59,7 +59,7 @@ class OcrTextGuardTest {
                 "처리", "OCR에 따로 적힌 수량이 없어 비움"));
         assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
         // 일자·품번·더 긴 숫자의 일부는 수량이 아니다
-        for (String t : new String[]{"10/1", "1/16", "2026.12.1", "57100-1", "11개", "0.1", "P/S OIL", "1,000"}) {
+        for (String t : new String[]{"10/1", "1/16", "2026.12.1", "57100-1", "11개", "0.1", "P/S OIL", "1,000", "//", "TEAM", "XII"}) {
             assertThat(quantityOf(1, t)).as(t).isNull();
         }
         // 붙여 쓴 단위·곱하기·소수·쉼표, 기울어 높이가 다른 줄은 그대로 믿는다
@@ -67,6 +67,47 @@ class OcrTextGuardTest {
         assertThat(quantityOf(18, "E/OIL18L")).isEqualByComparingTo("18");
         assertThat(quantityOf(10, "4,000x10")).isEqualByComparingTo("10");
         assertThat(quantityOf(1000, "1,000")).isEqualByComparingTo("1000");
+    }
+
+    /** 2026-12-29 staging에 남은 판독 기록의 글자와 위치 그대로 */
+    @Test
+    void 실제로_읽힌_모양의_1은_믿고_못_읽은_수량만_비운다() {
+        // D261229-001: 표 선에 걸친 11개는 믿지 않는다
+        assertThat(quantities(List.of(new OcrResult.Line("11개", 0.95, List.of(643, 350, 737, 409), true),
+                box("3/81 서머스타트", 67, 344, 545, 416), box("물펌프", 311, 426, 525, 485), box("IEA", 666, 427, 746, 472),
+                box("//", 127, 448, 163, 471), box("제네레다 벨트", 253, 569, 579, 632)),
+                line("서머스타트", null, 11, null), line("물펌프", null, 1, null), line("제네레다 벨트", null, 1, null)))
+                .containsExactly(null, 1, null);
+        // D261229-002: 옆으로 찍혀 높이가 모두 겹친다. "디스크 시"는 x1을 시로 읽어 1이 없다
+        assertThat(quantities(List.of(box("밋션오일 X8L", 486, 325, 616, 565), box("스러스트 B/R XI", 408, 338, 511, 589),
+                box("클러치 삼발이 x1", 328, 373, 425, 634), box("2026-10-08 3109", 97, 404, 158, 696),
+                box("작업: 클러치 교환", 180, 427, 233, 690), box("디스크 시", 252, 490, 334, 650)),
+                line("밋션오일", null, 8, null), line("스러스트 B/R", null, 1, null), line("클러치 삼발이", null, 1, null),
+                line("디스크", null, 1, null))).containsExactly(8, 1, 1, null);
+        // D261229-006: B/PAD RR의 "1개"는 읽지 못했고, LED헤드램프의 1은 /로 읽었다
+        assertThat(quantities(List.of(box("교환", 838, 361, 947, 419), box("7143 B/PAD RR", 102, 374, 577, 430),
+                box("3101 훨씬서", 90, 438, 451, 504), box("1개", 660, 440, 739, 495),
+                box("3/32 LED헤드램프(조수석)/", 108, 508, 701, 573)),
+                line("B/PAD RR", null, 1, null), line("훨씬서", null, 1, null),
+                line("LED헤드램프(조수석)/", null, 1, null))).containsExactly(null, 1, 1);
+        // D261229-015: 1EA를 IEA·TEA로 읽었다
+        assertThat(quantities(List.of(box("에어필타", 304, 285, 488, 329), box("IEA", 690, 313, 751, 343),
+                box("7943156 쇼바 뒤", 88, 340, 453, 404), box("2", 705, 380, 740, 405),
+                box("79마3156 브레이크 챔바", 78, 479, 558, 556), box("TEA", 681, 518, 748, 551)),
+                line("에어필타", null, 1, null), line("쇼바 뒤", null, 2, null), line("브레이크 챔바", null, 1, null)))
+                .containsExactly(1, 2, 1);
+        // D261229-005: 지운 자국까지 13으로 읽힌 1은 비운다
+        assertThat(quantities(List.of(box("B/PAD FR 13", 218, 514, 439, 571), box("구동모터 미미 1", 202, 574, 406, 638)),
+                line("B/PAD FR", null, 1, null), line("구동모터 미미", null, 1, null))).containsExactly(null, 1);
+    }
+
+    private static List<Integer> quantities(List<OcrResult.Line> ocr, ReadResult.Line... lines) {
+        return OcrTextGuard.apply(result(null, lines), ocr).result().lines().stream()
+                .map(l -> l.quantity() == null ? null : l.quantity().intValue()).toList();
+    }
+
+    private static OcrResult.Line box(String text, int x1, int y1, int x2, int y2) {
+        return new OcrResult.Line(text, 0.9, List.of(x1, y1, x2, y2));
     }
 
     private static BigDecimal quantityOf(int ai, String... ocr) {
