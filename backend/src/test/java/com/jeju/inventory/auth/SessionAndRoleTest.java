@@ -242,6 +242,25 @@ class SessionAndRoleTest extends ApiTest {
         call(put("/api/settings/login.history_days"), admin, Map.of("value", "365"), 200);
     }
 
+    /** 근무조 없는 정비원은 마감할 수 없고 마감 현황에도 없다. 화면에서만 막고 있었다(기능 시험 문제-4) */
+    @Test
+    void 정비원은_근무조가_있어야_등록하고_고칠_수_있다() throws Exception {
+        MockHttpSession server = serverAdmin();
+        String email = "no-shift@example.com";
+        assertThat(call(post("/api/users"), server, Map.of("name", "가", "email", email, "role", "MECHANIC",
+                "password", "test-only-pass-1"), 400).get("code").asText()).isEqualTo("SHIFT_REQUIRED");
+        assertThat(users.findByEmail(email)).isEmpty();
+
+        User mech = user(Role.MECHANIC);
+        call(put("/api/users/" + mech.getId()), server, Map.of("name", "가", "email", mech.getEmail(), "role",
+                "MECHANIC"), 400);
+        assertThat(users.findById(mech.getId()).orElseThrow().getShiftType()).isNotNull();
+        // 관리팀은 근무조가 없어도 된다
+        User manager = user(Role.ADMIN);
+        call(put("/api/users/" + manager.getId()), server, Map.of("name", "나", "email", manager.getEmail(), "role",
+                "ADMIN"), 200);
+    }
+
     @Test
     void 자기_역할은_스스로_내릴_수_없다() throws Exception {
         User admin = users.findByEmail("admin.a@example.com").orElseThrow();

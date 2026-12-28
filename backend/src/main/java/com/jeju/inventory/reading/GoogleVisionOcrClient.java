@@ -6,6 +6,8 @@ import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import javax.imageio.ImageIO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -96,11 +99,21 @@ public class GoogleVisionOcrClient {
             if (first.has("error")) {
                 throw new IllegalStateException("구글 OCR 오류: " + first.path("error").path("message").asText());
             }
-            return toResult(first, seconds);
+            return toResult(first, seconds, grayOf(image));
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("구글 OCR 응답을 읽지 못했습니다.", e);
+        }
+    }
+
+    /** 사진 밝기. 자바가 열지 못하는 형식(WEBP 등)이면 null이고 표 선은 보지 않는다 */
+    private static double[][] grayOf(byte[] image) {
+        try {
+            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(image));
+            return photo == null ? null : PhotoQuality.gray(photo);
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -117,26 +130,39 @@ public class GoogleVisionOcrClient {
      * 줄 = 줄바꿈 끊김(LINE_BREAK·EOL_SURE_SPACE·HYPHEN)이 나오거나 문단이 끝날 때까지의 낱말들.
      * 줄 자신감 = 그 줄 낱말 자신감의 평균(예전 OCR 서버는 줄마다 자신감 하나라 같은 기준으로 보려고). 위치 = 낱말 위치를 모두 감싸는 상자.
      * 평균 자신감은 예전 OCR 서버와 같게 글자 없는 줄을 뺀 줄 자신감의 평균이다.
+     * 표의 세로선을 읽은 1은 글자가 아니라서 뺀다(TableLine). 뺀 자리는 tableLines에 남긴다.
+     *
+     * @param gray 읽은 사진의 밝기. null이거나 구글이 답한 크기와 다르면 위치가 맞지 않으므로 표 선을 보지 않는다
      */
-    static OcrResult toResult(JsonNode response, double seconds) {
+    static OcrResult toResult(JsonNode response, double seconds, double[][] gray) {
         List<OcrResult.Line> lines = new ArrayList<>();
+        List<Map<String, Object>> tableLines = new ArrayList<>();
         JsonNode pages = response.path("fullTextAnnotation").path("pages");
         for (JsonNode page : pages) {
+            boolean samePhoto = gray != null && gray.length == page.path("height").asInt(0)
+                    && gray[0].length == page.path("width").asInt(0);
             for (JsonNode block : page.path("blocks")) {
                 for (JsonNode para : block.path("paragraphs")) {
                     LineBuilder line = new LineBuilder();
                     for (JsonNode word : para.path("words")) {
-                        line.addWord(word.path("confidence").asDouble(0), box(word.path("boundingBox").path("vertices")));
                         boolean endLine = false;
+                        boolean written = false;
                         for (JsonNode sym : word.path("symbols")) {
                             String brk = sym.path("property").path("detectedBreak").path("type").asText("");
-                            line.text.append(sym.path("text").asText(""));
+                            if (!samePhoto || !isTableLine(sym, gray, tableLines)) {
+                                line.text.append(sym.path("text").asText(""));
+                                written = true;
+                            }
                             if (SPACES.contains(brk)) {
                                 line.text.append(' ');
                             } else if ("HYPHEN".equals(brk)) {
                                 line.text.append('-');
                             }
                             endLine |= LINE_BREAKS.contains(brk);
+                        }
+                        if (written) {
+                            line.addWord(word.path("confidence").asDouble(0),
+                                    box(word.path("boundingBox").path("vertices")));
                         }
                         if (endLine) {
                             line.closeInto(lines);
@@ -152,7 +178,21 @@ public class GoogleVisionOcrClient {
         double avg = lines.stream().mapToDouble(OcrResult.Line::score).average().orElse(0);
         JsonNode first = pages.path(0);
         return new OcrResult(seconds, List.of(first.path("width").asInt(0), first.path("height").asInt(0)),
-                Math.round(avg * 1000) / 1000.0, lines);
+                Math.round(avg * 1000) / 1000.0, lines, tableLines);
+    }
+
+    /** 표의 세로선을 읽은 1인지. 표 선에 걸친 1은 빼지 않았어도 위치를 남겨 왜 그대로인지 보이게 한다 */
+    private static boolean isTableLine(JsonNode sym, double[][] gray, List<Map<String, Object>> tableLines) {
+        if (!"1".equals(sym.path("text").asText(""))) {
+            return false;
+        }
+        int[] box = box(sym.path("boundingBox").path("vertices"));
+        TableLine.Verdict verdict = TableLine.judge(gray, box);
+        if (verdict != TableLine.Verdict.NO) {
+            tableLines.add(Map.of("위치", List.of(box[0], box[1], box[2], box[3]), "처리",
+                    verdict == TableLine.Verdict.YES ? "표 선이라 뺌" : "다른 획도 있어 그대로 둠"));
+        }
+        return verdict == TableLine.Verdict.YES;
     }
 
     /** 구글은 0인 좌표를 빼고 보낸다(예: {"y": 10}이면 x=0). [x1, y1, x2, y2] */

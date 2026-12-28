@@ -70,6 +70,7 @@ public class UserAdminController {
         if (request.role() == Role.SERVER_ADMIN) {
             throw serverAdminNotReady(); // 본인이 들어올 수 있는지 아직 모르는 계정이다
         }
+        requireShift(request);
         String email = User.normalizeEmail(request.email());
         if (userRepository.findByEmail(email).isPresent()) {
             throw ApiException.conflict("EMAIL_EXISTS", "이미 등록된 이메일입니다.");
@@ -97,6 +98,7 @@ public class UserAdminController {
         if (request.role() == Role.SERVER_ADMIN && user.getRole() != Role.SERVER_ADMIN && !canSignIn(user)) {
             throw serverAdminNotReady();
         }
+        requireShift(request);
         String email = User.normalizeEmail(request.email());
         userRepository.findByEmail(email).filter(other -> !other.getId().equals(id)).ifPresent(other -> {
             throw ApiException.conflict("EMAIL_EXISTS", "이미 다른 사용자가 쓰는 이메일입니다.");
@@ -175,6 +177,13 @@ public class UserAdminController {
     /** 앞사람은 바로 권한을 잃으므로, 들어올 수 없는 사람에게 넘기면 설정을 다룰 사람이 없어진다. */
     private static boolean canSignIn(User user) {
         return user.isActive() && !user.isLocked() && user.getPasswordHash() != null && !user.isPasswordTemporary();
+    }
+
+    /** 근무조가 없는 정비원은 마감할 수 없고 마감 현황에도 나오지 않는다. */
+    private static void requireShift(UserRequest request) {
+        if (request.role() == Role.MECHANIC && request.shiftType() == null) {
+            throw ApiException.badRequest("SHIFT_REQUIRED", "정비원은 근무조를 골라 주세요.");
+        }
     }
 
     private static ApiException serverAdminNotReady() {

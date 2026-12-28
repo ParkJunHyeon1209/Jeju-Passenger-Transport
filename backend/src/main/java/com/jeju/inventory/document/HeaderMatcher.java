@@ -7,6 +7,7 @@ import com.jeju.inventory.master.Vendor;
 import com.jeju.inventory.master.VendorAlias;
 import com.jeju.inventory.master.VendorAliasRepository;
 import com.jeju.inventory.master.VendorRepository;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,12 +45,18 @@ public class HeaderMatcher {
             Pattern.compile("(?:제주)?(.*?)(\\d{4})(?:[호번차][가-힣]{0,2})?");
     /**
      * 비스듬히 쓴 1을 /로 읽은 번호(3/81 → 3181, 3//6 → 3116). 숫자와 /를 합쳐 꼭 네 자리일 때만 본다. 숫자가 틀리거나
-     * 빠진 번호(7143, 147, 3/447)는 무엇이 맞는지 알 수 없어 고치지 않는다(2026-12-28 staging 정비일지 3장).
+     * 빠진 번호(147, 3/447)는 무엇이 맞는지 알 수 없어 고치지 않는다(2026-12-28 staging 정비일지 3장).
      */
     private static final Pattern SLASH_FOR_ONE =
             Pattern.compile("(?:제주)?(?:\\d{2}[가-힣])?(\\d(?=\\d*/)[\\d/]{3})(?:[호번차][가-힣]{0,2})?");
+    /** 숫자가 하나 빠졌거나(147) 하나 더 붙은(3/447) 끝 번호. 비스듬히 쓴 1은 /로 읽힌다 */
+    private static final Pattern THREE_OR_FIVE_DIGITS =
+            Pattern.compile("([\\d/]{3}|[\\d/]{5})(?:[호번차][가-힣]{0,2})?");
     /** OCR이 "아"를 잘못 읽은 모양: 7903114, 79013114, 79+3114, 790+3114 */
     private static final Pattern MISREAD_A = Pattern.compile("(?:0?\\+|01?)$");
+
+    /** 한 서류로 합친 줄들의 적힌 번호를 이어 적을 때 쓰는 글자("3/47, 147, 3/447") */
+    static final String PLATE_JOIN = ", ";
 
     private final VendorRepository vendorRepository;
     private final VendorAliasRepository vendorAliasRepository;
@@ -78,7 +85,7 @@ public class HeaderMatcher {
      * 차량번호(공백 없이 저장)와 같으면 그 차량. 사용 중지 차량은 연결하지 않는다.
      * 같은 차량이 없으면 끝 4자리로 찾는다: 정비원은 "3114호"처럼 끝 4자리만 적는 일이 많고 OCR도 "아"를 0으로 읽곤 해서,
      * 정비일지 58장 중 번호 전체가 같은 것은 10장뿐이었다(2026-12-16). 그 4자리로 끝나는 차량이 딱 1대일 때만 연결한다.
-     * 4자리로도 못 찾으면 1을 /로 읽은 번호인지 본다(SLASH_FOR_ONE).
+     * 4자리로도 못 찾으면 1을 /로 읽은 번호인지 본다(SLASH_FOR_ONE). 그래도 없으면 첫 숫자 3을 7로 읽은 번호인지 본다(threeReadAsSeven).
      * 끝 2자리만 적힌 번호("34번차", "72")로는 연결하지 않는다(2026-12-21 결정): 시험해 보니 "34번차"가 79아3134에 붙는 등
      * 잘못 연결될 위험이 커서, 차량 미확인으로 두고 관리팀이 사진을 보고 고르게 한다.
      */
@@ -87,7 +94,29 @@ public class HeaderMatcher {
         if (key.isEmpty()) {
             return null;
         }
-        return find(activeVehicles(), raw);
+        Vehicle vehicle = find(activeVehicles(), raw);
+        return vehicle != null ? vehicle : threeReadAsSeven(raw);
+    }
+
+    /**
+     * 윗부분을 각지게 쓴 3을 7로 읽은 번호(7143 → 3143). 등록된 버스는 모두 끝 4자리가 3으로 시작해, 7을 3으로 바꾼 번호가
+     * 딱 1대면 그 차량으로 본다(2026-12-28 staging 정비일지). 짐작이 들어가므로 관리팀에 확인 표시를 보인다(matchedOnlyByLastDigits).
+     * 끝 4자리가 정말 7143인 차량이 등록되어 있거나(여러 대이거나 사용 중지여도), 앞부분이 그 차량과 다르면 바꾸지 않는다.
+     * 사진 전체 글자에서 차량을 셀 때(vehiclesIn)는 쓰지 않는다. 다른 숫자가 차량으로 세어지면 멀쩡한 서류가 다시 찍기에 갇힌다.
+     */
+    private Vehicle threeReadAsSeven(String raw) {
+        String last = lastDigits(raw);
+        if (last == null || last.charAt(0) != '7'
+                || !PLATE_SHAPE.matcher(Texts.normalize(readDigits(raw))).matches()) {
+            return null;
+        }
+        List<Vehicle> all = vehicleRepository.findAll();
+        if (all.stream().anyMatch(v -> last.equals(lastDigits(v.getPlateNo())))) {
+            return null;
+        }
+        String three = "3" + last.substring(1);
+        List<Vehicle> found = all.stream().filter(v -> three.equals(lastDigits(v.getPlateNo()))).toList();
+        return found.size() == 1 && found.get(0).isActive() && !frontDiffers(raw, found.get(0)) ? found.get(0) : null;
     }
 
     /**
@@ -158,12 +187,51 @@ public class HeaderMatcher {
      * 끝 4자리는 같은데 앞부분이 그 차량과 다르게 읽힌 것인지(관리팀 확인 항목). 예: 80바3114 → 79아3114.
      * 끝 4자리만 적은 서류나, OCR이 "아"를 0으로 읽는 것처럼 규칙으로 풀리는 오독은 제대로 읽은 것으로 보고 경고하지 않는다.
      * 경고가 많으면 정작 봐야 할 문서를 놓치기 때문이다(2026-12-16 결정).
+     * 첫 숫자 7을 3으로 바꿔 찾은 차량(7143 → 79아3143)은 숫자를 짐작한 것이라 늘 경고한다.
+     * 잘못 읽은 번호의 줄을 합친 서류("3/47, 147")도 같은 까닭으로 늘 경고한다(DocumentReadApplier.mergeMisread).
      */
     static boolean matchedOnlyByLastDigits(String rawPlate, Vehicle vehicle) {
+        if (vehicle != null && rawPlate != null && rawPlate.contains(PLATE_JOIN)
+                && Arrays.stream(rawPlate.split(PLATE_JOIN)).anyMatch(p -> oneDigitMissingOrExtra(p, vehicle))) {
+            return true;
+        }
         String last = lastDigits(rawPlate);
-        if (vehicle == null || last == null || !last.equals(lastDigits(vehicle.getPlateNo()))) {
+        String own = vehicle == null ? null : lastDigits(vehicle.getPlateNo());
+        if (last != null && own != null && last.charAt(0) == '7' && own.equals("3" + last.substring(1))) {
+            return true;
+        }
+        if (last == null || !last.equals(own)) {
             return false; // 연결 안 됨, 또는 관리팀이 사진을 보고 다른 차량을 직접 고름
         }
+        return frontDiffers(rawPlate, vehicle);
+    }
+
+    /**
+     * 그 차량의 끝 4자리에서 숫자가 하나 빠졌거나(147) 하나 더 붙은(3/447) 번호인지(79아3147).
+     * 네 자리를 다 갖춘 다른 번호(3149)는 숫자 하나만 달라도 아니다. 아직 등록하지 않은 다른 버스일 수 있다.
+     */
+    static boolean oneDigitMissingOrExtra(String raw, Vehicle vehicle) {
+        String text = Texts.normalize(readDigits(raw == null ? "" : raw)).replaceFirst("^제주", "");
+        String plate = vehicle.normalizedPlate();
+        String front = plate.substring(0, plate.length() - 4);
+        Matcher m = THREE_OR_FIVE_DIGITS.matcher(text.startsWith(front) ? text.substring(front.length()) : text);
+        if (!m.matches()) {
+            return false;
+        }
+        String read = m.group(1).replace('/', '1');
+        String own = plate.substring(plate.length() - 4);
+        String longer = read.length() > own.length() ? read : own;
+        String shorter = read.length() > own.length() ? own : read;
+        for (int i = 0; i < longer.length(); i++) {
+            if ((longer.substring(0, i) + longer.substring(i + 1)).equals(shorter)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 차량번호 앞부분(79아)이 적혀 있는데 그 차량과 다른지. 끝 4자리만 적은 것과 "아"를 잘못 읽은 것은 같은 것으로 본다. */
+    private static boolean frontDiffers(String rawPlate, Vehicle vehicle) {
         Matcher read = FRONT_AND_LAST.matcher(Texts.normalize(readDigits(rawPlate)));
         if (!read.matches()) {
             return true;

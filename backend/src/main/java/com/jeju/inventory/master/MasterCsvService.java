@@ -11,7 +11,6 @@ import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -43,7 +42,6 @@ public class MasterCsvService {
     /** 없어도 되는 열. 차종 이름을 넣기 전에 내려받은 차량 파일도 그대로 올릴 수 있게 한다. */
     private static final String TYPE_NAME = "차종";
     /** 차량 추가·수정 화면이 받는 가장 이른 연식 */
-    private static final int MIN_MODEL_YEAR = 1990;
     /** 바뀐 항목을 부르는 말. 수정이력 화면(frontend auditLog.ts)과 같은 말을 써야 관리자가 같은 항목인 줄 안다. */
     private static final Map<String, String> FIELD_LABELS = Map.of("active", "상태", "name", "이름", "unit", "단위", "safetyStock", "안전재고", "openingStock", "기초재고",
             "application", "적용 조건", "target", "연결 대상", "alias", "다른 표기");
@@ -520,11 +518,7 @@ public class MasterCsvService {
         if (year < 1000 || year > 9999) {
             throw ApiException.badRequest("VALUE_INVALID", "연식은 네 자리를 전부 적어 주세요(예: 1990).");
         }
-        int max = LocalDate.now(clock).getYear() + 1;
-        if (year < MIN_MODEL_YEAR || year > max) {
-            throw ApiException.badRequest("VALUE_INVALID", "연식은 " + MIN_MODEL_YEAR + "~" + max
-                    + " 사이로 적어 주세요.");
-        }
+        admin.checkModelYear(year);
         return year;
     }
 

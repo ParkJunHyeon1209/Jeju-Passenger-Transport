@@ -206,6 +206,61 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(aiCalls.get()).isZero(); // OCR 글자 없이 AI가 사진만 보고 글자를 만들지 않는다
     }
 
+    /** 다시 읽기가 실패하면 앞서 읽은 줄이 지워지는데 무엇이 있었는지 이력에 없었다(기능 시험 문제-5) */
+    @Test
+    void 다시_읽기가_실패해도_지운_줄이_수정이력에_남는다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100))); // 후미등 1개 단가 61,200
+        call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
+        googleStatus.set(429);
+        MockHttpSession admin = admin();
+        reread(admin, id);
+
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.get("readStatus").asText()).isEqualTo("FAILED");
+        assertThat(doc.get("items").toString()).doesNotContain("후미등");
+        assertRemovedLineLogged(id);
+
+        // 실패한 채로 다시 읽어 성공해도 원래 줄의 이력은 한 번뿐이다
+        googleStatus.set(200);
+        reread(admin, id);
+        assertThat(read(admin, "/api/documents/" + id).get("readStatus").asText()).isEqualTo("DONE");
+        assertRemovedLineLogged(id);
+    }
+
+    @Test
+    void 다시_읽기가_다시_찍기로_판정돼도_지운_줄이_수정이력에_남는다() throws Exception {
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
+        googleAnswer.set(google(0.70, "한라부품상사", "후미등"));
+        call(post("/api/documents/mine/" + id + "/reread"), mech, Map.of(), 200);
+        readingJobRunner.runPendingNow();
+        assertThat(read(mech, "/api/documents/mine/" + id).get("retakeReason").isNull()).isFalse();
+        assertRemovedLineLogged(id);
+    }
+
+    @Test
+    void 처음_읽기가_실패하면_지운_줄_이력은_없다() throws Exception {
+        googleStatus.set(429);
+        long id = registerPhoto(mechanic(), "IN", jpeg(page(1600, 1100)));
+        assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE document_id = %d AND action = 'ITEM_DELETE'"
+                .formatted(id))).isZero();
+    }
+
+    private void reread(MockHttpSession admin, long id) throws Exception {
+        long version = read(admin, "/api/documents/" + id).get("version").asLong();
+        call(post("/api/documents/" + id + "/reread"), admin, Map.of("version", version), 200);
+        readingJobRunner.runPendingNow();
+    }
+
+    private void assertRemovedLineLogged(long id) {
+        assertThat(count("""
+                SELECT COUNT(*) FROM audit_logs WHERE document_id = %d AND action = 'ITEM_DELETE'
+                  AND detail->>'원문품명' = '후미등' AND (detail->>'수량')::numeric = 1
+                  AND (detail->>'단가')::numeric = 61200 AND detail->>'작업' = '다시 읽기'
+                  AND user_id IS NOT NULL""".formatted(id))).isEqualTo(1);
+    }
+
     @Test
     void 구글에_연결되지_않아도_판독_실패로_남는다_다시_찍기가_아니다() throws Exception {
         setting(SettingKey.OCR_GOOGLE_URL, "http://127.0.0.1:1");
@@ -517,6 +572,16 @@ class RetakeAndOcrReadingTest extends ApiTest {
         JsonNode doc = read(admin(), "/api/documents/" + id);
         assertThat(doc.get("checks").toString()).doesNotContain("PLATE_LAST_DIGITS");
         assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("ELC-D1-006"); // 79아3114(D1)용 와이퍼(DB v4)
+    }
+
+    @Test
+    void 첫_숫자_3을_7로_읽은_서류는_차량과_부품이_정해지고_관리자에게_확인_표시가_보인다() throws Exception {
+        long id = registerWorklog("7114");
+        JsonNode doc = read(admin(), "/api/documents/" + id);
+        assertThat(doc.at("/vehicle/plateNo").asText()).isEqualTo("79아3114");
+        assertThat(doc.get("rawPlate").asText()).isEqualTo("7114"); // 읽은 글자는 그대로 남는다
+        assertThat(check(doc.get("checks"), "PLATE_LAST_DIGITS").get("blocking").asBoolean()).isFalse();
+        assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("ELC-D1-006");
     }
 
     @Test

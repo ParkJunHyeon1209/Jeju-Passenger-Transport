@@ -2,6 +2,7 @@ package com.jeju.inventory.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jeju.inventory.setting.SettingKey;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,18 @@ class DocumentCheckerTest {
         assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("13000"), ref, 30)).isFalse(); // 딱 30%는 통과
         assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("13001"), ref, 30)).isTrue();
         assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("6999"), ref, 30)).isTrue();
+    }
+
+    /** PRD v0.28 7장 마-2: 직전단가 대비 11% 초과 */
+    @Test
+    void 기본_기준은_11퍼센트이고_딱_11퍼센트는_경고가_아니다() {
+        BigDecimal ref = new BigDecimal("48000");
+        int tolerance = Integer.parseInt(SettingKey.PRICE_TOLERANCE_PERCENT.defaultValue());
+        assertThat(tolerance).isEqualTo(11);
+        assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("53280"), ref, tolerance)).isFalse();
+        assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("54000"), ref, tolerance)).isTrue(); // 12.5%
+        assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("42720"), ref, tolerance)).isFalse();
+        assertThat(DocumentChecker.isPriceDeviated(new BigDecimal("42000"), ref, tolerance)).isTrue();
     }
 
     @Test

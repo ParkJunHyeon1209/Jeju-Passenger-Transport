@@ -66,6 +66,7 @@ class CodeResolverTest {
                     new PartNumberInfo("AR-FP-E23", 101, ARA),
                     new PartNumberInfo("58302-I10", 105, null),
                     new PartNumberInfo("57100-8D151", 402, null),
+                    new PartNumberInfo("B79", 301, null),
                     // 느슨하게 보면 같은 품번이 두 부품에 걸리는 경우(I/1만 다름)
                     new PartNumberInfo("AB-I20", 301, null),
                     new PartNumberInfo("AB-120", 302, null)));
@@ -100,6 +101,22 @@ class CodeResolverTest {
     void 품번이_먼저이고_공백_대소문자는_무시한다() {
         assertThat(resolver.resolve(in("아무 표기", " 58101-e210 ", null)))
                 .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 품명_칸에_품번만_적혀도_이름으로_못_찾으면_품번으로_찾는다() {
+        for (String name : List.of("58101-E210", " 58101-e210 ", "번호:58101-E210", "58101E210")) {
+            assertThat(resolver.resolve(in(name, null, null))).as(name)
+                    .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+        }
+        // 짧은 품번(B79)은 규격일 수 있고, 다른 글자가 섞이거나 등록되지 않은 번호는 찾지 않는다
+        for (String name : List.of("B79", "톱니벨트 58101-E210", "58101-E219", "58101")) {
+            assertThat(resolver.resolve(in(name, null, null)).method()).as(name).isEqualTo(MappingMethod.UNREGISTERED);
+        }
+        // 거래처 고유 품번은 품명 칸에 적혀도 다른 거래처에서 쓰지 않고, 품번 칸에 다른 번호가 있으면 품명으로 짐작하지 않는다
+        assertThat(resolver.resolve(in("AR-FP-E23", null, HALLA)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("58101-E210", "99999-99999", null)).method())
+                .isEqualTo(MappingMethod.UNREGISTERED);
     }
 
     @Test

@@ -30,6 +30,8 @@ import org.hibernate.type.SqlTypes;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class DocumentItem {
 
+    private static final int RAW_NAME_MAX = 300;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -107,9 +109,15 @@ public class DocumentItem {
         this.mappingMethod = MappingMethod.UNREGISTERED;
     }
 
-    /** 판독 실패 사유를 담은 줄(매핑방법 판독 실패). 재판독 전까지 승인을 막는다. */
+    /**
+     * 판독 실패 사유를 담은 줄(매핑방법 판독 실패). 재판독 전까지 승인을 막는다.
+     * 바깥 서버가 긴 오류를 보내면 원문품명 칸(300자)을 넘어 실패 처리 전체가 저장되지 않으므로 줄인다.
+     * 전체 사유는 문서의 readError에 있다.
+     */
     public static DocumentItem readFailed(String reason) {
-        DocumentItem item = new DocumentItem(1, "(판독 실패) " + reason, null, null, null);
+        String name = "(판독 실패) " + reason;
+        DocumentItem item = new DocumentItem(1,
+                name.length() > RAW_NAME_MAX ? name.substring(0, RAW_NAME_MAX - 1) + "…" : name, null, null, null);
         item.mappingMethod = MappingMethod.READ_FAILED;
         return item;
     }
