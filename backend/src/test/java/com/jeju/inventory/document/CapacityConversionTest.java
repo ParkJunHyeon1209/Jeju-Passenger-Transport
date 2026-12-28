@@ -1,6 +1,7 @@
 package com.jeju.inventory.document;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.exception.FlywayValidateException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -248,22 +250,49 @@ class CapacityConversionTest extends ApiTest {
                        (2, 2, 1, '부동액', 1, 'REGISTERED_MATCH', 10, NULL, 'L', NULL, NULL),
                        (3, 2, 2, '부동액', 1, 'REGISTERED_MATCH', 1, NULL, '통', NULL, NULL),
                        (4, 1, 2, '휠너트', 2, 'REGISTERED_MATCH', 20, 3000, 'SET', 'SET', 10),
-                       (5, 3, 1, '부동액', 1, 'REGISTERED_MATCH', 1, 663636, NULL, NULL, NULL);
+                       (5, 3, 1, '부동액', 1, 'REGISTERED_MATCH', 1, 663636, NULL, NULL, NULL),
+                       (6, 2, 3, '부동액', 1, 'REGISTERED_MATCH', 10, NULL, NULL, NULL, NULL);
                 """).update();
         Flyway.configure().dataSource(dataSource).schemas("old_db").load().migrate();
 
-        // 1드럼 + 2드럼 - 10L - 1통 = 200 + 400 - 10 - 200 = 390L
+        // 1드럼 + 2드럼 - 10L - 1통 - 단위 없는 10(쓴 양이라 10L) = 200 + 400 - 10 - 200 - 10 = 380L
         assertThat(jdbc.sql("SELECT on_hand FROM old_db.stock_view WHERE part_id = 1").query(BigDecimal.class).single())
-                .isEqualByComparingTo("390");
+                .isEqualByComparingTo("380");
         assertThat(jdbc.sql("SELECT on_hand FROM old_db.stock_view WHERE part_id = 2").query(BigDecimal.class).single())
                 .isEqualByComparingTo("25"); // 다른 부품은 그대로
         assertThat(jdbc.sql("""
                 SELECT id || ':' || trim_scale(quantity) || ':' || COALESCE(trim_scale(unit_price)::text, '-') || ':'
                        || trim_scale(unit_factor) || ':' || COALESCE(unit_kind, '-') FROM old_db.document_items ORDER BY id""")
                 .query(String.class).list()).containsExactly("1:400:3318.18:200:-", "2:10:-:1:L",
-                "3:200:-:200:CONTAINER", "4:20:3000:10:SET", "5:200:3318.18:200:-");
+                "3:200:-:200:CONTAINER", "4:20:3000:10:SET", "5:200:3318.18:200:-", "6:10:-:1:-");
+        // 단위 없이 승인한 출고(6번)는 관리팀이 단위를 고른 적이 없다. 여기서 V17이 실패해 서버가 켜지지 않았다(#159)
+        assertThat(count("SELECT COUNT(*) FROM old_db.document_items WHERE id = 6 AND NOT unit_confirmed")).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) FROM old_db.parts WHERE id = 1 AND unit = 'L' AND safety_stock = 600"))
                 .isEqualTo(1);
+    }
+
+    /** 고치기 전 V17을 적용한 DB(staging)는 지문만 새 값으로 맞춰 그대로 켜지고, 다른 파일이 바뀐 것은 전처럼 막는다(#159) */
+    @Test
+    void 고치기_전_V17을_적용한_DB도_켜진다() {
+        Flyway flyway = Flyway.configure().dataSource(dataSource).schemas("applied_db").load();
+        flyway.migrate();
+        String checksum = "SELECT checksum FROM applied_db.flyway_schema_history WHERE version = '17'";
+        int fixed = jdbc.sql(checksum).query(Integer.class).single();
+        jdbc.sql("""
+                INSERT INTO applied_db.part_kinds (id, name, part_group) OVERRIDING SYSTEM VALUE VALUES (1, '부동액', '오일');
+                INSERT INTO applied_db.parts (id, code, name, part_kind_id, scope, unit, safety_stock, opening_stock)
+                OVERRIDING SYSTEM VALUE VALUES (1, 'OIL-ALL-004', '부동액', 1, 'ALL', 'L', 600, 200);
+                UPDATE applied_db.flyway_schema_history SET checksum = -68785413 WHERE version = '17';
+                """).update();
+
+        Flyway.configure().dataSource(dataSource).schemas("applied_db").load().migrate();
+        assertThat(jdbc.sql(checksum).query(Integer.class).single()).isEqualTo(fixed);
+        assertThat(jdbc.sql("SELECT on_hand FROM applied_db.stock_view WHERE part_id = 1").query(BigDecimal.class).single())
+                .isEqualByComparingTo("200"); // V17이 한 번 더 돌면 달라진다
+
+        jdbc.sql("UPDATE applied_db.flyway_schema_history SET checksum = 1 WHERE version = '16'").update();
+        assertThatThrownBy(() -> Flyway.configure().dataSource(dataSource).schemas("applied_db").load().migrate())
+                .isInstanceOf(FlywayValidateException.class);
     }
 
     // ───── 도우미 ─────
