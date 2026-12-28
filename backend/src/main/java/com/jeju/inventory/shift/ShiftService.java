@@ -63,14 +63,17 @@ public class ShiftService {
      * 정비원 근무조 상태. can* 값은 출고·반려 건수만 본 것이고 마감 가능 시간은 들어 있지 않다
      * (화면이 받아 둔 값은 시간이 되어도 저절로 바뀌지 않으므로, 시간은 마감할 때 검사한다).
      *
+     * @param shiftStartAt     근무 시작 시각. 정비원은 설정을 읽을 수 없어 화면에 보일 시각을 함께 준다
+     * @param shiftEndAt       퇴근 시각
+     * @param closingOpensAt   마감할 수 있게 되는 시각(퇴근 1시간 전)
      * @param openRejectedCount 처리하지 않은 반려 문서 수(근무조와 상관없이 이 정비원의 것 모두)
      * @param openRetakeCount  판독이 다시 찍으라고 했는데 처리하지 않은 문서 수(V4, 반려처럼 마감을 막는다)
      * @param canRegisteredAll "출고 등록 다 했음"을 누를 수 있는지(출고 1건 이상, 처리하지 않은 반려·다시 찍기 문서 0건)
      * @param canNoUsage       "사용 부품 없음"을 누를 수 있는지(출고 0건)
      */
-    public record ShiftStatusView(LocalDate shiftDate, ShiftType shiftType, int outCount,
-                                  int pendingMechanicCount, int openRejectedCount, int openRetakeCount,
-                                  Instant closingDeadlineAt, ClosingView closing,
+    public record ShiftStatusView(LocalDate shiftDate, ShiftType shiftType, Instant shiftStartAt, Instant shiftEndAt,
+                                  int outCount, int pendingMechanicCount, int openRejectedCount, int openRetakeCount,
+                                  Instant closingOpensAt, Instant closingDeadlineAt, ClosingView closing,
                                   boolean canRegisteredAll, boolean canNoUsage) {
     }
 
@@ -244,10 +247,17 @@ public class ShiftService {
         ShiftClosing closing = closingRepository.findByUserIdAndShiftDate(user.getId(), day).orElse(null);
         Instant deadline = ShiftCalculator.closingDeadline(day, settings.getTime(SettingKey.CLOSING_DEADLINE_TIME),
                 TimeConfig.KST);
+        LocalTime dayStart = settings.getTime(SettingKey.SHIFT_DAY_START);
+        LocalTime nightStart = settings.getTime(SettingKey.SHIFT_NIGHT_START);
+        ShiftType type = user.getShiftType();
         int rejected = (int) documentRepository.countOpenRejected(user.getId());
         int retake = (int) documentRepository.countOpenRetake(user.getId());
-        return new ShiftStatusView(day, user.getShiftType(), c.outCount(), c.pendingMechanicCount(), rejected,
-                retake, deadline, ClosingView.of(closing), c.outCount() > 0 && rejected == 0 && retake == 0,
+        return new ShiftStatusView(day, type,
+                ShiftCalculator.shiftStart(day, type, dayStart, nightStart, TimeConfig.KST),
+                ShiftCalculator.shiftEnd(day, type, nightStart, TimeConfig.KST),
+                c.outCount(), c.pendingMechanicCount(), rejected, retake,
+                ShiftCalculator.closingOpensAt(day, type, nightStart, TimeConfig.KST), deadline,
+                ClosingView.of(closing), c.outCount() > 0 && rejected == 0 && retake == 0,
                 c.outCount() == 0);
     }
 

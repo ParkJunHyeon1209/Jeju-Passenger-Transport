@@ -331,7 +331,10 @@ export const CLOSING_RESULT_LABEL: Record<ClosingResult, string> = {
 export interface CurrentShift {
   shiftDate: string
   shiftType: ShiftType
+  /** 근무 시간 'HH:mm ~ HH:mm' */
   shiftTime: string
+  /** 마감할 수 있게 되는 시각 */
+  opensAt: string
   /** 마감 기한 */
   deadline: string
   outCount: number

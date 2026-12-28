@@ -38,32 +38,6 @@ export function closingState(day: ClosingDay, compact = false): { tone: ClosingT
   return { tone: 'missing', icon: 'alertCircle', label: '미확인' }
 }
 
-
-/** 근무조 퇴근 시각(KST). 주간은 근무일 14:00, 야간은 근무일 24:00(다음 날 00:00) */
-const SHIFT_END: Record<CurrentShift['shiftType'], { addDays: number; time: string }> = {
-  DAY: { addDays: 0, time: '14:00' },
-  NIGHT: { addDays: 1, time: '00:00' },
-}
-
-function kstDate(ymd: string, addDays: number, time: string) {
-  const base = new Date(`${ymd}T00:00:00+09:00`)
-  base.setUTCDate(base.getUTCDate() + addDays)
-  const [y, m, d] = new Date(base.getTime() + 9 * 3600_000).toISOString().slice(0, 10).split('-')
-  return new Date(`${y}-${m}-${d}T${time}:00+09:00`)
-}
-
-/**
- * 마감 버튼을 누를 수 있는 시간: 퇴근 1시간 전부터 마감 기한(근무일 다음 날 07:00, 서버 설정)까지.
- * 주간 13:00 ~ 다음 날 07:00, 야간 23:00 ~ 다음 날 07:00
- */
-export function closingWindow(shift: Pick<CurrentShift, 'shiftDate' | 'shiftType' | 'deadline'>) {
-  const end = SHIFT_END[shift.shiftType]
-  const offAt = kstDate(shift.shiftDate, end.addDays, end.time)
-  const opensAt = new Date(offAt.getTime() - 3600_000)
-  const closesAt = new Date(shift.deadline)
-  return { opensAt, closesAt }
-}
-
 const pad = (n: number) => String(n).padStart(2, '0')
 /** KST 기준 'M/D HH:mm' */
 export function formatKst(date: Date) {
@@ -73,19 +47,19 @@ export function formatKst(date: Date) {
 
 /** 지금 마감 시간이 아니면 그 이유, 마감 시간이면 null */
 export function closingTimeReason(
-  shift: Pick<CurrentShift, 'shiftDate' | 'shiftType' | 'deadline'>,
+  shift: Pick<CurrentShift, 'opensAt' | 'deadline'>,
   now: Date = new Date(),
 ): string | null {
-  const { opensAt, closesAt } = closingWindow(shift)
+  const opensAt = new Date(shift.opensAt)
   if (now < opensAt) return `${formatKst(opensAt)}부터 마감 가능`
-  if (now >= closesAt) return '마감 기한이 지남'
+  if (now >= new Date(shift.deadline)) return '마감 기한이 지남'
   return null
 }
 
 /**
  * 정비원 마감 버튼을 누를 수 없는 이유. 누를 수 있으면 null.
  * 서버 판단(canRegisteredAll·canNoUsage)을 따르고, 확인 안 한 문서가 있으면 화면에서도 막음.
- * 마감은 퇴근 1시간 전부터 마감 기한(다음 날 07:00)까지만 가능.
+ * 마감은 서버가 준 마감 시작 시각부터 마감 기한까지만 가능.
  */
 export function closingBlockedReason(
   shift: CurrentShift,

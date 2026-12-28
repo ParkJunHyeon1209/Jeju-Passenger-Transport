@@ -156,7 +156,8 @@ export const settlementData = (over: Partial<SettlementData> = {}): SettlementDa
 export const shift = (over: Partial<CurrentShift> = {}): CurrentShift => ({
   shiftDate: '2026-12-10',
   shiftType: 'DAY',
-  shiftTime: '05:00~14:00',
+  shiftTime: '04:30 ~ 14:00',
+  opensAt: '2026-12-10T13:00:00+09:00',
   deadline: '2026-12-11T07:00:00+09:00',
   outCount: 1,
   pendingConfirmCount: 0,

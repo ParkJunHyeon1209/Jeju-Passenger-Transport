@@ -142,7 +142,9 @@ export function RetakeRequest({ doc, onReshoot, onWithdraw, onPhoto }: Props) {
           {problem ? RETAKE_TITLE[problem] : '사진을 다시 찍어 주세요'}
         </h2>
         <p>{doc.retakeReason}</p>
-        <small>다시 찍거나 등록을 취소하기 전에는 관리팀으로 넘어가지 않고, 근무조 마감도 할 수 없어요.</small>
+        <small>
+          다시 찍거나 등록을 취소하기 전에는 관리팀으로 넘어가지 않고, ‘출고 등록 모두 완료’로 마감할 수 없어요.
+        </small>
       </Warning>
 
       {shown.length > 0 && (

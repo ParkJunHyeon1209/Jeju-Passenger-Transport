@@ -344,6 +344,17 @@ const deadlineOf = (date: string) => {
   return d
 }
 
+/** 근무 시작·퇴근·마감 시작 시각(백엔드 ShiftCalculator). 야간 퇴근은 자정 */
+function shiftTimes(date: string, night: boolean) {
+  const at = (key: string) => new Date(`${date}T${settings.find((s) => s.key === key)!.value}:00`)
+  const end = night ? new Date(`${date}T24:00:00`) : at('shift.night_start')
+  return {
+    shiftStartAt: at(night ? 'shift.night_start' : 'shift.day_start').toISOString(),
+    shiftEndAt: end.toISOString(),
+    closingOpensAt: new Date(end.getTime() - 3600_000).toISOString(),
+  }
+}
+
 function shiftStatus(userId: number, date: string): ShiftStatusView {
   const user = users.find((u) => u.id === userId)!
   const mine = docs.filter((d) => d.registeredById === userId && d.registeredAt.startsWith(date) && d.direction === 'OUT')
@@ -354,6 +365,7 @@ function shiftStatus(userId: number, date: string): ShiftStatusView {
   return {
     shiftDate: date,
     shiftType: user.shiftType ?? 'DAY',
+    ...shiftTimes(date, user.shiftType === 'NIGHT'),
     outCount,
     pendingMechanicCount: mine.filter((d) => d.status === 'MECHANIC_PENDING').length,
     openRejectedCount,

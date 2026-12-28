@@ -1,6 +1,7 @@
 package com.jeju.inventory.shift;
 
 import com.jeju.inventory.user.ShiftType;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -31,13 +32,21 @@ public final class ShiftCalculator {
         return shiftDate.plusDays(1).atTime(deadlineTime).atZone(zone).toInstant();
     }
 
-    /**
-     * 마감할 수 있게 되는 시각: 퇴근 1시간 전(M-03). 너무 일찍 눌러 마감이 의미 없어지는 것을 막는다.
-     * 주간 퇴근은 야간 시작 시각(기본 14:00), 야간 퇴근은 자정으로 정해져 있어 설정값이 따로 없다.
-     */
-    public static Instant closingOpensAt(LocalDate shiftDate, ShiftType shiftType, LocalTime nightStart, ZoneId zone) {
+    /** 근무 시작 시각(기본 주간 04:30, 야간 14:00). */
+    public static Instant shiftStart(LocalDate shiftDate, ShiftType shiftType, LocalTime dayStart,
+                                     LocalTime nightStart, ZoneId zone) {
+        return shiftDate.atTime(shiftType == ShiftType.NIGHT ? nightStart : dayStart).atZone(zone).toInstant();
+    }
+
+    /** 퇴근 시각. 주간은 야간 시작 시각(기본 14:00), 야간은 자정으로 정해져 있어 설정값이 따로 없다. */
+    public static Instant shiftEnd(LocalDate shiftDate, ShiftType shiftType, LocalTime nightStart, ZoneId zone) {
         LocalDateTime off = shiftType == ShiftType.DAY
                 ? shiftDate.atTime(nightStart) : shiftDate.plusDays(1).atStartOfDay();
-        return off.minusHours(1).atZone(zone).toInstant();
+        return off.atZone(zone).toInstant();
+    }
+
+    /** 마감할 수 있게 되는 시각: 퇴근 1시간 전(M-03). 너무 일찍 눌러 마감이 의미 없어지는 것을 막는다. */
+    public static Instant closingOpensAt(LocalDate shiftDate, ShiftType shiftType, LocalTime nightStart, ZoneId zone) {
+        return shiftEnd(shiftDate, shiftType, nightStart, zone).minus(Duration.ofHours(1));
     }
 }

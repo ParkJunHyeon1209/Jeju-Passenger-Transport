@@ -59,6 +59,19 @@ class ShiftCalculatorTest {
                 .isEqualTo(at("2026-12-10T14:30"));
     }
 
+    @Test
+    void 근무_시작과_퇴근은_설정을_따르고_야간_퇴근은_자정() {
+        LocalDate day = LocalDate.parse("2026-12-31");
+        LocalTime dayStart = LocalTime.of(5, 0);
+        LocalTime nightStart = LocalTime.of(15, 30);
+        assertThat(ShiftCalculator.shiftStart(day, ShiftType.DAY, dayStart, nightStart, KST))
+                .isEqualTo(at("2026-12-31T05:00"));
+        assertThat(ShiftCalculator.shiftEnd(day, ShiftType.DAY, nightStart, KST)).isEqualTo(at("2026-12-31T15:30"));
+        assertThat(ShiftCalculator.shiftStart(day, ShiftType.NIGHT, dayStart, nightStart, KST))
+                .isEqualTo(at("2026-12-31T15:30"));
+        assertThat(ShiftCalculator.shiftEnd(day, ShiftType.NIGHT, nightStart, KST)).isEqualTo(at("2027-01-01T00:00"));
+    }
+
     private static LocalDate shiftDate(String local, ShiftType shiftType) {
         return ShiftCalculator.shiftDate(at(local), shiftType, DAY_START, NIGHT_START, KST);
     }

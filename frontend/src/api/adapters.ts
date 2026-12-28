@@ -6,6 +6,7 @@
  * (영수증은 적힌 금액에 이미 부가세가 들어 있어 화면에서 10%를 더하면 안 됨, PR #26),
  * 그 값이 없는 예전 응답일 때만 공급가액에 10%를 더함.
  */
+import { formatKst } from '@/lib/closing'
 import { amountTotal, withVat } from '@/lib/money'
 import { lineAmount, unitFactor } from '@/lib/units'
 import { DOCUMENT_WARNING_CODES, POWERTRAIN_LABEL } from '@/types/domain'
@@ -359,8 +360,12 @@ const vehicleLabelOf = (v: VehicleRef | null | undefined) =>
 
 /* ---------- 근무조 ---------- */
 
-/** 근무 시간은 정비원이 설정을 읽을 수 없어 기본값으로 표시(설정 shift.day_start · shift.night_start) */
-const SHIFT_TIME = { DAY: '04:30 ~ 14:00', NIGHT: '14:00 ~ 24:00' } as const
+/** 서버가 준 근무 시작·퇴근 시각을 'HH:mm ~ HH:mm'(KST)으로. 자정 퇴근은 24:00 */
+const shiftTime = (startAt: string, endAt: string) => {
+  const time = (iso: string) => formatKst(new Date(iso)).split(' ')[1]
+  const end = time(endAt)
+  return `${time(startAt)} ~ ${end === '00:00' ? '24:00' : end}`
+}
 
 /**
  * 서버는 [지금 근무조, 바로 전 근무조]를 줌.
@@ -376,7 +381,8 @@ export function toCurrentShift(list: ShiftStatusView[], now = Date.now()): Curre
 export const toShift = (s: ShiftStatusView): CurrentShift => ({
   shiftDate: s.shiftDate,
   shiftType: s.shiftType,
-  shiftTime: SHIFT_TIME[s.shiftType],
+  shiftTime: shiftTime(s.shiftStartAt, s.shiftEndAt),
+  opensAt: s.closingOpensAt,
   deadline: s.closingDeadlineAt,
   outCount: s.outCount,
   pendingConfirmCount: s.pendingMechanicCount,

@@ -7,7 +7,7 @@ const OPEN = at('2026-12-10T13:30')
 
 describe('마감 가능 시간', () => {
   const day = shift()
-  const night = shift({ shiftType: 'NIGHT' })
+  const night = shift({ shiftType: 'NIGHT', opensAt: '2026-12-10T23:00:00+09:00' })
 
   it('주간은 13:00부터 다음 날 07:00 전까지', () => {
     expect(closingTimeReason(day, at('2026-12-10T12:59'))).toBe('12/10 13:00부터 마감 가능')
@@ -16,13 +16,24 @@ describe('마감 가능 시간', () => {
     expect(closingTimeReason(day, at('2026-12-11T07:00'))).toBe('마감 기한이 지남')
   })
 
+  it('서버가 준 마감 시작 시각을 따른다', () => {
+    const late = shift({ opensAt: '2026-12-10T14:30:00+09:00' })
+    expect(closingTimeReason(late, at('2026-12-10T14:29'))).toBe('12/10 14:30부터 마감 가능')
+    expect(closingTimeReason(late, at('2026-12-10T14:30'))).toBeNull()
+  })
+
   it('야간은 23:00부터', () => {
     expect(closingTimeReason(night, at('2026-12-10T22:59'))).toBe('12/10 23:00부터 마감 가능')
     expect(closingTimeReason(night, at('2026-12-10T23:00'))).toBeNull()
   })
 
   it('월말 야간도 날짜가 어긋나지 않는다', () => {
-    const last = shift({ shiftType: 'NIGHT', shiftDate: '2026-12-31', deadline: '2027-01-01T07:00:00+09:00' })
+    const last = shift({
+      shiftType: 'NIGHT',
+      shiftDate: '2026-12-31',
+      opensAt: '2026-12-31T23:00:00+09:00',
+      deadline: '2027-01-01T07:00:00+09:00',
+    })
     expect(closingTimeReason(last, at('2026-12-31T22:00'))).toBe('12/31 23:00부터 마감 가능')
     expect(closingTimeReason(last, at('2027-01-01T00:30'))).toBeNull()
   })

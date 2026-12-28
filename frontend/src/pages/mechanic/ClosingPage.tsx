@@ -1,4 +1,4 @@
-import { closingBlockedReason, closingWindow, formatKst, useNow } from '@/lib/closing'
+import { closingBlockedReason, formatKst, useNow } from '@/lib/closing'
 import styled from '@emotion/styled'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -171,7 +171,6 @@ export function ClosingPage() {
   if (error || !shift) return <ErrorState error={error} onRetry={refetch} />
 
   const blockedReason = (value: 'REGISTERED_ALL' | 'NO_USAGE') => closingBlockedReason(shift, value, now)
-  const closingTime = closingWindow(shift)
 
   const submit = async () => {
     if (!choice) return
@@ -268,7 +267,7 @@ export function ClosingPage() {
       <BottomNotice>
         <Icon name="clock" size={16} />
         <span>
-          마감은 {formatKst(closingTime.opensAt)} ~ {formatKst(closingTime.closesAt)}(퇴근 1시간 전부터 다음 날 07:00 마감
+          마감은 {formatKst(new Date(shift.opensAt))} ~ {formatKst(new Date(shift.deadline))}(퇴근 1시간 전부터 마감
           기한까지)에만 할 수 있고, 그 안에는 결과를 바꿀 수 있습니다. 기한까지 마감하지 않으면 관리팀의{' '}
           <NoWrap>‘정비원별 마감 현황’에</NoWrap> <NoWrap>‘미확인’으로</NoWrap> 표시됩니다.
         </span>
