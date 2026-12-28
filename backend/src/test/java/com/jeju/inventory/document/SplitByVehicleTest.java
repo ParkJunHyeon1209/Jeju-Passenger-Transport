@@ -222,6 +222,47 @@ class SplitByVehicleTest extends ApiTest {
                 "25 | 미확인 | 후왕벨트(1), 전활대고무(2)");
     }
 
+    // ───── 5-1. staging에서 실제 사진을 읽어 나온 문제(2026-12-28) ─────
+
+    @Test
+    void 차량번호가_날짜와_같은_줄에_있어도_차량_한_대_서류_1건으로_연결된다() throws Exception {
+        // 화이트보드 "26.11.03 3186": 띄어쓰기를 지우고 비교해 3186을 033186의 일부로 보고 품목마다 "차량 미확인"이 됐다
+        ocrAnswer.set(ocr("26.11.03 3186", "작업: 브레이크 정비", "- 라이닝 8", "- 챔바 1EA", "- 허브리데나 2개", "- 구리스 1통"));
+        aiContent.set(header("3186") + line("3186", "라이닝", 8, "") + "," + line("3186", "챔바", 1, "EA") + ","
+                + line("3186", "허브리데나", 2, "개") + "," + line("3186", "구리스", 1, "통") + "]}");
+        long board = registerPhoto(mechanic(), "OUT");
+        assertThat(rowsOfPhoto(board))
+                .containsExactly("3186 | 79아3186 | 라이닝(8), 챔바(1), 허브리데나(2), 구리스(1)");
+
+        // 종이 메모 "2026-10-08 3109"
+        ocrAnswer.set(ocr("2026-10-08 3109", "작업 : 클러치 교환", "디스크 x1", "클러치 삼발이 x1", "스러스트 B/R x1", "밋션오일 x 8L"));
+        aiContent.set(header("3109") + line("3109", "디스크", 1, "") + "," + line("3109", "클러치 삼발이", 1, "") + ","
+                + line("3109", "스러스트 B/R", 1, "") + "," + line("3109", "밋션오일", 8, "L") + "]}");
+        long memo = registerPhoto(mechanic(), "OUT");
+        assertThat(rowsOfPhoto(memo))
+                .containsExactly("3109 | 79아3109 | 디스크(1), 클러치 삼발이(1), 스러스트 B/R(1), 밋션오일(8)");
+    }
+
+    @Test
+    void 품명에_붙은_수량과_교환은_나누고_안_적힌_수량은_비워_둔다() throws Exception {
+        // 화이트보드 "3174: 톱니벨트B79 1개 교환": AI가 줄을 통째로 품명에 넣고 수량을 비웠다
+        ocrAnswer.set(ocr("11/26", "3174: 톱니벨트B79 1개 교환", "정차벨 스위치 2개 \"", "3120: 데루등 1개 \"",
+                "3104: 미니빽 ASSY 교환", "3165: 에어샵고무 2개 \"", "3175: 구리스"));
+        aiContent.set(header("") + line("3174", "톱니벨트B79 1개 교환", null, "") + ","
+                + line("", "정차벨 스위치 2개", null, "") + "," + line("3120", "데루등 1개", null, "") + ","
+                + line("3104", "미니빽 ASSY 교환", null, "") + "," + line("3165", "에어샵고무", 2, "개") + ","
+                + line("3175", "구리스", null, "") + "]}");
+        long id = registerPhoto(mechanic(), "OUT");
+        assertThat(rowsOfPhoto(id)).containsExactly(
+                "3174 | 79아3174 | 톱니벨트B79(1), 정차벨 스위치(2)",
+                "3120 | 79아3120 | 데루등(1)",
+                "3104 | 79아3104 | 미니빽 ASSY(없음)",
+                "3165 | 79아3165 | 에어샵고무(2)",
+                "3175 | 79아3175 | 구리스(없음)");
+        // 무엇을 나눴는지 판독 로그에 남는다
+        assertThat(aiRaw(id).get("품명에서_나눈_칸").toString()).contains("톱니벨트B79 1개 교환");
+    }
+
     // ───── 6. 정비원 취소는 누른 차량 한 건만, 확인은 같은 사진의 서류 모두 ─────
 
     @Test
@@ -522,6 +563,11 @@ class SplitByVehicleTest extends ApiTest {
     private String migration(String file) throws IOException {
         return new String(getClass().getResourceAsStream("/db/migration/" + file).readAllBytes(),
                 StandardCharsets.UTF_8);
+    }
+
+    /** 품목 한 줄(단위까지) */
+    private static String line(String plate, String name, Integer qty, String unit) {
+        return "{\"차량번호\":\"" + plate + "\",\"원문품명\":\"" + name + "\",\"수량\":" + qty + ",\"단위\":\"" + unit + "\"}";
     }
 
     private void setting(SettingKey key, String value) {

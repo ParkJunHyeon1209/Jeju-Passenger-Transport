@@ -117,6 +117,11 @@ class OcrTextGuardTest {
         g = OcrTextGuard.apply(result(null, plated("그리스", "3013")), lines("3013.그리스"));
         assertThat(g.result().lines().get(0).rawPlate()).isEqualTo("3013");
         assertThat(g.changes()).isEmpty();
+        // 날짜 뒤에 띄어 쓴 번호도 그 번호다(26.11.03 3186)
+        g = OcrTextGuard.apply(result(null, plated("라이닝", "3186"), plated("디스크", "3109"),
+                plated("쇼바", "79아3114")), lines("26.11.03 3186", "2026-10-08 3109", "79아 3114"));
+        assertThat(g.result().lines()).extracting(ReadResult.Line::rawPlate)
+                .containsExactly("3186", "3109", "79아3114");
     }
 
     @Test
