@@ -104,6 +104,13 @@ public class OpenAiReadingEngine implements ReadingEngine {
             if (severalReason != null) {
                 return ReadResult.retake(severalReason, toJson(log));
             }
+            if (direction == Direction.OUT) {
+                QuantityFromName.Split split = QuantityFromName.apply(result, ocrResult.lines());
+                if (!split.changes().isEmpty()) {
+                    log.put("품명에서_나눈_칸", split.changes());
+                }
+                result = split.result();
+            }
         }
         // OCR 검사를 거친 금액으로 계산해야 AI가 쓴 숫자를 그대로 나누지 않는다(2026-12-18)
         UnitPriceFromAmount.Filled filled = UnitPriceFromAmount.apply(result);

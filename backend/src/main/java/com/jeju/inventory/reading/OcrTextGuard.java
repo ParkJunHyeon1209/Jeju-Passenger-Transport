@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * VLM이 칸을 나눈 결과를 OCR 글자와 맞춰 본다. 글자는 OCR이 읽은 것이 원문이다(2026-12-16 결정).
@@ -121,7 +123,7 @@ public final class OcrTextGuard {
         }
         String v = squash(value);
         for (String t : texts) {
-            if (containsAlone(squash(t), v)) {
+            if (containsAlone(t, v)) {
                 return value;
             }
         }
@@ -129,21 +131,20 @@ public final class OcrTextGuard {
         return null;
     }
 
-    /** text 안에 v가 있고, 그 앞뒤가 숫자로 이어지지 않는 자리가 한 군데라도 있는지 */
+    /**
+     * text 안에 v가 있고, 그 앞뒤가 숫자로 이어지지 않는 자리가 한 군데라도 있는지. v 안의 띄어쓰기는 무시한다("79아 3114").
+     * 앞뒤는 띄어쓰기를 지우지 않은 원래 글자로 본다: 지우고 보면 날짜와 한 줄에 적힌 "26.11.03 3186"이 "26.11.033186"이 되어
+     * 맞는 번호를 버리고 품목마다 차량 미확인 서류가 생겼다(2026-12-28 staging).
+     */
     private static boolean containsAlone(String text, String v) {
         if (v.isEmpty()) {
             return false;
         }
-        for (int at = text.indexOf(v); at >= 0; at = text.indexOf(v, at + 1)) {
-            int end = at + v.length();
-            boolean digitBefore = Character.isDigit(v.charAt(0)) && at > 0 && Character.isDigit(text.charAt(at - 1));
-            boolean digitAfter = Character.isDigit(v.charAt(v.length() - 1)) && end < text.length()
-                    && Character.isDigit(text.charAt(end));
-            if (!digitBefore && !digitAfter) {
-                return true;
-            }
-        }
-        return false;
+        String spaced = v.chars().mapToObj(c -> Pattern.quote(String.valueOf((char) c)))
+                .collect(Collectors.joining("\\s*"));
+        String before = Character.isDigit(v.charAt(0)) ? "(?<!\\d)" : "";
+        String after = Character.isDigit(v.charAt(v.length() - 1)) ? "(?!\\d)" : "";
+        return Pattern.compile(before + spaced + after).matcher(text).find();
     }
 
     /** 줄을 이어서 찾는다: 인쇄 양식은 "2026년", "12월", "3일"이 따로 읽히기도 한다. */
