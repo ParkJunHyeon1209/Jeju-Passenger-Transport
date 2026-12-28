@@ -63,12 +63,12 @@ class SeedLoaderTest extends ApiTest {
         assertThat(count("SELECT COUNT(*) FROM parts WHERE code = 'OIL-ALL-003' AND last_price = 100000")).isEqualTo(1);
     }
 
-    /** 고려타이어 월 관리비 계약이라 재고로 세지 않는다(DB v4.3). 나머지 192개는 그대로 사용 중 */
+    /** 고려타이어 월 관리비 계약이라 사용 중지로 들어간다(DB v4.3). 부족 건수에는 재고 현황과 똑같이 나온다 */
     @Test
-    void 타이어만_사용하지_않는_부품으로_들어가고_부족에_나오지_않는다() throws Exception {
+    void 타이어만_사용하지_않는_부품으로_들어가고_부족에는_나온다() throws Exception {
         assertThat(jdbc.sql("SELECT code FROM parts WHERE NOT active").query(String.class).list())
                 .containsExactly("BDY-ALL-003");
-        assertThat(read(mechanic(), "/api/stock/alerts").toString()).doesNotContain("BDY-ALL-003");
+        assertThat(read(mechanic(), "/api/stock/alerts").toString()).contains("BDY-ALL-003");
     }
 
     @Test

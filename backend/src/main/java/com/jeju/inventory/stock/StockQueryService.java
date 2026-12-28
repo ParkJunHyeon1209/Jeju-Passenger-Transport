@@ -128,10 +128,10 @@ public class StockQueryService {
                 .toList();
     }
 
-    /** 재고 경고: 음수 재고·안전재고 미만(사용 중인 코드만). 안전재고보다 많이 모자란 것부터(A-10). */
+    /** 재고 경고: 음수 재고·안전재고 미만. 재고 현황과 건수가 같도록 사용 중지한 코드도 넣는다. 안전재고보다 많이 모자란 것부터(A-10). */
     @Transactional(readOnly = true)
     public List<StockRow> alerts() {
-        return query("WHERE p.active AND s.status <> 'NORMAL'").stream()
+        return query("WHERE s.status <> 'NORMAL'").stream()
                 .sorted(Comparator.comparing((StockRow r) -> r.onHand().subtract(r.safetyStock()))
                         .thenComparing(StockRow::code)).toList();
     }
@@ -140,7 +140,7 @@ public class StockQueryService {
     @Transactional(readOnly = true)
     public AlertDetail alertDetail(Long partId) {
         StockRow row = get(partId);
-        if (!row.active() || row.status() == StockStatus.NORMAL) {
+        if (row.status() == StockStatus.NORMAL) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOT_IN_ALERTS", "지금은 부족·음수 재고가 아닌 품목입니다.");
         }
         return new AlertDetail(row.partId(), row.code(), row.name(), row.unit(), partVendors.vendors(partId),

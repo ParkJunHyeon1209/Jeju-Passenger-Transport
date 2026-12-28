@@ -6,6 +6,12 @@ import { formatWon, toYmd } from '@/lib/format'
 import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
 import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
+/**
+ * 본문의 돌아가기 링크. 주소가 먼저 바뀌고 화면은 조금 뒤에 그려지므로, 메뉴·탭의 같은 이름 링크를 거르지 말고
+ * 본문에 나올 때까지 기다림(없는 채로 누르면 오류 없이 아무 일도 일어나지 않음)
+ */
+const backLink = (name: string) => within(screen.getByRole('main')).findByRole('link', { name })
+
 describe('대시보드', () => {
   it('처리할 일의 수가 검토 목록·마감 현황과 맞는다', async () => {
     await openPage('/admin', ADMIN)
@@ -33,8 +39,7 @@ describe('대시보드', () => {
     const part = partByCode(row.querySelector('.code')!.textContent!)!
     await userEvent.click(row)
     await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
-    const back = (await screen.findAllByRole('link', { name: '대시보드' })).find((a) => a.closest('main'))!
-    await userEvent.click(back)
+    await userEvent.click(await backLink('대시보드'))
     expect(await screen.findByRole('table', { name: '재고 부족·음수 품목' })).toBeInTheDocument()
   })
 
@@ -45,9 +50,7 @@ describe('대시보드', () => {
     const part = partByCode(code)!
     await userEvent.click(within(low).getAllByRole('row')[1])
     await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
-    const backTo = async (name: string) =>
-      (await screen.findAllByRole('link', { name })).find((a) => a.closest('main'))!
-    await userEvent.click(await backTo('대시보드'))
+    await userEvent.click(await backLink('대시보드'))
 
     await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
     const stock = await screen.findByRole('table', { name: '재고 현황' })
@@ -56,7 +59,7 @@ describe('대시보드', () => {
     await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
     // 기간을 바꿔도 돌아갈 곳은 그대로
     await click('최근 6개월')
-    await userEvent.click(await backTo('재고 현황'))
+    await userEvent.click(await backLink('재고 현황'))
     await waitFor(() => expect(currentUrl()).toContain('/admin/stock?status=LOW'))
   })
 })

@@ -36,7 +36,7 @@
 |---|---|
 | `POST /auth/logout` | 로그아웃 |
 | `POST /auth/password/change` | `{currentPassword, newPassword}`. 다른 기기의 로그인은 끝남 |
-| `GET /stock/alerts` | 음수·안전재고 미만 부품. `lastVendorName`은 마지막으로 입고된 거래처(구매 기록이 없으면 null) |
+| `GET /stock/alerts` | 음수·안전재고 미만 부품. 재고 현황과 같게 사용 중지한 부품도 넣음. `lastVendorName`은 마지막으로 입고된 거래처(구매 기록이 없으면 null) |
 | `GET /stock/alerts/{partId}` | 그 부품의 거래처별 마지막 입고일·단가(`vendors`, 최근 순, 단가는 부가세를 뺀 값)와 품번(`partNumbers`). 부족·음수가 아니면 `404 NOT_IN_ALERTS` |
 | `GET /photos/{id}` | 서류 사진. 정비원은 자기 사진만 |
 
