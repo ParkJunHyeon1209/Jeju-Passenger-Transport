@@ -25,6 +25,40 @@ describe('대시보드', () => {
     await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
     await waitFor(() => expect(currentUrl()).toContain('/admin/stock?status=LOW'))
   })
+
+  it('재고 부족·음수 품목의 줄을 누르면 그 품목의 입출고 내역으로 가고, 대시보드로 돌아올 수 있다', async () => {
+    await openPage('/admin', ADMIN)
+    const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
+    const row = within(table).getAllByRole('row')[1]
+    const part = partByCode(row.querySelector('.code')!.textContent!)!
+    await userEvent.click(row)
+    await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
+    const back = (await screen.findAllByRole('link', { name: '대시보드' })).find((a) => a.closest('main'))!
+    await userEvent.click(back)
+    expect(await screen.findByRole('table', { name: '재고 부족·음수 품목' })).toBeInTheDocument()
+  })
+
+  it('대시보드에서 연 품목을 재고 현황에서 다시 열면 보던 재고 현황으로 돌아간다', async () => {
+    await openPage('/admin', ADMIN)
+    const low = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
+    const code = within(low).getAllByRole('row')[1].querySelector('.code')!.textContent!
+    const part = partByCode(code)!
+    await userEvent.click(within(low).getAllByRole('row')[1])
+    await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
+    const backTo = async (name: string) =>
+      (await screen.findAllByRole('link', { name })).find((a) => a.closest('main'))!
+    await userEvent.click(await backTo('대시보드'))
+
+    await userEvent.click(await screen.findByRole('link', { name: '부족·음수 전체' }))
+    const stock = await screen.findByRole('table', { name: '재고 현황' })
+    await userEvent.click(within(stock).getByRole('row', { name: `${part.partName} 최근 입출고 펼치기` }))
+    await userEvent.click(await screen.findByRole('link', { name: '전체 내역 보기' }))
+    await waitFor(() => expect(currentUrl()).toContain(`/admin/stock/${part.partId}`))
+    // 기간을 바꿔도 돌아갈 곳은 그대로
+    await click('최근 6개월')
+    await userEvent.click(await backTo('재고 현황'))
+    await waitFor(() => expect(currentUrl()).toContain('/admin/stock?status=LOW'))
+  })
 })
 
 it('정비원별 현황은 미확인 근무조를 마감률에 반영한다', async () => {

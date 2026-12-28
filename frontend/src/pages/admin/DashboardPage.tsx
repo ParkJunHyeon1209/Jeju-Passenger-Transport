@@ -1,6 +1,6 @@
 import { ThemeProvider, useTheme } from "@emotion/react";
 import styled from "@emotion/styled";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   useCheckReasonsQuery,
   useDashboardQuery,
@@ -50,6 +50,13 @@ const Stack = styled.div`
 const MoreLink = styled(LinkButton)`
   && {
     color: ${({ theme }) => theme.colors.point};
+  }
+`;
+
+/** 재고 부족·음수 카드의 이동 링크. 제목 옆 개수와 같은 빨강 */
+const AlertLink = styled(LinkButton)`
+  && {
+    color: ${({ theme }) => theme.status.danger.fg};
   }
 `;
 
@@ -507,6 +514,7 @@ function DashboardView({
   data: DashboardData;
   updatedAt: number;
 }) {
+  const navigate = useNavigate();
   const today = new Date(updatedAt);
   const [y, m, d] = [today.getFullYear(), today.getMonth(), today.getDate()];
   const to = toYmd(today);
@@ -583,10 +591,10 @@ function DashboardView({
             actions={
               <>
                 <Meta>부족 수량 큰 순 · 음수 먼저</Meta>
-                <MoreLink to="/admin/stock?status=LOW" size="sm" variant="ghost">
+                <AlertLink to="/admin/stock?status=LOW" size="sm" variant="ghost">
                   부족·음수 전체
                   <Icon name="chevronRight" size={16} />
-                </MoreLink>
+                </AlertLink>
               </>
             }
           />
@@ -598,6 +606,11 @@ function DashboardView({
               showUnit={false}
               showKind={false}
               growName
+              onSelect={(p) =>
+                navigate(`/admin/stock/${p.partId}`, {
+                  state: { from: "/admin", label: "대시보드" },
+                })
+              }
             />
           </CardBody>
         </Card>

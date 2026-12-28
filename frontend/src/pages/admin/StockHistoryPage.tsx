@@ -133,11 +133,12 @@ export function StockHistoryPage() {
   const [adjusting, setAdjusting] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
-  /** 어디서 왔는지(재고 현황의 부품종류 탭, 재고 수정 이력 등). 기간을 바꿔도 남도록 처음 값만 씀 */
-  const [back] = useState(() => {
-    const state = location.state as { from?: string; label?: string } | null
-    return { to: state?.from ?? '/admin/stock', label: state?.label ?? '재고 현황' }
-  })
+  /**
+   * 어디서 왔는지(대시보드, 재고 현황의 부품종류 탭, 재고 수정 이력 등).
+   * 탭으로 열려 있는 화면에 다른 곳에서 다시 들어올 수 있으므로 처음 값을 기억하지 않고 늘 지금 값을 씀
+   */
+  const cameFrom = location.state as { from?: string; label?: string } | null
+  const back = { to: cameFrom?.from ?? '/admin/stock', label: cameFrom?.label ?? '재고 현황' }
   const [params, setParams] = useSearchParams()
   // 화면을 연 날 기준(다시 그릴 때마다 바뀌지 않게)
   const [today] = useState(() => toYmd(new Date()))
@@ -155,10 +156,10 @@ export function StockHistoryPage() {
   const { data: stocks } = useStocksQuery()
   const stock = stocks?.find((s) => s.partId === partId)
 
-  /** 기간을 바꾸면 첫 페이지로 */
+  /** 기간을 바꾸면 첫 페이지로. 기간·쪽을 바꿔도 돌아갈 곳(state)은 그대로 넘김 */
   const setPeriod = (next: { from: string; to: string }) =>
-    setParams({ from: next.from, to: next.to }, { replace: true })
-  const setPage = (p: number) => setParams({ from, to, ...(p > 0 && { page: String(p) }) })
+    setParams({ from: next.from, to: next.to }, { replace: true, state: location.state })
+  const setPage = (p: number) => setParams({ from, to, ...(p > 0 && { page: String(p) }) }, { state: location.state })
 
   const name = stock?.partName ?? data?.name
   usePageTab({ title: name && `${name} 입출고` })

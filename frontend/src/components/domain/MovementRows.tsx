@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { useStockHistoryQuery } from '@/api/queries'
 import { DirectionLabel } from '@/components/ui/Badge'
 import { Icon } from '@/components/ui/Icon'
@@ -101,6 +101,8 @@ interface MovementRowsProps {
 
 /** 품목 하나의 최근 입출고(승인된 문서와 재고 조정, 최신순 5건)를 표의 하위 줄로 + 전체 내역 링크 */
 export function MovementRows({ partId, trailing, adjustable = false }: MovementRowsProps) {
+  // 돌아올 때 보던 재고 현황(조회 기준·상태)이 그대로 열리게 지금 주소를 넘김
+  const { pathname, search } = useLocation()
   const [today] = useState(() => toYmd(new Date()))
   const { data, isPending, error } = useStockHistoryQuery(partId, {
     from: SINCE,
@@ -175,7 +177,11 @@ export function MovementRows({ partId, trailing, adjustable = false }: MovementR
           <Foot>
             <span className="message muted">{message}</span>
             {data && data.totalCount > 0 && <span>총 {formatNumber(data.totalCount)}건</span>}
-            <Link to={`/admin/stock/${partId}`} onClick={(e) => e.stopPropagation()}>
+            <Link
+              to={`/admin/stock/${partId}`}
+              state={{ from: pathname + search }}
+              onClick={(e) => e.stopPropagation()}
+            >
               전체 내역 보기
               <Icon name="chevronRight" size={16} />
             </Link>
