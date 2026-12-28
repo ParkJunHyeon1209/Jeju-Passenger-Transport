@@ -432,6 +432,8 @@ export interface Alias {
 export interface PartKind {
   id: number
   name: string
+  /** 부품군(브레이크·엔진·필터 등) */
+  partGroup: string
 }
 
 /** 부품 적용범위(백엔드 PartScope) */

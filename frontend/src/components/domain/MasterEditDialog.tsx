@@ -3,11 +3,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { MasterCsvType } from '@/api/dto'
 import {
   fetchNextPartCode,
+  useAliasesQuery,
   useCreateMasterMutation,
+  useCreatePartKindMutation,
   useCreateVehicleTypeMutation,
   usePartKindsQuery,
   usePartsQuery,
   useSetMasterActiveMutation,
+  useSynonymsQuery,
   useUpdateMasterMutation,
   useVehicleTypesQuery,
   useVendorsQuery,
@@ -22,12 +25,21 @@ import { Dropdown } from '@/components/ui/Dropdown'
 import { Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
+import { SearchSelect } from '@/components/ui/SearchSelect'
 import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { StatusIcon } from '@/components/ui/StatusIcon'
 import { toast } from '@/components/ui/Toast'
 import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
+import { squash, suggestPartKinds } from '@/lib/partKindSearch'
 import { Field, Form, Grid2, Grid3, Hint, PartApplicationFields, ReadOnly } from './masterFormParts'
-import { PartNumberDialogs, PartNumberTable, type PartNumberAction } from './PartNumbers'
+import {
+  PartNumberDialogs,
+  PartNumberDraftDialog,
+  PartNumberDraftTable,
+  PartNumberTable,
+  type PartNumberAction,
+  type PartNumberDraft,
+} from './PartNumbers'
 import { POWERTRAIN_LABEL, vendorVatLabel, type Alias, type PartApplication, type Powertrain, type StockItem, type Vehicle, type Vendor } from '@/types/domain'
 
 /** 수정·삭제할 기준 정보 한 줄 */
@@ -734,9 +746,14 @@ export function MasterCreateDialog({
     }
     create.mutate(body, {
       onSuccess: (created) => {
-        toast(`${TYPE_LABEL[type]}을(를) 추가했습니다.`, 'success')
-        const id = (created as { id?: number } | null)?.id
-        if (id != null) onCreated?.(id)
+        const failed = created?.failedNumbers ?? []
+        if (failed.length > 0) {
+          toast(
+            `부품은 추가했지만 품번 ${failed.map((f) => f.partNo).join(', ')}은(는) 등록하지 못했습니다. ${errorMessage(failed[0].error)} 부품 수정에서 다시 등록해 주세요.`,
+            'danger',
+          )
+        } else toast(`${TYPE_LABEL[type]}을(를) 추가했습니다.`, 'success')
+        if (created?.id != null) onCreated?.(created.id)
         onClose()
       },
       onError: (e) => toast(errorMessage(e), 'danger'),
@@ -746,6 +763,7 @@ export function MasterCreateDialog({
   return (
     <Dialog
       open
+      wide={type === 'parts'}
       title={`${TYPE_LABEL[type]} 추가`}
       onClose={onClose}
       footer={
@@ -835,9 +853,68 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
   )
 }
 
+/** 없는 부품종류를 새로 추가하기 전 확인 창. 서버가 부품군을 함께 받으므로 여기서 고름 */
+function PartKindCreateDialog({
+  name,
+  onCreated,
+  onClose,
+}: {
+  name: string
+  onCreated: (id: number) => void
+  onClose: () => void
+}) {
+  const create = useCreatePartKindMutation()
+  const groups = [...new Set((usePartKindsQuery().data ?? []).map((k) => k.partGroup))].filter(Boolean)
+  const [group, setGroup] = useState('')
+
+  const add = () =>
+    create.mutate(
+      { name, partGroup: group },
+      {
+        onSuccess: (created) => {
+          toast(`부품종류 ‘${created.name}’을(를) 추가했습니다.`, 'success')
+          onCreated(created.id)
+          onClose()
+        },
+        onError: (e) => toast(errorMessage(e), 'danger'),
+      },
+    )
+
+  return (
+    <ConfirmDialog
+      open
+      title={`없는 부품종류입니다. ‘${name}’을(를) 새로 추가할까요?`}
+      confirmLabel="추가"
+      loading={create.isPending}
+      confirmDisabled={!group}
+      onConfirm={add}
+      onClose={onClose}
+    >
+      <p style={{ marginTop: 0 }}>
+        추가하면 바로 등록되어 부품을 저장하지 않아도 남고, 화면에서 지울 수 없습니다. 같은 뜻의 종류가 이미 있는지 먼저 확인해 주세요.
+      </p>
+      <Field label="부품군">
+        <Dropdown
+          block
+          value={group}
+          aria-label="부품군"
+          placeholder="부품군 선택"
+          options={groups.map((g) => ({ value: g, label: g }))}
+          onChange={setGroup}
+        />
+      </Field>
+    </ConfirmDialog>
+  )
+}
+
 function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const kinds = usePartKindsQuery()
+  // 별칭·유사어로도 부품종류를 찾게 함
+  const aliases = useAliasesQuery()
+  const synonyms = useSynonymsQuery()
   const [kind, setKind] = useState(initial?.partKindId ?? 0)
+  /** 새로 추가할지 확인 중인 부품종류 이름 */
+  const [newKind, setNewKind] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [suggesting, setSuggesting] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
@@ -845,6 +922,9 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [application, setApplication] = useState(() => toApplicationDraft())
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
+  const [numbers, setNumbers] = useState<PartNumberDraft[]>([])
+  /** 열려 있는 품번 입력 창 */
+  const [numberForm, setNumberForm] = useState<{ target?: PartNumberDraft } | null>(null)
 
   /** 적은 앞부분(예: BRK-D1)에 이어질 빈 번호 채우기 */
   const suggest = () => {
@@ -858,9 +938,9 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
 
   const build = (): MasterCreate | string => {
     const c = code.trim()
-    if (!kind) return '부품종류를 골라 주세요.'
     if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(c)) return '표준코드 형식은 부품군-적용-번호입니다(예: BRK-D1-007).'
     if (!name.trim()) return '표준품명을 입력해 주세요.'
+    if (!kind) return '부품종류를 골라 주세요.'
     if (!unit.trim()) return '단위를 입력해 주세요.'
     const applied = buildApplication(application)
     if (typeof applied === 'string') return applied
@@ -877,53 +957,72 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       unit: unit.trim(),
       safetyStock,
       lastPrice,
+      partNumbers: numbers.map(({ partNo, vendorId }) => ({ partNo, vendorId })),
     }
   }
 
   return (
-    <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-      <Field label="부품종류">
-        <Dropdown
-          block
-          value={kind}
-          aria-label="부품종류"
-          placeholder="부품종류 선택"
-          disabled={kinds.isPending}
-          options={(kinds.data ?? []).map((k) => ({ value: k.id, label: k.name }))}
-          onChange={setKind}
-        />
-      </Field>
-      <Field label="표준코드">
-        <CodeRow>
-          <Input
-            className="code"
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="예: BRK-D1-007"
-            required
-          />
-          <Button type="button" onClick={suggest} loading={suggesting} disabled={!code.trim()}>
-            다음 번호
-          </Button>
-        </CodeRow>
-      </Field>
-      <Hint>앞부분(예: BRK-D1)만 적고 ‘다음 번호’를 누르면 비어 있는 다음 번호를 채웁니다.</Hint>
-      <Field label="표준품명">
-        <Input value={name} onChange={(e) => setName(e.target.value)} required />
-      </Field>
-      <Field label="단위">
-        <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
-      </Field>
-      <PartApplicationFields value={application} onChange={setApplication} />
-      <Grid2>
-        <Field label="안전재고">
-          <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
+    <>
+      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
+        <Field label="표준코드">
+          <CodeRow>
+            <Input
+              className="code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="예: BRK-D1-007"
+              required
+            />
+            <Button type="button" onClick={suggest} loading={suggesting} disabled={!code.trim()}>
+              다음 번호
+            </Button>
+          </CodeRow>
         </Field>
+        <Hint>앞부분(예: BRK-D1)만 적고 ‘다음 번호’를 누르면 비어 있는 다음 번호를 채웁니다.</Hint>
+        <Field label="표준품명">
+          <Input value={name} onChange={(e) => setName(e.target.value)} required />
+        </Field>
+        <Grid3>
+          <Field label="부품종류">
+            <SearchSelect
+              value={kind}
+              selectedText={kinds.data?.find((k) => k.id === kind)?.name ?? ''}
+              aria-label="부품종류"
+              placeholder="검색 (예: 쇼바)"
+              disabled={kinds.isPending}
+              search={(text) => suggestPartKinds(text, kinds.data ?? [], aliases.data ?? [], synonyms.data ?? [])}
+              onChange={(v) => setKind(v ?? 0)}
+              createLabel={(text) =>
+                kinds.data?.some((k) => squash(k.name) === squash(text)) ? null : `‘${text}’ 새 부품종류로 추가`
+              }
+              onCreate={setNewKind}
+            />
+          </Field>
+          <Field label="단위">
+            <Input value={unit} onChange={(e) => setUnit(e.target.value)} required />
+          </Field>
+          <Field label="안전재고">
+            <Input type="number" min={0} inputMode="numeric" value={safety} onChange={(e) => setSafety(e.target.value)} />
+          </Field>
+        </Grid3>
+        <PartNumberDraftTable value={numbers} onChange={setNumbers} onOpen={(target) => setNumberForm({ target })} />
+        <PartApplicationFields value={application} onChange={setApplication} />
         <Field label="기준단가 (선택)">
           <Input type="number" min={0} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
         </Field>
-      </Grid2>
-    </Form>
+      </Form>
+      {numberForm && (
+        <PartNumberDraftDialog
+          value={numbers}
+          target={numberForm.target}
+          onChange={setNumbers}
+          onClose={() => setNumberForm(null)}
+        />
+      )}
+      {newKind != null && (
+        <PartKindCreateDialog name={newKind} onCreated={setKind} onClose={() => setNewKind(null)} />
+      )}
+    </>
   )
 }
 
