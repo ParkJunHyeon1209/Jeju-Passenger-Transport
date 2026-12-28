@@ -27,12 +27,14 @@ class VendorVatTest extends ApiTest {
     void tightTolerance() {
         // 기준이 30%면 10% 차이는 어차피 단가 오차가 아니다. 5%로 낮춰 부가세 차이가 판단에 드러나게 한다
         setting(SettingKey.PRICE_TOLERANCE_PERCENT, "5");
+        bulbPrice(1500); // 전구는 산 기록이 없어 초기 데이터의 직전단가가 빈칸이다. 비교할 값을 여기서 넣는다
     }
 
     @AfterEach
     void restore() {
         setting(SettingKey.PRICE_TOLERANCE_PERCENT, SettingKey.PRICE_TOLERANCE_PERCENT.defaultValue());
         setting(SettingKey.SIMULATION_RESULT_IN, SettingKey.SIMULATION_RESULT_IN.defaultValue());
+        bulbPrice(null);
     }
 
     @Test
@@ -155,6 +157,10 @@ class VendorVatTest extends ApiTest {
     private String vat(String vendor) {
         return jdbc.sql("SELECT CAST(vat_included AS text) FROM vendors WHERE name = :n").param("n", vendor)
                 .query(String.class).optional().orElse(null);
+    }
+
+    private void bulbPrice(Integer price) {
+        jdbc.sql("UPDATE parts SET last_price = CAST(:p AS numeric) WHERE code = 'ELC-ALL-003'").param("p", price).update();
     }
 
     private void setting(SettingKey key, String value) {

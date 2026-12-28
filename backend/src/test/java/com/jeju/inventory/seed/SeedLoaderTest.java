@@ -50,9 +50,25 @@ class SeedLoaderTest extends ApiTest {
 
     @Test
     void 단가가_빈칸인_부품은_0원이_아니라_모름으로_남는다() {
-        assertThat(jdbc.sql("SELECT code FROM parts WHERE last_price IS NULL").query(String.class).list())
-                .containsExactlyInAnyOrder("OIL-EV-001", "OIL-EV-002", "OIL-IC-002", "OIL-ALL-001", "BDY-ALL-002");
+        // 기획 DB v4.3: 입출고 대장에 산 단가가 있는 94개만 값을 넣고, 짐작한 값이던 나머지는 비운다(2026-12-24 결정).
+        // 짐작한 값이 남으면 첫 입고의 맞는 단가에 "단가 오차"가 붙는다
+        assertThat(count("SELECT COUNT(*) FROM parts WHERE last_price IS NULL")).isEqualTo(99);
+        assertThat(count("SELECT COUNT(*) FROM parts WHERE code = 'BRK-E1-001' AND last_price IS NULL")).isEqualTo(1);
+        assertThat(jdbc.sql("""
+                SELECT p.code FROM parts p
+                WHERE (p.last_price IS NOT NULL) <> EXISTS (
+                    SELECT 1 FROM part_vendors v WHERE v.part_id = p.id AND v.last_unit_price IS NOT NULL)""")
+                .query(String.class).list()).isEmpty();
         assertThat(count("SELECT COUNT(*) FROM parts WHERE last_price = 0")).isZero();
+        assertThat(count("SELECT COUNT(*) FROM parts WHERE code = 'OIL-ALL-003' AND last_price = 100000")).isEqualTo(1);
+    }
+
+    /** 고려타이어 월 관리비 계약이라 재고로 세지 않는다(DB v4.3). 나머지 192개는 그대로 사용 중 */
+    @Test
+    void 타이어만_사용하지_않는_부품으로_들어가고_부족에_나오지_않는다() throws Exception {
+        assertThat(jdbc.sql("SELECT code FROM parts WHERE NOT active").query(String.class).list())
+                .containsExactly("BDY-ALL-003");
+        assertThat(read(mechanic(), "/api/stock/alerts").toString()).doesNotContain("BDY-ALL-003");
     }
 
     @Test

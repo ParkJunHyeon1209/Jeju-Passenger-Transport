@@ -163,6 +163,8 @@ public class SeedLoader implements ApplicationRunner {
             p.changeContainer(capacity, capacity == null ? null : r.get("unit"));
             // SET당 개수(DB v4.2 R열). 빈칸이면 SET로 관리하지 않는 부품
             p.changeUnitsPerSet(toInt(r.get("units_per_set")));
+            // DB v4.3 부품 탭 "사용여부". 타이어는 고려타이어 월 관리비 계약이라 재고로 세지 않는다. 사용 중이면 늘 부족으로 보인다
+            p.changeActive(Boolean.parseBoolean(r.get("active")));
             parts.put(p.getCode(), p);
         }
         for (var r : CsvReader.read(DIR + "part_vehicle_types.csv")) {
