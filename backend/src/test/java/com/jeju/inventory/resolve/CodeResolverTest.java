@@ -50,12 +50,22 @@ class CodeResolverTest {
                     alias(40, "오일필타", OIL_FILTER, null, null, true),
                     alias(44, "에어 필타", AIR_FILTER, null, null, true),
                     alias(69, "와이퍼 고무", WIPER, null, null, true),
+                    alias(271, "유니 펌프-핸들 M13", WIPER, 402L, HALLA, true),
+                    // 기호를 빼면 같은 이름이 두 부품종류에 걸리는 경우
+                    alias(801, "가-나", OIL_FILTER, null, null, true),
+                    alias(802, "가/나", AIR_FILTER, null, null, true),
+                    // 기호를 빼면 같은데 고정코드만 다른 경우
+                    alias(803, "다-라", OIL_FILTER, 301L, null, true),
+                    alias(804, "다/라", OIL_FILTER, 302L, null, true),
+                    alias(805, "튜브 22.5", GREASE, null, null, true),
+                    alias(901, "해제-표기", GREASE, null, null, false),
                     alias(900, "해제된표기", GREASE, null, null, false)),
             List.of(
                     new PartNumberInfo("58101-E210", 103, null),
                     new PartNumberInfo("HL-BP2201", 103, HALLA),
                     new PartNumberInfo("AR-FP-E23", 101, ARA),
                     new PartNumberInfo("58302-I10", 105, null),
+                    new PartNumberInfo("57100-8D151", 402, null),
                     // 느슨하게 보면 같은 품번이 두 부품에 걸리는 경우(I/1만 다름)
                     new PartNumberInfo("AB-I20", 301, null),
                     new PartNumberInfo("AB-120", 302, null)));
@@ -90,6 +100,49 @@ class CodeResolverTest {
     void 품번이_먼저이고_공백_대소문자는_무시한다() {
         assertThat(resolver.resolve(in("아무 표기", " 58101-e210 ", null)))
                 .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, PAD_FR, 103L));
+    }
+
+    @Test
+    void 품번의_D를_0으로_읽어도_찾는다() {
+        // 태우상사 거래명세서의 57100-8D151을 57100-80151로 읽어 연결되지 않았다(2026-12-28 staging)
+        assertThat(resolver.resolve(in("유니 펌프 - 핸들 M13 [유니]", "57100-80151", null)))
+                .isEqualTo(new ResolveResult(MappingMethod.PART_NO_MATCH, WIPER, 402L));
+    }
+
+    @Test
+    void 똑같은_품명이_없으면_기호와_전각_반각을_무시하고_찾는다() {
+        var pump = new ResolveResult(MappingMethod.REGISTERED_MATCH, WIPER, 402L);
+        assertThat(resolver.resolve(in("유니 펌프 핸들 M13", null, HALLA))).isEqualTo(pump);
+        assertThat(resolver.resolve(in("유니펌프(핸들) Ｍ１３", null, HALLA))).isEqualTo(pump);
+        // 부품종류명도 같은 규칙으로 찾는다
+        assertThat(resolver.resolve(in("브레이크 패드 전륜", null, null)).kindId()).isEqualTo(PAD_FR);
+    }
+
+    @Test
+    void 기호를_무시해도_다른_거래처의_별칭과_해제된_별칭은_쓰지_않는다() {
+        assertThat(resolver.resolve(in("유니 펌프 핸들 M13", null, ARA)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("해제/표기", null, null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+    }
+
+    @Test
+    void 기호를_무시해서_부품종류가_둘_이상_걸리면_연결하지_않는다() {
+        assertThat(resolver.resolve(in("가나", null, null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        // 똑같은 이름은 그대로 연결한다
+        assertThat(resolver.resolve(in("가-나", null, null)).kindId()).isEqualTo(OIL_FILTER);
+        // 종류는 하나인데 고정코드가 다르면 관리팀이 코드를 고른다
+        assertThat(resolver.resolve(in("다라", null, null)))
+                .isEqualTo(new ResolveResult(MappingMethod.CANDIDATE_REQUIRED, OIL_FILTER, null));
+    }
+
+    @Test
+    void 글자가_다르거나_숫자_사이_기호가_다르면_연결하지_않는다() {
+        // [유니]처럼 글자가 더 붙었거나 한 글자가 다른 이름은 비슷해도 다른 이름이다
+        assertThat(resolver.resolve(in("유니 펌프 - 핸들 M13 [유니]", null, HALLA)).method())
+                .isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("오잉필타", null, null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("튜브(22.5)", null, null)).kindId()).isEqualTo(GREASE);
+        assertThat(resolver.resolve(in("튜브 225", null, null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
+        assertThat(resolver.resolve(in("---", null, null)).method()).isEqualTo(MappingMethod.UNREGISTERED);
     }
 
     @Test

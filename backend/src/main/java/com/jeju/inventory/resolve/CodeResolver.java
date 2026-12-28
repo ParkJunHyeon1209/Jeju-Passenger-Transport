@@ -64,6 +64,13 @@ public final class CodeResolver {
                 if (byStdName.isPresent()) {
                     kindId = byStdName.get().kindId();
                     fixedPart = byStdName.get();
+                } else {
+                    // 똑같은 이름이 없을 때만 기호와 전각·반각을 무시하고 한 번 더 찾는다(2026-12-28)
+                    Optional<MasterSnapshot.NameMatch> loose = master.findByLooseName(name, vendorForLookup);
+                    if (loose.isPresent()) {
+                        kindId = loose.get().kindId();
+                        fixedPart = loose.get().fixedPart();
+                    }
                 }
             }
         }
