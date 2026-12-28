@@ -8,6 +8,8 @@ import java.util.Arrays;
  *
  * <p>손글씨 1은 칸 안에서 끝나고, 표 선은 글자 위아래로 계속 이어진다. 그래서 그 자리의 어두운 세로줄을 위아래로 따라가
  * 글자 높이만큼 더 이어지면 표 선으로 본다. 확실하지 않으면 빼지 않는다(적힌 1을 지우면 안 된다).
+ * 실제 10/16 서류에서는 구글이 선과 손글씨 1을 한 글자 자리로 묶어 확실하지 않았다(2026-12-29). 그때는 글자를 두고,
+ * 뒤에 숫자가 이어진 수량만 믿지 않는다(OcrResult.Line.lineInNumber).
  */
 final class TableLine {
 
@@ -36,7 +38,8 @@ final class TableLine {
         int top = Math.max(0, box[1]);
         int bottom = Math.min(gray.length - 1, box[3]);
         int height = bottom - top;
-        if (height < 8) {
+        // 옆으로 누운 글자는 획이 가로라 이 방법으로 볼 수 없다(2026-12-29 staging: 옆으로 찍힌 메모의 일자 2026-10-08)
+        if (height < 8 || height < box[2] - box[0]) {
             return Verdict.NO;
         }
         int middle = (top + bottom) / 2;

@@ -3,6 +3,8 @@ package com.jeju.inventory.reading;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -12,9 +14,11 @@ import java.util.regex.Pattern;
  * 그래서 서류 어딘가에 그 숫자가 들어 있는지가 아니라, 숫자 하나로 따로 적혀 있고 다른 줄이 쓰지 않았는지를 본다.
  * <ul>
  *   <li>더 긴 숫자의 일부(11의 1)와 일자·품번처럼 / . - : 로 이어진 숫자(10/16)는 수량이 아니다</li>
- *   <li>적힌 숫자 하나는 품목 한 줄에만 쓴다. 품명과 같은 높이의 숫자를 먼저 맞추고, 남은 줄은 남은 숫자에서 찾는다
+ *   <li>적힌 숫자 하나는 품목 한 줄에만 쓴다. 품명과 한 줄로 읽힌 숫자, 같은 높이의 숫자, 남은 숫자 순서로 맞춘다
  *       (기울게 찍은 사진은 높이가 어긋나므로 높이가 다르다고 버리지는 않는다)</li>
- *   <li>단위 앞의 I·l·|·/는 세로로 그은 1로 본다(1EA를 IEA로 읽음)</li>
+ *   <li>세로로 그은 1을 다른 글자로 읽은 것도 1로 본다: IEA·TEA(1EA), XI(x1), 줄 끝에 따로 있는 /(1).
+ *       모두 2026-12-29 staging에서 실제로 읽힌 모양이고, AI도 1이라고 했을 때만 쓰인다. 〃를 읽은 //는 1이 아니다</li>
+ *   <li>표 선에 걸친 1로 시작하는 숫자(11개)는 선까지 숫자로 읽었을 수 있어 믿지 않는다</li>
  * </ul>
  */
 final class WrittenQuantity {
@@ -22,7 +26,8 @@ final class WrittenQuantity {
     private static final Pattern NUMBER = Pattern.compile(
             "(?<![\\d.,])(?<!\\d[/:-])(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?![\\d]|[/.,:-]\\d)");
     private static final Pattern STROKE = Pattern.compile(
-            "(?<![0-9A-Za-z가-힣])[Il|ㅣ/]\\s*(?:EA|개|SET|세트|통|드럼|BOX|박스|L|리터|KG)(?![A-Za-z가-힣])",
+            "(?<![0-9A-Za-z가-힣])(?:[Il|ㅣ/]\\s*(?:EA|개|SET|세트|통|드럼|BOX|박스|L|리터|KG)|TEA|[X×]\\s*[Il|ㅣ/])(?![0-9A-Za-z가-힣])"
+                    + "|(?<=^|[\\s가-힣)])/$",
             Pattern.CASE_INSENSITIVE);
 
     private record Written(BigDecimal value, OcrResult.Line line) {
@@ -40,7 +45,9 @@ final class WrittenQuantity {
             }
             Matcher m = NUMBER.matcher(ocr.text());
             while (m.find()) {
-                left.add(new Written(new BigDecimal(m.group(1).replace(",", "")), ocr));
+                if (!ocr.lineInNumber() || !m.group(1).startsWith("1")) {
+                    left.add(new Written(new BigDecimal(m.group(1).replace(",", "")), ocr));
+                }
             }
             m = STROKE.matcher(ocr.text());
             while (m.find()) {
@@ -49,22 +56,31 @@ final class WrittenQuantity {
         }
         List<Boolean> ok = new ArrayList<>();
         for (ReadResult.Line line : lines) {
-            ok.add(line.quantity() == null || line.quantity().signum() == 0
-                    || take(left, line.quantity(), nameLines(line, ocrLines)));
+            ok.add(line.quantity() == null || line.quantity().signum() == 0);
+        }
+        // 가까운 숫자부터 모든 줄에 맞춰야 옆으로 찍힌 사진에서 다른 줄의 숫자를 먼저 가져가지 않는다
+        List<BiPredicate<OcrResult.Line, OcrResult.Line>> near = List.of((name, number) -> name == number,
+                (name, number) -> sameRow(name.box(), number.box()));
+        for (BiPredicate<OcrResult.Line, OcrResult.Line> rule : near) {
+            for (int i = 0; i < lines.size(); i++) {
+                List<OcrResult.Line> names = nameLines(lines.get(i), ocrLines);
+                if (!ok.get(i)) {
+                    ok.set(i, take(left, lines.get(i).quantity(),
+                            number -> names.stream().anyMatch(name -> rule.test(name, number))));
+                }
+            }
         }
         for (int i = 0; i < lines.size(); i++) {
             if (!ok.get(i)) {
-                ok.set(i, take(left, lines.get(i).quantity(), null));
+                ok.set(i, take(left, lines.get(i).quantity(), number -> true));
             }
         }
         return ok;
     }
 
-    /** @param rows 이 줄들과 같은 높이에서만 찾는다. null이면 어디서든 */
-    private static boolean take(List<Written> left, BigDecimal quantity, List<OcrResult.Line> rows) {
+    private static boolean take(List<Written> left, BigDecimal quantity, Predicate<OcrResult.Line> where) {
         for (Written w : left) {
-            if (w.value().compareTo(quantity) == 0
-                    && (rows == null || rows.stream().anyMatch(r -> sameRow(r.box(), w.line().box())))) {
+            if (w.value().compareTo(quantity) == 0 && where.test(w.line())) {
                 left.remove(w);
                 return true;
             }

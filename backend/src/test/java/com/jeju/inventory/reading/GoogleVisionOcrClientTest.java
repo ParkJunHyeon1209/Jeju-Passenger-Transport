@@ -86,6 +86,15 @@ class GoogleVisionOcrClientTest {
                 {"text":"개"}""")), 0, PhotoQuality.gray(photo));
         assertThat(r.lines()).extracting(OcrResult.Line::text).containsExactly("1개");
         assertThat(r.tableLines().get(0)).containsEntry("처리", "다른 획도 있어 그대로 둠");
+        assertThat(r.lines().get(0).lineInNumber()).isFalse();
+
+        // 그런 1 뒤에 숫자가 이어지면 선까지 숫자로 읽었을 수 있다. 실제 10/16 서류가 이 모양이었다(2026-12-29 staging)
+        r = GoogleVisionOcrClient.toResult(json.readTree(quantityCell("""
+                {"text":"1","boundingBox":{"vertices":[{"x":95,"y":150},{"x":132,"y":190}]}},
+                {"text":"1","boundingBox":{"vertices":[{"x":140,"y":150},{"x":150,"y":190}]}},
+                {"text":"개"}""")), 0, PhotoQuality.gray(photo));
+        assertThat(r.lines()).extracting(OcrResult.Line::text).containsExactly("11개");
+        assertThat(r.lines().get(0).lineInNumber()).isTrue();
 
         // 사진 크기가 구글이 답한 크기와 다르면 위치를 믿을 수 없어 보지 않는다
         r = GoogleVisionOcrClient.toResult(answer, 0, new double[10][10]);
