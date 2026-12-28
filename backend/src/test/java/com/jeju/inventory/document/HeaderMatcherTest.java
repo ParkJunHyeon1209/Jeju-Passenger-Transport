@@ -70,11 +70,55 @@ class HeaderMatcherTest {
         assertThat(plate("79아3/74")).isEqualTo("79아3174");
         assertThat(HeaderMatcher.matchedOnlyByLastDigits("3/74", car("79아3174"))).isFalse();
         // 숫자가 틀리거나 빠지거나 더 들어간 번호, 등록되지 않은 번호, 사용 중지 차량은 짐작하지 않는다
-        for (String read : List.of("7174", "174", "3/474", "/74", "/174", "3/99", "3/88", "12/9", "2026/3/74")) {
+        for (String read : List.of("174", "3/474", "/74", "/174", "3/99", "3/88", "12/9", "2026/3/74")) {
             assertThat(plate(read)).as(read).isNull();
         }
         // 날짜(3/14)와 헷갈리지 않게, 사진 전체 글자에서 차량을 셀 때는 쓰지 않는다
         assertThat(found("3/14", "3/74")).isEmpty();
+    }
+
+    @Test
+    void 첫_숫자_3을_7로_읽은_번호는_3으로_바꿔_한_대면_연결하고_확인_표시를_한다() {
+        // 2026-12-28 staging 정비일지: 3143 → 7143
+        for (String read : List.of("7174", "7174호", "79아7174", "79017174", "7l74")) {
+            assertThat(plate(read)).as(read).isEqualTo("79아3174");
+            assertThat(HeaderMatcher.matchedOnlyByLastDigits(read, car("79아3174"))).as(read).isTrue();
+        }
+        // 첫 숫자가 7이 아니거나, 바꿔도 없거나, 사용 중지 차량이거나, 차량번호 모양이 아니면 짐작하지 않는다
+        for (String read : List.of("1174", "9174", "7199", "7188", "717", "7/74", "43147174", "80바7174", "7174, 7164", "01012347174")) {
+            assertThat(plate(read)).as(read).isNull();
+        }
+        // 사진 전체 글자에서 차량을 셀 때는 쓰지 않는다
+        assertThat(found("7174", "3114")).containsExactly("79아3114");
+    }
+
+    @Test
+    void 칠로_시작하는_차량이_등록되어_있거나_바꾼_번호가_두_대면_3으로_바꾸지_않는다() {
+        when(vehicles.findAll()).thenReturn(List.of(car("79아3174"), car("79아7174")));
+        assertThat(plate("7174")).isEqualTo("79아7174");
+        assertThat(HeaderMatcher.matchedOnlyByLastDigits("7174", car("79아7174"))).isFalse();
+
+        Vehicle stopped = new Vehicle("79아7174", null, 2020);
+        stopped.changeActive(false);
+        when(vehicles.findAll()).thenReturn(List.of(car("79아3174"), stopped));
+        assertThat(plate("7174")).isNull();
+
+        when(vehicles.findAll()).thenReturn(List.of(car("79아3174"), car("80바3174")));
+        assertThat(plate("7174")).isNull();
+    }
+
+    @Test
+    void 숫자가_하나_빠지거나_더_붙은_번호만_같은_차량으로_볼_수_있다() {
+        for (String read : List.of("147", "3/447", "347", "31477", "79아147", "147호")) {
+            assertThat(HeaderMatcher.oneDigitMissingOrExtra(read, car("79아3147"))).as(read).isTrue();
+        }
+        for (String read : List.of("3149", "9147", "3147", "47", "174", "30%", "80바147", "313147", "")) {
+            assertThat(HeaderMatcher.oneDigitMissingOrExtra(read, car("79아3147"))).as(read).isFalse();
+        }
+        assertThat(plate("164")).isNull(); // 이 번호만으로는 차량을 연결하지 않는다
+        // 합친 서류는 확인 표시를 하고, 관리팀이 다른 차량을 고르면 표시하지 않는다
+        assertThat(HeaderMatcher.matchedOnlyByLastDigits("3/47, 147", car("79아3147"))).isTrue();
+        assertThat(HeaderMatcher.matchedOnlyByLastDigits("3/47, 147", car("79아3101"))).isFalse();
     }
 
     @Test

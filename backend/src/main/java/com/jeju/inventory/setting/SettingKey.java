@@ -7,8 +7,8 @@ package com.jeju.inventory.setting;
  */
 public enum SettingKey {
 
-    PRICE_TOLERANCE_PERCENT("price.tolerance_percent", "30", Type.INT, Group.REVIEW,
-            "단가 오차 기준(%). 입고 단가가 직전단가와 이 비율보다 많이 다르면 단가 오차로 표시(승인은 막지 않음). 기업 확인 후 확정"),
+    PRICE_TOLERANCE_PERCENT("price.tolerance_percent", "11", Type.INT, Group.REVIEW,
+            "단가 오차 기준(%). 입고 단가가 직전단가와 이 비율보다 많이 다르면 단가 오차로 표시(승인은 막지 않음)"),
     DATE_CHECK_DAYS("date_check.days", "30", Type.INT, Group.REVIEW,
             "일자 확인 기준(일). 서류 일자가 등록일과 이 일수보다 멀면 일자 확인으로 표시(승인은 막지 않음)"),
     SHIFT_DAY_START("shift.day_start", "04:30", Type.TIME, Group.SHIFT,

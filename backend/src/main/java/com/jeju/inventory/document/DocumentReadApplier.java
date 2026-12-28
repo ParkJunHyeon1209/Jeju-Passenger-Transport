@@ -23,7 +23,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>같은 번호가 떨어져 두 번 나오면 한 서류로 합친다(차량이 연결되면 차량으로, 아니면 글자로 비교)</li>
  *   <li>품목에 번호가 하나도 없으면 지금처럼 서류 전체의 차량번호로 1건. 나눈 결과가 1건이어도 서류 전체의 번호를 먼저 쓴다</li>
  *   <li>첫 번호 앞의 줄은 번호가 한 종류이고 서류 전체의 차량번호와 같으면 그 차량으로, 아니면 "차량 미확인" 서류로</li>
+ *   <li>사진에서 찾은 등록 차량이 한 대뿐이면, 그 번호에서 숫자가 하나 빠지거나 더 붙은 번호의 줄도 그 차량 서류로 합친다</li>
  * </ol>
  * 같은 사진에서 나온 다른 서류(형제 서류)가 있으면, 다시 읽거나 같은 종이를 다시 찍어도 그 차량의 부품을 또 넣지 않는다.
  */
@@ -54,6 +57,8 @@ public class DocumentReadApplier {
 
     /** 재판독으로 생긴 줄은 상세의 "작업"으로 구분한다(사유 칸 reason은 사람이 입력한 사유 전용). */
     private static final String REREAD = "다시 읽기";
+    /** 적힌 차량번호(raw_plate) 칸의 길이 */
+    private static final int RAW_PLATE_MAX = 50;
 
     private final DocumentRepository documentRepository;
     private final HeaderMatcher headerMatcher;
@@ -97,7 +102,7 @@ public class DocumentReadApplier {
         Document doc = documentRepository.findDetail(documentId).orElseThrow(() -> ApiException.notFound("문서"));
         Instant now = Instant.now(clock);
         if (result.retake()) {
-            applyRetake(doc, result.retakeReason(), now);
+            applyRetake(doc, result.retakeReason(), requestedBy, now);
             return List.of();
         }
         boolean reread = !doc.getItems().isEmpty();
@@ -131,7 +136,10 @@ public class DocumentReadApplier {
                         now);
                 return List.of();
             }
-            groups = left;
+            // 형제 서류가 없는 종이를 다시 찍은 것이면 처음 찍은 것과 똑같이 합친다
+            groups = taken.isEmpty() ? mergeMisread(left, result) : left;
+        } else {
+            groups = mergeMisread(groups, result);
         }
 
         CodeResolver resolver = new CodeResolver(snapshotLoader.load());
@@ -185,6 +193,51 @@ public class DocumentReadApplier {
             return List.of(new Group(result.plate(), headerMatcher.matchVehicle(result.plate()), groups.get(0).lines()));
         }
         return groups;
+    }
+
+    /**
+     * 한 차량의 번호가 줄마다 다르게 읽힌 묶음을 한 서류로 합친다. 2026-12-28 staging 정비일지: 네 줄 모두 3147인데
+     * 147, 3/47, 3/447로 읽혀 서류가 3건이 됐다. 사진에서 찾은 등록 차량이 한 대뿐이고, 못 찾은 번호가 그 차량의 끝 4자리에서
+     * 숫자 하나만 빠지거나 더 붙었을 때만 합친다. 번호를 짐작한 것이므로 적힌 글자를 모두 남기고 관리팀에 확인 표시를 보인다.
+     * 이미 여러 서류로 나뉜 사진에는 쓰지 않는다. 합치면 형제 서류에 있는 부품이 이 서류에 또 들어간다.
+     */
+    private List<Group> mergeMisread(List<Group> groups, ReadResult result) {
+        List<Group> known = groups.stream().filter(g -> g.vehicle() != null).toList();
+        if (groups.size() < 2 || known.size() != 1) {
+            return groups;
+        }
+        Group sure = known.get(0);
+        Vehicle vehicle = sure.vehicle();
+        Vehicle header = headerMatcher.matchVehicle(ReadingResultParser.plateOf(result.plate()));
+        if (HeaderMatcher.matchedOnlyByLastDigits(sure.rawPlate(), vehicle)
+                || header != null && !header.getId().equals(vehicle.getId())) {
+            return groups; // 기준이 될 차량부터 확실하지 않다
+        }
+        List<Group> same = groups.stream().filter(g -> g == sure || g.vehicle() == null
+                && HeaderMatcher.oneDigitMissingOrExtra(g.rawPlate(), vehicle)).toList();
+        if (same.size() < 2) {
+            return groups;
+        }
+        String written = sure.rawPlate();
+        for (Group g : same) {
+            String next = written + HeaderMatcher.PLATE_JOIN + g.rawPlate();
+            if (g != sure && next.length() <= RAW_PLATE_MAX) {
+                written = next;
+            }
+        }
+        // 품목은 서류에 적힌 순서(위에서 아래)를 지킨다
+        Set<ReadResult.Line> own = Collections.newSetFromMap(new IdentityHashMap<>());
+        same.forEach(g -> own.addAll(g.lines()));
+        Group merged = new Group(written, vehicle, result.lines().stream().filter(own::contains).toList());
+        List<Group> out = new ArrayList<>();
+        for (Group g : groups) {
+            if (g == same.get(0)) {
+                out.add(merged);
+            } else if (!same.contains(g)) {
+                out.add(g);
+            }
+        }
+        return out;
     }
 
     /** 묶음의 번호와 서류 전체의 차량번호가 같은 차량인지 */
@@ -291,8 +344,7 @@ public class DocumentReadApplier {
     /** 이 서류의 차량을 찾지 못한 다시 읽기·다시 찍기. 머리 정보는 그대로 두고 판독 실패로 사유를 남긴다 */
     private void failKeepingHeader(Document doc, String reason, boolean reread, Long requestedBy, Instant now) {
         if (reread) {
-            recordReread(doc, doc.getDocType(), doc.getRawVendor(), doc.getVendor(), doc.getRawPlate(),
-                    doc.getVehicle(), doc.getDocDate(), requestedBy);
+            recordRemovedItems(doc, requestedBy);
         }
         doc.replaceItems(List.of());
         documentRepository.flush();
@@ -310,7 +362,8 @@ public class DocumentReadApplier {
      * 사진 상태 판정에 걸린 문서. 정비원 확인 대기 문서는 다시 찍게 하고(확인 기한을 정하지 않아 자동으로 넘어가지 않음),
      * 이미 관리팀에 있는 문서(재판독)는 다시 찍을 사람이 없으므로 판독 실패로 둔다. 앞서 읽은 줄은 지운다.
      */
-    private void applyRetake(Document doc, String reason, Instant now) {
+    private void applyRetake(Document doc, String reason, Long requestedBy, Instant now) {
+        recordRemovedItems(doc, requestedBy);
         doc.replaceItems(List.of());
         documentRepository.flush();
         if (doc.getStatus() == DocumentStatus.MECHANIC_PENDING) {
@@ -321,9 +374,14 @@ public class DocumentReadApplier {
         doc.markReadFailed(reason, now);
     }
 
+    /**
+     * 판독을 끝내지 못한 문서(연결 오류 등). 다시 읽기였다면 앞서 읽은 줄이 지워지므로, 성공한 다시 읽기와 똑같이
+     * 지운 줄을 수정이력에 먼저 남긴다. 남기지 않으면 무엇이 있었는지 아무도 알 수 없다.
+     */
     @Transactional
-    public void failRead(Long documentId, String reason) {
+    public void failRead(Long documentId, String reason, Long requestedBy) {
         Document doc = documentRepository.findDetail(documentId).orElseThrow(() -> ApiException.notFound("문서"));
+        recordRemovedItems(doc, requestedBy);
         doc.replaceItems(List.of());
         documentRepository.flush();
         doc.replaceItems(List.of(DocumentItem.readFailed(reason)));
@@ -371,17 +429,7 @@ public class DocumentReadApplier {
 
     private void recordReread(Document doc, String docType, String rawVendor, Vendor vendor, String rawPlate,
                               Vehicle vehicle, LocalDate docDate, Long userId) {
-        for (DocumentItem old : doc.getItems()) {
-            Map<String, Object> detail = new LinkedHashMap<>();
-            detail.put("원문품명", old.getRawName());
-            detail.put("매핑방법", old.getMappingMethod() == null ? null : old.getMappingMethod().name());
-            detail.put("표준코드ID", old.getPartId());
-            detail.put("수량", old.getQuantity());
-            detail.put("단가", old.getUnitPrice());
-            detail.put("작업", REREAD);
-            audit.entry(AuditAction.ITEM_DELETE, AuditTarget.ITEM, old.getId())
-                    .label(old.itemNo()).document(doc.getId()).detail(detail).by(userId).save();
-        }
+        recordRemovedItems(doc, userId);
         String label = doc.getDocNo();
         Map<String, Object> work = Map.of("작업", REREAD);
         audit.entry(AuditAction.DOC_UPDATE, AuditTarget.DOCUMENT, doc.getId()).label(label).document(doc.getId())
@@ -396,5 +444,20 @@ public class DocumentReadApplier {
                 .detail(work).by(userId).saveIfChanged();
         audit.entry(AuditAction.DOC_UPDATE, AuditTarget.DOCUMENT, doc.getId()).label(label).document(doc.getId())
                 .field("docDate", doc.getDocDate(), docDate).detail(work).by(userId).saveIfChanged();
+    }
+
+    /** 다시 읽기로 지워지는 줄을 수정이력에 남긴다. 처음 읽는 문서는 줄이 없어 아무것도 남지 않는다. */
+    private void recordRemovedItems(Document doc, Long userId) {
+        for (DocumentItem old : doc.getItems()) {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("원문품명", old.getRawName());
+            detail.put("매핑방법", old.getMappingMethod() == null ? null : old.getMappingMethod().name());
+            detail.put("표준코드ID", old.getPartId());
+            detail.put("수량", old.getQuantity());
+            detail.put("단가", old.getUnitPrice());
+            detail.put("작업", REREAD);
+            audit.entry(AuditAction.ITEM_DELETE, AuditTarget.ITEM, old.getId())
+                    .label(old.itemNo()).document(doc.getId()).detail(detail).by(userId).save();
+        }
     }
 }

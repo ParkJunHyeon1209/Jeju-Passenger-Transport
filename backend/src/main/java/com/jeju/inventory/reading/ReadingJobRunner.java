@@ -96,7 +96,7 @@ public class ReadingJobRunner {
             log.warn("판독 작업 {} 실패({}회째): {}", jobId, job.getAttempts(), error);
             boolean retry = jobs.failOrRetry(jobId, error, null);
             if (!retry && job.getKind() == JobKind.READ) {
-                applier.failRead(job.getDocumentId(), "판독 실패: " + error);
+                applier.failRead(job.getDocumentId(), "판독 실패: " + error, job.getRequestedBy());
             }
         }
     }

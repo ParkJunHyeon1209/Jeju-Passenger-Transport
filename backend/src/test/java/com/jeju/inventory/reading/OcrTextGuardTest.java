@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class OcrTextGuardTest {
 
     private static final List<OcrResult.Line> OCR = lines("한라부품상사", "제주여객자동차(주) 귀하", "후미등",
-            "92401-E130", "1", "61,200", "02휠너트", "4,000 × 10", "컴프레서 필터");
+            "92401-E130", "1", "61,200", "02휠너트", "4,000 × 10", "컴프레서 필터", "6EA");
 
     @Test
     void OCR에_그대로_있는_값은_건드리지_않는다_띄어쓰기_쉼표는_무시() {
@@ -44,6 +44,41 @@ class OcrTextGuardTest {
         assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
         assertThat(g.result().failReason()).contains("OCR에 없는 글자");
         assertThat(g.changes().get(0)).containsEntry("칸", "1줄 단가").containsEntry("AI", "61300");
+    }
+
+    @Test
+    void 수량은_따로_적힌_숫자가_있을_때만_믿고_하나는_한_줄에만_쓴다() {
+        // 정비일지 10/16(staging D261228-099): 제네레다 벨트의 수량은 구글이 못 읽었는데 AI가 1을 채웠다
+        List<OcrResult.Line> ocr = List.of(at(146, "10/16"), at(344, "3/81 서머스타트"), at(350, "1개"),
+                at(426, "물펌프"), at(427, "IEA"), at(494, "부동액"), at(489, "20L 보충"), at(569, "제네레다 벨트"));
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(result(null, line("제네레다 벨트", null, 1, null),
+                line("서머스타트", null, 1, null), line("물펌프", null, 1, null), line("부동액", null, 20, null)), ocr);
+        assertThat(g.result().lines().get(0).quantity()).isNull();
+        assertThat(g.result().lines().subList(1, 4)).extracting(l -> l.quantity().intValue()).containsExactly(1, 1, 20);
+        assertThat(g.changes()).containsExactly(java.util.Map.of("칸", "1줄 수량", "AI", "1",
+                "처리", "OCR에 따로 적힌 수량이 없어 비움"));
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
+        // 일자·품번·더 긴 숫자의 일부는 수량이 아니다
+        for (String t : new String[]{"10/1", "1/16", "2026.12.1", "57100-1", "11개", "0.1", "P/S OIL", "1,000"}) {
+            assertThat(quantityOf(1, t)).as(t).isNull();
+        }
+        // 붙여 쓴 단위·곱하기·소수·쉼표, 기울어 높이가 다른 줄은 그대로 믿는다
+        assertThat(quantityOf(1, "1EA", "/개", "1.0")).isEqualByComparingTo("1");
+        assertThat(quantityOf(18, "E/OIL18L")).isEqualByComparingTo("18");
+        assertThat(quantityOf(10, "4,000x10")).isEqualByComparingTo("10");
+        assertThat(quantityOf(1000, "1,000")).isEqualByComparingTo("1000");
+    }
+
+    private static BigDecimal quantityOf(int ai, String... ocr) {
+        List<OcrResult.Line> all = new java.util.ArrayList<>(List.of(at(0, "필터")));
+        for (String t : ocr) {
+            all.add(at(500, t));
+        }
+        return OcrTextGuard.apply(result(null, line("필터", null, ai, null)), all).result().lines().get(0).quantity();
+    }
+
+    private static OcrResult.Line at(int y, String text) {
+        return new OcrResult.Line(text, 0.9, List.of(0, y, 100, y + 50));
     }
 
     @Test

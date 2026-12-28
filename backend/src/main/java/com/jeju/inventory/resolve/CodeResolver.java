@@ -23,6 +23,9 @@ public final class CodeResolver {
      */
     private static final Pattern PART_NO_PREFIX = Pattern.compile("^\\s*(?:번호\\s*[:：]|[Hh]\\s+(?=\\d))\\s*");
 
+    /** 영문·숫자·하이픈으로만 된 글자 */
+    private static final Pattern PART_NO_SHAPE = Pattern.compile("[A-Z0-9-]+");
+
     private final MasterSnapshot master;
 
     /** 정한 부품의 정보(수량을 재고 단위로 바꿀 때 씀). 부품이 없으면 null */
@@ -72,6 +75,14 @@ public final class CodeResolver {
                         fixedPart = loose.get().fixedPart();
                     }
                 }
+            }
+        }
+        if (kindId == null && partNo.isEmpty()) {
+            // 품명 칸에 품번만 적은 줄(정비일지에는 품번 칸이 없다). 이름으로 못 찾았을 때만 본다
+            Optional<PartInfo> byNo = partNoInName(in.rawName())
+                    .flatMap(no -> master.findByPartNo(no, vendorForLookup));
+            if (byNo.isPresent()) {
+                return ResolveResult.of(MappingMethod.PART_NO_MATCH, byNo.get().kindId(), byNo.get().id());
             }
         }
         if (kindId == null) {
@@ -140,6 +151,16 @@ public final class CodeResolver {
         }
         // DB v4 점검상 생기지 않지만(차량 90대 × 부품종류 88개 모두 1개 이하), 데이터가 바뀌면 생길 수 있다
         return ResolveResult.of(MappingMethod.CANDIDATE_REQUIRED, kindId, null);
+    }
+
+    /**
+     * 품명이 통째로 품번 모양이면 그 품번(2026-12-28 staging 정비일지: 품명 칸의 29630-84300을 맞게 읽고도 못 찾았다).
+     * 숫자가 다섯 개보다 적으면 보지 않는다. B79·6206·661처럼 짧은 품번은 규격이나 차량번호와 구별할 수 없다.
+     */
+    private static Optional<String> partNoInName(String rawName) {
+        String no = Texts.normalize(withoutPrefix(rawName));
+        return PART_NO_SHAPE.matcher(no).matches() && no.chars().filter(Character::isDigit).count() >= 5
+                ? Optional.of(no) : Optional.empty();
     }
 
     /** 품번 앞의 "H "·"번호:"를 뗀 글자. 비어 있으면 그대로 */

@@ -19,7 +19,8 @@ import java.util.stream.Collectors;
  *       비슷한 것도 없으면 품번·거래처·차량번호는 비우고, 품명(빈칸 불가)은 그대로 둔 채 판독상태를 '일부'로 한다</li>
  *   <li>일자: OCR에 있는 일자와 월·일(적혀 있으면 연도까지)이 같으면 OCR 글자로 둔다. AI가 없는 연도를 붙였으면 OCR 글자로
  *       되돌아간다. 같은 일자가 OCR에 없으면 비우고 '일부'로 한다(비슷한 다른 날짜로 바꾸지 않음)</li>
- *   <li>수량·단가·금액: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
+ *   <li>수량: OCR에 그 숫자가 따로 적혀 있을 때만 믿는다(WrittenQuantity). 적힌 숫자 하나는 한 줄에만 쓴다</li>
+ *   <li>단가·금액: OCR 글자에 그 숫자가 없으면 비우고 '일부'로 한다(지어낸 숫자를 장부에 넣지 않게)</li>
  *   <li>품목 줄의 차량번호: OCR 줄에 그대로 있으면 둔다. 없으면 비슷한 글자로 되돌리지 않고 비운다(checkPlate)</li>
  *   <li>단위: OCR 글자에 그 단위가 없으면 비운다(checkUnit). 비면 SET로 관리하는 부품은 "단위 확인 필요"가 된다</li>
  * </ul>
@@ -50,13 +51,19 @@ public final class OcrTextGuard {
         partial |= vendor.lost() || plate.lost() || date.lost();
 
         List<ReadResult.Line> lines = new ArrayList<>();
+        List<Boolean> writtenQuantity = WrittenQuantity.check(r.lines(), ocrLines);
         int no = 1;
         for (ReadResult.Line line : r.lines()) {
+            boolean quantityWritten = writtenQuantity.get(no - 1);
             String at = no++ + "줄 ";
             Fixed name = fixText(at + "품명", line.rawName(), texts, pieces, changes);
             String rawName = name.value() == null ? line.rawName() : name.value();
             Fixed partNo = fixText(at + "품번", line.rawPartNo(), texts, pieces, changes);
-            BigDecimal quantity = checkNumber(at + "수량", line.quantity(), allText, changes);
+            BigDecimal quantity = quantityWritten ? line.quantity() : null;
+            if (!quantityWritten) {
+                changes.add(Map.of("칸", at + "수량", "AI", line.quantity().stripTrailingZeros().toPlainString(),
+                        "처리", "OCR에 따로 적힌 수량이 없어 비움"));
+            }
             BigDecimal unitPrice = checkNumber(at + "단가", line.unitPrice(), allText, changes);
             // 금액은 단가를 계산하는 데 쓰이므로 수량·단가처럼 OCR에 있는 숫자만 믿는다(2026-12-18)
             BigDecimal amount = checkNumber(at + "금액", line.amount(), allText, changes);

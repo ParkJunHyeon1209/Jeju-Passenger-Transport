@@ -148,7 +148,7 @@ class AcceptanceTest {
         // 승인 줄에 그때 기준값을 남긴다(기준이 바뀌어도 예전 줄은 그때 기준대로)
         String approveDetail = jdbc.sql("SELECT detail::text FROM audit_logs WHERE document_id = :id AND action = 'DOC_APPROVE'")
                 .param("id", id).query(String.class).single();
-        assertThat(approveDetail).contains("단가오차기준_퍼센트").contains("30");
+        assertThat(approveDetail).containsPattern("단가오차기준_퍼센트\"\\s*:\\s*\"?11\\b");
 
         // 승인 취소: 사유 없으면 거절, 있으면 검토 대기로 돌아가고 재고도 돌아간다
         JsonNode noReason = body(mvc.perform(post("/api/documents/" + id + "/unapprove").session(admin)

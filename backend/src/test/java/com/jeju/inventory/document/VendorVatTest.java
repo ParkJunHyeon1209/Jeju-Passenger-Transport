@@ -25,7 +25,7 @@ class VendorVatTest extends ApiTest {
 
     @BeforeEach
     void tightTolerance() {
-        // 기준이 30%면 10% 차이는 어차피 단가 오차가 아니다. 5%로 낮춰 부가세 차이가 판단에 드러나게 한다
+        // 기준이 11%면 10% 차이는 어차피 단가 오차가 아니다. 5%로 낮춰 부가세 차이가 판단에 드러나게 한다
         setting(SettingKey.PRICE_TOLERANCE_PERCENT, "5");
         bulbPrice(1500); // 전구는 산 기록이 없어 초기 데이터의 직전단가가 빈칸이다. 비교할 값을 여기서 넣는다
     }

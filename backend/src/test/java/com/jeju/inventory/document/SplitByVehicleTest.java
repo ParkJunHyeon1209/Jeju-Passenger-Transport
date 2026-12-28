@@ -264,16 +264,78 @@ class SplitByVehicleTest extends ApiTest {
     }
 
     @Test
-    void 빗금으로_읽힌_차량번호도_같은_차량_서류로_모이고_틀린_번호는_따로_둔다() throws Exception {
-        // 정비일지 11/21: 네 줄 모두 3147인데 3/47, 3147, 3/447로 읽혔다
-        ocrAnswer.set(ocr("정비일지", "11/21", "3/47", "경유휠타 1차", "1", "3147", "연료휠타 2차", "1개", "3/447",
-                "드라이어 카트리지", "1EA"));
-        aiContent.set(header("") + line("3/47", "경유휠타 1차", 1, "") + "," + line("3147", "연료휠타 2차", 1, "개") + ","
-                + line("3/447", "드라이어 카트리지", 1, "EA") + "]}");
+    void 품명_칸에_품번만_적힌_줄은_그_품번의_부품에_연결된다() throws Exception {
+        // 정비일지 12/9(staging D261228-105): 29630-84300을 맞게 읽고도 "추천 없음"이 됐다
+        ocrAnswer.set(ocr("정비일지", "12/9", "3116", "29630-84300", "1EA", "3116", "DEF", "10리터"));
+        aiContent.set(header("") + line("3116", "29630-84300", 1, "EA") + "," + line("3116", "DEF", 10, "리터") + "]}");
         long id = registerPhoto(mechanic(), "OUT");
+        assertThat(rowsOfPhoto(id)).containsExactly("3116 | 79아3116 | 29630-84300(1), DEF(10)");
+        JsonNode items = read(admin(), "/api/documents/" + id).get("items");
+        assertThat(items.at("/0/part/code").asText()).isEqualTo("EXH-D2-006");
+        assertThat(items.at("/0/mappingMethod").asText()).isEqualTo("PART_NO_MATCH");
+        assertThat(items.at("/1/part/code").asText()).isEqualTo("EXH-IC-001");
+    }
+
+    /** 정비일지 11/21: 네 줄 모두 3147인데 147, 3/47, 3/47, 3/447로 읽혔다(2026-12-28 staging D261228-100·107·108) */
+    private void 네_줄_모두_3147인_정비일지() throws Exception {
+        ocrAnswer.set(ocr("정비일지", "11/21", "147", "A/FILTER", "1EA", "3/47", "경유휠타 1차", "1", "3/47", "연료휠타 2차", "1개",
+                "3/447", "드라이어 카트리지", "1EA"));
+        aiContent.set(header("") + line("147", "A/FILTER", 1, "EA") + "," + line("3/47", "경유휠타 1차", 1, "") + ","
+                + line("3/47", "연료휠타 2차", 1, "개") + "," + line("3/447", "드라이어 카트리지", 1, "EA") + "]}");
+    }
+
+    @Test
+    void 한_차량의_번호가_줄마다_다르게_읽혀도_서류_1건으로_합치고_확인_표시를_한다() throws Exception {
+        네_줄_모두_3147인_정비일지();
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        // 적힌 글자는 모두 남고, 품목은 종이에 적힌 순서다
         assertThat(rowsOfPhoto(id)).containsExactly(
-                "3/47 | 79아3147 | 경유휠타 1차(1), 연료휠타 2차(1)", // 적힌 글자는 그대로 남는다
-                "3/447 | 미확인 | 드라이어 카트리지(1)");
+                "3/47, 147, 3/447 | 79아3147 | A/FILTER(1), 경유휠타 1차(1), 연료휠타 2차(1), 드라이어 카트리지(1)");
+        JsonNode doc = read(admin(), "/api/documents/" + id);
+        List<String> codes = new ArrayList<>();
+        doc.get("items").forEach(i -> codes.add(i.at("/part/code").asText()));
+        assertThat(codes).containsExactly("FLT-D3-002", "FLT-D2-003", "FLT-D2-004", "AIR-D3-002");
+        List<String> checks = new ArrayList<>();
+        doc.get("checks").forEach(c -> checks.add(c.get("code").asText() + " " + c.get("blocking").asBoolean()));
+        assertThat(checks).contains("PLATE_LAST_DIGITS false");
+        // 다시 읽어도 1건 그대로다
+        call(post("/api/documents/mine/" + id + "/reread"), mech, Map.of(), 200);
+        readingJobRunner.runPendingNow();
+        assertThat(rowsOfPhoto(id)).containsExactly(
+                "3/47, 147, 3/447 | 79아3147 | A/FILTER(1), 경유휠타 1차(1), 연료휠타 2차(1), 드라이어 카트리지(1)");
+    }
+
+    @Test
+    void 차량이_두_대거나_네_자리를_갖춘_다른_번호면_합치지_않는다() throws Exception {
+        // 등록된 차량이 두 대면 147이 어느 차량인지 알 수 없다
+        ocrAnswer.set(ocr("11/21", "3147", "연료휠타 2차", "1", "3101", "휠센서", "1", "147", "드라이어 카트리지", "1"));
+        aiContent.set(header("") + line("3147", "연료휠타 2차", 1, "") + "," + line("3101", "휠센서", 1, "") + ","
+                + line("147", "드라이어 카트리지", 1, "") + "]}");
+        assertThat(rowsOfPhoto(registerPhoto(mechanic(), "OUT"))).containsExactly(
+                "3147 | 79아3147 | 연료휠타 2차(1)", "3101 | 79아3101 | 휠센서(1)", "147 | 미확인 | 드라이어 카트리지(1)");
+
+        // 9147은 아직 등록하지 않은 다른 버스일 수 있고, 47은 숫자가 두 개 모자라다
+        ocrAnswer.set(ocr("11/21", "3147", "연료휠타 2차", "1", "9147", "휠센서", "1", "47", "드라이어 카트리지", "1"));
+        aiContent.set(header("") + line("3147", "연료휠타 2차", 1, "") + "," + line("9147", "휠센서", 1, "") + ","
+                + line("47", "드라이어 카트리지", 1, "") + "]}");
+        assertThat(rowsOfPhoto(registerPhoto(mechanic(), "OUT"))).containsExactly(
+                "3147 | 79아3147 | 연료휠타 2차(1)", "9147 | 미확인 | 휠센서(1)", "47 | 미확인 | 드라이어 카트리지(1)");
+    }
+
+    @Test
+    void 이미_나뉜_사진을_다시_읽을_때는_합치지_않아_부품이_두_번_들어가지_않는다() throws Exception {
+        ocrAnswer.set(ocr("11/21", "3147", "연료휠타 2차", "1", "9147", "드라이어 카트리지", "1"));
+        aiContent.set(header("") + line("3147", "연료휠타 2차", 1, "") + "," + line("9147", "드라이어 카트리지", 1, "") + "]}");
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        // 다시 읽으니 9147이 147로 읽혔다. 드라이어 카트리지는 이미 9147 서류에 있다
+        ocrAnswer.set(ocr("11/21", "3147", "연료휠타 2차", "1", "147", "드라이어 카트리지", "1"));
+        aiContent.set(header("") + line("3147", "연료휠타 2차", 1, "") + "," + line("147", "드라이어 카트리지", 1, "") + "]}");
+        call(post("/api/documents/mine/" + id + "/reread"), mech, Map.of(), 200);
+        readingJobRunner.runPendingNow();
+        assertThat(rowsOfPhoto(id)).containsExactly(
+                "3147 | 79아3147 | 연료휠타 2차(1)", "9147 | 미확인 | 드라이어 카트리지(1)");
     }
 
     // ───── 6. 정비원 취소는 누른 차량 한 건만, 확인은 같은 사진의 서류 모두 ─────

@@ -6,6 +6,7 @@ import com.jeju.inventory.document.DocumentViews.AdminDocumentDetail;
 import com.jeju.inventory.document.DocumentViews.AuditLogView;
 import com.jeju.inventory.document.DocumentViews.DocumentPage;
 import com.jeju.inventory.document.DocumentViews.DocumentSummary;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -80,31 +81,31 @@ public class AdminDocumentController {
 
     // 줄
 
-    public record KindRequest(long version, @NotNull Long partKindId, boolean remember) {
+    public record KindRequest(long version, @NotNull(message = "부품종류를 골라 주세요.") Long partKindId, boolean remember) {
     }
 
     @PutMapping("/{id}/items/{itemId}/kind")
     public AdminDocumentDetail selectKind(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                          @PathVariable Long itemId, @RequestBody KindRequest body) {
+                                          @PathVariable Long itemId, @Valid @RequestBody KindRequest body) {
         return reviewService.selectKind(me, id, itemId, body.version(), body.partKindId(), body.remember());
     }
 
-    public record PartRequest(long version, @NotNull Long partId, boolean remember) {
+    public record PartRequest(long version, @NotNull(message = "표준코드를 골라 주세요.") Long partId, boolean remember) {
     }
 
     @PutMapping("/{id}/items/{itemId}/part")
     public AdminDocumentDetail selectPart(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                          @PathVariable Long itemId, @RequestBody PartRequest body) {
+                                          @PathVariable Long itemId, @Valid @RequestBody PartRequest body) {
         return reviewService.selectPart(me, id, itemId, body.version(), body.partId(), body.remember());
     }
 
-    public record RecommendationRequest(long version, @NotNull String kindName) {
+    public record RecommendationRequest(long version, @NotNull(message = "추천 부품종류를 골라 주세요.") String kindName) {
     }
 
     @PostMapping("/{id}/items/{itemId}/recommendation")
     public AdminDocumentDetail approveRecommendation(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
                                                      @PathVariable Long itemId,
-                                                     @RequestBody RecommendationRequest body) {
+                                                     @Valid @RequestBody RecommendationRequest body) {
         return reviewService.approveRecommendation(me, id, itemId, body.version(), body.kindName());
     }
 
@@ -117,13 +118,13 @@ public class AdminDocumentController {
         return reviewService.updateValues(me, id, itemId, body.version(), body.quantity(), body.unitPrice());
     }
 
-    public record UnitRequest(long version, @NotNull UnitKind unit) {
+    public record UnitRequest(long version, @NotNull(message = "단위를 골라 주세요.") UnitKind unit) {
     }
 
     /** 단위 고르기(단위 확인 필요). SET를 고르면 수량·단가가 SET당 개수로 환산된다(DB v4.2) */
     @PutMapping("/{id}/items/{itemId}/unit")
     public AdminDocumentDetail chooseUnit(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                          @PathVariable Long itemId, @RequestBody UnitRequest body) {
+                                          @PathVariable Long itemId, @Valid @RequestBody UnitRequest body) {
         return reviewService.chooseUnit(me, id, itemId, body.version(), body.unit());
     }
 
@@ -156,12 +157,12 @@ public class AdminDocumentController {
 
     // 머리 정보
 
-    public record VehicleRequest(long version, @NotNull Long vehicleId) {
+    public record VehicleRequest(long version, @NotNull(message = "차량을 골라 주세요.") Long vehicleId) {
     }
 
     @PutMapping("/{id}/vehicle")
     public AdminDocumentDetail changeVehicle(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                             @RequestBody VehicleRequest body) {
+                                             @Valid @RequestBody VehicleRequest body) {
         return reviewService.changeVehicle(me, id, body.version(), body.vehicleId());
     }
 
@@ -174,12 +175,12 @@ public class AdminDocumentController {
         return reviewService.changeHeader(me, id, body.version(), body.docDate(), body.vendorId());
     }
 
-    public record DirectionRequest(long version, @NotNull Direction direction) {
+    public record DirectionRequest(long version, @NotNull(message = "입고·출고를 골라 주세요.") Direction direction) {
     }
 
     @PutMapping("/{id}/direction")
     public AdminDocumentDetail changeDirection(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                               @RequestBody DirectionRequest body) {
+                                               @Valid @RequestBody DirectionRequest body) {
         return reviewService.changeDirection(me, id, body.version(), body.direction());
     }
 

@@ -13,6 +13,7 @@ import com.jeju.inventory.master.MasterViews.VehicleView;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +40,7 @@ public class MasterAdminService {
 
     /** vehicles.plate_no 길이 */
     private static final int PLATE_MAX = 20;
+    private static final int MIN_MODEL_YEAR = 1990;
     /** 묶음 하나에 든 개수·양의 최댓값. 잘못 적은 큰 수를 막는다 */
     private static final BigDecimal PACKAGING_MAX = BigDecimal.valueOf(100_000);
     private static final Pattern TYPE_CODE = Pattern.compile("^[A-Z0-9]{2,3}$");
@@ -157,6 +159,7 @@ public class MasterAdminService {
         if (Texts.isBlank(in.name()) || Texts.isBlank(in.unit())) {
             throw ApiException.badRequest("PART_REQUIRED", "표준품명과 단위를 입력하세요.");
         }
+        checkSafetyStock(in.safetyStock());
         PartKind kind = kind(in.partKindId());
         Set<VehicleType> types = vehicleTypes(in.vehicleTypeIds());
         checkApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
@@ -188,6 +191,7 @@ public class MasterAdminService {
     @Transactional
     public PartView updatePart(LoginUser me, Long id, PartInput in) {
         Part part = part(id);
+        checkSafetyStock(in.safetyStock());
         String label = part.getCode();
         if (!Texts.isBlank(in.name())) {
             audit.entry(AuditAction.PART_UPDATE, AuditTarget.PART, id).label(label)
@@ -244,6 +248,13 @@ public class MasterAdminService {
             part.changeApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
         }
         return PartView.of(part);
+    }
+
+    /** 화면과 같은 범위. 음수면 재고가 모자라도 부족으로 나오지 않는다. */
+    private static void checkSafetyStock(BigDecimal safetyStock) {
+        if (safetyStock != null && safetyStock.signum() < 0) {
+            throw ApiException.badRequest("VALUE_INVALID", "안전재고는 0 이상으로 적어 주세요.");
+        }
     }
 
     /** 묶음 단위와 부품의 단위(재고를 세는 단위)가 서로 맞는지. SET은 낱개, 통·드럼은 L·KG로 센다. */
@@ -335,6 +346,7 @@ public class MasterAdminService {
         if (Texts.isBlank(plateNo) || modelYear == null) {
             throw ApiException.badRequest("VEHICLE_REQUIRED", "차량번호와 연식을 입력하세요.");
         }
+        checkModelYear(modelYear);
         String plate = availablePlate(plateNo, null);
         Vehicle v = vehicleRepository.save(new Vehicle(plate, usableType(typeId), modelYear));
         audit.entry(AuditAction.MASTER_CREATE, AuditTarget.VEHICLE, v.getId()).label(v.getPlateNo())
@@ -353,6 +365,9 @@ public class MasterAdminService {
         VehicleType type = typeId == null || typeId.equals(v.getVehicleType().getId()) ? v.getVehicleType()
                 : usableType(typeId);
         int year = modelYear == null ? v.getModelYear() : modelYear;
+        if (year != v.getModelYear()) {
+            checkModelYear(year); // 예전에 들어간 연식이 범위 밖이어도 차량번호는 고칠 수 있게 바뀔 때만 본다
+        }
         String plate = Texts.isBlank(plateNo) ? v.getPlateNo() : availablePlate(plateNo, id);
         audit.entry(AuditAction.MASTER_UPDATE, AuditTarget.VEHICLE, id).label(v.getPlateNo())
                 .field("plateNo", v.getPlateNo(), plate).by(me.id()).saveIfChanged();
@@ -361,6 +376,15 @@ public class MasterAdminService {
                 .by(me.id()).saveIfChanged();
         v.change(plate, type, year);
         return VehicleView.of(v);
+    }
+
+    /** 화면·파일 가져오기와 같은 범위. 틀린 연식이 들어가면 연식을 따지는 부품이 그 차에 연결되지 않는다. */
+    void checkModelYear(int year) {
+        int max = LocalDate.now(clock).getYear() + 1;
+        if (year < MIN_MODEL_YEAR || year > max) {
+            throw ApiException.badRequest("VALUE_INVALID", "연식은 " + MIN_MODEL_YEAR + "~" + max
+                    + " 사이로 적어 주세요.");
+        }
     }
 
     /** 공백을 지운 차량번호. 너무 길거나 다른 차량이 쓰고 있으면 거절한다(selfId = 고치는 차량, 추가할 때는 null). */

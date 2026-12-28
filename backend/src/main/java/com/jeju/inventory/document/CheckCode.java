@@ -4,7 +4,7 @@ import com.jeju.inventory.common.LabeledCode;
 
 /**
  * 관리팀 확인 항목(PRD 7장 마 2). blocking=true는 승인을 막고, false는 경고만 한다.
- * 기준값(30%, 30일)은 설정값이며 판단 근거는 상세 화면에 함께 내려준다.
+ * 기준값(11%, 30일)은 설정값이며 판단 근거는 상세 화면에 함께 내려준다.
  */
 public enum CheckCode implements LabeledCode {
     // 문서 단위

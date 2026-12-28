@@ -80,6 +80,9 @@ public class OpenAiReadingEngine implements ReadingEngine {
             int minPercent = settings.getInt(SettingKey.OCR_MIN_CONFIDENCE);
             log.put("OCR", Map.of("엔진", GOOGLE, "초", ocrResult.seconds(), "평균자신감", ocrResult.avgScore(),
                     "기준_자신감", minPercent / 100.0, "줄", ocrResult.lines()));
+            if (!ocrResult.tableLines().isEmpty()) {
+                log.put("표_선을_1로_읽은_자리", ocrResult.tableLines());
+            }
             if (ocrResult.lines().isEmpty() || ocrResult.avgScore() * 100 < minPercent) {
                 log.put("판정", "글자 못 읽음");
                 return ReadResult.retake(settings.get(SettingKey.RETAKE_UNREADABLE), toJson(log));

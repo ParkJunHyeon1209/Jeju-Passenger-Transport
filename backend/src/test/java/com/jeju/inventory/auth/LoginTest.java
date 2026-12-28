@@ -96,7 +96,8 @@ class LoginTest {
     void 비밀번호_없이는_등록할_수_없다() throws Exception {
         MockHttpSession server = loginAs(ready(Role.SERVER_ADMIN));
         String email = "login-test-none-" + SEQ.incrementAndGet() + "@example.com";
-        assertThat(call(server, "/api/users", Map.of("name", "새 사람", "email", email, "role", "MECHANIC"), 400)
+        assertThat(call(server, "/api/users", Map.of("name", "새 사람", "email", email, "role", "MECHANIC",
+                "shiftType", "DAY"), 400)
                 .get("code").asText()).isEqualTo("PASSWORD_WEAK");
         assertThat(users.findByEmail(email)).isEmpty();
     }
@@ -353,6 +354,9 @@ class LoginTest {
     private static Map<String, Object> body(String email, Role role, String password) {
         Map<String, Object> body = new HashMap<>(Map.of("name", "새 이름", "email", email, "role", role.name()));
         body.put("password", password);
+        if (role == Role.MECHANIC) {
+            body.put("shiftType", "DAY"); // 정비원은 근무조가 있어야 등록·수정된다
+        }
         return body;
     }
 

@@ -114,6 +114,40 @@ class MasterAndFileTest extends ApiTest {
         call(put(url), admin, Map.of("partId", part, "partNo", "EDIT-1"), 404);
     }
 
+    /** 화면에서만 막던 값(기능 시험 문제-4). 연식 1800, 안전재고 -5가 그대로 저장됐다 */
+    @Test
+    void 범위를_벗어난_연식과_안전재고는_서버도_저장하지_않는다() throws Exception {
+        MockHttpSession admin = admin();
+        long type = jdbc.sql("SELECT id FROM vehicle_types WHERE code = 'E1'").query(Long.class).single();
+        int next = LocalDate.now(clock).getYear() + 1;
+        for (int year : List.of(1800, 1989, next + 1)) {
+            assertThat(call(post("/api/master/vehicles"), admin,
+                    Map.of("plateNo", "77아0011", "vehicleTypeId", type, "modelYear", year), 400).get("message").asText())
+                    .isEqualTo("연식은 1990~" + next + " 사이로 적어 주세요.");
+        }
+        assertThat(count("SELECT COUNT(*) FROM vehicles WHERE plate_no = '77아0011'")).isZero();
+        long id = call(post("/api/master/vehicles"), admin,
+                Map.of("plateNo", "77아0011", "vehicleTypeId", type, "modelYear", 1990), 200).get("id").asLong();
+        String url = "/api/master/vehicles/" + id;
+        call(put(url), admin, Map.of("modelYear", next), 200);
+        call(put(url), admin, Map.of("modelYear", 1800), 400);
+        assertThat(count("SELECT model_year FROM vehicles WHERE id = " + id)).isEqualTo(next);
+        // 예전에 범위 밖으로 들어간 차도 차량번호는 고칠 수 있다
+        jdbc.sql("UPDATE vehicles SET model_year = 1800 WHERE id = :id").param("id", id).update();
+        call(put(url), admin, Map.of("plateNo", "77아0012", "modelYear", 1800), 200);
+        jdbc.sql("DELETE FROM vehicles WHERE id = :id").param("id", id).update();
+
+        long part = jdbc.sql("SELECT id FROM parts WHERE code = 'BRK-D2-002'").query(Long.class).single();
+        String stock = "SELECT safety_stock::text FROM parts WHERE id = " + part;
+        String before = jdbc.sql(stock).query(String.class).single();
+        assertThat(call(put("/api/master/parts/" + part), admin, Map.of("safetyStock", -5), 400).get("message").asText())
+                .isEqualTo("안전재고는 0 이상으로 적어 주세요.");
+        assertThat(jdbc.sql(stock).query(String.class).single()).isEqualTo(before);
+        call(put("/api/master/parts/" + part), admin, Map.of("safetyStock", 0), 200);
+        jdbc.sql("UPDATE parts SET safety_stock = CAST(:v AS numeric) WHERE id = :id").param("v", before)
+                .param("id", part).update();
+    }
+
     @Test
     void 차량번호를_고치면_저장되고_이력이_남는다() throws Exception {
         MockHttpSession admin = admin();
