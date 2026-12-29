@@ -39,6 +39,7 @@ import org.springframework.web.client.RestClient;
  * AI가 품목에 번호를 한 종류 이하로만 적었을 때만 ③ 뒤에 다시 찍게 한다. ④ 단가 칸 없이 금액만 적힌 줄은 금액÷수량(반올림)으로 단가를 채운다
  * (UnitPriceFromAmount, 2026-12-18). 구글이 실패하면(한도·인터넷·열쇠 문제) 판독 실패로 남겨 관리팀이 다시 판독한다.
  * 출고는 등록되지 않은 품명이나 빈 수량이 남았을 때만 ⑤ 다른 크기로 한 번 더 읽어 그 칸만 채운다(SecondReading, 2026-12-29).
+ * 입고는 ③ 뒤에 품번·품명 칸에 섞인 옆 칸 글자(순번·차종)와 밀린 품번을 바로잡는다(PartNoColumn, 2026-12-29).
  * 구글 열쇠(GOOGLE_VISION_API_KEY)가 없으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
  */
@@ -64,6 +65,11 @@ public class OpenAiReadingEngine implements ReadingEngine {
 
     @Override
     public ReadResult read(Direction direction, byte[] image, String contentType) {
+        return read(direction, image, contentType, null);
+    }
+
+    @Override
+    public ReadResult read(Direction direction, byte[] image, String contentType, byte[] original) {
         Map<String, Object> log = new LinkedHashMap<>();
         PhotoQuality.Problem problem = checkPhoto(image, log);
         if (problem != null) {
@@ -120,6 +126,13 @@ public class OpenAiReadingEngine implements ReadingEngine {
                     log.put("품명에서_나눈_칸", split.changes());
                 }
                 result = split.result();
+            } else {
+                CodeResolver resolver = new CodeResolver(snapshotLoader.load());
+                PartNoColumn.Applied column = PartNoColumn.apply(result, ocrResult.lines(), resolver::isRegisteredPartNo);
+                if (!column.changes().isEmpty()) {
+                    log.put("옆_칸_글자를_정리한_칸", column.changes());
+                }
+                result = readCells(original == null ? image : original, ocrResult, column.result(), resolver, log);
             }
         }
         // OCR 검사를 거친 금액으로 계산해야 AI가 쓴 숫자를 그대로 나누지 않는다(2026-12-18)
@@ -133,6 +146,29 @@ public class OpenAiReadingEngine implements ReadingEngine {
         }
         return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
+    }
+
+    /**
+     * 입고 서류의 칸만 원본에서 잘라 다시 읽는다. 처음 결과만으로도 서류는 만들 수 있으므로,
+     * 다시 읽기가 실패해도 판독 실패로 만들지 않고 이유만 로그에 남긴다.
+     */
+    private ReadResult readCells(byte[] original, OcrResult first, ReadResult result, CodeResolver resolver,
+                                 Map<String, Object> log) {
+        try {
+            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(original));
+            if (photo == null) {
+                return result;
+            }
+            CellReading.Applied applied = CellReading.apply(result, first, photo, googleOcr::readCells,
+                    resolver::isRegisteredPartNo);
+            if (!applied.log().isEmpty()) {
+                log.put("칸만_다시_읽기", applied.log());
+            }
+            return applied.result();
+        } catch (Exception e) {
+            log.put("칸만_다시_읽기", Map.of("실패", String.valueOf(e.getMessage()), "처리", "처음에 읽은 글자만 씀"));
+            return result;
+        }
     }
 
     /**

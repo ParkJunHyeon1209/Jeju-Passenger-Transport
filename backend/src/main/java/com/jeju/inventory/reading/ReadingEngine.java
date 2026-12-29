@@ -15,6 +15,15 @@ public interface ReadingEngine {
     ReadResult read(Direction direction, byte[] image, String contentType);
 
     /**
+     * 찍은 그대로의 원본도 함께 받아 읽는다. 입고는 작은 글자가 많아 원본에서 칸만 잘라 다시 읽는다(CellReading, 2026-12-29).
+     *
+     * @param original 원본 사진. 원본을 보관하기 전에 올린 서류면 null
+     */
+    default ReadResult read(Direction direction, byte[] image, String contentType, byte[] original) {
+        return read(direction, image, contentType);
+    }
+
+    /**
      * 원문 품명에 맞는 부품종류를 최대 3개 고른다. 목록에 없는 이름은 호출한 쪽에서 버린다.
      *
      * @return 추천 부품종류 이름과 원문 응답

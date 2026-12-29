@@ -68,7 +68,8 @@ public class DocumentReadApplier {
     private final DocNoGenerator docNoGenerator;
     private final Clock clock;
 
-    public record Pending(Long documentId, Direction direction, String storageKey, String contentType) {
+    public record Pending(Long documentId, Direction direction, String storageKey, String originalKey,
+                          String contentType) {
     }
 
     /** @param similarKinds 품명이 비슷한 부품종류 이름(출고만). AI 추천보다 먼저 보여 준다 */
@@ -90,6 +91,7 @@ public class DocumentReadApplier {
         Document doc = documentRepository.findById(documentId).orElseThrow(() -> ApiException.notFound("문서"));
         doc.markReading(Instant.now(clock));
         return new Pending(doc.getId(), doc.getDirection(), doc.getPhoto().getStorageKey(),
+                doc.getPhoto().getOriginalKey(),
                 doc.getPhoto().getContentType());
     }
 

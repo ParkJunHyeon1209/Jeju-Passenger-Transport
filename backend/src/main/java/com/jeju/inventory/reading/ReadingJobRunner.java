@@ -1,6 +1,7 @@
 package com.jeju.inventory.reading;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.document.DocumentReadApplier;
 import com.jeju.inventory.photo.PhotoStorage;
@@ -107,7 +108,10 @@ public class ReadingJobRunner {
     private void runRead(ReadingJob job, ReadingEngine engine) {
         DocumentReadApplier.Pending pending = applier.startRead(job.getDocumentId());
         byte[] image = engine.mode() == ReadMode.AI ? photoStorage.load(pending.storageKey()) : new byte[0];
-        ReadResult result = engine.read(pending.direction(), image, pending.contentType());
+        // 원본은 입고에서만 쓴다. 출고까지 매번 큰 파일을 받아 오지 않는다
+        byte[] original = engine.mode() == ReadMode.AI && pending.direction() == Direction.IN && pending.originalKey() != null
+                ? photoStorage.load(pending.originalKey()) : null;
+        ReadResult result = engine.read(pending.direction(), image, pending.contentType(), original);
         List<Long> needsRecommend = applier.applyRead(job.getDocumentId(), result, job.getRequestedBy());
         jobs.finish(job.getId(), safeJson(result.raw()));
         // 사진 한 장에 차량이 여러 대면 차량마다 서류가 생겨(2026-12-21) 추천도 서류마다 따로 돌린다

@@ -37,7 +37,12 @@ public record WrittenDate(Integer year, int month, int day, String text) {
      * 한두 자리만 인정해, 서류 번호(2026-1207-20)나 전화번호는 지금처럼 일자로 보지 않는다.
      */
     private static final String SLIP_NO = "(?<=20\\d{2}\\D{1,4}\\d{1,2}\\D{1,4}\\d{1,2})(?=-\\d{1,2}(?!" + SEP + "?\\d))";
-    private static final Pattern DATE = Pattern.compile("(?<!\\d)(?<!\\d" + SEP + ")(?:" + FULL + "(?:" + END + "|"
+    /**
+     * 표 선을 1로 읽어 일자 앞에 붙은 것(126-10-19 08시). 세 자리 연도는 없고 뒤에 시각이 있어 답이 하나뿐이다(2026-12-29).
+     * 시각이 없으면 다른 번호일 수 있어 보지 않는다
+     */
+    private static final String LINE_ONE = "(?<=(?<!\\d)1)(?=\\d{2}-\\d{1,2}-\\d{1,2}\\s+\\d{1,2}\\s*시)";
+    private static final Pattern DATE = Pattern.compile("(?:(?<!\\d)|" + LINE_ONE + ")(?<!\\d" + SEP + ")(?:" + FULL + "(?:" + END + "|"
             + SLIP_NO + ")|(?:" + COMPACT + "|" + NO_YEAR + ")" + END + ")");
     /** 일자 뒤에 적힌 시각: 13:55 · 08시 47분 05초 */
     private static final Pattern TIME = Pattern.compile(
@@ -50,7 +55,7 @@ public record WrittenDate(Integer year, int month, int day, String text) {
             return null;
         }
         Matcher m = DATE.matcher(text);
-        if (!m.find() || hasDigit(text.substring(0, m.start()))) {
+        if (!m.find() || hasDigit(text.substring(0, m.start())) && !text.substring(0, m.start()).strip().equals("1")) {
             return null;
         }
         String after = text.substring(m.end());
