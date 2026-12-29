@@ -6,9 +6,9 @@ import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { errorMessage, Spinner } from '@/components/ui/States'
 import { toast } from '@/components/ui/Toast'
-import { resizeImage, samplePhoto } from '@/lib/image'
+import { resizeImage } from '@/lib/image'
 import type { Direction } from '@/types/domain'
-import { BackLink, MobileLead, MobileTitle, Notice, Panel, Stack } from './mobileUi'
+import { BackLink, MobileLead, MobileTitle, Panel, Stack } from './mobileUi'
 
 const Capture = styled.label`
   display: flex;
@@ -165,10 +165,10 @@ export function RegisterPage() {
     }
   }
 
-  const submit = async (withPhoto: Blob | null) => {
+  const submit = async () => {
+    if (!photo) return
     try {
-      const photoToSend = withPhoto ?? (await samplePhoto(direction))
-      const doc = await register.mutateAsync({ direction, photo: photoToSend, reshootOf })
+      const doc = await register.mutateAsync({ direction, photo, reshootOf })
       toast('등록했습니다. AI가 서류를 읽고 있습니다.')
       navigate(`/mechanic/documents/${doc.id}`, { replace: true })
     } catch (error) {
@@ -233,18 +233,9 @@ export function RegisterPage() {
             다시 찍기
           </Retake>
         )}
-        <Button variant="primary" size="lg" block icon="check" disabled={!photo} loading={register.isPending} onClick={() => submit(photo)}>
+        <Button variant="primary" size="lg" block icon="check" disabled={!photo} loading={register.isPending} onClick={submit}>
           {copy.title}하기
         </Button>
-        <Notice>
-          <Icon name="image" size={16} />
-          <span>
-            카메라가 없는 PC에서 시연할 때는{' '}
-            <Button size="sm" variant="ghost" onClick={() => submit(null)} disabled={register.isPending}>
-              예시 서류로 등록
-            </Button>
-          </span>
-        </Notice>
       </Actions>
     </Stack>
   )

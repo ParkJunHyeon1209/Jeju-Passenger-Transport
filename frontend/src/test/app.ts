@@ -8,7 +8,6 @@ import App from '@/App'
 import { api } from '@/api/client'
 import type { LoginResponse } from '@/api/dto'
 import { queryClient } from '@/api/queryClient'
-import { DEMO_ACCOUNTS } from '@/hooks/useSession'
 import * as db from '@/mocks/data/db'
 import { handlers } from '@/mocks/handlers'
 import { router } from '@/router'
@@ -48,9 +47,10 @@ afterEach(async () => {
   await router.navigate('/')
 })
 
-export const MECHANIC = DEMO_ACCOUNTS.MECHANIC.email
-export const ADMIN = DEMO_ACCOUNTS.ADMIN.email
-export const SERVER_ADMIN = DEMO_ACCOUNTS.SERVER_ADMIN.email
+/** 목업 DB(src/mocks/data/db.ts)의 가상 계정 */
+export const MECHANIC = 'mech.a@example.com'
+export const ADMIN = 'admin.b@example.com'
+export const SERVER_ADMIN = 'admin.a@example.com'
 
 /** 그 사람으로 로그인한 채 주소를 엶. email이 없으면 로그인하지 않음 */
 export async function openPage(path: string, email?: string) {

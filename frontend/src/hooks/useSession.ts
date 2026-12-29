@@ -6,16 +6,6 @@ import type { Role, User } from '@/types/domain'
 
 export const HOME_BY_ROLE: Record<Role, string> = { MECHANIC: '/mechanic', ADMIN: '/admin', SERVER_ADMIN: '/admin' }
 
-/**
- * 시연용 계정. 백엔드 개발 DB의 가상 계정(backend/src/main/resources/seed/users.csv)과 같은 이메일이고,
- * 목업 서버도 같은 이메일을 씀. 개발 DB는 비밀번호 칸을 비우면 이메일만으로 들어감.
- */
-export const DEMO_ACCOUNTS: Record<Role, { email: string; label: string }> = {
-  MECHANIC: { email: 'mech.a@example.com', label: '정비원 mech.a(주간)' },
-  ADMIN: { email: 'admin.b@example.com', label: '관리팀 admin.b' },
-  SERVER_ADMIN: { email: 'admin.a@example.com', label: '서버 관리자 admin.a' },
-}
-
 /** 로그인 뒤에 갈 주소. 보던 화면(next)이 자기 역할의 것이면 그리로, 아니면 역할의 첫 화면으로 */
 export const pageAfterLogin = (role: Role, next?: string) => (next?.startsWith(HOME_BY_ROLE[role]) ? next : HOME_BY_ROLE[role])
 
