@@ -26,6 +26,8 @@ interface SearchSelectProps<T extends string | number> {
   onCreate?: (text: string) => void
   placeholder?: string
   disabled?: boolean
+  /** 확인이 필요한 칸(빨간 테두리) */
+  invalid?: boolean
   'aria-label'?: string
 }
 
@@ -98,6 +100,7 @@ export function SearchSelect<T extends string | number>({
   onCreate,
   placeholder,
   disabled,
+  invalid,
   'aria-label': ariaLabel,
 }: SearchSelectProps<T>) {
   const id = useId()
@@ -169,6 +172,7 @@ export function SearchSelect<T extends string | number>({
         aria-controls={open ? `${id}-list` : undefined}
         aria-activedescendant={open && rows > 0 ? `${id}-${active}` : undefined}
         aria-label={ariaLabel}
+        aria-invalid={invalid}
         autoComplete="off"
         placeholder={placeholder}
         disabled={disabled}

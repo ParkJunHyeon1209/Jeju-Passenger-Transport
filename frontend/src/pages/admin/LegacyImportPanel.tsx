@@ -11,6 +11,7 @@ import {
   useSuggestCandidatesMutation,
 } from '@/api/queries'
 import { EditButton, ErrorText, FixEditor } from '@/components/domain/ImportFix'
+import { PartKindSelect } from '@/components/domain/PartKindSelect'
 import { SynonymsDialog } from '@/components/domain/SynonymsDialog'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
@@ -806,13 +807,11 @@ function PendingList({ groups }: { groups: CandidateGroup[] }) {
                       )}
                     </td>
                     <td>
-                      <Dropdown
+                      <PartKindSelect
                         value={kind ?? 0}
-                        onChange={(id) => setPicked((p) => ({ ...p, [g.groupKey]: id }))}
+                        // 비우면 0(안 고름)으로 남겨 AI 제안으로 되돌아가지 않게 함
+                        onChange={(k) => setPicked((p) => ({ ...p, [g.groupKey]: k?.id ?? 0 }))}
                         aria-label={`${g.items[0].rawText} 부품종류`}
-                        placeholder="부품종류 선택"
-                        block
-                        options={(kinds ?? []).map((k) => ({ value: k.id, label: k.name }))}
                       />
                       {g.suggestedKind && <span className="narrow-sub">AI 제안: {g.suggestedKind}</span>}
                     </td>

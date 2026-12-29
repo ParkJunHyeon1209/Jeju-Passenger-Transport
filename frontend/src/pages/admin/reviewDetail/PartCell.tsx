@@ -1,6 +1,8 @@
 import styled from "@emotion/styled";
+import { useAliasesQuery, useSynonymsQuery } from "@/api/queries";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { ItemName } from "@/components/ui/ItemName";
+import { squash, suggestPartKinds } from "@/lib/partKindSearch";
 import { MAPPING_METHOD_LABEL, type DocumentItem } from "@/types/domain";
 import { type Draft, type Fits, isDirty, type PartOpt } from "./drafts";
 
@@ -40,7 +42,7 @@ interface PartCellProps {
 }
 
 /**
- * 연결된 부품 칸. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
+ * 연결된 부품 칸. 펼친 목록 맨 위에서 부품·부품종류를 검색할 수 있음. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
  * 모두 저장 전 값으로만 바뀌고 [저장]을 눌러야 반영됨. 부품종류를 바꾸면
  * 그 종류의 표준코드를 기준 정보에서 후보로 보여 줌.
  */
@@ -55,6 +57,8 @@ export function PartCell({
   onKind,
   onRecommend,
 }: PartCellProps) {
+  const { data: aliases = [] } = useAliasesQuery();
+  const { data: synonyms = [] } = useSynonymsQuery();
   const mark = (fit: boolean | null) => (fit === null ? "" : fit ? "✓ " : "✗ ");
   const kind = draft?.kind;
   // 부품종류를 바꿨으면 원래 코드·후보는 버리고 그 종류의 코드를 후보로
@@ -80,7 +84,7 @@ export function PartCell({
   const options: DropdownOption<string>[] = [
     ...candidates.map((c) => ({
       value: `p:${c.partId}`,
-      text: c.name,
+      text: `${c.name} ${c.code}`,
       label: (
         <>
           {mark(c.fitsVehicle)}
@@ -93,7 +97,7 @@ export function PartCell({
       ? [
           {
             value: `p:${partId}`,
-            text: current.name,
+            text: `${current.name} ${current.code}`,
             label: (
               <>
                 {partId != null && mark(fits(partId, null))}
@@ -118,6 +122,28 @@ export function PartCell({
         label: `부품종류 바꾸기 · ${k.name}`,
       })),
   ];
+
+  /** 적은 글이 품명·코드에 든 부품과, 이름·별칭·유사어로 찾은 부품종류 */
+  const search = (text: string) => {
+    const query = squash(text);
+    const found = suggestPartKinds(text, kinds, aliases, synonyms);
+    const rank = new Map(found.map((k, i) => [`k:${k.value}`, i]));
+    const names = new Set(found.map((k) => k.text));
+    return [
+      ...options.filter((o) =>
+        o.value.startsWith("p:")
+          ? squash(o.text ?? "").includes(query)
+          : o.value.startsWith("r:") && names.has(o.text ?? ""),
+      ),
+      ...options
+        .filter((o) => rank.has(o.value))
+        .sort((a, b) => rank.get(a.value)! - rank.get(b.value)!)
+        .map((o) => {
+          const note = found[rank.get(o.value)!].note;
+          return note ? { ...o, label: `${o.label} (별칭 ${note})` } : o;
+        }),
+    ];
+  };
 
   const recs = item.recommendations;
   const currentFit =
@@ -181,6 +207,8 @@ export function PartCell({
       block
       value={partId != null ? `p:${partId}` : ""}
       options={options}
+      search={search}
+      searchPlaceholder="부품·부품종류 검색 (예: 쇼바)"
       renderValue={label}
       invalid={Boolean(item.issue) && !isDirty(item, draft)}
       disabled={disabled}

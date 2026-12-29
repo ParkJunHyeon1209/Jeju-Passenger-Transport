@@ -195,6 +195,25 @@ it('부품 추가에서 부품종류를 검색해 고른다', async () => {
   expect(kind).toHaveValue(partKind)
 })
 
+it('별칭 추가에서도 부품종류를 검색해 고르고, 칸을 비우면 저장되지 않는다', async () => {
+  await openPage('/admin/db?tab=aliases', ADMIN)
+  await click('별칭 추가')
+  const form = await dialog('별칭 추가')
+  const kind = form.getByRole('combobox', { name: '부품종류' })
+  await waitFor(() => expect(kind).toBeEnabled())
+  await userEvent.type(form.getByLabelText('서류 표기(별칭)'), '시험 표기')
+  const { partKind } = parts[0]
+  await userEvent.type(kind, partKind)
+  await userEvent.click((await screen.findAllByRole('option'))[0])
+  expect(kind).toHaveValue(partKind)
+  expect(form.getByRole('combobox', { name: '고정 코드' })).toBeEnabled()
+
+  await userEvent.clear(kind)
+  expect(form.getByRole('combobox', { name: '고정 코드' })).toBeDisabled()
+  await userEvent.click(form.getByRole('button', { name: '추가' }))
+  expect(await screen.findByText('부품종류를 골라 주세요.')).toBeInTheDocument()
+})
+
 it('없는 부품종류는 확인 창에서 부품군을 고른 뒤에만 추가되고 바로 골라진다', async () => {
   await openPage('/admin/db?tab=parts', ADMIN)
   await click('부품 추가')
