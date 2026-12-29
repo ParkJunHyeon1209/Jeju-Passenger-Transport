@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { partByCode, refreshDerived } from '@/mocks/data/db'
+import { partByCode, partNumbers, refreshDerived } from '@/mocks/data/db'
 
 /** 승인할 수 있는 입고 · 확인할 줄이 2개인 입고(영수증) · 승인하면 재고가 음수가 되는 출고 */
 const READY_IN = 'D261210-005'
@@ -118,6 +118,22 @@ describe('줄 고치기', () => {
       { partCode: 'ELC-ALL-001', mappingMethod: 'AI_APPROVED', quantity: 10 },
     ])
     await waitFor(async () => expect(await button('승인')).toBeEnabled())
+  })
+
+  it('부품을 고르는 목록에서 등록된 품번을 보고 품번으로도 찾는다', async () => {
+    partNumbers.push(
+      { id: 9101, partId: partByCode('ELC-IC-003')!.partId, partNo: '28903-82190', vendorId: null },
+      { id: 9102, partId: partByCode('ELC-IC-003')!.partId, partNo: 'HL-77', vendorId: 1 },
+    )
+    await open(BLOCKED_IN)
+    await userEvent.click(await screen.findByRole('combobox', { name: '1번 줄 연결된 부품' }))
+    const option = await screen.findByRole('option', { name: /ELC-IC-003.*품번 28903-82190, HL-77 \(.+\)/ })
+    expect(option).toBeInTheDocument()
+    expect(screen.getAllByRole('option', { name: /등록된 품번 없음/ }).length).toBeGreaterThan(0)
+
+    await userEvent.type(screen.getByRole('combobox', { name: /품번.*검색/ }), '82190')
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.getByRole('option')).toHaveTextContent('ELC-IC-003')
   })
 
   it('저장하지 않은 변경이 있으면 승인을 막고, 초기화하면 되돌린다', async () => {
