@@ -6,7 +6,7 @@ export function settlementSummary(data: SettlementData) {
   return {
     inQty: data.rows.reduce((s, r) => s + r.inQty, 0),
     outQty: data.rows.reduce((s, r) => s + r.outQty, 0),
-    /** 시작 + 입고 − 출고 + 조정 = 끝 */
+    /** 기간 시작 재고 + 입고 − 출고 + 조정 = 기간 끝 재고 */
     hasAdjusted: data.rows.some((r) => r.adjustedQty !== 0),
   }
 }
@@ -22,7 +22,7 @@ export function settlementCsv(data: SettlementData, periodLabel: string) {
     ['입고 금액(원)', data.totalInAmount],
     [],
     ['표준코드별 입출고'],
-    ['품명', '표준코드', '시작', '입고', '출고', ...(hasAdjusted ? ['조정'] : []), '끝', '입고 금액(원)'],
+    ['품명', '표준코드', '기간 시작 재고', '입고', '출고', ...(hasAdjusted ? ['조정'] : []), '기간 끝 재고', '입고 금액(원)'],
     ...data.rows.map((r) => [
       r.partName,
       r.partCode,

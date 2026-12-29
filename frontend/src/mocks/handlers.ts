@@ -1496,7 +1496,7 @@ export const handlers = [
       ['확정되지 않은 문서 수(이 결산에 빠져 있음)', s.unconfirmedCount],
       [],
       ['[코드별]'],
-      ['표준코드', '품명', '부품종류', '단위', '기초', '입고', '출고', '기말', `입고금액${SEP}`],
+      ['표준코드', '품명', '부품종류', '단위', '기간 시작 재고', '입고', '출고', '기간 끝 재고', `입고금액${SEP}`],
       ...s.byPart.map((p) => [p.code, p.name, p.kindName, p.unit, p.start, p.in, p.out, p.end, p.inAmount]),
       [],
       ['[거래처별]'],
