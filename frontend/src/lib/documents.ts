@@ -1,4 +1,5 @@
 import { toCsv } from '@/lib/ledger'
+import { includesKeyword } from '@/lib/search'
 import type { SettlementDocument } from '@/types/domain'
 
 /** 날짜 → 문서번호 순 */
@@ -22,11 +23,10 @@ export const DOCUMENT_FILTER: DocumentFilter = { kind: 'ALL', query: '' }
 
 /** 구분·찾기에 맞는 문서만. 날짜 → 문서번호 순 */
 export function filterDocuments(documents: SettlementDocument[], { kind, query }: DocumentFilter) {
-  const q = query.trim().toLowerCase()
   return sortDocs(documents).filter(
     (d) =>
       (kind === 'ALL' || d.direction === kind) &&
-      (!q || [d.docNo, d.vendorName ?? '', d.plateNo ?? ''].some((v) => v.toLowerCase().includes(q))),
+      includesKeyword(query, d.docNo, d.vendorName, d.plateNo),
   )
 }
 

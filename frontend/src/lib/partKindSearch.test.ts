@@ -23,6 +23,11 @@ describe('suggestPartKinds', () => {
   it('유사어로 바꿔서도 찾는다', () => {
     expect(search('쇼바').map((s) => s.text)).toEqual(['쇽업소버(전)'])
   })
+  it('초성으로 이름·별칭·유사어를 찾는다', () => {
+    expect(search('ㅂㄹㅇㅋ ㅍㄷ').map((s) => s.text)).toEqual(['브레이크 패드'])
+    expect(search('ㅇㅍㄷ')).toEqual([{ value: 1, text: '브레이크 패드', note: '앞패드' }])
+    expect(search('ㅅㅂ').map((s) => s.text)).toEqual(['쇽업소버(전)'])
+  })
   it('사용 중지한 별칭과 관련 없는 글은 찾지 않는다', () => {
     expect(search('옛표기')).toEqual([])
     expect(search('없는말')).toEqual([])

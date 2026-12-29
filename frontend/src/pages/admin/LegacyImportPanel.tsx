@@ -28,6 +28,7 @@ import { toast } from '@/components/ui/Toast'
 import { Icon } from '@/components/ui/Icon'
 import { formatNumber } from '@/lib/format'
 import { LEDGER_COLUMNS, ledgerError, sameLedger, toLedgerFile, type FixRow } from '@/lib/importFix'
+import { includesKeyword } from '@/lib/search'
 import { readTable, type TableFile } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
 
@@ -590,12 +591,8 @@ function UploadCard() {
 
 const ids = (groups: CandidateGroup[]) => groups.flatMap((g) => g.items.map((i) => i.id))
 const matches = (g: CandidateGroup, keyword: string) => {
-  const k = keyword.replace(/\s/g, '').toLowerCase()
-  return (
-    !k ||
-    g.items.some((i) => `${i.rawText}${i.rawPartNo ?? ''}`.replace(/\s/g, '').toLowerCase().includes(k)) ||
-    (g.suggestedKind ?? '').replace(/\s/g, '').toLowerCase().includes(k)
-  )
+  const texts = [...g.items.map((i) => `${i.rawText}${i.rawPartNo ?? ''}`), g.suggestedKind ?? '']
+  return includesKeyword(keyword.replace(/\s/g, ''), ...texts.map((t) => t.replace(/\s/g, '')))
 }
 
 function PendingList({ groups }: { groups: CandidateGroup[] }) {

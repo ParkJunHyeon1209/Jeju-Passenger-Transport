@@ -20,6 +20,7 @@ import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Tabs, type TabItem } from '@/components/ui/Tabs'
 import { toast } from '@/components/ui/Toast'
 import { toYmd } from '@/lib/format'
+import { includesKeyword } from '@/lib/search'
 import { saveCsv, stockCsv } from '@/lib/stock'
 import { POWERTRAIN_LABEL, type StockItem, type StockStatus } from '@/types/domain'
 
@@ -114,9 +115,8 @@ export function StockPage() {
         : base
 
   const rows = useMemo(() => {
-    const k = keyword.trim().toLowerCase()
     return scoped
-      .filter((p) => !k || [p.partCode, p.partName, p.partKind].some((v) => v.toLowerCase().includes(k)))
+      .filter((p) => includesKeyword(keyword, p.partCode, p.partName, p.partKind))
       .sort(byStatus)
   }, [scoped, keyword])
 
@@ -128,7 +128,7 @@ export function StockPage() {
   const groups = useMemo<StockGroup[]>(() => {
     const q = squash(keyword)
     const search = (list: { name: string; sub?: string; ids: Set<number> }[]): StockGroup[] => {
-      const named = q ? list.filter((g) => squash(g.name).includes(q)) : []
+      const named = q ? list.filter((g) => includesKeyword(q, squash(g.name))) : []
       const items = named.length > 0 ? [...scoped].sort(byStatus) : rows
       return (named.length > 0 ? named : list).map(({ ids, ...g }) => ({
         ...g,

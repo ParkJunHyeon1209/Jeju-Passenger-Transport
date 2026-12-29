@@ -30,6 +30,17 @@ it('구분과 검색어로 함께 좁힌다', async () => {
   expect(await screen.findByText('검토할 문서가 없습니다.')).toBeInTheDocument()
 })
 
+it('초성으로 찾고, 서버가 한 번에 주는 200건이 넘어도 빠뜨리지 않는다', async () => {
+  // 가장 오래된 문서까지 받아야 거래처가 다른 한 건이 나옴
+  for (let i = 0; i < 205; i++) docs.push({ ...seedDoc('D261210-005'), id: 980_000 + i, docNo: `D261210-8${100 + i}` })
+  docs.push({ ...seedDoc('D261210-005'), id: 989_999, docNo: 'D260101-001', vendorName: '한라상사', registeredAt: '2026-01-01T00:00:00.000Z' })
+  await openPage('/admin/review', ADMIN)
+  await rows()
+  await userEvent.type(screen.getByRole('searchbox', { name: '문서 검색' }), 'ㅎㄹㅅㅅ')
+  await waitFor(async () => expect(await rows()).toHaveLength(1))
+  expect((await rows())[0]).toHaveTextContent('한라상사')
+})
+
 it('20건이 넘으면 나눠 보여 주고, 구분을 바꾸면 첫 쪽으로 돌아간다', async () => {
   for (let i = 0; i < 20; i++) docs.push({ ...seedDoc('D261210-005'), id: 990_000 + i, docNo: `D261210-9${10 + i}` })
   await openPage('/admin/review', ADMIN)
