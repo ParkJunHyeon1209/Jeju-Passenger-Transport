@@ -249,6 +249,12 @@ public final class MasterSnapshot {
         return partNumbers.stream().anyMatch(pn -> pn.vendorId() == null && pn.normalized().equals(normalized));
     }
 
+    /** 어느 거래처든 등록된 품번인지(findByPartNo의 느슨한 비교와 같게) */
+    boolean hasPartNo(String normalized) {
+        String loose = loosePartNo(normalized);
+        return partNumbers.stream().anyMatch(pn -> loosePartNo(pn.normalized()).equals(loose));
+    }
+
     private NameMatch toMatch(AliasInfo alias) {
         return new NameMatch(alias.kindId(), part(alias.fixedPartId()).filter(PartInfo::active).orElse(null));
     }

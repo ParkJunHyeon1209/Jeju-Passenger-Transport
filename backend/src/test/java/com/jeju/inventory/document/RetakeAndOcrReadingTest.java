@@ -162,7 +162,9 @@ class RetakeAndOcrReadingTest extends ApiTest {
         // 입고도 구글과 같은 기준으로 읽는다(예전에는 PaddleOCR과 기준 86)
         googleAnswer.set(google(0.97, "한라부품상사", "후미등", "92401-E130", "1", "61,200"));
         long in = registerPhoto(mech, "IN", jpeg(page(1600, 1100)));
-        assertThat(googleCalls.get()).isEqualTo(2);
+        // 입고는 품번·품명 칸만 다섯 가지로 잘라 다시 읽는다(CellReading): 출고 1번 + 입고 1번 + 10번
+        assertThat(googleCalls.get()).isEqualTo(12);
+        assertThat(aiRaw(in).at("/칸만_다시_읽기/다시_읽은_칸").asInt()).isPositive();
         assertThat(aiRaw(in).at("/OCR/엔진").asText()).isEqualTo("구글 Vision");
         assertThat(aiRaw(in).at("/OCR/기준_자신감").asDouble()).isEqualTo(0.75);
         assertThat(read(mech, "/api/documents/mine/" + in).get("readStatus").asText()).isEqualTo("DONE");
@@ -565,6 +567,32 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(log.toString()).contains("OCR로_되돌림").contains("OCR에 없는 숫자라 비움");
         assertThat(log.at("/사진상태/선명도").asDouble()).isGreaterThanOrEqualTo(5);
         assertThat(log.at("/OCR/줄")).hasSize(5);
+    }
+
+    @Test
+    void 입고_품번_앞에_순번이_붙어_읽히면_떼고_부품에_연결하고_뗀_것을_판독_로그에_남긴다() throws Exception {
+        googleAnswer.set(google(0.97, "거래명세서", "한라부품상사", "2026-12-02", "157100-80151 핸들펌프 1 314,000"));
+        aiContent.set("""
+                {"문서종류":"거래명세서","거래처":"한라부품상사","일자":"2026-12-02","판독상태":"성공",
+                 "품목":[{"원문품명":"핸들펌프","품번":"157100-80151","수량":1,"단가":314000}]}""");
+        long id = registerPhoto(mechanic(), "IN", jpeg(page(1600, 1100)));
+        assertThat(count("""
+                SELECT COUNT(*) FROM document_items WHERE document_id = %d AND raw_part_no = '57100-80151'
+                  AND mapping_method = 'PART_NO_MATCH'""".formatted(id))).isEqualTo(1);
+        assertThat(aiRaw(id).at("/옆_칸_글자를_정리한_칸/0/전").asText()).isEqualTo("157100-80151");
+    }
+
+    @Test
+    void 입고_칸만_다시_읽기가_실패해도_처음_결과로_서류를_만들고_이유를_남긴다() throws Exception {
+        googleAnswer.set(google(0.97, "거래명세서", "한라부품상사", "2026-12-02", "57100-80151", "핸들펌프"));
+        secondAnswer.set("실패");
+        aiContent.set("""
+                {"문서종류":"거래명세서","거래처":"한라부품상사","일자":"2026-12-02","판독상태":"성공",
+                 "품목":[{"원문품명":"핸들펌프","품번":"57100-80151","수량":1,"단가":314000}]}""");
+        long id = registerPhoto(mechanic(), "IN", jpeg(page(1600, 1100)));
+        assertThat(count("SELECT COUNT(*) FROM document_items WHERE document_id = %d AND raw_part_no = '57100-80151'"
+                .formatted(id))).isEqualTo(1);
+        assertThat(aiRaw(id).at("/칸만_다시_읽기/실패").asText()).contains("잠시 멈춤");
     }
 
     @Test

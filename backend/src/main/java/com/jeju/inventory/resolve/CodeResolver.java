@@ -179,6 +179,12 @@ public final class CodeResolver {
         return resolve(new ResolveInput(Direction.OUT, rawName, null, null, null)).method() != MappingMethod.UNREGISTERED;
     }
 
+    /** 적힌 품번이 등록된 품번인지. 거래처와 관계없이 보고, 하이픈과 헷갈리는 글자(I·1, O·D·0) 차이는 무시한다 */
+    public boolean isRegisteredPartNo(String rawPartNo) {
+        String partNo = Texts.normalize(withoutPrefix(rawPartNo));
+        return !partNo.isEmpty() && master.hasPartNo(partNo);
+    }
+
     /**
      * 출고에서 적힌 품명과 비슷한 이름을 가진 부품종류(추천용). 잘못 읽은 글자를 서버가 바꾸면 사진과 다른 글자가 서류에
      * 남으므로, 글자는 그대로 두고 관리팀이 고르게 한다(2026-12-29). 이 차량에 맞는 부품이 없는 종류는 뺀다.

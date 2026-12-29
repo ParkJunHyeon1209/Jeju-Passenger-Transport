@@ -67,6 +67,15 @@ public class GoogleVisionOcrClient {
     }
 
     public OcrResult read(byte[] image) {
+        return read(image, true);
+    }
+
+    /** 칸만 잘라 모은 사진을 읽는다. 표가 아니라 칸이라 1을 표 선으로 보고 빼지 않는다(CellReading) */
+    public OcrResult readCells(byte[] image) {
+        return read(image, false);
+    }
+
+    private OcrResult read(byte[] image, boolean table) {
         String baseUrl = settings.get(SettingKey.OCR_GOOGLE_URL).trim();
         Map<String, Object> body = Map.of("requests", List.of(Map.of(
                 "image", Map.of("content", Base64.getEncoder().encodeToString(image)),
@@ -99,7 +108,7 @@ public class GoogleVisionOcrClient {
             if (first.has("error")) {
                 throw new IllegalStateException("구글 OCR 오류: " + first.path("error").path("message").asText());
             }
-            return toResult(first, seconds, grayOf(image));
+            return toResult(first, seconds, table ? grayOf(image) : null);
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception e) {
@@ -137,6 +146,7 @@ public class GoogleVisionOcrClient {
     static OcrResult toResult(JsonNode response, double seconds, double[][] gray) {
         List<OcrResult.Line> lines = new ArrayList<>();
         List<Map<String, Object>> tableLines = new ArrayList<>();
+        List<OcrResult.Word> words = new ArrayList<>();
         JsonNode pages = response.path("fullTextAnnotation").path("pages");
         for (JsonNode page : pages) {
             double scale = scale(page);
@@ -149,6 +159,7 @@ public class GoogleVisionOcrClient {
                         boolean endLine = false;
                         boolean written = false;
                         boolean afterUnsure = false;
+                        words.add(word(word, scale));
                         for (JsonNode sym : word.path("symbols")) {
                             String brk = sym.path("property").path("detectedBreak").path("type").asText("");
                             TableLine.Verdict verdict = samePhoto ? tableLine(sym, gray, scale, tableLines)
@@ -186,7 +197,25 @@ public class GoogleVisionOcrClient {
         JsonNode first = pages.path(0);
         return new OcrResult(seconds, List.of((int) Math.round(first.path("width").asInt(0) * scale(first)),
                 (int) Math.round(first.path("height").asInt(0) * scale(first))),
-                Math.round(avg * 1000) / 1000.0, lines, tableLines);
+                Math.round(avg * 1000) / 1000.0, lines, tableLines, words);
+    }
+
+    private static OcrResult.Word word(JsonNode word, double scale) {
+        StringBuilder text = new StringBuilder();
+        List<OcrResult.Symbol> symbols = new ArrayList<>();
+        for (JsonNode sym : word.path("symbols")) {
+            String s = sym.path("text").asText("");
+            int[] b = box(sym.path("boundingBox").path("vertices"), scale);
+            symbols.add(new OcrResult.Symbol(s, b[0], b[1], b[2], b[3]));
+            text.append(s);
+        }
+        List<Double> corners = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            JsonNode v = word.path("boundingBox").path("vertices").path(i);
+            corners.add(v.path("x").asDouble(0) * scale);
+            corners.add(v.path("y").asDouble(0) * scale);
+        }
+        return new OcrResult.Word(text.toString(), corners, symbols);
     }
 
     /** 표의 세로선을 읽은 1인지. 표 선에 걸친 1은 빼지 않았어도 위치를 남겨 왜 그대로인지 보이게 한다 */
