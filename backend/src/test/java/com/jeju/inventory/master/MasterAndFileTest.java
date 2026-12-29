@@ -2,6 +2,7 @@ package com.jeju.inventory.master;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -27,6 +28,38 @@ class MasterAndFileTest extends ApiTest {
     // ───────────── 기준 정보 ─────────────
 
     @Test
+    void 부품군은_이름과_영문_세_글자를_함께_등록하고_둘_다_겹칠_수_없다() throws Exception {
+        MockHttpSession admin = admin();
+        assertThat(call(get("/api/master/part-groups"), admin, null, 200)).hasSize(11);
+        // 지금 부품종류와 표준코드는 모두 처음 값 11개 안에서 이어진다
+        assertThat(count("SELECT COUNT(*) FROM parts p JOIN part_kinds k ON k.id = p.part_kind_id"
+                + " LEFT JOIN part_groups g ON g.name = k.part_group AND g.code = LEFT(p.code, 3) WHERE g.id IS NULL")).isZero();
+
+        for (Map<String, String> missing : List.of(Map.of("name", "유리"), Map.of("code", "GLS"),
+                Map.of("name", " ", "code", "GLS"))) {
+            assertThat(call(post("/api/master/part-groups"), admin, missing, 400).get("code").asText())
+                    .isEqualTo("GROUP_REQUIRED");
+        }
+        for (String code : List.of("gls", "GL", "GLSS", "G1S")) {
+            assertThat(call(post("/api/master/part-groups"), admin, Map.of("name", "유리", "code", code), 400)
+                    .get("code").asText()).as(code).isEqualTo("INVALID_GROUP_CODE");
+        }
+        assertThat(call(post("/api/master/part-groups"), admin, Map.of("name", "유리", "code", "BRK"), 409)
+                .get("code").asText()).isEqualTo("GROUP_EXISTS");
+        assertThat(call(post("/api/master/part-groups"), admin, Map.of("name", "브레 이크", "code", "GLS"), 409)
+                .get("code").asText()).isEqualTo("GROUP_EXISTS");
+        assertThat(call(post("/api/master/part-kinds"), admin, Map.of("name", "앞유리", "partGroup", "유리"), 400)
+                .get("code").asText()).isEqualTo("GROUP_NOT_FOUND");
+
+        JsonNode group = call(post("/api/master/part-groups"), admin, Map.of("name", "유리", "code", "GLS"), 200);
+        assertThat(group.get("code").asText()).isEqualTo("GLS");
+        call(post("/api/master/part-kinds"), admin, Map.of("name", "앞유리", "partGroup", "유리"), 200);
+        assertThat(count("SELECT COUNT(*) FROM audit_logs WHERE target_type = 'PART_GROUP' AND user_id IS NOT NULL")).isEqualTo(1);
+        jdbc.sql("DELETE FROM part_kinds WHERE name = '앞유리'").update(); // 초기 데이터 개수 시험과 섞이지 않게
+        jdbc.sql("DELETE FROM part_groups WHERE code = 'GLS'").update();
+    }
+
+    @Test
     void 차종_부품종류_줄임말_거래처_이름_품번을_고치면_이력이_남는다() throws Exception {
         MockHttpSession admin = admin();
         JsonNode type = call(post("/api/master/vehicle-types"), admin, Map.of("code", "E9", "name", "시험 차종",
@@ -37,11 +70,11 @@ class MasterAndFileTest extends ApiTest {
         call(put("/api/master/vehicle-types/" + type.get("id").asLong() + "/active"), admin,
                 Map.of("active", false), 200);
 
-        JsonNode kind = call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "기타"), 200);
-        assertThat(call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "기타"), 409)
+        JsonNode kind = call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "차체·기타"), 200);
+        assertThat(call(post("/api/master/part-kinds"), admin, Map.of("name", "시험 부품", "partGroup", "차체·기타"), 409)
                 .get("code").asText()).isEqualTo("KIND_EXISTS");
         call(put("/api/master/part-kinds/" + kind.get("id").asLong()), admin,
-                Map.of("name", "시험 부품 2", "partGroup", "기타"), 200);
+                Map.of("name", "시험 부품 2", "partGroup", "차체·기타"), 200);
 
         JsonNode synonym = call(post("/api/master/synonyms"), admin, Map.of("fromText", "테스트말", "toText", "시험말"), 200);
         call(delete("/api/master/synonyms/" + synonym.get("id").asLong()), admin, Map.of(), 200);

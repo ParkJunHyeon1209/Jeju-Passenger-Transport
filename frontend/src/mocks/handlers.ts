@@ -37,6 +37,7 @@ import {
   partFitsVehicle,
   masterAuditLogs,
   partApplications,
+  partGroups,
   partKinds,
   partNumbers,
   partPurchases,
@@ -1713,12 +1714,30 @@ export const handlers = [
     return HttpResponse.json({ id: partId, code })
   }),
 
+  http.post(`${API}/master/part-groups`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { code: string; name: string }
+    const code = body.code?.trim()
+    const name = body.name?.trim()
+    if (!code || !name) return fail(400, 'GROUP_REQUIRED', '부품군 이름과 영문 코드를 모두 입력하세요.')
+    if (!/^[A-Z]{3}$/.test(code)) return fail(400, 'INVALID_GROUP_CODE', '부품군 코드는 영문 대문자 3글자입니다(예: BRK).')
+    const byCode = partGroups.find((g) => g.code === code)
+    if (byCode) return fail(409, 'GROUP_EXISTS', `${code}는 이미 '${byCode.name}' 부품군이 쓰는 코드입니다.`)
+    const byName = partGroups.find((g) => g.name.replace(/\s+/g, '') === name.replace(/\s+/g, ''))
+    if (byName) return fail(409, 'GROUP_EXISTS', `이미 있는 부품군입니다: ${byName.code} ${byName.name}`)
+    const group = { id: Math.max(0, ...partGroups.map((g) => g.id)) + 1, code, name }
+    partGroups.push(group)
+    return HttpResponse.json(group)
+  }),
+
   http.post(`${API}/master/part-kinds`, async ({ request }) => {
     await delay(300)
     const body = (await request.json()) as { name: string; partGroup: string }
     const name = body.name?.trim()
     const partGroup = body.partGroup?.trim()
     if (!name || !partGroup) return fail(400, 'KIND_REQUIRED', '부품종류 이름과 부품군을 입력하세요.')
+    if (!partGroups.some((g) => g.name === partGroup))
+      return fail(400, 'GROUP_NOT_FOUND', '등록되지 않은 부품군입니다. 부품군을 먼저 추가해 주세요.')
     if (partKinds.some((k) => k.name === name)) return fail(409, 'KIND_EXISTS', '이미 있는 부품종류입니다.')
     const kind = { id: Math.max(0, ...partKinds.map((k) => k.id)) + 1, name, partGroup }
     partKinds.push(kind)
@@ -2024,6 +2043,7 @@ export const handlers = [
       }),
     ),
   ),
+  http.get(`${API}/master/part-groups`, () => HttpResponse.json(partGroups)),
   http.get(`${API}/master/part-kinds`, () =>
     HttpResponse.json(
       partKinds.map((k) => ({

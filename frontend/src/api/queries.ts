@@ -55,6 +55,7 @@ import type {
   LoginResponse,
   LoginStep,
   MechanicDocumentView,
+  PartGroupView,
   PartKindView,
   PartView,
   SettingView,
@@ -827,6 +828,7 @@ export const usePartsQuery = () => useMaster<PartView, ReturnType<typeof toPart>
 export const useVehicleTypesQuery = () =>
   useMaster<VehicleTypeView, ReturnType<typeof toVehicleType>>('vehicle-types', '/master/vehicle-types', toVehicleType)
 const same = <T,>(value: T) => value
+export const usePartGroupsQuery = () => useMaster<PartGroupView, PartGroupView>('part-groups', '/master/part-groups', same)
 export const usePartNumbersQuery = () => useMaster<PartNumber, PartNumber>('part-numbers', '/master/part-numbers', same)
 export const useSynonymsQuery = () => useMaster<Synonym, Synonym>('synonyms', '/master/synonyms', same)
 export const useSettingsQuery = () =>
@@ -1067,6 +1069,15 @@ export interface VehicleTypeCreate {
   maker: string | null
 }
 
+/** 부품군 추가. 추가한 부품군을 바로 고를 수 있게 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/part-groups */
+export function useCreatePartGroupMutation() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { code: string; name: string }) => api.post<PartGroupView>('/master/part-groups', body),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.master('part-groups') }),
+  })
+}
+
 /** 부품종류 추가. 추가한 종류를 바로 고를 수 있게 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/part-kinds */
 export function useCreatePartKindMutation() {
   const client = useQueryClient()
@@ -1156,9 +1167,20 @@ export const useAuditLogsQuery = () =>
 export const useHealthQuery = () =>
   useQuery({ queryKey: keys.health, queryFn: () => api.get<HealthView>('/system/health'), staleTime: 0 })
 
-/** 다음 표준코드 제안(같은 앞부분의 가장 큰 번호 + 1). prefix 예: BRK-D1 */
-export const fetchNextPartCode = (prefix: string) =>
-  api.get<{ code: string }>(`/master/parts/next-code?prefix=${encodeURIComponent(prefix)}`).then((r) => r.code)
+/** 다음 표준코드(예: BRK-D1 → BRK-D1-007). 앞부분을 다 고르기 전에는 받지 않고, 창을 열 때마다 새로 받음. 백엔드 GET /master/parts/next-code */
+export const useNextPartCodeQuery = (prefix: string | null) =>
+  useQuery({
+    enabled: prefix != null,
+    queryKey: [...keys.master('next-code'), prefix],
+    queryFn: () => api.get<{ code: string }>(`/master/parts/next-code?prefix=${encodeURIComponent(prefix!)}`).then((r) => r.code),
+    staleTime: 0,
+    gcTime: 0,
+  })
+
+export function useRefreshNextPartCode() {
+  const client = useQueryClient()
+  return () => client.invalidateQueries({ queryKey: keys.master('next-code') })
+}
 
 /**
  * 삭제(사용 중지)·복구. 예전 문서가 가리킬 수 있어 지우지 않고 사용 안 함으로 둠.

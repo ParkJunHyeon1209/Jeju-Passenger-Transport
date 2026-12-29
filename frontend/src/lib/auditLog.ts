@@ -5,7 +5,7 @@ import { ROLE_LABEL, SHIFT_LABEL } from '@/types/domain'
 /** 변경 이력에서 고르는 대상. 문서·문서품목은 문서 상세의 수정이력에서 봄 */
 export const AUDIT_GROUPS = [
   { value: 'ALIAS', label: '별칭', targets: ['ALIAS'] },
-  { value: 'PART', label: '부품', targets: ['PART', 'PART_KIND'] },
+  { value: 'PART', label: '부품', targets: ['PART', 'PART_KIND', 'PART_GROUP'] },
   { value: 'USER', label: '사용자', targets: ['USER'] },
   { value: 'VEHICLE', label: '차량·차종', targets: ['VEHICLE', 'VEHICLE_TYPE'] },
   { value: 'VENDOR', label: '거래처', targets: ['VENDOR'] },

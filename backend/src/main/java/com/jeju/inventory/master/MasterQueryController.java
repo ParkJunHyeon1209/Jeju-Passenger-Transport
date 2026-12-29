@@ -29,6 +29,7 @@ public class MasterQueryController {
     private final VendorRepository vendorRepository;
     private final VendorAliasRepository vendorAliasRepository;
     private final PartKindRepository partKindRepository;
+    private final PartGroupRepository partGroupRepository;
     private final PartRepository partRepository;
     private final SynonymRepository synonymRepository;
     private final PartNumberRepository partNumberRepository;
@@ -60,6 +61,12 @@ public class MasterQueryController {
     @Transactional(readOnly = true)
     public List<MasterViews.PartNumberView> partNumbers() {
         return partNumberRepository.findAllByOrderByIdAsc().stream().map(MasterViews.PartNumberView::of).toList();
+    }
+
+    @GetMapping("/part-groups")
+    @Transactional(readOnly = true)
+    public List<MasterViews.PartGroupView> partGroups() {
+        return partGroupRepository.findAllByOrderByIdAsc().stream().map(MasterViews.PartGroupView::of).toList();
     }
 
     @GetMapping("/part-kinds")
