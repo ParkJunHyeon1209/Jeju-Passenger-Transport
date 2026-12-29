@@ -174,6 +174,11 @@ public final class CodeResolver {
                 ? Optional.of(no) : Optional.empty();
     }
 
+    /** 등록된 품번·별칭·부품종류명·표준품명으로 찾을 수 있는 품명인지(차량은 보지 않음) */
+    public boolean isRegisteredName(String rawName) {
+        return resolve(new ResolveInput(Direction.OUT, rawName, null, null, null)).method() != MappingMethod.UNREGISTERED;
+    }
+
     /**
      * 출고에서 등록된 이름을 잘못 읽은 품명이면 그 등록 이름(챙바 → 챔바). 지금 규칙으로 못 찾은 줄에만 쓰고,
      * 고친 이름이 이 차량에 맞는 부품일 때만 고친다. 차량을 모르면 차량을 정한 뒤 다시 확인하므로 고친다.

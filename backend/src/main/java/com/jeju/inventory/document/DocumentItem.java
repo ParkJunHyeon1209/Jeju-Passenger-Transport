@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 문서품목(한 줄). 원문품명·원문품번은 증빙이므로 사람이 고치지 않는다.
- * 출고 판독에서 서버가 등록된 이름으로 고친 품명만 예외이고, 그때는 읽은 글자를 readName에 남긴다.
+ * 출고 판독에서 서버가 등록된 이름으로 고쳤거나 다른 크기로 다시 읽은 글자를 쓴 품명만 예외이고, 그때는 처음 읽은 글자를 readName에 남긴다.
  */
 @Entity
 @Table(name = "document_items")
@@ -134,6 +134,11 @@ public class DocumentItem {
     /** 수량을 OCR이 읽지 못한 줄로 표시한다(판독 결과를 넣을 때) */
     void markQuantityGuessed() {
         this.quantityGuessed = true;
+    }
+
+    /** 다른 크기로 다시 읽은 글자를 쓴 줄에 첫 번째로 읽은 품명을 남긴다(품명 확인) */
+    void markFirstName(String firstName) {
+        this.readName = firstName;
     }
 
     /** 잘못 읽은 품명을 등록된 이름으로 고치고 읽은 글자를 남긴다 */

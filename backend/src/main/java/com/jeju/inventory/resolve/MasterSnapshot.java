@@ -41,6 +41,9 @@ public final class MasterSnapshot {
     private static final Pattern NAME_SYMBOLS = Pattern.compile(
             "(?<![\\d[^\\p{L}\\p{N}]])[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]++(?!\\d)");
 
+    /** 오일 점도의 W를 0으로 읽은 글자(15W-40 → 150-40). 품번의 일부가 아니게 앞뒤로 숫자가 이어지지 않아야 한다 */
+    private static final Pattern VISCOSITY = Pattern.compile("(?<![\\d-])(\\d{1,2})0-(\\d{2})(?![\\d-])");
+
     /** 이만큼 비슷해야 같은 이름을 잘못 읽은 것으로 본다(챙바·챔바 0.8). 0.7이면 "와이퍼 모터"가 "와이퍼 고무"에 붙는다 */
     private static final double SIMILAR_ENOUGH = 0.8;
     /** 다른 부품의 이름보다 이만큼은 더 비슷해야 한다. 후황 벨트(소)·(대)처럼 한 글자만 다른 부품을 가른다 */
@@ -203,12 +206,22 @@ public final class MasterSnapshot {
      *   <li>적힌 숫자가 모두 같아야 한다. 1차·2차, 15W-40처럼 숫자는 한 글자만 달라도 다른 부품이다</li>
      *   <li>충분히 비슷하고({@link #SIMILAR_ENOUGH}), 다른 부품의 이름보다 뚜렷하게 더 비슷해야 한다</li>
      *   <li>특정 거래처에만 쓰는 별칭은 보지 않는다</li>
+     *   <li>숫자가 달라도 고치는 것은 점도 하나뿐이다. 150-40은 W 자리만 바꾸면 등록된 이름(엔오 15W-40)과 똑같을 때만
+     *       고친다. 메모를 다섯 크기로 읽혀도 모두 150-40으로 읽혔고, 150-40이라는 점도는 없다(2026-12-29)</li>
      * </ul>
      */
     Optional<String> findSimilarName(String rawName) {
         String loose = looseName(rawName);
         if (loose.isEmpty()) {
             return Optional.empty();
+        }
+        String viscosity = looseName(VISCOSITY.matcher(rawName).replaceAll("$1W-$2"));
+        if (!viscosity.equals(loose)) {
+            Optional<String> oil = aliases.stream().filter(a -> a.active() && a.fixedVendorId() == null)
+                    .map(AliasInfo::text).filter(t -> looseName(t).equals(viscosity)).findFirst();
+            if (oil.isPresent()) {
+                return oil;
+            }
         }
         String jamo = Jamo.split(loose);
         String digits = digitsOf(loose);

@@ -4,7 +4,7 @@ package com.jeju.inventory.resolve;
  * 한글을 자음·모음으로 나눠 두 글이 얼마나 비슷한지 잰다. 글자째로 비교하면 "챙바"와 "챔바"가 절반만 같지만,
  * 자모로 나누면 받침 하나만 다른 것이 보인다(ㅊㅐㅇㅂㅏ / ㅊㅐㅁㅂㅏ).
  */
-final class Jamo {
+public final class Jamo {
 
     private static final int FIRST = 0xAC00;
     private static final int LAST = 0xD7A3;
@@ -16,7 +16,7 @@ final class Jamo {
     private Jamo() {
     }
 
-    static String split(String text) {
+    public static String split(String text) {
         StringBuilder sb = new StringBuilder();
         for (char c : text.toCharArray()) {
             if (c < FIRST || c > LAST) {
@@ -33,7 +33,7 @@ final class Jamo {
     }
 
     /** 1이면 같은 글, 0이면 전혀 다른 글. 고쳐야 하는 자모 수 ÷ 긴 쪽의 자모 수를 1에서 뺀 값 */
-    static double similarity(String jamoA, String jamoB) {
+    public static double similarity(String jamoA, String jamoB) {
         int longer = Math.max(jamoA.length(), jamoB.length());
         return longer == 0 ? 1 : 1 - (double) distance(jamoA, jamoB) / longer;
     }
