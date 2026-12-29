@@ -155,7 +155,7 @@ public class OpenAiReadingEngine implements ReadingEngine {
     private ReadResult readCells(byte[] original, OcrResult first, ReadResult result, CodeResolver resolver,
                                  Map<String, Object> log) {
         try {
-            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(original));
+            BufferedImage photo = UprightPhoto.read(original);
             if (photo == null) {
                 return result;
             }
