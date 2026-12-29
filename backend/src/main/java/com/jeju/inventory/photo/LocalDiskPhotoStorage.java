@@ -29,6 +29,13 @@ public class LocalDiskPhotoStorage implements PhotoStorage {
         return key;
     }
 
+    @Override
+    public String storeOriginal(byte[] bytes, String contentType) {
+        String key = PhotoKeys.nextOriginal(contentType, clock);
+        storeAs(key, bytes);
+        return key;
+    }
+
     /** 정해진 키로 저장한다(개발용 가상 입출고 기록). 같은 키가 있으면 덮어쓴다. */
     public void storeAs(String key, byte[] bytes) {
         Path target = resolve(key);

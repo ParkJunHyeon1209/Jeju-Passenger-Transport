@@ -140,7 +140,8 @@ export function RegisterPage() {
   const reshootOf = Number(params.get('reshoot')) || undefined
   const navigate = useNavigate()
   const register = useRegisterDocumentMutation()
-  const [photo, setPhoto] = useState<Blob | null>(null)
+  /** 줄인 사진(판독·화면용)과 찍은 그대로의 원본(증빙 보관용). 다시 찍다 실패해도 둘이 어긋나지 않게 함께 바꿈 */
+  const [photo, setPhoto] = useState<{ resized: Blob; original: File } | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [preparing, setPreparing] = useState(false)
 
@@ -157,7 +158,7 @@ export function RegisterPage() {
     setPreparing(true)
     try {
       const resized = await resizeImage(file, maxSide)
-      setPhoto(resized)
+      setPhoto({ resized, original: file })
       setPreviewUrl(URL.createObjectURL(resized))
     } catch (error) {
       toast(errorMessage(error), 'danger')
@@ -169,7 +170,7 @@ export function RegisterPage() {
   const submit = async () => {
     if (!photo) return
     try {
-      const doc = await register.mutateAsync({ direction, photo, reshootOf })
+      const doc = await register.mutateAsync({ direction, photo: photo.resized, original: photo.original, reshootOf })
       toast('등록했습니다. AI가 서류를 읽고 있습니다.')
       navigate(`/mechanic/documents/${doc.id}`, { replace: true })
     } catch (error) {
@@ -192,7 +193,7 @@ export function RegisterPage() {
       {previewUrl ? (
         <Preview>
           <img src={previewUrl} alt={`${copy.title}할 서류 사진`} />
-          <figcaption>긴 변 {maxSide}px로 줄여서 올립니다</figcaption>
+          <figcaption>긴 변 {maxSide}px로 줄여서 읽고, 원본도 함께 보관합니다</figcaption>
         </Preview>
       ) : (
         <Capture>

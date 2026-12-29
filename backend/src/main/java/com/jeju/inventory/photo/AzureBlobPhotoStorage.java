@@ -35,9 +35,17 @@ public class AzureBlobPhotoStorage implements PhotoStorage {
 
     @Override
     public String store(byte[] bytes, String contentType) {
+        return upload(PhotoKeys.next(contentType, clock), bytes, contentType);
+    }
+
+    @Override
+    public String storeOriginal(byte[] bytes, String contentType) {
+        return upload(PhotoKeys.nextOriginal(contentType, clock), bytes, contentType);
+    }
+
+    private String upload(String key, byte[] bytes, String contentType) {
         // 공개 설정 없이 만들면 비공개다. 이미 있으면 그대로 쓴다
         container.createIfNotExists();
-        String key = PhotoKeys.next(contentType, clock);
         container.getBlobClient(key).uploadWithResponse(new BlobParallelUploadOptions(BinaryData.fromBytes(bytes))
                 .setHeaders(new BlobHttpHeaders().setContentType(contentType)), null, null);
         return key;

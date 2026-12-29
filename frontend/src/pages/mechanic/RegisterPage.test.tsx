@@ -40,8 +40,32 @@ it.each([
 ])('%s 사진은 긴 변 %ipx로 줄인다', async (direction, maxSide) => {
   await openPage(`/mechanic/register/${direction}`, MECHANIC)
   await takePhoto()
-  expect(await screen.findByText(`긴 변 ${maxSide}px로 줄여서 올립니다`)).toBeInTheDocument()
+  expect(await screen.findByText(`긴 변 ${maxSide}px로 줄여서 읽고, 원본도 함께 보관합니다`)).toBeInTheDocument()
   expect(vi.mocked(resizeImage)).toHaveBeenLastCalledWith(expect.any(File), maxSide)
+})
+
+it.each([
+  ['OUT', '/api/documents/mine', '출고 등록하기'],
+  ['IN', '/api/documents/mine', '입고 등록하기'],
+  ['IN', '/api/documents/mine/:id/reshoot', '입고 등록하기'],
+])('%s %s: 줄인 사진과 원본을 함께 보낸다', async (direction, url, button) => {
+  vi.mocked(resizeImage).mockResolvedValueOnce(new Blob(['small'], { type: 'image/jpeg' }))
+  let sent: FormData | undefined
+  server.use(
+    http.post(url, async ({ request }) => {
+      sent = await request.formData()
+      return HttpResponse.json({ code: 'STOP', message: '여기까지만 확인' }, { status: 400 })
+    }),
+  )
+  const reshoot = url.endsWith('reshoot') ? `?reshoot=${seedDoc('D261210-007').id}` : ''
+  await openPage(`/mechanic/register/${direction}${reshoot}`, MECHANIC)
+  await takePhoto()
+  await click(button)
+  expect(await screen.findByText('여기까지만 확인')).toBeInTheDocument()
+  expect(await (sent!.get('photo') as File).text()).toBe('small')
+  const original = sent!.get('original') as File
+  expect(original.name).toBe('paper.jpg')
+  expect(await original.text()).toBe('photo')
 })
 
 it('다시 찍기로 등록하면 원래 문서에 이어진다', async () => {
