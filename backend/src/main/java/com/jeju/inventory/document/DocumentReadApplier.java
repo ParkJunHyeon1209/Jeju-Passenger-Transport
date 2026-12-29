@@ -71,7 +71,8 @@ public class DocumentReadApplier {
     public record Pending(Long documentId, Direction direction, String storageKey, String contentType) {
     }
 
-    public record RecommendTarget(Long itemId, String rawName) {
+    /** @param similarKinds 품명이 비슷한 부품종류 이름(출고만). AI 추천보다 먼저 보여 준다 */
+    public record RecommendTarget(Long itemId, String rawName, List<String> similarKinds) {
     }
 
     /** 서류 한 건에 들어갈 묶음: 적힌 차량번호(없으면 null), 연결된 차량(없으면 null), 품목 줄(위에서 아래 순서) */
@@ -337,7 +338,7 @@ public class DocumentReadApplier {
         // 코드 결정은 서류마다 그 서류의 차량으로 한다(출고 고정코드도 차량 조건을 본다)
         for (DocumentItem item : doc.getItems()) {
             if (doc.getDirection() == Direction.OUT) {
-                correct(doc, item, resolver);
+                splitGluedQuantity(item, resolver);
             }
             ResolveResult r = Resolutions.fresh(resolver, doc, item);
             item.applyResolution(r, resolver.part(r.partId()));
@@ -345,16 +346,12 @@ public class DocumentReadApplier {
         doc.markReadDone(now);
     }
 
-    /**
-     * 정비일지는 손글씨라 등록된 이름도 한두 획이 다르게 읽힌다(2026-12-29 staging: 챙바, 경우휠타). 등록된 기준 정보로만
-     * 고치고 읽은 글자는 줄에 남긴다. 품번에 붙은 수량(B791개)은 수량이 비었거나 AI가 읽은 수량과 같을 때만 나눈다.
-     */
-    private static void correct(Document doc, DocumentItem item, CodeResolver resolver) {
+    /** 품번에 붙은 수량(B791개)은 수량이 비었거나 AI가 읽은 수량과 같을 때만 나눈다. 읽은 글자는 줄에 남긴다. */
+    private static void splitGluedQuantity(DocumentItem item, CodeResolver resolver) {
         resolver.gluedQuantity(item.getRawName())
                 .filter(s -> item.getQuantity() == null || item.getQuantity().signum() == 0
                         || item.getQuantity().compareTo(s.quantity()) == 0)
                 .ifPresent(s -> item.splitQuantity(s.name(), s.quantity(), s.unit()));
-        resolver.registeredName(Resolutions.input(doc, item)).ifPresent(item::correctName);
     }
 
     private void fail(Document doc, String reason, Instant now) {
@@ -420,9 +417,11 @@ public class DocumentReadApplier {
     @Transactional(readOnly = true)
     public List<RecommendTarget> recommendTargets(Long documentId) {
         Document doc = documentRepository.findDetail(documentId).orElseThrow(() -> ApiException.notFound("문서"));
+        CodeResolver resolver = new CodeResolver(snapshotLoader.load());
         return doc.getItems().stream()
                 .filter(i -> i.getMappingMethod() == MappingMethod.UNREGISTERED && !i.isNotPart())
-                .map(i -> new RecommendTarget(i.getId(), i.getRawName())).toList();
+                .map(i -> new RecommendTarget(i.getId(), i.getRawName(),
+                        resolver.similarKinds(Resolutions.input(doc, i)))).toList();
     }
 
     @Transactional(readOnly = true)

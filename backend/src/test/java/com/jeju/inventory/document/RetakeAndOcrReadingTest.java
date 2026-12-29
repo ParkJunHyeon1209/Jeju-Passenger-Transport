@@ -600,18 +600,27 @@ class RetakeAndOcrReadingTest extends ApiTest {
     }
 
     @Test
-    void 점도를_잘못_읽은_엔진오일은_이름을_고치고_한글_니은으로_읽은_단위를_L로_센다() throws Exception {
+    void 점도를_잘못_읽은_엔진오일은_글자를_두고_추천하며_한글_니은으로_읽은_단위를_L로_센다() throws Exception {
         googleAnswer.set(google(0.97, "3114", "엔오 150-40 24ㄴ"));
         aiContent.set(json.writeValueAsString(Map.of("문서종류", "메모", "차량번호", "3114", "판독상태", "성공",
                 "품목", List.of(Map.of("원문품명", "엔오 150-40", "수량", 24, "단위", "ㄴ")))));
-        JsonNode item = read(admin(), "/api/documents/" + registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100))))
-                .at("/items/0");
-        assertThat(item.get("rawName").asText()).isEqualTo("엔오 15W-40");
-        assertThat(item.get("readName").asText()).isEqualTo("엔오 150-40");
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT", jpeg(page(1600, 1100)));
+        call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
+        MockHttpSession admin = admin();
+        JsonNode item = read(admin, "/api/documents/" + id).at("/items/0");
+        assertThat(item.get("rawName").asText()).isEqualTo("엔오 150-40");
+        assertThat(item.get("readName").isNull()).isTrue();
+        assertThat(item.at("/recommendations/0/name").asText()).isEqualTo("엔진오일");
+        // 추천을 승인하면 부품이 정해지면서 단위도 L로 센다
+        call(post("/api/documents/" + id + "/items/" + item.get("id").asLong() + "/recommendation"), admin,
+                Map.of("version", read(admin, "/api/documents/" + id).get("version").asLong(), "kindName", "엔진오일"), 200);
+        item = read(admin, "/api/documents/" + id).at("/items/0");
         assertThat(item.at("/part/code").asText()).isEqualTo("OIL-IC-001");
+        assertThat(item.get("rawName").asText()).isEqualTo("엔오 150-40");
         assertThat(item.get("unit").asText()).isEqualTo("L");
         assertThat(item.get("quantity").asInt()).isEqualTo(24);
-        assertThat(item.get("checks").toString()).contains("NAME_CHECK").doesNotContain("UNIT_CHECK_REQUIRED");
+        assertThat(item.get("checks").toString()).doesNotContain("UNIT_CHECK_REQUIRED");
     }
 
     /** 구글과 AI가 모두 같은 품명으로 읽은 와이퍼 한 줄 */

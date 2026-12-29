@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -97,6 +98,8 @@ public class ReadingJobRunner {
             boolean retry = jobs.failOrRetry(jobId, error, null);
             if (!retry && job.getKind() == JobKind.READ) {
                 applier.failRead(job.getDocumentId(), "판독 실패: " + error, job.getRequestedBy());
+            } else if (!retry) {
+                recommendSimilarOnly(job.getDocumentId());
             }
         }
     }
@@ -120,11 +123,20 @@ public class ReadingJobRunner {
         List<Object> raws = new ArrayList<>();
         for (DocumentReadApplier.RecommendTarget t : targets) {
             ReadingEngine.Recommendation rec = engine.recommend(t.rawName(), kindNames);
-            byItem.put(t.itemId(), rec.kindNames());
-            raws.add(Map.of("원문품명", t.rawName(), "응답", rec.raw() == null ? "" : rec.raw()));
+            byItem.put(t.itemId(), Stream.concat(t.similarKinds().stream(), rec.kindNames().stream()).toList());
+            // 화면에는 모두 AI 추천으로 나오므로, 품명이 비슷해서 올린 추천은 여기에 따로 남긴다
+            raws.add(Map.of("원문품명", t.rawName(), "비슷한_이름", t.similarKinds(), "응답", rec.raw() == null ? "" : rec.raw()));
         }
         applier.applyRecommendations(job.getDocumentId(), byItem);
         jobs.finish(job.getId(), toJson(raws));
+    }
+
+    /** AI가 끝내 답하지 않아도 품명이 비슷한 부품종류는 추천한다. 없으면 미등록 품명 그대로 둔다 */
+    private void recommendSimilarOnly(Long documentId) {
+        Map<Long, List<String>> byItem = new LinkedHashMap<>();
+        applier.recommendTargets(documentId).stream().filter(t -> !t.similarKinds().isEmpty())
+                .forEach(t -> byItem.put(t.itemId(), t.similarKinds()));
+        applier.applyRecommendations(documentId, byItem);
     }
 
     private String toJson(Object value) {

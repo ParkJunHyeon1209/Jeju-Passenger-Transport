@@ -180,18 +180,16 @@ public final class CodeResolver {
     }
 
     /**
-     * 출고에서 등록된 이름을 잘못 읽은 품명이면 그 등록 이름(챙바 → 챔바). 지금 규칙으로 못 찾은 줄에만 쓰고,
-     * 고친 이름이 이 차량에 맞는 부품일 때만 고친다. 차량을 모르면 차량을 정한 뒤 다시 확인하므로 고친다.
+     * 출고에서 적힌 품명과 비슷한 이름을 가진 부품종류(추천용). 잘못 읽은 글자를 서버가 바꾸면 사진과 다른 글자가 서류에
+     * 남으므로, 글자는 그대로 두고 관리팀이 고르게 한다(2026-12-29). 이 차량에 맞는 부품이 없는 종류는 뺀다.
      */
-    public Optional<String> registeredName(ResolveInput in) {
-        if (in.direction() != Direction.OUT || Texts.isBlank(in.rawName()) || !Texts.isBlank(in.rawPartNo())
-                || resolve(in).method() != MappingMethod.UNREGISTERED) {
-            return Optional.empty();
+    public List<String> similarKinds(ResolveInput in) {
+        if (in.direction() != Direction.OUT || Texts.isBlank(in.rawName())) {
+            return List.of();
         }
-        return master.findSimilarName(in.rawName()).filter(name -> {
-            ResolveResult r = resolve(new ResolveInput(in.direction(), name, null, in.vendorId(), in.vehicle()));
-            return r.partId() != null || r.method() == MappingMethod.VEHICLE_UNKNOWN;
-        });
+        return master.similarKinds(in.rawName()).stream()
+                .filter(k -> selectCodeForKind(k.id(), in.direction(), in.vehicle()).method() != MappingMethod.NO_TYPE_CODE)
+                .map(MasterSnapshot.KindInfo::name).toList();
     }
 
     /**

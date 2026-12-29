@@ -12,7 +12,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jeju.inventory.document.DocumentRegistrationService;
 import com.jeju.inventory.reading.ReadingJobRunner;
-import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.support.MutableClock;
 import com.jeju.inventory.support.TestDatabaseConfig;
 import java.math.BigDecimal;
@@ -178,21 +177,9 @@ class AcceptanceTest {
         MockHttpSession mech = login("mech.a@example.com");
         MockHttpSession admin = login("admin.a@example.com");
 
-        // 예시의 "브레끼 라이닝"은 등록된 이름과 아주 비슷해 서버가 바로 고친다(2026-12-29).
-        // AI 추천은 등록된 이름과 비슷하지 않은 품명으로 본다
-        String key = SettingKey.SIMULATION_RESULT_OUT.key();
-        String sample = jdbc.sql("SELECT value FROM settings WHERE key = :k").param("k", key)
-                .query(String.class).single();
-        assertThat(sample).contains("브레끼 라이닝");
-        jdbc.sql("UPDATE settings SET value = :v WHERE key = :k").param("k", key)
-                .param("v", sample.replace("브레끼 라이닝", "라이닝 브레끼")).update();
-        long id;
-        try {
-            id = register(mech, "OUT");
-            readingJobRunner.runPendingNow();
-        } finally {
-            jdbc.sql("UPDATE settings SET value = :v WHERE key = :k").param("k", key).param("v", sample).update();
-        }
+        // 예시의 "브레끼 라이닝"은 등록된 이름과 비슷하지만 서버가 고치지 않고 추천한다(2026-12-29)
+        long id = register(mech, "OUT");
+        readingJobRunner.runPendingNow();
         ok(post("/api/documents/mine/" + id + "/confirm"), mech);
 
         JsonNode detail = adminDetail(admin, id);
@@ -212,7 +199,7 @@ class AcceptanceTest {
                 Map.of("version", detail.get("version").asLong(), "kindName", "브레이크 라이닝"));
         assertThat(item(detail, 3).get("mappingMethod").asText()).isEqualTo("AI_APPROVED");
         assertThat(item(detail, 3).at("/part/code").asText()).isEqualTo("BRK-D1-001");
-        assertThat(count("SELECT COUNT(*) FROM aliases WHERE alias_text = '라이닝 브레끼' AND active")).isEqualTo(1);
+        assertThat(count("SELECT COUNT(*) FROM aliases WHERE alias_text = '브레끼 라이닝' AND active")).isEqualTo(1);
         assertThat(count("""
                 SELECT COUNT(*) FROM audit_logs WHERE document_id = %d AND action = 'ITEM_UPDATE'
                   AND after_value = 'BRK-D1-001' AND reason IS NULL AND detail->>'작업' = 'AI 추천 승인'"""
