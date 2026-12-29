@@ -190,6 +190,17 @@ const Two = styled.div`
   }
 `
 
+/** 표 칸이 좁으면 '기간 시작 재고'·'기간 끝 재고'를 '시작'·'끝'으로 줄임. 메뉴·나란히 보기에 따라 달라져 화면이 아닌 칸 폭으로 봄 */
+const SummaryTableWrap = styled(TableWrap)`
+  container: settlement-table / inline-size;
+
+  @container settlement-table (max-width: 599px) {
+    .wide-label {
+      display: none;
+    }
+  }
+`
+
 /** 차량별 탭: 왼쪽 차량 목록, 오른쪽 그 차량 기록 */
 const Split = styled.div`
   display: grid;
@@ -724,14 +735,16 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
             ) : (
               <Paginated items={data.rows} resetKey={periodKey}>
                 {(rows) => (
-                  <TableWrap>
+                  <SummaryTableWrap>
                     <Table>
                       <caption className="sr-only">표준코드별 입출고</caption>
                       <thead>
                         <tr>
                           <th scope="col">품명 / 표준코드</th>
-                          <th scope="col" className="num">
-                            기간 시작 재고
+                          <th scope="col" className="num" aria-label="기간 시작 재고">
+                            <span className="wide-label">기간 </span>
+                            시작
+                            <span className="wide-label"> 재고</span>
                           </th>
                           <th scope="col" className="num">
                             입고
@@ -744,8 +757,10 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
                               조정
                             </th>
                           )}
-                          <th scope="col" className="num">
-                            기간 끝 재고
+                          <th scope="col" className="num" aria-label="기간 끝 재고">
+                            <span className="wide-label">기간 </span>
+                            끝
+                            <span className="wide-label"> 재고</span>
                           </th>
                           <th scope="col" className="num">
                             입고 금액
@@ -771,7 +786,7 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
                         ))}
                       </tbody>
                     </Table>
-                  </TableWrap>
+                  </SummaryTableWrap>
                 )}
               </Paginated>
             )}
