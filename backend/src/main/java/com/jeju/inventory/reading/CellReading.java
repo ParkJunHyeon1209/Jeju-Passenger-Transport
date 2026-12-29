@@ -81,7 +81,7 @@ final class CellReading {
 
     /**
      * @param first          처음에 서류 전체를 읽은 결과(위치는 긴 변 1600px 기준)
-     * @param original       찍은 그대로의 사진. 줄이기 전이라 글자가 크다
+     * @param original       원본 사진을 세운 것(UprightPhoto). 줄이기 전이라 글자가 크다
      * @param ocr            자른 칸을 모은 사진을 읽는 곳(구글). 표 선은 보지 않는다
      * @param registeredPart 등록된 품번인지(D·0처럼 헷갈리는 글자 차이는 무시)
      */
@@ -271,7 +271,7 @@ final class CellReading {
             return List.of();
         }
         double k = (double) original.getWidth() / first.size().get(0);
-        // 휴대폰 사진은 눕혀 저장되기도 한다. 읽은 사진과 가로세로가 다르면 위치가 맞지 않으므로 다시 읽지 않는다
+        // 읽은 사진과 가로세로 비율이 다르면 위치가 맞지 않으므로 다시 읽지 않는다. 휴대폰 원본은 UprightPhoto가 먼저 세운다
         if (Math.abs(original.getHeight() - first.size().get(1) * k) > original.getHeight() * 0.02) {
             return List.of();
         }
