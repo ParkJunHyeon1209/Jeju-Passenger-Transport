@@ -51,10 +51,28 @@ public class SettingService implements ApplicationRunner {
 
     @Transactional(readOnly = true)
     public String get(SettingKey key) {
+        String fromServer = serverValue(key);
+        if (fromServer != null) {
+            return fromServer;
+        }
         return repository.findById(key.key())
                 .map(Setting::getValue)
                 .filter(v -> !Texts.isBlank(v))
                 .orElseGet(() -> defaultValue(key));
+    }
+
+    /** 서버(환경변수)에 정해 둔 AI 주소·모델. 있으면 설정 테이블보다 먼저다. 없으면 null */
+    private String serverValue(SettingKey key) {
+        AppProperties.Ai ai = properties.ai();
+        if (ai == null) {
+            return null;
+        }
+        String value = switch (key) {
+            case AI_BASE_URL -> ai.baseUrl();
+            case AI_MODEL -> ai.model();
+            default -> null;
+        };
+        return Texts.isBlank(value) ? null : value.trim();
     }
 
     /** 판독 모드만 서버 종류(실제 서버·개발)에 따라 기본값이 다르다. 이미 저장된 값은 건드리지 않는다. */

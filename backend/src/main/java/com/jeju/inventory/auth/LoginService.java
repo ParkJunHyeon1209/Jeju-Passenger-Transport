@@ -156,6 +156,19 @@ public class LoginService {
         setTemporaryPassword(user, password);
     }
 
+    /**
+     * 서버 관리자 본인이 잠기거나 비밀번호를 잊었을 때(서버 도우미의 관리자 로그인 되살리기).
+     * 화면으로는 풀어 줄 사람이 없어서 서버가 켜질 때 한다. 비밀번호는 이미 바꾼 값(hash)으로만 받으므로 규칙은 도우미가 맞춘다.
+     */
+    public void recoverServerAdmin(User user, String passwordHash) {
+        boolean wasLocked = user.isLocked();
+        int hours = settings.getInt(SettingKey.LOGIN_TEMP_PASSWORD_HOURS);
+        user.giveTemporaryPassword(passwordHash, now().plus(Duration.ofHours(hours)));
+        user.clearLoginFailures();
+        record(AuditAction.USER_PASSWORD_CHANGE, user,
+                Map.of("작업", "서버 도우미로 로그인 되살리기", "잠금_해제", wasLocked), null);
+    }
+
     /** 개발 DB의 가상 계정용. 바로 들어올 수 있게 임시가 아닌 비밀번호로 정한다. */
     public void initializeDevPassword(User user, String password) {
         PasswordPolicy.check(password, user.getEmail());
