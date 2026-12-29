@@ -29,8 +29,8 @@ spring:
     locations: classpath:db/migration
   servlet:
     multipart:
-      max-file-size: 15MB         # 화면에서 긴 변 1600px JPEG로 줄여 올리므로 넉넉함
-      max-request-size: 16MB
+      max-file-size: 30MB         # 찍은 원본도 함께 온다. 원본이 커서 등록이 막히지 않게 넉넉히 둔다
+      max-request-size: 35MB      # 원본 + 줄인 사진
   jackson:
     time-zone: Asia/Seoul
     serialization:

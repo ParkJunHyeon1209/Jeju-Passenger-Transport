@@ -47,6 +47,9 @@ import org.springframework.web.multipart.MultipartFile;
 public class DocumentRegistrationService {
 
     private static final Set<String> PHOTO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    /** 원본은 열지 않고 보관만 하므로 아이폰 형식(HEIC)도 받는다 */
+    private static final Set<String> ORIGINAL_TYPES =
+            Set.of("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif");
 
     private final DocumentRepository documentRepository;
     private final DocumentQueryService queryService;
@@ -64,13 +67,17 @@ public class DocumentRegistrationService {
     /**
      * 사진 등록. 문서·사진을 저장하고 판독 작업을 넣은 뒤 바로 돌려준다(판독은 따로 돈다, R-08).
      * 근무조 날짜는 이 순간의 설정값으로 정해 문서에 남긴다. 정비원 확인 기한은 판독이 끝날 때 정한다(R-37).
+     *
+     * @param file     화면이 줄인 사진. 판독과 화면 표시에 쓴다
+     * @param original 찍은 그대로의 원본. 증빙으로 보관만 한다. 배포 전에 열어 둔 화면은 보내지 않아 null일 수 있다
      */
     @Transactional
-    public MechanicDocumentView register(LoginUser me, Direction direction, MultipartFile file) {
+    public MechanicDocumentView register(LoginUser me, Direction direction, MultipartFile file,
+                                         MultipartFile original) {
         if (direction == null) {
             throw ApiException.badRequest("DIRECTION_REQUIRED", "입고 또는 출고를 고르세요.");
         }
-        return queryService.toMechanicView(save(me, direction, file, null));
+        return queryService.toMechanicView(save(me, direction, file, original, null));
     }
 
     /**
@@ -79,9 +86,9 @@ public class DocumentRegistrationService {
      * 다시 찍으라고 한 문서는 관리팀에 간 적이 없으므로 정비원 취소로 닫는다(반려 문서는 다시 촬영으로 기록).
      */
     @Transactional
-    public MechanicDocumentView reshoot(LoginUser me, Long id, MultipartFile file) {
+    public MechanicDocumentView reshoot(LoginUser me, Long id, MultipartFile file, MultipartFile originalPhoto) {
         Document original = loadOwnRetakeOrRejected(me, id);
-        Document doc = save(me, original.getDirection(), file, original);
+        Document doc = save(me, original.getDirection(), file, originalPhoto, original);
         if (original.isRetakeOpen()) {
             original.cancelByMechanic(Instant.now(clock));
             audit.entry(AuditAction.DOC_RESHOOT, AuditTarget.DOCUMENT, original.getId())
@@ -118,8 +125,9 @@ public class DocumentRegistrationService {
         return queryService.toMechanicView(doc);
     }
 
-    private Document save(LoginUser me, Direction direction, MultipartFile file, Document reshootOf) {
-        if (file == null || file.isEmpty()) {
+    private Document save(LoginUser me, Direction direction, MultipartFile file, MultipartFile original,
+                          Document reshootOf) {
+        if (file == null || file.isEmpty() || original != null && original.isEmpty()) {
             throw ApiException.badRequest("PHOTO_REQUIRED", "사진이 없습니다.");
         }
         String contentType = file.getContentType() == null ? "" : file.getContentType();
@@ -127,12 +135,8 @@ public class DocumentRegistrationService {
         if (!PHOTO_TYPES.contains(contentType)) {
             throw ApiException.badRequest("PHOTO_TYPE", "사진 파일(JPG, PNG, WEBP)만 올릴 수 있습니다.");
         }
-        byte[] bytes;
-        try {
-            bytes = file.getBytes();
-        } catch (IOException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "PHOTO_READ", "사진을 읽지 못했습니다.");
-        }
+        byte[] bytes = bytesOf(file);
+        byte[] originalBytes = original == null ? null : bytesOf(original);
         User user = userRepository.findById(me.id()).orElseThrow(() -> ApiException.notFound("사용자"));
         Instant now = Instant.now(clock);
         LocalDate registeredDate = LocalDate.ofInstant(now, TimeConfig.KST);
@@ -140,12 +144,29 @@ public class DocumentRegistrationService {
                 : ShiftCalculator.shiftDate(now, user.getShiftType(), settings.getTime(SettingKey.SHIFT_DAY_START),
                         settings.getTime(SettingKey.SHIFT_NIGHT_START), TimeConfig.KST);
 
+        // 증빙인 원본부터 저장한다. 원본을 저장하지 못하면 등록하지 않아, 원본 없는 서류가 생기지 않는다
+        String originalKey = originalBytes == null ? null
+                : photoStorage.storeOriginal(originalBytes, originalType(original));
         String key = photoStorage.store(bytes, contentType);
-        Photo photo = photoRepository.save(new Photo(key, contentType, bytes.length, user.getId(), now));
+        Photo photo = photoRepository.save(new Photo(key, originalKey, contentType, bytes.length, user.getId(), now));
         Document doc = documentRepository.save(new Document(docNoGenerator.next(registeredDate), direction, photo,
                 user, now, shiftDate, reshootOf));
         readingJobs.enqueue(doc.getId(), JobKind.READ, user.getId());
         return doc;
+    }
+
+    private static byte[] bytesOf(MultipartFile file) {
+        try {
+            return file.getBytes();
+        } catch (IOException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "PHOTO_READ", "사진을 읽지 못했습니다.");
+        }
+    }
+
+    /** 모르는 형식이어도 등록을 막지 않고 그대로 보관한다. 브라우저가 그림으로 열어 실행하지 않게 일반 파일로 적는다 */
+    private static String originalType(MultipartFile original) {
+        String type = original.getContentType();
+        return type != null && ORIGINAL_TYPES.contains(type) ? type : "application/octet-stream";
     }
 
     /**

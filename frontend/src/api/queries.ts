@@ -270,10 +270,12 @@ export const fetchOpenRejectedOriginal = (id: number) =>
 export const useWithdrawMutation = (id: number) =>
   useMyDocumentAction(id, () => api.post<MechanicDocumentView>(`/documents/mine/${id}/withdraw`))
 
-const photoForm = (photo: Blob, direction?: Direction) => {
+/** photo는 줄인 사진(판독·화면용), original은 찍은 그대로의 원본(증빙 보관용) */
+const photoForm = (photo: Blob, original: File, direction?: Direction) => {
   const form = new FormData()
   if (direction) form.append('direction', direction)
   form.append('photo', photo, 'photo.jpg')
+  form.append('original', original, original.name)
   return form
 }
 
@@ -281,10 +283,10 @@ export function useRegisterDocumentMutation() {
   const client = useQueryClient()
   return useMutation({
     /** reshootOf가 있으면 반려·재촬영 요구 문서를 다시 찍음(구분은 원래 문서와 같음). 응답은 새 문서 */
-    mutationFn: ({ direction, photo, reshootOf }: { direction: Direction; photo: Blob; reshootOf?: number }) =>
+    mutationFn: ({ direction, photo, original, reshootOf }: { direction: Direction; photo: Blob; original: File; reshootOf?: number }) =>
       (reshootOf
-        ? api.post<MechanicDocumentView>(`/documents/mine/${reshootOf}/reshoot`, photoForm(photo))
-        : api.post<MechanicDocumentView>('/documents/mine', photoForm(photo, direction))
+        ? api.post<MechanicDocumentView>(`/documents/mine/${reshootOf}/reshoot`, photoForm(photo, original))
+        : api.post<MechanicDocumentView>('/documents/mine', photoForm(photo, original, direction))
       ).then(toMechanicDocument),
     onSuccess: () => invalidateAfterDocumentChange(client),
   })

@@ -25,12 +25,13 @@ public class MechanicDocumentController {
     private final DocumentRegistrationService registrationService;
     private final DocumentQueryService queryService;
 
-    /** 사진 등록: multipart(direction=IN|OUT, photo=파일). 판독은 따로 돌고 응답은 바로 온다. */
+    /** 사진 등록: multipart(direction=IN|OUT, photo=줄인 사진, original=원본). 판독은 따로 돌고 응답은 바로 온다. */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MechanicDocumentView register(@AuthenticationPrincipal LoginUser me,
                                          @RequestParam Direction direction,
-                                         @RequestPart("photo") MultipartFile photo) {
-        return registrationService.register(me, direction, photo);
+                                         @RequestPart("photo") MultipartFile photo,
+                                         @RequestPart(value = "original", required = false) MultipartFile original) {
+        return registrationService.register(me, direction, photo, original);
     }
 
     /** 최근 등록 15건(M-02). 판독 상태를 보려고 화면이 몇 초마다 다시 부른다. */
@@ -45,11 +46,12 @@ public class MechanicDocumentController {
         return queryService.mechanicRejected(me.id());
     }
 
-    /** 반려 문서 다시 촬영: multipart(photo=파일). 구분은 반려 문서와 같다. 응답은 새 문서. */
+    /** 반려 문서 다시 촬영: multipart(photo=줄인 사진, original=원본). 구분은 반려 문서와 같다. 응답은 새 문서. */
     @PostMapping(value = "/{id}/reshoot", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public MechanicDocumentView reshoot(@AuthenticationPrincipal LoginUser me, @PathVariable Long id,
-                                        @RequestPart("photo") MultipartFile photo) {
-        return registrationService.reshoot(me, id, photo);
+                                        @RequestPart("photo") MultipartFile photo,
+                                        @RequestPart(value = "original", required = false) MultipartFile original) {
+        return registrationService.reshoot(me, id, photo, original);
     }
 
     /** 반려 문서 등록 취소. */

@@ -87,7 +87,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleTooLarge(MaxUploadSizeExceededException e) {
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body(new ErrorResponse("FILE_TOO_LARGE", "파일이 너무 큽니다(15MB까지)."));
+                .body(new ErrorResponse("FILE_TOO_LARGE", "파일이 너무 큽니다(30MB까지)."));
     }
 
     @ExceptionHandler(Exception.class)

@@ -137,7 +137,7 @@ public abstract class ApiTest {
         return r.getResponse().getContentAsByteArray();
     }
 
-    private JsonNode result(MvcResult r, int expected) throws Exception {
+    protected JsonNode result(MvcResult r, int expected) throws Exception {
         String text = r.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(r.getResponse().getStatus()).as(text).isEqualTo(expected);
         return text.isEmpty() ? json.nullNode() : json.readTree(text);
