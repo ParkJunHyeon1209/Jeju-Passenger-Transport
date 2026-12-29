@@ -23,7 +23,10 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** 문서품목(한 줄). 원문품명·원문품번은 증빙이므로 고치지 않는다. */
+/**
+ * 문서품목(한 줄). 원문품명·원문품번은 증빙이므로 사람이 고치지 않는다.
+ * 출고 판독에서 서버가 등록된 이름으로 고친 품명만 예외이고, 그때는 읽은 글자를 readName에 남긴다.
+ */
 @Entity
 @Table(name = "document_items")
 @Getter
@@ -44,6 +47,9 @@ public class DocumentItem {
 
     private String rawName;
 
+    /** 사진에서 읽은 품명 글자 그대로(챙바). rawName을 등록된 이름(챔바)으로 고친 줄에만 있다 */
+    private String readName;
+
     private String rawPartNo;
 
     private Long partKindId;
@@ -58,6 +64,9 @@ public class DocumentItem {
     private List<String> recommendations;
 
     private BigDecimal quantity;
+
+    /** 수량을 OCR이 못 읽어 AI가 읽은 값만 있는지. 관리팀이 수량을 저장하면 확인한 것이다 */
+    private boolean quantityGuessed;
 
     private BigDecimal unitPrice;
 
@@ -120,6 +129,36 @@ public class DocumentItem {
                 name.length() > RAW_NAME_MAX ? name.substring(0, RAW_NAME_MAX - 1) + "…" : name, null, null, null);
         item.mappingMethod = MappingMethod.READ_FAILED;
         return item;
+    }
+
+    /** 수량을 OCR이 읽지 못한 줄로 표시한다(판독 결과를 넣을 때) */
+    void markQuantityGuessed() {
+        this.quantityGuessed = true;
+    }
+
+    /** 잘못 읽은 품명을 등록된 이름으로 고치고 읽은 글자를 남긴다 */
+    void correctName(String registeredName) {
+        keepReadName();
+        this.rawName = registeredName;
+    }
+
+    /** 품명에 붙은 수량을 나눈다. 코드를 정하기 전에만 쓴다(단위 환산은 코드를 정할 때 한다) */
+    void splitQuantity(String name, BigDecimal quantity, String unit) {
+        keepReadName();
+        this.rawName = name;
+        this.quantity = quantity;
+        this.quantityGuessed = false;
+        if (rawUnit == null) {
+            this.rawUnit = unit;
+            this.unitKind = UnitKind.fromWritten(unit);
+        }
+    }
+
+    /** 두 번 고쳐도(수량을 떼고 이름도 고침) 처음 읽은 글자를 남긴다 */
+    private void keepReadName() {
+        if (readName == null) {
+            this.readName = rawName;
+        }
     }
 
     void attachTo(Document document) {
@@ -254,6 +293,7 @@ public class DocumentItem {
 
     public void changeQuantity(BigDecimal quantity) {
         this.quantity = quantity;
+        this.quantityGuessed = false;
     }
 
     public void changeUnitPrice(BigDecimal unitPrice) {

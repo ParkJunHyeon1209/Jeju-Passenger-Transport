@@ -30,6 +30,10 @@ public enum CheckCode implements LabeledCode {
     VENDOR_UNREGISTERED("거래처 미등록", false),
     /** 끝 4자리는 같지만 앞부분이 다르게 읽힘(80바3114 → 79아3114). 맞는 차량인지 사진과 대조할 것. */
     PLATE_LAST_DIGITS("차량번호 끝 4자리만 일치", false),
+    /** 줄 단위. 수량을 OCR이 못 읽어 AI가 사진에서 읽은 값만 있음. 사진과 대조할 것(2026-12-29) */
+    QUANTITY_CHECK("수량 확인", false),
+    /** 줄 단위. 읽은 품명이 등록된 이름과 아주 비슷해 그 이름으로 고침(챙바 → 챔바). 사진과 대조할 것(2026-12-29) */
+    NAME_CHECK("품명 확인", false),
     MECHANIC_UNCONFIRMED("정비원 미확인", false);
 
     private final String label;

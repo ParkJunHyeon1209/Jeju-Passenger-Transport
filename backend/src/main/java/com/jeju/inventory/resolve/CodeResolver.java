@@ -4,8 +4,11 @@ import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.master.PartScope;
 import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -25,6 +28,14 @@ public final class CodeResolver {
 
     /** 영문·숫자·하이픈으로만 된 글자 */
     private static final Pattern PART_NO_SHAPE = Pattern.compile("[A-Z0-9-]+");
+
+    /** 품번 바로 뒤에 수량이 붙은 품명: 앞 글자, 영문으로 시작하는 품번과 수량, 단위 */
+    private static final Pattern PART_NO_AND_QUANTITY = Pattern.compile(
+            "(.*?)([A-Z][A-Z0-9-]*\\d)\\s*(개|EA)", Pattern.CASE_INSENSITIVE);
+
+    /** 품명과 수량을 나눈 것. unit은 적힌 단위 글자 */
+    public record NameAndQuantity(String name, BigDecimal quantity, String unit) {
+    }
 
     private final MasterSnapshot master;
 
@@ -161,6 +172,42 @@ public final class CodeResolver {
         String no = Texts.normalize(withoutPrefix(rawName));
         return PART_NO_SHAPE.matcher(no).matches() && no.chars().filter(Character::isDigit).count() >= 5
                 ? Optional.of(no) : Optional.empty();
+    }
+
+    /**
+     * 출고에서 등록된 이름을 잘못 읽은 품명이면 그 등록 이름(챙바 → 챔바). 지금 규칙으로 못 찾은 줄에만 쓰고,
+     * 고친 이름이 이 차량에 맞는 부품일 때만 고친다. 차량을 모르면 차량을 정한 뒤 다시 확인하므로 고친다.
+     */
+    public Optional<String> registeredName(ResolveInput in) {
+        if (in.direction() != Direction.OUT || Texts.isBlank(in.rawName()) || !Texts.isBlank(in.rawPartNo())
+                || resolve(in).method() != MappingMethod.UNREGISTERED) {
+            return Optional.empty();
+        }
+        return master.findSimilarName(in.rawName()).filter(name -> {
+            ResolveResult r = resolve(new ResolveInput(in.direction(), name, null, in.vendorId(), in.vehicle()));
+            return r.partId() != null || r.method() == MappingMethod.VEHICLE_UNKNOWN;
+        });
+    }
+
+    /**
+     * 품번과 수량이 띄어쓰기 없이 붙은 품명을 나눈다("톱니 벨트 B791개" → "톱니 벨트 B79", 1개. 2026-12-28 staging).
+     * 숫자만 봐서는 B791인지 B79와 1인지 모르므로, 등록된 품번(B79)으로 끊기는 자리가 하나뿐일 때만 나눈다.
+     */
+    public Optional<NameAndQuantity> gluedQuantity(String rawName) {
+        Matcher m = PART_NO_AND_QUANTITY.matcher(rawName == null ? "" : rawName.strip());
+        if (!m.matches() || master.isPartNo(Texts.normalize(m.group(2)))) {
+            return Optional.empty();
+        }
+        String glued = m.group(2);
+        List<NameAndQuantity> found = new ArrayList<>();
+        for (int cut = glued.length() - 1; cut > 0 && Character.isDigit(glued.charAt(cut)); cut--) {
+            String partNo = glued.substring(0, cut);
+            BigDecimal quantity = new BigDecimal(glued.substring(cut));
+            if (quantity.signum() > 0 && master.isPartNo(Texts.normalize(partNo))) {
+                found.add(new NameAndQuantity(m.group(1) + partNo, quantity, m.group(3)));
+            }
+        }
+        return found.size() == 1 ? Optional.of(found.get(0)) : Optional.empty();
     }
 
     /** 품번 앞의 "H "·"번호:"를 뗀 글자. 비어 있으면 그대로 */

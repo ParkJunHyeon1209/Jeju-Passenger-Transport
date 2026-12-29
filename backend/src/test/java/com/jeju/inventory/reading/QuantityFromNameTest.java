@@ -31,6 +31,14 @@ class QuantityFromNameTest {
     }
 
     @Test
+    void 수량_1을_그은_획이_품명_끝에_붙었으면_뗀다() {
+        assertThat(split("LED헤드램프(조수석)/", "1")).isEqualTo("LED헤드램프(조수석) | 1 | null");
+        assertThat(split("LED헤드램프(조수석)/", null)).isEqualTo("LED헤드램프(조수석)/ | null | null");
+        assertThat(split("LED헤드램프(조수석)/", "2")).isEqualTo("LED헤드램프(조수석)/ | 2 | null");
+        assertThat(split("A/FILTER", "1")).isEqualTo("A/FILTER | 1 | null");
+    }
+
+    @Test
     void 규격_숫자와_AI가_적은_다른_수량은_그대로_둔다() {
         assertThat(split("에어샵 고무 661", null)).isEqualTo("에어샵 고무 661 | null | null");
         assertThat(split("에어샵 고무 661", "2")).isEqualTo("에어샵 고무 661 | 2 | null");

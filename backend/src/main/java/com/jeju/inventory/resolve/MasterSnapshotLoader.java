@@ -35,7 +35,8 @@ public class MasterSnapshotLoader {
         var aliases = aliasRepository.findAllWithRelations().stream()
                 .map(a -> new MasterSnapshot.AliasInfo(a.getId(), a.getNormalizedText(), a.getPartKind().getId(),
                         a.getFixedPart() == null ? null : a.getFixedPart().getId(),
-                        a.getFixedVendor() == null ? null : a.getFixedVendor().getId(), a.isActive()))
+                        a.getFixedVendor() == null ? null : a.getFixedVendor().getId(), a.isActive(),
+                        a.getAliasText()))
                 .toList();
         var partNumbers = partNumberRepository.findAll().stream()
                 .map(pn -> new MasterSnapshot.PartNumberInfo(Texts.normalize(pn.getPartNo()), pn.getPart().getId(),

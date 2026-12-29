@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>품명 끝의 "교환"·"교체"와 〃 표시를 뺀다</li>
  *   <li>그 앞의 "1개"·"8L"·"x1"을 수량(과 단위)으로 옮긴다. AI가 이미 다른 수량을 적었으면 건드리지 않는다</li>
+ *   <li>수량 1을 세로로 그은 획이 품명 끝에 /로 붙었으면 뗀다("LED헤드램프(조수석)/", 2026-12-29 staging). 수량이 1일 때만</li>
  *   <li>단위도 x도 없는 숫자(에어샵 고무 661)는 규격일 수 있어 그대로 둔다</li>
  *   <li>수량이 적혀 있지 않으면 1로 채우지 않고 비워 둔다(수량 누락으로 관리팀이 넣음)</li>
  * </ul>
@@ -24,6 +25,7 @@ public final class QuantityFromName {
     /** 띄어 쓴 〃 표시. 구글은 〃를 따옴표로 읽는다 */
     private static final Pattern DITTO = Pattern.compile("\\s+[\"“”″〃]+$");
     private static final Pattern WORK = Pattern.compile("\\s*(?:교환|교체)$");
+    private static final Pattern STROKE = Pattern.compile("(.*[\\s가-힣)])/");
     /** 앞이 띄어쓰기·한글·괄호일 때만 수량으로 본다. "B791개"처럼 붙은 숫자는 어디부터 수량인지 알 수 없다 */
     private static final Pattern QUANTITY = Pattern.compile("(.*?[\\s가-힣)])(?:"
             + "[xX×]\\s*(\\d+(?:\\.\\d+)?)|(\\d+(?:\\.\\d+)?)(?=\\s*[^\\s\\d]))"
@@ -64,6 +66,12 @@ public final class QuantityFromName {
         }
         BigDecimal quantity = line.quantity();
         String unit = line.rawUnit();
+        boolean guessed = line.quantityGuessed();
+        Matcher stroke = STROKE.matcher(name);
+        if (stroke.matches() && !stroke.group(1).isBlank() && quantity != null
+                && quantity.compareTo(BigDecimal.ONE) == 0) {
+            name = stroke.group(1).strip();
+        }
         Matcher m = QUANTITY.matcher(name);
         if (m.matches() && !m.group(1).isBlank()) {
             BigDecimal found = new BigDecimal(m.group(2) != null ? m.group(2) : m.group(3));
@@ -71,10 +79,11 @@ public final class QuantityFromName {
             if (quantity == null || quantity.signum() == 0 || quantity.compareTo(found) == 0) {
                 name = m.group(1).strip();
                 quantity = found;
+                guessed = false;
                 unit = unit == null ? m.group(4) : unit;
             }
         }
         return name.equals(line.rawName()) ? line : new ReadResult.Line(name, line.rawPartNo(), quantity,
-                line.unitPrice(), line.amount(), line.rawPlate(), line.newVehicle(), unit);
+                line.unitPrice(), line.amount(), line.rawPlate(), line.newVehicle(), unit, guessed);
     }
 }

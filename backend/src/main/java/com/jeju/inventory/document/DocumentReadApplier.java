@@ -323,16 +323,35 @@ public class DocumentReadApplier {
         List<DocumentItem> items = new ArrayList<>();
         int lineNo = 1;
         for (ReadResult.Line line : lines) {
-            items.add(new DocumentItem(lineNo++, line.rawName(), line.rawPartNo(), line.quantity(),
-                    line.unitPrice(), line.rawUnit()));
+            DocumentItem item = new DocumentItem(lineNo++, line.rawName(), line.rawPartNo(), line.quantity(),
+                    line.unitPrice(), line.rawUnit());
+            if (line.quantityGuessed()) {
+                item.markQuantityGuessed();
+            }
+            items.add(item);
         }
         doc.replaceItems(items);
         // 코드 결정은 서류마다 그 서류의 차량으로 한다(출고 고정코드도 차량 조건을 본다)
         for (DocumentItem item : doc.getItems()) {
+            if (doc.getDirection() == Direction.OUT) {
+                correct(doc, item, resolver);
+            }
             ResolveResult r = Resolutions.fresh(resolver, doc, item);
             item.applyResolution(r, resolver.part(r.partId()));
         }
         doc.markReadDone(now);
+    }
+
+    /**
+     * 정비일지는 손글씨라 등록된 이름도 한두 획이 다르게 읽힌다(2026-12-29 staging: 챙바, 경우휠타). 등록된 기준 정보로만
+     * 고치고 읽은 글자는 줄에 남긴다. 품번에 붙은 수량(B791개)은 수량이 비었거나 AI가 읽은 수량과 같을 때만 나눈다.
+     */
+    private static void correct(Document doc, DocumentItem item, CodeResolver resolver) {
+        resolver.gluedQuantity(item.getRawName())
+                .filter(s -> item.getQuantity() == null || item.getQuantity().signum() == 0
+                        || item.getQuantity().compareTo(s.quantity()) == 0)
+                .ifPresent(s -> item.splitQuantity(s.name(), s.quantity(), s.unit()));
+        resolver.registeredName(Resolutions.input(doc, item)).ifPresent(item::correctName);
     }
 
     private void fail(Document doc, String reason, Instant now) {
@@ -451,6 +470,9 @@ public class DocumentReadApplier {
         for (DocumentItem old : doc.getItems()) {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("원문품명", old.getRawName());
+            if (old.getReadName() != null) {
+                detail.put("읽은품명", old.getReadName());
+            }
             detail.put("매핑방법", old.getMappingMethod() == null ? null : old.getMappingMethod().name());
             detail.put("표준코드ID", old.getPartId());
             detail.put("수량", old.getQuantity());

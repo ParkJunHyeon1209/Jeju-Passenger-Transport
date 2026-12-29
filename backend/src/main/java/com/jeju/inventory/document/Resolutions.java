@@ -12,9 +12,13 @@ final class Resolutions {
     }
 
     static ResolveResult fresh(CodeResolver resolver, Document doc, DocumentItem item) {
-        return resolver.resolve(new ResolveInput(doc.getDirection(), item.getRawName(), item.getRawPartNo(),
+        return resolver.resolve(input(doc, item));
+    }
+
+    static ResolveInput input(Document doc, DocumentItem item) {
+        return new ResolveInput(doc.getDirection(), item.getRawName(), item.getRawPartNo(),
                 doc.getVendor() == null ? null : doc.getVendor().getId(),
-                MasterSnapshotLoader.toInfo(doc.getVehicle())));
+                MasterSnapshotLoader.toInfo(doc.getVehicle()));
     }
 
     static ResolveResult forKind(CodeResolver resolver, Document doc, long kindId) {
