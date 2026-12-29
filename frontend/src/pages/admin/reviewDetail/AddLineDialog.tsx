@@ -6,6 +6,7 @@ import { Checkbox, CheckInput, Input, Label } from "@/components/ui/Field";
 import { ItemName } from "@/components/ui/ItemName";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
 import { PartKindSelect } from "@/components/domain/PartKindSelect";
+import { hasChosung, includesKeyword } from "@/lib/search";
 import type { DocumentDetail } from "@/types/domain";
 import type { NewLine } from "./drafts";
 import { Choice, Choices, Row2, Section, SectionHead } from "./styles";
@@ -40,16 +41,10 @@ export function AddLineDialog({
 
   /** 부품종류를 고르면 그 종류 전체, 검색어가 있으면 거기서 다시 거름 */
   const choices = useMemo(() => {
-    const k = search.trim().toLowerCase();
-    if (!parts || (!kindName && !k)) return [];
+    if (!parts || (!kindName && !search.trim())) return [];
     return parts
       .filter((p) => !kindName || p.kindName === kindName)
-      .filter(
-        (p) =>
-          !k ||
-          p.code.toLowerCase().includes(k) ||
-          p.name.toLowerCase().includes(k),
-      )
+      .filter((p) => includesKeyword(search, p.code, p.name))
       .slice(0, 12);
   }, [parts, kindName, search]);
 
@@ -219,7 +214,7 @@ export function AddLineDialog({
         <MasterCreateDialog
           type="parts"
           initial={{
-            name: search.trim() || rawName.trim(),
+            name: (!hasChosung(search) && search.trim()) || rawName.trim(),
             partKindId: kinds?.find((k) => k.name === kindName)?.id,
           }}
           onCreated={(newId) => {

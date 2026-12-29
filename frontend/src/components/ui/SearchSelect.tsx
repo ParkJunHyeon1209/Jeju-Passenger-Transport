@@ -1,6 +1,7 @@
 import styled from '@emotion/styled'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { findKeyword } from '@/lib/search'
 import { Input } from './Field'
 import { Icon } from './Icon'
 import { Item, List, useListPosition } from './listbox'
@@ -76,13 +77,14 @@ const CreateItem = styled(Item)`
 
 /** 이름에서 적은 글과 같은 부분만 굵게 */
 function Highlight({ text, query }: { text: string; query: string }) {
-  const at = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1
-  if (at < 0) return text
+  const found = query ? findKeyword(text, query) : null
+  if (!found) return text
+  const { at, length } = found
   return (
     <>
       {text.slice(0, at)}
-      <b>{text.slice(at, at + query.length)}</b>
-      {text.slice(at + query.length)}
+      <b>{text.slice(at, at + length)}</b>
+      {text.slice(at + length)}
     </>
   )
 }

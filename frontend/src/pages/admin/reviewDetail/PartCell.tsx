@@ -3,6 +3,7 @@ import { useAliasesQuery, useSynonymsQuery } from "@/api/queries";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { ItemName } from "@/components/ui/ItemName";
 import { squash, suggestPartKinds } from "@/lib/partKindSearch";
+import { includesKeyword } from "@/lib/search";
 import { MAPPING_METHOD_LABEL, type DocumentItem } from "@/types/domain";
 import { type Draft, type Fits, isDirty, type PartOpt } from "./drafts";
 
@@ -132,7 +133,7 @@ export function PartCell({
     return [
       ...options.filter((o) =>
         o.value.startsWith("p:")
-          ? squash(o.text ?? "").includes(query)
+          ? includesKeyword(query, squash(o.text ?? ""))
           : o.value.startsWith("r:") && names.has(o.text ?? ""),
       ),
       ...options

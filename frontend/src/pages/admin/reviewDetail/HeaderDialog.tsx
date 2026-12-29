@@ -7,6 +7,7 @@ import { Input, Label } from "@/components/ui/Field";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
+import { includesKeyword } from "@/lib/search";
 import { POWERTRAIN_LABEL, type DocumentDetail } from "@/types/domain";
 import type { HeaderDraft } from "./drafts";
 import { Choice, Choices, Row2, Section, SectionHead, Warn } from "./styles";
@@ -41,13 +42,12 @@ export function HeaderDialog({
 
   /** 차량번호 뒷자리·차종·동력원(전기/디젤)·연식으로 찾기(최대 12대) */
   const vehicleChoices = useMemo(() => {
-    const k = search.replace(/\s/g, "").toLowerCase();
+    const k = search.replace(/\s/g, "");
     if (!vehicles) return [];
     return vehicles
       .filter((v) => {
-        if (!k) return true;
         const text = `${v.plateNo}${v.vehicleType}${POWERTRAIN_LABEL[v.powertrain]}${v.modelYear}`;
-        return text.replace(/\s/g, "").toLowerCase().includes(k);
+        return includesKeyword(k, text.replace(/\s/g, ""));
       })
       .slice(0, 12);
   }, [vehicles, search]);

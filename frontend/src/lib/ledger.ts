@@ -1,4 +1,5 @@
 import { vatOf, withVat as addVat } from '@/lib/money'
+import { includesKeyword } from '@/lib/search'
 import type { DocumentDetail, SettlementAdjustment, SettlementData } from '@/types/domain'
 
 /**
@@ -434,8 +435,7 @@ export const LEDGER_FILTER: LedgerFilter = { view: 'qty', query: '', stockOnly: 
 
 /** 찾기·거르기에 맞는 줄만 */
 export function filterLedgerRows(all: LedgerRow[], { query, stockOnly }: LedgerFilter) {
-  const q = query.trim().toLowerCase()
-  const has = (values: (string | null)[]) => values.some((v) => v?.toLowerCase().includes(q))
+  const has = (values: (string | null)[]) => includesKeyword(query, ...values)
   // 서류 이름(별칭)으로 찾아도 이어진 부품의 줄이 모두 나오게 함
   const codes = new Set(all.filter((r) => has([r.name, r.rawName])).map((r) => r.partCode))
   return all.filter(

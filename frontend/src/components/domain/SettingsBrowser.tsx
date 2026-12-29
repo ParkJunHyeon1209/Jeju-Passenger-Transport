@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Field'
 import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/States'
+import { includesKeyword } from '@/lib/search'
 import { SETTING_GROUPS, type SettingGroup, type SettingItem } from '@/types/domain'
 import { GroupLayout, KindButton, KindList } from './GroupedStockTable'
 
@@ -149,10 +150,7 @@ interface SettingsBrowserProps {
 /** A-15 운영 설정. 왼쪽에서 분류를 고르면 오른쪽에 그 분류의 설정만 보임. 검색하면 결과가 있는 분류만 남음 */
 export function SettingsBrowser({ settings, selected, onSelect, onEdit }: SettingsBrowserProps) {
   const [keyword, setKeyword] = useState('')
-  const word = keyword.trim().toLowerCase()
-  const found = word
-    ? settings.filter((s) => [s.label, s.description, s.key].some((text) => text.toLowerCase().includes(word)))
-    : settings
+  const found = settings.filter((s) => includesKeyword(keyword, s.label, s.description, s.key))
   const groups = SETTING_GROUPS.map((g) => ({ ...g, items: found.filter((s) => s.group === g.value) })).filter(
     (g) => g.items.length > 0,
   )
@@ -191,7 +189,7 @@ export function SettingsBrowser({ settings, selected, onSelect, onEdit }: Settin
           <Card>
             <CardHeader title={current.label} />
             <CardBody>
-              <Paginated items={current.items} resetKey={`${current.value}|${word}`}>
+              <Paginated items={current.items} resetKey={`${current.value}|${keyword.trim()}`}>
                 {(items) => (
                   <List>
                     {items.map((s) => (

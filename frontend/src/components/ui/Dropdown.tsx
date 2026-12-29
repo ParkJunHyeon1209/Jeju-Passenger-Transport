@@ -2,6 +2,7 @@ import { css } from '@emotion/react'
 import styled from '@emotion/styled'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { findKeyword } from '@/lib/search'
 import { DeniedLabel } from './Denied'
 import { Input } from './Field'
 import { Icon } from './Icon'
@@ -231,10 +232,10 @@ export function Dropdown<T extends string | number>({
   const jumpByText = (key: string) => {
     const now = Date.now()
     typed.current = { text: now - typed.current.at > 700 ? key : typed.current.text + key, at: now }
-    const query = typed.current.text.toLowerCase()
+    const query = typed.current.text
     const start = open ? active + 1 : selectedIndex + 1
     const order = [...options.keys()].map((i) => (start + i) % options.length)
-    const found = order.find((i) => optionText(options[i]).toLowerCase().startsWith(query))
+    const found = order.find((i) => findKeyword(optionText(options[i]), query)?.at === 0)
     if (found == null) return
     if (open) setActive(found)
     else if (options[found].value !== value && !options[found].denied) onChange(options[found].value)

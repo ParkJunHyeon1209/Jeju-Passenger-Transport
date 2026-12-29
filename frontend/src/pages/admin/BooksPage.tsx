@@ -32,6 +32,7 @@ import {
   vehicleJournalCsv,
 } from '@/lib/journal'
 import { buildLedger, filterLedgerRows, LEDGER_FILTER, ledgerCsv } from '@/lib/ledger'
+import { includesKeyword } from '@/lib/search'
 import { settlementCsv, settlementSummary } from '@/lib/settlement'
 import { DocumentsReport, DocumentsTab } from '@/pages/admin/DocumentsTab'
 import { JournalReport, JournalTab, VehicleJournalReport, VehicleJournalSheet } from '@/pages/admin/JournalTab'
@@ -865,10 +866,9 @@ function VehiclePicker({
   const [query, setQuery] = useState('')
   const counts = useMemo(() => new Map(data.vehicles.map((v) => [v.plateNo, v.count])), [data])
   const list = useMemo(() => {
-    const q = query.trim()
     return vehicles
       .filter((v) => v.active || counts.has(v.plateNo))
-      .filter((v) => !q || v.plateNo.includes(q) || v.vehicleType.includes(q))
+      .filter((v) => includesKeyword(query, v.plateNo, v.vehicleType))
       .sort((a, b) => (counts.get(b.plateNo) ?? 0) - (counts.get(a.plateNo) ?? 0) || a.plateNo.localeCompare(b.plateNo, 'ko', { numeric: true }))
   }, [vehicles, counts, query])
 

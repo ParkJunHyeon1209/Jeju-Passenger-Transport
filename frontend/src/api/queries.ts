@@ -76,6 +76,7 @@ import type {
 } from './dto'
 import { endSession, useAuthStore } from '@/stores/useAuthStore'
 import { PAGE_SIZE } from '@/lib/pagination'
+import { hasChosung, includesKeyword } from '@/lib/search'
 import type { UnitKind } from '@/lib/units'
 import { REFETCH_INTERVAL } from './queryClient'
 
@@ -313,22 +314,58 @@ export interface DocumentPageParams {
   page: number
 }
 
-/** 검토 목록의 한 페이지. 거르기·검색도 서버가 하므로 문서가 많아져도 빠지지 않음 */
+/** 쪽으로 나눠 주는 API가 한 번에 주는 최대 건수 */
+const MAX_PAGE_SIZE = 200
+/** 초성으로 검색하는 동안 다시 받지 않고 쓰는 시간(ms). 글자를 이어 치거나 쪽을 넘길 때 전체를 또 받지 않게 함 */
+const CHOSUNG_LIST_STALE = 5_000
+
+/** 모든 쪽을 받아 하나로 이음. 받는 사이 새 기록이 들어와 밀린 줄은 id로 한 번만 남김 */
+async function fetchAllPages<T extends { id: number }>(
+  fetchPage: (page: number, size: number) => Promise<{ totalCount: number; entries: T[] }>,
+) {
+  const first = await fetchPage(0, MAX_PAGE_SIZE)
+  const pages = Math.ceil(first.totalCount / MAX_PAGE_SIZE)
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => fetchPage(i + 1, MAX_PAGE_SIZE)))
+  return [...new Map([first, ...rest].flatMap((p) => p.entries).map((e) => [e.id, e])).values()]
+}
+
+/** 화면에서 거른 목록을 서버가 주는 한 쪽과 같은 모양으로 */
+const pageOf = <T>(found: T[], page: number, size: number) => ({
+  totalCount: found.length,
+  page,
+  size,
+  entries: found.slice(page * size, (page + 1) * size),
+})
+
+/**
+ * 검토 목록의 한 페이지. 거르기·검색도 서버가 하므로 문서가 많아져도 빠지지 않음.
+ * 단, 서버는 초성을 몰라서 검색어에 초성이 있으면 조건에 맞는 문서를 모두 받아 화면에서 찾음
+ */
 export const useDocumentPageQuery = ({ status, direction, keyword, page }: DocumentPageParams) =>
   useQuery({
     queryKey: [...keys.documents(status), 'page', { direction, keyword, page }] as const,
-    queryFn: () =>
-      api
-        .get<DocumentPageDto>('/documents/page', {
-          query: {
-            status: statusParam(status),
-            direction: direction === 'ALL' ? undefined : direction,
-            keyword,
-            page,
-            size: PAGE_SIZE,
-          },
-        })
-        .then((p) => ({ ...p, entries: p.entries.map(toDocumentSummary) })),
+    queryFn: async ({ client }) => {
+      const fetchPage = (word: string, at: number, size: number) =>
+        api
+          .get<DocumentPageDto>('/documents/page', {
+            query: {
+              status: statusParam(status),
+              direction: direction === 'ALL' ? undefined : direction,
+              keyword: word,
+              page: at,
+              size,
+            },
+          })
+          .then((p) => ({ ...p, entries: p.entries.map(toDocumentSummary) }))
+      if (!hasChosung(keyword)) return fetchPage(keyword, page, PAGE_SIZE)
+      const all = await client.fetchQuery({
+        queryKey: [...keys.documents(status), 'all', direction],
+        queryFn: () => fetchAllPages((at, size) => fetchPage('', at, size)),
+        staleTime: CHOSUNG_LIST_STALE,
+      })
+      const found = all.filter((d) => includesKeyword(keyword, d.docNo, d.docType, d.vendorName, d.plateNo, d.registeredBy))
+      return pageOf(found, page, PAGE_SIZE)
+    },
     refetchInterval: REFETCH_INTERVAL.reviewList,
     // 쪽을 넘기거나 검색하는 동안 이전 표를 보여 줌(다른 상태 탭 것은 안 씀)
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[2] === status ? prev : undefined),
@@ -661,11 +698,24 @@ export interface StockAdjustmentsParams extends StockHistoryParams {
   keyword: string
 }
 
-/** 재고 수정 이력(모든 품목, 최근 것부터. 검색·페이지는 서버에서) */
+/** 재고 수정 이력(모든 품목, 최근 것부터. 검색·페이지는 서버에서, 초성 검색만 기간 전체를 받아 화면에서) */
 export const useStockAdjustmentsQuery = (query: StockAdjustmentsParams) =>
   useQuery({
     queryKey: keys.stockAdjustments(query),
-    queryFn: () => api.get<StockAdjustmentPage>('/stock/adjustments', { query: { ...query } }),
+    queryFn: async ({ client }): Promise<StockAdjustmentPage> => {
+      const { keyword, from, to, page, size } = query
+      const fetchPage = (params: StockAdjustmentsParams) =>
+        api.get<StockAdjustmentPage>('/stock/adjustments', { query: { ...params } })
+      if (!hasChosung(keyword)) return fetchPage(query)
+      const all = await client.fetchQuery({
+        // 재고를 고치면 다시 받도록 목록과 같은 'stocks' 아래에 둠
+        queryKey: [...keys.stockAdjustments({ from, to, keyword: '', page: 0, size: 0 }), 'all'],
+        queryFn: () => fetchAllPages((at, max) => fetchPage({ from, to, keyword: '', page: at, size: max })),
+        staleTime: CHOSUNG_LIST_STALE,
+      })
+      const found = all.filter((a) => includesKeyword(keyword, a.partCode, a.partName, a.reason, a.adjustedBy))
+      return { from, to, ...pageOf(found, page, size) }
+    },
     placeholderData: keepPreviousData,
   })
 

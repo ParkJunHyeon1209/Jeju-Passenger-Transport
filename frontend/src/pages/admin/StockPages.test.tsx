@@ -107,3 +107,15 @@ it('수정 이력은 고친 기록이 없으면 없다고 알린다', async () =
   expect(await screen.findByText('이 기간에 재고를 수정한 기록이 없습니다.')).toBeInTheDocument()
   expect(await button('최근 1개월')).toBeInTheDocument()
 })
+
+it('수정 이력을 초성으로 찾는다', async () => {
+  const { partId } = partByCode(PART)!
+  const base = { partId, quantity: 1, before: 1, after: 2, adjustedAt: new Date().toISOString() }
+  stockAdjustments.push({ ...base, reason: '창고 실사', adjustedBy: '김서버' }, { ...base, reason: '파손', adjustedBy: '이관리' })
+  await openPage('/admin/stock/adjustments', ADMIN)
+  expect(await screen.findByText('총 2건')).toBeInTheDocument()
+  await userEvent.type(screen.getByRole('searchbox'), 'ㅊㄱㅅㅅ')
+  expect(await screen.findByText('총 1건')).toBeInTheDocument()
+  expect(screen.getByText('창고 실사')).toBeInTheDocument()
+  expect(screen.queryByText('파손')).not.toBeInTheDocument()
+})

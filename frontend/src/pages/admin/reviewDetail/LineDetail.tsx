@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ItemName } from "@/components/ui/ItemName";
 import { formatNumber } from "@/lib/format";
 import { reasonsOf } from "@/lib/lineReasons";
+import { hasChosung, includesKeyword } from "@/lib/search";
 import { containerWord, UNIT_KIND_LABEL, type UnitKind } from "@/lib/units";
 import { Segmented } from "@/components/ui/Segmented";
 import type { DocumentDetail, DocumentItem } from "@/types/domain";
@@ -174,13 +175,9 @@ export function LineDetail({
     .filter(Boolean)
     .join(" · ");
   const results = useMemo(() => {
-    const k = search.trim().toLowerCase();
-    if (!k) return [];
+    if (!search.trim()) return [];
     return parts
-      .filter(
-        (p) =>
-          p.code.toLowerCase().includes(k) || p.name.toLowerCase().includes(k),
-      )
+      .filter((p) => includesKeyword(search, p.code, p.name))
       .slice(0, 6);
   }, [parts, search]);
 
@@ -275,7 +272,7 @@ export function LineDetail({
                   size="sm"
                   icon="plus"
                   title="찾는 부품이 DB에 없으면 여기서 바로 추가하고 이 줄에 연결합니다"
-                  onClick={() => onCreatePart(search.trim() || item.rawName)}
+                  onClick={() => onCreatePart((!hasChosung(search) && search.trim()) || item.rawName)}
                 >
                   새 부품 추가
                 </Button>

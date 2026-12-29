@@ -1,6 +1,7 @@
 import { useAliasesQuery, usePartKindsQuery, useSynonymsQuery } from '@/api/queries'
 import { SearchSelect } from '@/components/ui/SearchSelect'
 import { squash, suggestPartKinds } from '@/lib/partKindSearch'
+import { hasChosung } from '@/lib/search'
 import type { PartKind } from '@/types/domain'
 
 interface PartKindSelectProps {
@@ -46,7 +47,7 @@ export function PartKindSelect({
       onChange={(id) => onChange(kinds.find((k) => k.id === id) ?? null)}
       createLabel={
         onCreate &&
-        ((text) => (kinds.some((k) => squash(k.name) === squash(text)) ? null : `‘${text}’ 새 부품종류로 추가`))
+        ((text) => (hasChosung(text) || kinds.some((k) => squash(k.name) === squash(text)) ? null : `‘${text}’ 새 부품종류로 추가`))
       }
       onCreate={onCreate}
     />
