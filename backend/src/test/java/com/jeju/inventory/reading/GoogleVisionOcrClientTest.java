@@ -68,6 +68,17 @@ class GoogleVisionOcrClientTest {
         assertThat(r.size()).containsExactly(0, 0);
     }
 
+    /** 출고 사진은 2400px로 읽지만 뒤쪽 규칙과 AI 사진은 1600px 기준이다(2026-12-29) */
+    @Test
+    void 크게_읽은_사진의_위치는_긴_변_1600_기준으로_맞춘다() throws Exception {
+        OcrResult r = GoogleVisionOcrClient.toResult(json.readTree("""
+                {"fullTextAnnotation":{"pages":[{"width":1800,"height":2400,"blocks":[{"paragraphs":[{"words":[
+                {"confidence":0.9,"boundingBox":{"vertices":[{"x":300,"y":600},{"x":450,"y":660}]},
+                "symbols":[{"text":"D"},{"text":"E"},{"text":"F"}]}]}]}]}]}}"""), 0, null);
+        assertThat(r.size()).containsExactly(1200, 1600);
+        assertThat(r.lines().get(0).box()).containsExactly(200, 400, 300, 440);
+    }
+
     @Test
     void 표의_세로선을_읽은_1은_빼고_적힌_1은_남긴다() throws Exception {
         // 정비일지 10/16(staging D261228-099): 수량 칸 왼쪽 선 + "1개"가 "11개"로 읽혔다

@@ -130,4 +130,23 @@ class PhotoQualityTest {
         }
         return out;
     }
+
+    @Test
+    void AI에는_긴_변_1600으로_줄여_보내고_작은_사진은_그대로_보낸다() throws Exception {
+        byte[] shrunk = PhotoQuality.shrinkJpeg(jpeg(1800, 2400));
+        java.awt.image.BufferedImage photo = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(shrunk));
+        assertThat(photo.getWidth()).isEqualTo(1200);
+        assertThat(photo.getHeight()).isEqualTo(1600);
+        byte[] small = jpeg(768, 1024);
+        assertThat(PhotoQuality.shrinkJpeg(small)).isSameAs(small);
+        byte[] notPhoto = {1, 2, 3};
+        assertThat(PhotoQuality.shrinkJpeg(notPhoto)).isSameAs(notPhoto);
+    }
+
+    private static byte[] jpeg(int width, int height) throws Exception {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(width, height,
+                java.awt.image.BufferedImage.TYPE_INT_RGB), "jpeg", out);
+        return out.toByteArray();
+    }
 }

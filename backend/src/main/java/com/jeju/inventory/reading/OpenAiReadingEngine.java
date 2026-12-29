@@ -90,7 +90,9 @@ public class OpenAiReadingEngine implements ReadingEngine {
             prompt = settings.get(SettingKey.AI_OCR_READ_PROMPT) + "\n\nOCR 글자 줄:\n" + ocrText(ocrResult);
         }
 
-        String dataUrl = "data:" + contentType + ";base64," + Base64.getEncoder().encodeToString(image);
+        byte[] aiImage = PhotoQuality.shrinkJpeg(image);
+        String dataUrl = "data:" + (aiImage == image ? contentType : "image/jpeg") + ";base64,"
+                + Base64.getEncoder().encodeToString(aiImage);
         Map<String, Object> message = Map.of("role", "user", "content", List.of(
                 Map.of("type", "text", "text", prompt),
                 Map.of("type", "image_url", "image_url", Map.of("url", dataUrl))));

@@ -70,7 +70,13 @@ public final class OcrTextGuard {
             Fixed partNo = fixText(at + "품번", line.rawPartNo(), texts, pieces, changes);
             boolean guessed = !quantityWritten && keepGuessedQuantity
                     && !WrittenQuantity.onTableLine(line.quantity(), ocrLines);
-            BigDecimal quantity = quantityWritten || guessed ? line.quantity() : null;
+            // AI는 수량을 못 찾으면 빈칸이나 0을 쓴다. 그때 수량 칸에 /만 읽혔으면 1로 보고 확인 표시를 붙인다(출고, 2026-12-29)
+            boolean stroke = keepGuessedQuantity && (line.quantity() == null || line.quantity().signum() == 0)
+                    && WrittenQuantity.loneStroke(rawName, ocrLines);
+            BigDecimal quantity = stroke ? BigDecimal.ONE : quantityWritten || guessed ? line.quantity() : null;
+            if (stroke) {
+                changes.add(Map.of("칸", at + "수량", "OCR", "/", "처리", "수량 칸에 /만 있어 1로 보고 확인 표시"));
+            }
             if (!quantityWritten) {
                 changes.add(Map.of("칸", at + "수량", "AI", line.quantity().stripTrailingZeros().toPlainString(),
                         "처리", guessed ? "OCR에 따로 적힌 수량이 없어 AI 값에 확인 표시" : "OCR에 따로 적힌 수량이 없어 비움"));
@@ -80,12 +86,12 @@ public final class OcrTextGuard {
             BigDecimal amount = checkNumber(at + "금액", line.amount(), allText, changes);
             String rawPlate = checkPlate(at + "차량번호", line.rawPlate(), texts, changes);
             String rawUnit = checkUnit(at + "단위", line.rawUnit(), allText, changes);
-            partial |= name.lost() || partNo.lost() || !same(quantity, line.quantity())
+            partial |= name.lost() || partNo.lost() || !stroke && !same(quantity, line.quantity())
                     || !same(unitPrice, line.unitPrice()) || !same(amount, line.amount())
                     || !Objects.equals(rawPlate, line.rawPlate());
             // 번호가 적혀 있었다는 사실(newVehicle)은 그대로 둔다: 믿을 수 없는 번호여도 윗줄 차량에 붙이지 않고 새 "차량 미확인" 서류로
             lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount, rawPlate,
-                    line.newVehicle(), rawUnit, guessed));
+                    line.newVehicle(), rawUnit, guessed || stroke));
         }
 
         ReadResult.Outcome outcome = r.outcome();

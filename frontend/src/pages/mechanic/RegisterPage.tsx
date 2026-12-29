@@ -148,6 +148,7 @@ export function RegisterPage() {
 
   if (direction !== 'IN' && direction !== 'OUT') return <Navigate to="/mechanic" replace />
   const copy = COPY[direction]
+  const maxSide = direction === 'OUT' ? 2400 : 1600
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -155,7 +156,7 @@ export function RegisterPage() {
     if (!file) return
     setPreparing(true)
     try {
-      const resized = await resizeImage(file)
+      const resized = await resizeImage(file, maxSide)
       setPhoto(resized)
       setPreviewUrl(URL.createObjectURL(resized))
     } catch (error) {
@@ -191,7 +192,7 @@ export function RegisterPage() {
       {previewUrl ? (
         <Preview>
           <img src={previewUrl} alt={`${copy.title}할 서류 사진`} />
-          <figcaption>긴 변 1600px로 줄여서 올립니다</figcaption>
+          <figcaption>긴 변 {maxSide}px로 줄여서 올립니다</figcaption>
         </Preview>
       ) : (
         <Capture>

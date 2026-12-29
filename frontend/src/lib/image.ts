@@ -1,4 +1,7 @@
-/** 긴 변을 maxSide(px)로 줄인 JPEG로 바꿈(PRD M-01: 1600px JPEG 업로드) */
+/**
+ * 긴 변을 maxSide(px)로 줄인 JPEG로 바꿈. 이보다 작은 사진은 키우지 않음.
+ * 입고는 1600px(PRD M-01), 출고는 손글씨를 더 잘 읽도록 2400px(2026-12-29, 1600~4032px 비교에서 가장 많이 맞음)
+ */
 export async function resizeImage(file: File, maxSide = 1600, quality = 0.85): Promise<Blob> {
   const bitmap = await createImageBitmap(file)
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
