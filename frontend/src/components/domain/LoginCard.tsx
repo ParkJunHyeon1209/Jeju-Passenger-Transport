@@ -7,7 +7,7 @@ import { errorMessage } from "@/components/ui/States";
 import { NO_PASSWORD_MANAGER, PasswordInput } from "@/components/ui/PasswordInput";
 import { useFirstPasswordMutation, type LoginResult } from "@/api/queries";
 import type { LoginStep } from "@/api/dto";
-import { DEMO_ACCOUNTS, useSession } from "@/hooks/useSession";
+import { useSession } from "@/hooks/useSession";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 const Panel = styled.form`
@@ -50,24 +50,6 @@ const Notice = styled(ErrorText)`
   color: ${({ theme }) => theme.status.warning.fg} !important;
   /* 문구에 넣은 줄바꿈을 그대로 보여 줌 */
   white-space: pre-line;
-`;
-
-const Demo = styled.div`
-  padding-top: 16px;
-  border-top: 1px dashed ${({ theme }) => theme.colors.border};
-
-  strong {
-    display: block;
-    margin-bottom: 8px;
-    ${({ theme }) => theme.typography.bodySub}
-    color: ${({ theme }) => theme.colors.textBody};
-  }
-
-  div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
 `;
 
 interface LoginCardProps {
@@ -216,21 +198,6 @@ export function LoginCard({ next = "" }: LoginCardProps) {
       >
         로그인
       </Button>
-
-      <Demo>
-        <strong>시연용 계정(가상)</strong>
-        <div>
-          {Object.values(DEMO_ACCOUNTS).map((account) => (
-            <Button
-              key={account.email}
-              size="sm"
-              onClick={() => setEmail(account.email)}
-            >
-              {account.label}
-            </Button>
-          ))}
-        </div>
-      </Demo>
     </Panel>
   );
 }

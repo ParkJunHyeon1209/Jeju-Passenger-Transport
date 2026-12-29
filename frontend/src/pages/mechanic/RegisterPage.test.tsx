@@ -7,7 +7,6 @@ import { docs } from '@/mocks/data/db'
 // jsdom은 사진을 그리지 못해 줄이는 일만 대신함
 vi.mock('@/lib/image', () => ({
   resizeImage: vi.fn(async (file: File) => file),
-  samplePhoto: vi.fn(async () => new Blob(['sample'], { type: 'image/jpeg' })),
 }))
 
 beforeEach(() => {
