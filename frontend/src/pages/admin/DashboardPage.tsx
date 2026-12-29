@@ -246,7 +246,7 @@ interface TodoItem {
   to: string;
 }
 
-/** 급한 순서: 승인 막힌 문서 → 마감 안 한 근무조 → 바로 승인할 수 있는 문서 */
+/** 관리팀이 처리할 문서(승인 막힘 → 바로 승인 가능) 먼저, 합계에 넣지 않는 마감 안 한 근무조는 맨 뒤 */
 function todosOf(data: DashboardData): TodoItem[] {
   const { blocked, approvable } = data.reviewPending;
   return [
@@ -262,20 +262,20 @@ function todosOf(data: DashboardData): TodoItem[] {
       to: "/admin/review",
     },
     {
-      key: "unclosed",
-      tone: "warning",
-      count: data.unclosedShifts,
-      title: "마감하지 않은 근무조",
-      go: "정비원별 현황으로 이동",
-      to: "/admin/mechanics",
-    },
-    {
       key: "approvable",
       tone: "success",
       count: approvable,
       title: "바로 승인할 수 있는 문서",
       go: "검토 목록으로 이동",
       to: "/admin/review",
+    },
+    {
+      key: "unclosed",
+      tone: "warning",
+      count: data.unclosedShifts,
+      title: "마감하지 않은 근무조",
+      go: "정비원별 현황으로 이동",
+      to: "/admin/mechanics",
     },
   ];
 }
@@ -522,7 +522,8 @@ function DashboardView({
   const { data: month } = useSettlementQuery(toYmd(new Date(y, m, 1)), to);
 
   const todos = todosOf(data);
-  const todoTotal = todos.reduce((sum, t) => sum + t.count, 0);
+  // 마감은 정비원이 하는 일이라 카드로만 보여 주고 관리팀이 처리할 건수에는 넣지 않음
+  const todoTotal = data.reviewPending.blocked + data.reviewPending.approvable;
   const monthOut = month?.documents.filter((x) => x.direction === "OUT").length;
 
   return (
