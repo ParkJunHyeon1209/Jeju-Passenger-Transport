@@ -97,6 +97,7 @@
 | `PUT /vendors/{id}/vat-included` | 거래처 단가에 부가세가 들어 있는지 `{vatIncluded}`: `true` 포함 · `false` 별도 · `null` 모름(서류 이름으로 판단). 목록의 `vatIncluded`로 보임. 바꾸면 지난 결산 금액도 새 기준으로 계산됨 |
 | `DELETE /part-numbers/{id}` · `/synonyms/{id}` · `/vendors/aliases/{aliasId}` | 품번·줄임말·거래처 표기 지우기 |
 | `POST /part-groups` | `{code, name}`. 부품군 추가. code는 표준코드의 앞 세 글자(영문 대문자 3자)이고 둘 다 필수·중복 불가(`409 GROUP_EXISTS`) |
+| `POST /parts` | 부품 추가. 코드가 부품종류의 부품군·적용범위와 어긋나면 `400 CODE_GROUP_MISMATCH`·`CODE_USE_MISMATCH` |
 | `GET /parts/next-code?prefix=` | 다음 표준코드 제안 |
 | `GET /csv/{type}` · `POST /csv/{type}/preview` · `POST /csv/{type}` | CSV 내보내기(관리팀) · 미리보기 · 가져오기(서버 관리자만)(`vehicles` `vendors` `parts` `aliases`) |
 

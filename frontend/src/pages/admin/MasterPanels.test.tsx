@@ -9,10 +9,12 @@ const pick = async (form: Pick<ReturnType<typeof within>, 'getByRole'>, combo: s
   await userEvent.click(await screen.findByRole('option', { name: option }))
 }
 
+/** 부품종류의 부품군(표준코드 앞 칸)을 정해 둠. 창을 열기 전에 부름 */
+const setKindGroup = (partGroup: string) =>
+  Object.assign(partKinds.find((k) => k.name === parts[0].partKind)!, { partGroup })
+
 /** 부품 추가 창의 표준코드를 '모든 차량'으로 고르고 번호가 채워지길 기다림 */
-const pickCode = async (add: Awaited<ReturnType<typeof dialog>>, group: string) => {
-  await waitFor(() => expect(add.getByRole('combobox', { name: '부품군' })).toBeEnabled())
-  await pick(add, '부품군', group)
+const pickCode = async (add: Awaited<ReturnType<typeof dialog>>) => {
   await pick(add, '쓰는 차', 'ALL 모든 차량')
   await waitFor(() => expect(add.getByLabelText('번호')).not.toHaveValue(''))
 }
@@ -288,6 +290,7 @@ describe('표준코드 고르기', () => {
     const group = () => add.getByRole('combobox', { name: '부품군' })
     await pickKind(partKinds[0].name)
     expect(group()).toHaveTextContent(/^BRK$/)
+    expect(group()).toBeDisabled() // 부품종류와 다른 부품군으로 저장할 수 없음
     expect(use(add)).toHaveTextContent(/^ALL$/)
     await waitFor(() => expect(add.getByLabelText('번호')).not.toHaveValue(''))
     // 쓰는 차를 바꾼 뒤 종류를 바꾸면 앞 칸만 따라 바뀜
@@ -309,14 +312,35 @@ describe('표준코드 고르기', () => {
     expect(use(add)).toHaveTextContent(second.code)
   })
 
-  it('그사이 같은 번호가 생기면 저장하지 않고 새 번호를 보여 준다', async () => {
+  it('쓰는 차를 고르지 않으면 모든 차량용인지 물은 뒤에만 저장한다', async () => {
+    setKindGroup('전기버스 전용')
     const add = await openPart()
     await userEvent.type(add.getByLabelText('표준품명'), '시험 부품')
     const kind = add.getByRole('combobox', { name: '부품종류' })
     await waitFor(() => expect(kind).toBeEnabled())
     await userEvent.type(kind, parts[0].partKind)
     await userEvent.click((await screen.findAllByRole('option'))[0])
-    await pick(add, '부품군', 'EVP 전기버스 전용')
+    await waitFor(() => expect(add.getByLabelText('번호')).toHaveValue('001'))
+    const before = parts.length
+    await userEvent.click(add.getByRole('button', { name: '추가' }))
+    const ask = await dialog('모든 차량에 쓰는 부품인가요?')
+    expect(ask.getByText('EVP-ALL-001')).toBeInTheDocument()
+    await userEvent.click(ask.getByRole('button', { name: '닫기' }))
+    expect(parts).toHaveLength(before)
+    await userEvent.click(add.getByRole('button', { name: '추가' }))
+    await userEvent.click((await dialog('모든 차량에 쓰는 부품인가요?')).getByRole('button', { name: '모든 차량용으로 추가' }))
+    await waitFor(() => expect(parts.at(-1)?.partCode).toBe('EVP-ALL-001'))
+  })
+
+  it('그사이 같은 번호가 생기면 저장하지 않고 새 번호를 보여 준다', async () => {
+    setKindGroup('전기버스 전용')
+    const add = await openPart()
+    await userEvent.type(add.getByLabelText('표준품명'), '시험 부품')
+    const kind = add.getByRole('combobox', { name: '부품종류' })
+    await waitFor(() => expect(kind).toBeEnabled())
+    await userEvent.type(kind, parts[0].partKind)
+    await userEvent.click((await screen.findAllByRole('option'))[0])
+    await pick(add, '쓰는 차', 'ALL 모든 차량')
     await waitFor(() => expect(add.getByLabelText('번호')).toHaveValue('001'))
     parts.push({ ...parts[0], partId: 9100, partCode: 'EVP-ALL-001' })
     await userEvent.click(add.getByRole('button', { name: '추가' }))
@@ -365,6 +389,7 @@ describe('표준코드 고르기', () => {
 describe('부품 추가 창의 품번', () => {
   /** 품번 칸만 빼고 채운 부품 추가 창 */
   const openFilled = async () => {
+    setKindGroup('브레이크')
     await openPage('/admin/db?tab=parts', ADMIN)
     await click('부품 추가')
     const add = await dialog('부품 추가')
@@ -372,7 +397,7 @@ describe('부품 추가 창의 품번', () => {
     await waitFor(() => expect(kind).toBeEnabled())
     await userEvent.type(kind, parts[0].partKind)
     await userEvent.click((await screen.findAllByRole('option'))[0])
-    await pickCode(add, 'BRK 브레이크')
+    await pickCode(add)
     await userEvent.type(add.getByLabelText('표준품명'), '시험 부품')
     return add
   }
@@ -426,6 +451,7 @@ describe('부품 추가 창의 품번', () => {
 })
 
 it('부품 추가·수정에서 SET당 개수와 통·드럼에 든 양을 정한다', async () => {
+  setKindGroup('오일·윤활')
   await openPage('/admin/db?tab=parts', ADMIN)
   await click('부품 추가')
   const add = await dialog('부품 추가')
@@ -434,8 +460,7 @@ it('부품 추가·수정에서 SET당 개수와 통·드럼에 든 양을 정�
   await waitFor(() => expect(kind).toBeEnabled())
   await userEvent.type(kind, parts[0].partKind)
   await userEvent.click((await screen.findAllByRole('option'))[0])
-  // 부품종류가 채운 앞 칸도 직접 바꿀 수 있음
-  await pickCode(add, 'OIL 오일·윤활')
+  await pickCode(add)
 
   await pick(add, '묶음 단위', '드럼')
   expect(add.getByLabelText('단위')).toBeDisabled()

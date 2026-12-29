@@ -165,6 +165,7 @@ public class MasterAdminService {
         PartKind kind = kind(in.partKindId());
         Set<VehicleType> types = vehicleTypes(in.vehicleTypeIds());
         checkApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
+        checkCodeMatches(code, kind, in.scope(), in.powertrain(), types);
         Part part = new Part(code, in.name().trim(), kind, in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(),
                 in.unit().trim(), orZero(in.safetyStock()), orZero(in.openingStock()), in.lastPrice());
         if (in.packaging() != null) {
@@ -774,6 +775,30 @@ public class MasterAdminService {
     private static void checkFixedPart(PartKind kind, Part fixedPart) {
         if (fixedPart != null && !Objects.equals(fixedPart.getPartKind().getId(), kind.getId())) {
             throw ApiException.badRequest("KIND_MISMATCH", "고정코드가 다른 부품종류의 표준코드입니다. 부품종류와 고정코드를 맞춰 주세요.");
+        }
+    }
+
+    /**
+     * 새 표준코드의 앞 두 칸이 부품종류의 부품군·적용범위와 맞는지. 코드는 만든 뒤 바꿀 수 없어 만들 때 막는다(화면과 파일 가져오기 모두).
+     * 콜론 앞에 적은 열 이름을 가져오기 창이 틀린 칸으로 표시한다.
+     */
+    private void checkCodeMatches(String code, PartKind kind, PartScope scope, Powertrain powertrain, Set<VehicleType> types) {
+        String group = partGroupRepository.findByName(kind.getPartGroup())
+                .orElseThrow(() -> ApiException.badRequest("GROUP_NOT_FOUND", "부품종류의 부품군 '" + kind.getPartGroup()
+                        + "'이(가) 등록되어 있지 않습니다. 부품군을 먼저 추가해 주세요.")).getCode();
+        String[] cells = code.split("-");
+        if (!cells[0].equals(group)) {
+            throw ApiException.badRequest("CODE_GROUP_MISMATCH", "표준코드의 앞 세 글자가 부품종류와 맞지 않습니다: '"
+                    + kind.getName() + "'은(는) " + group + "(으)로 시작해야 합니다.");
+        }
+        List<String> uses = switch (scope) {
+            case ALL -> List.of("ALL");
+            case POWERTRAIN -> List.of(powertrain == Powertrain.DIESEL ? "IC" : "EV");
+            case TYPE, TYPE_YEAR -> types.stream().map(VehicleType::getCode).sorted().toList();
+        };
+        if (!uses.contains(cells[1])) {
+            throw ApiException.badRequest("CODE_USE_MISMATCH", "표준코드의 가운데 칸이 적용범위와 맞지 않습니다: "
+                    + String.join(", ", uses) + (uses.size() > 1 ? " 중 하나여야 합니다." : "이어야 합니다."));
         }
     }
 

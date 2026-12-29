@@ -472,6 +472,18 @@ class MasterAndFileTest extends ApiTest {
                 "10번 줄 연식시작은 숫자 네 자리로 적어 주세요(예: 2024).",
                 "11번 줄 안전재고는 숫자로만 적어 주세요(예: 3).");
 
+        // 표준코드는 만든 뒤 바꿀 수 없으므로 부품종류·적용범위와 어긋난 새 코드는 막는다
+        assertThat(errors(preview(admin, "parts", head
+                + "BRK-E1-091,시험,셉쿨러,차종,,E1,,,EA,1,,,\n"
+                + "AIR-ALL-091,시험,셉쿨러,차종,,E1;E2,,,EA,1,,,\n"
+                + "AIR-E1-091,시험,셉쿨러,공통,,,,,EA,1,,,\n"
+                + "AIR-EV-091,시험,셉쿨러,동력원,디젤,,,,EA,1,,,\n"
+                + "AIR-E2-091,시험,셉쿨러,차종,,E1;E2,,,EA,1,,,\n"))).containsExactly(
+                "2번 줄 표준코드의 앞 세 글자가 부품종류와 맞지 않습니다: '셉쿨러'은(는) AIR(으)로 시작해야 합니다.",
+                "3번 줄 표준코드의 가운데 칸이 적용범위와 맞지 않습니다: E1, E2 중 하나여야 합니다.",
+                "4번 줄 표준코드의 가운데 칸이 적용범위와 맞지 않습니다: ALL이어야 합니다.",
+                "5번 줄 표준코드의 가운데 칸이 적용범위와 맞지 않습니다: IC이어야 합니다.");
+
         // 오일류는 재고를 L로 센다. 내보낸 줄에서 단위만 통으로 바꿔 본다
         String oil = export(admin, "parts").lines().filter(l -> l.startsWith("OIL-ALL-004,")).findFirst().orElseThrow();
         assertThat(errors(preview(admin, "parts", head + oil.replace(",L,", ",통,") + "\n")))

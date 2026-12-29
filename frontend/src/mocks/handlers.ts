@@ -1690,6 +1690,16 @@ export const handlers = [
       return fail(400, 'TYPES_REQUIRED', '적용 차종을 하나 이상 고르세요.')
     if (body.scope === 'TYPE_YEAR' && (!body.vehicleTypeIds?.length || (body.yearFrom == null && body.yearTo == null)))
       return fail(400, 'TYPE_YEAR_REQUIRED', '적용 차종과 연식(시작 또는 끝)을 입력하세요.')
+    const [groupCode, useCode] = code.split('-')
+    if (partGroups.find((g) => g.name === kind.partGroup)?.code !== groupCode)
+      return fail(400, 'CODE_GROUP_MISMATCH', '표준코드의 앞 세 글자가 부품종류와 맞지 않습니다.')
+    const uses =
+      body.scope === 'ALL'
+        ? ['ALL']
+        : body.scope === 'POWERTRAIN'
+          ? [body.powertrain === 'DIESEL' ? 'IC' : 'EV']
+          : vehicleTypes.filter((t) => body.vehicleTypeIds.includes(t.id)).map((t) => t.code)
+    if (!uses.includes(useCode)) return fail(400, 'CODE_USE_MISMATCH', '표준코드의 가운데 칸이 적용범위와 맞지 않습니다.')
     const opening = body.openingStock ?? 0
     const safety = body.safetyStock ?? 0
     const partId = Math.max(0, ...parts.map((p) => p.partId)) + 1

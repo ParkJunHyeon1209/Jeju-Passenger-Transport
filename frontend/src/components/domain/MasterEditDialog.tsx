@@ -866,12 +866,15 @@ const ADD_GROUP = ' '
 function PartGroupDropdown({
   value,
   codeOnly,
+  locked,
   onChange,
   onAdd,
 }: {
   value: string
   /** 고른 뒤 칸에는 영문 코드만 보임(표준코드의 앞 칸). 목록에는 이름도 함께 나옴 */
   codeOnly?: boolean
+  /** 부품종류가 정한 부품군이라 바꿀 수 없음 */
+  locked?: boolean
   onChange: (name: string) => void
   onAdd: () => void
 }) {
@@ -883,7 +886,7 @@ function PartGroupDropdown({
       aria-label="부품군"
       placeholder="부품군 선택"
       renderValue={codeOnly ? groups.data?.find((g) => g.name === value)?.code : undefined}
-      disabled={!groups.data}
+      disabled={!groups.data || locked}
       options={[
         {
           value: ADD_GROUP,
@@ -1017,7 +1020,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [kind, setKind] = useState(initial?.partKindId ?? 0)
   /** 새로 추가할지 확인 중인 부품종류 이름 */
   const [newKind, setNewKind] = useState<string | null>(null)
-  /** 표준코드 앞 칸에서 직접 고른 부품군 이름. 비어 있으면 부품종류의 부품군을 씀 */
+  /** 부품종류를 고르기 전에 표준코드 앞 칸에서 고른 부품군 이름 */
   const [pickedGroup, setPickedGroup] = useState('')
   const [addingGroup, setAddingGroup] = useState(false)
   /** 쓰는 차나 적용범위를 직접 정했는지. 부품종류도 고르지 않았으면 가운데 칸을 비워 둠 */
@@ -1029,16 +1032,14 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
   const [numbers, setNumbers] = useState<PartNumberDraft[]>([])
+  /** 쓰는 차를 고르지 않아 모든 차량용으로 저장해도 되는지 확인 중인 부품 */
+  const [confirming, setConfirming] = useState<MasterCreate | null>(null)
   /** 열려 있는 품번 입력 창 */
   const [numberForm, setNumberForm] = useState<{ target?: PartNumberDraft } | null>(null)
 
   const kindGroup = (usePartKindsQuery().data ?? []).find((k) => k.id === kind)?.partGroup ?? ''
-  const group = pickedGroup || kindGroup
-  const changeKind = (id: number) => {
-    setKind(id)
-    // 부품종류를 바꾸면 앞 칸도 그 종류의 부품군으로 다시 맞춤
-    if (id) setPickedGroup('')
-  }
+  // 코드는 저장한 뒤 바꿀 수 없으므로, 부품종류를 고르면 앞 칸은 항상 그 종류의 부품군
+  const group = kind ? kindGroup : pickedGroup
   const groupCode = (usePartGroupsQuery().data ?? []).find((g) => g.name === group)?.code
   const types = useVehicleTypesQuery().data ?? []
   // 가운데 칸은 따로 저장하지 않고 적용 조건에서 정하므로, 코드와 적용 조건이 어긋나지 않음
@@ -1053,7 +1054,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const build = (): MasterCreate | string => {
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!kind) return '부품종류를 골라 주세요.'
-    if (!groupCode) return '표준코드의 부품군을 골라 주세요.'
+    if (!groupCode) return `부품군 ‘${group}’이(가) 등록되어 있지 않습니다. 앞 칸의 ‘목록에 없는 부품군 추가’에서 먼저 추가해 주세요.`
     if (!stockUnitOf(packaging, unit)) return '단위를 입력해 주세요.'
     const packed = buildPackaging(packaging)
     if (typeof packed === 'string') return packed
@@ -1079,16 +1080,23 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
     }
   }
 
+  const submit = () => {
+    const body = build()
+    if (typeof body === 'string' || usePicked) onSubmit(body)
+    else setConfirming(body)
+  }
+
   return (
     <>
-      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
+      <Form id={id} onSubmit={prevent(submit)}>
         <div role="group" aria-label="표준코드">
           <Label as="div">표준코드</Label>
           <Grid3>
-            <PartGroupDropdown codeOnly value={group} onChange={setPickedGroup} onAdd={() => setAddingGroup(true)} />
+            <PartGroupDropdown codeOnly locked={!!groupCode && !!kind} value={group} onChange={setPickedGroup} onAdd={() => setAddingGroup(true)} />
             <Dropdown
               block
-              value={useCode}
+              // 저절로 채운 ALL은 아직 고른 값이 아니므로, ALL을 직접 고르는 것도 고른 것으로 받음
+              value={usePicked ? useCode : ''}
               aria-label="쓰는 차"
               placeholder="쓰는 차 선택"
               renderValue={useCode || undefined}
@@ -1122,7 +1130,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         </Field>
         <Grid3>
           <Field label="부품종류">
-            <PartKindSelect value={kind} onChange={(k) => changeKind(k?.id ?? 0)} onCreate={setNewKind} />
+            <PartKindSelect value={kind} onChange={(k) => setKind(k?.id ?? 0)} onCreate={setNewKind} />
           </Field>
           <PartUnitField value={unit} packaging={packaging} onChange={setUnit} />
           <Field label="안전재고">
@@ -1145,9 +1153,24 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         />
       )}
       {newKind != null && (
-        <PartKindCreateDialog name={newKind} onCreated={changeKind} onClose={() => setNewKind(null)} />
+        <PartKindCreateDialog name={newKind} onCreated={setKind} onClose={() => setNewKind(null)} />
       )}
       {addingGroup && <PartGroupCreateDialog onCreated={setPickedGroup} onClose={() => setAddingGroup(false)} />}
+      {confirming && (
+        <ConfirmDialog
+          open
+          title="모든 차량에 쓰는 부품인가요?"
+          confirmLabel="모든 차량용으로 추가"
+          onConfirm={() => {
+            setUsePicked(true)
+            setConfirming(null)
+            onSubmit(confirming)
+          }}
+          onClose={() => setConfirming(null)}
+        >
+          쓰는 차를 고르지 않아 <b className="code">{code}</b>(으)로 저장합니다. 표준코드는 저장한 뒤 바꿀 수 없습니다. 특정 차에만 쓰면 닫고 표준코드의 가운데 칸을 바꿔 주세요.
+        </ConfirmDialog>
+      )}
     </>
   )
 }
