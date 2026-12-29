@@ -194,7 +194,7 @@ const MONEY_HEAD = (
 export function SettlementReport({ from, to, data, vehicle }: Props) {
   const inQty = data.rows.reduce((s, r) => s + r.inQty, 0)
   const outQty = data.rows.reduce((s, r) => s + r.outQty, 0)
-  /** 재고 조정이 있는 기간에만 조정 열을 보임(시작 + 입고 − 출고 + 조정 = 끝) */
+  /** 재고 조정이 있는 기간에만 조정 열을 보임(기간 시작 재고 + 입고 − 출고 + 조정 = 기간 끝 재고) */
   const hasAdjusted = data.rows.some((r) => r.adjustedQty !== 0)
 
   return createPortal(
@@ -313,11 +313,11 @@ export function SettlementReport({ from, to, data, vehicle }: Props) {
                   <tr>
                     <th>표준코드</th>
                     <th>품명</th>
-                    <th className="num">시작</th>
+                    <th className="num">기간 시작 재고</th>
                     <th className="num">입고</th>
                     <th className="num">출고</th>
                     {hasAdjusted && <th className="num">조정</th>}
-                    <th className="num">끝</th>
+                    <th className="num">기간 끝 재고</th>
                     <th className="num">입고 공급가액(부가세 별도)</th>
                   </tr>
                 </thead>

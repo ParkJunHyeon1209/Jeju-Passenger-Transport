@@ -86,10 +86,13 @@ describe('내려받기', () => {
   it('월 결산은 화면의 합계와 두 표만 받는다', async () => {
     await openPage('/admin/books', ADMIN)
     await screen.findByRole('table', { name: '거래처별 입고 금액' })
+    expect(screen.getByRole('columnheader', { name: '기간 시작 재고' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: '기간 끝 재고' })).toBeInTheDocument()
     await click('내보내기')
     expect(file!.name).toBe('월결산_2026-12-01_2026-12-31.csv')
     const csv = await lines()
     expect(csv).toContain('표준코드별 입출고')
+    expect(csv).toContain('품명,표준코드,기간 시작 재고,입고,출고,기간 끝 재고,입고 금액(원)')
     // 거래처 4곳이 맨 아래에 있음
     expect(csv.length - csv.indexOf('거래처,문서,금액(원)') - 1).toBe(4)
   })
