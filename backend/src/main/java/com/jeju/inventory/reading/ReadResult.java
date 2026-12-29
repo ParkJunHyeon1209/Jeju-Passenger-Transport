@@ -34,10 +34,18 @@ public record ReadResult(String docType, String vendor, String plate, String raw
      *                   윗줄 차량을 따라가지 않고 새 "차량 미확인" 서류가 된다(30%: 처럼 잘못 읽힌 번호)
      * @param rawUnit    수량 뒤나 단위 칸에 적힌 단위 글자(SET, 세트, 개 등). 없으면 null. SET로 관리하는 부품을
      *                   낱개로 환산하는 데 쓴다(DocumentItem, DB v4.2)
+     * @param firstName 두 번째 크기로 읽은 글자를 쓴 줄에서 첫 번째에 읽은 품명. 아니면 null(SecondReading, 2026-12-29)
      * @param quantityGuessed OCR은 수량을 읽지 못했고 AI가 사진에서 읽은 값만 있는지. 관리팀에 확인 표시를 보인다(2026-12-29)
      */
     public record Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount,
-                       String rawPlate, boolean newVehicle, String rawUnit, boolean quantityGuessed) {
+                       String rawPlate, boolean newVehicle, String rawUnit, boolean quantityGuessed,
+                       String firstName) {
+
+        /** 한 번만 읽은 결과 */
+        public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice, BigDecimal amount,
+                    String rawPlate, boolean newVehicle, String rawUnit, boolean quantityGuessed) {
+            this(rawName, rawPartNo, quantity, unitPrice, amount, rawPlate, newVehicle, rawUnit, quantityGuessed, null);
+        }
 
         /** 금액 칸이 없는 결과(시뮬레이션 예시·시드 문서) */
         public Line(String rawName, String rawPartNo, BigDecimal quantity, BigDecimal unitPrice) {

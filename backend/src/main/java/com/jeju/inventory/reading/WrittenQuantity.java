@@ -133,7 +133,8 @@ final class WrittenQuantity {
         return false;
     }
 
-    private static List<OcrResult.Line> nameLines(String rawName, List<OcrResult.Line> ocrLines) {
+    /** 이 품명이 들어 있는 OCR 줄 */
+    static List<OcrResult.Line> nameLines(String rawName, List<OcrResult.Line> ocrLines) {
         if (rawName == null || rawName.isBlank()) {
             return List.of();
         }
@@ -142,7 +143,7 @@ final class WrittenQuantity {
     }
 
     /** 한쪽의 세로 가운데가 다른 쪽 높이 안에 있으면 같은 줄 */
-    private static boolean sameRow(List<Integer> a, List<Integer> b) {
+    static boolean sameRow(List<Integer> a, List<Integer> b) {
         int middleA = (a.get(1) + a.get(3)) / 2;
         int middleB = (b.get(1) + b.get(3)) / 2;
         return middleA >= b.get(1) && middleA <= b.get(3) || middleB >= a.get(1) && middleB <= a.get(3);

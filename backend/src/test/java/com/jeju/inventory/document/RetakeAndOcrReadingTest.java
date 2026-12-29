@@ -63,6 +63,7 @@ class RetakeAndOcrReadingTest extends ApiTest {
     @Autowired
     private GoogleVisionOcrClient googleOcr;
     private final AtomicReference<String> googleAnswer = new AtomicReference<>();
+    private final AtomicReference<String> secondAnswer = new AtomicReference<>();
     private final AtomicReference<String> googleKeySent = new AtomicReference<>();
     private final AtomicInteger googleStatus = new AtomicInteger(200);
     private final AtomicInteger googleCalls = new AtomicInteger();
@@ -85,7 +86,10 @@ class RetakeAndOcrReadingTest extends ApiTest {
             googleCalls.incrementAndGet();
             googleKeySent.set(ex.getRequestHeaders().getFirst("X-goog-api-key"));
             ex.getRequestBody().readAllBytes();
-            reply(ex, googleStatus.get(), googleAnswer.get());
+            // secondAnswer가 있으면 두 번째 부름(다른 크기로 한 번 더 읽기)에만 그 답을 준다. "실패"면 오류를 준다
+            String second = googleCalls.get() == 2 ? secondAnswer.get() : null;
+            reply(ex, "실패".equals(second) ? 500 : googleStatus.get(), second == null ? googleAnswer.get()
+                    : "실패".equals(second) ? "{\"error\":{\"message\":\"잠시 멈춤\"}}" : second);
         });
         fake.start();
         String base = "http://127.0.0.1:" + fake.getAddress().getPort();
@@ -561,6 +565,61 @@ class RetakeAndOcrReadingTest extends ApiTest {
         assertThat(log.toString()).contains("OCR로_되돌림").contains("OCR에 없는 숫자라 비움");
         assertThat(log.at("/사진상태/선명도").asDouble()).isGreaterThanOrEqualTo(5);
         assertThat(log.at("/OCR/줄")).hasSize(5);
+    }
+
+    @Test
+    void 못_읽은_품명이_있는_출고_사진만_다른_크기로_한_번_더_읽고_첫_번째_글자를_남긴다() throws Exception {
+        secondAnswer.set(google(0.97, "정비일지", "3114", "와이퍼 고무 2EA"));
+        long id = registerWiper("와이퍼 고으");
+        assertThat(googleCalls.get()).isEqualTo(2);
+        JsonNode item = read(admin(), "/api/documents/" + id).at("/items/0");
+        assertThat(item.get("rawName").asText()).isEqualTo("와이퍼 고무");
+        assertThat(item.get("readName").asText()).isEqualTo("와이퍼 고으");
+        assertThat(item.at("/part/code").asText()).isEqualTo("ELC-D1-006");
+        assertThat(item.get("checks").toString()).contains("NAME_CHECK");
+        assertThat(aiRaw(id).at("/두_번째_읽기/가져온_칸/0/두_번째").asText()).isEqualTo("와이퍼 고무");
+        assertThat(aiCalls.get()).isEqualTo(1); // AI는 한 번만 부른다
+    }
+
+    @Test
+    void 모두_읽힌_출고_사진은_한_번만_읽는다() throws Exception {
+        long id = registerWiper("와이퍼 고무");
+        assertThat(googleCalls.get()).isEqualTo(1);
+        assertThat(aiRaw(id).has("두_번째_읽기")).isFalse();
+    }
+
+    @Test
+    void 두_번째_읽기가_실패해도_첫_번째_결과로_서류를_만들고_이유를_남긴다() throws Exception {
+        secondAnswer.set("실패");
+        long id = registerWiper("와셔 노줄통");
+        assertThat(googleCalls.get()).isEqualTo(2);
+        JsonNode doc = read(admin(), "/api/documents/" + id);
+        assertThat(doc.at("/items/0/rawName").asText()).isEqualTo("와셔 노줄통");
+        assertThat(doc.at("/items/0/quantity").asInt()).isEqualTo(2);
+        assertThat(aiRaw(id).at("/두_번째_읽기/실패").asText()).contains("잠시 멈춤");
+    }
+
+    @Test
+    void 점도를_잘못_읽은_엔진오일은_이름을_고치고_한글_니은으로_읽은_단위를_L로_센다() throws Exception {
+        googleAnswer.set(google(0.97, "3114", "엔오 150-40 24ㄴ"));
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "메모", "차량번호", "3114", "판독상태", "성공",
+                "품목", List.of(Map.of("원문품명", "엔오 150-40", "수량", 24, "단위", "ㄴ")))));
+        JsonNode item = read(admin(), "/api/documents/" + registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100))))
+                .at("/items/0");
+        assertThat(item.get("rawName").asText()).isEqualTo("엔오 15W-40");
+        assertThat(item.get("readName").asText()).isEqualTo("엔오 150-40");
+        assertThat(item.at("/part/code").asText()).isEqualTo("OIL-IC-001");
+        assertThat(item.get("unit").asText()).isEqualTo("L");
+        assertThat(item.get("quantity").asInt()).isEqualTo(24);
+        assertThat(item.get("checks").toString()).contains("NAME_CHECK").doesNotContain("UNIT_CHECK_REQUIRED");
+    }
+
+    /** 구글과 AI가 모두 같은 품명으로 읽은 와이퍼 한 줄 */
+    private long registerWiper(String name) throws Exception {
+        googleAnswer.set(google(0.97, "정비일지", "3114", name + " 2EA"));
+        aiContent.set(json.writeValueAsString(Map.of("문서종류", "정비일지", "차량번호", "3114", "판독상태", "성공",
+                "품목", List.of(Map.of("원문품명", name, "수량", 2)))));
+        return registerPhoto(mechanic(), "OUT", jpeg(page(1600, 1100)));
     }
 
     @Test

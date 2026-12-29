@@ -30,6 +30,21 @@ class PhotoQualityTest {
     }
 
     @Test
+    void 한_번_더_읽을_사진은_크면_1600으로_줄이고_작으면_2400으로_키운다() throws Exception {
+        assertThat(otherSize(2400, 1800)).isEqualTo("1600x1200");
+        assertThat(otherSize(768, 1024)).isEqualTo("1800x2400");
+        assertThat(PhotoQuality.otherSize("사진이 아님".getBytes())).isNull();
+    }
+
+    private static String otherSize(int width, int height) throws Exception {
+        java.io.ByteArrayOutputStream jpeg = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "jpg", jpeg);
+        BufferedImage other = javax.imageio.ImageIO.read(
+                new java.io.ByteArrayInputStream(PhotoQuality.otherSize(jpeg.toByteArray())));
+        return other.getWidth() + "x" + other.getHeight();
+    }
+
+    @Test
     void 또렷한_글자가_흐린_글자보다_선명도가_크다() {
         BufferedImage sharp = text(false);
         BufferedImage blurred = text(true);

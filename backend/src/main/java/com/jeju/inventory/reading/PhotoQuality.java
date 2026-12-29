@@ -21,6 +21,8 @@ public final class PhotoQuality {
 
     /** 정비원 화면이 올리는 크기(frontend/src/lib/image.ts)와 같게. 크기가 다르면 선명도 숫자가 달라져 기준을 그대로 쓸 수 없다 */
     static final int MAX_SIDE = 1600;
+    /** 작은 사진을 한 번 더 읽을 때 키우는 크기. 1024px 메모 5장을 1600~3072px로 읽혀 가장 많이 맞았다(22줄 중 21줄) */
+    private static final int LARGE_SIDE = 2400;
 
     /** 걸린 이유. 다시 찍기 문장은 이유마다 설정(retake.*)에서 고른다 */
     public enum Problem { SMALL, DARK, BLURRY }
@@ -72,15 +74,16 @@ public final class PhotoQuality {
     /** 긴 변을 1600px로 줄인다. 이보다 작은 사진은 키우지 않는다(키우면 흐려지고 정비원 화면과도 달라짐) */
     static BufferedImage shrink(BufferedImage src) {
         double scale = scale(src.getWidth(), src.getHeight());
-        if (scale == 1.0) {
-            return src;
-        }
+        // 브라우저 캔버스가 줄일 때 쓰는 방식(쌍선형)과 같게
+        return scale == 1.0 ? src : resize(src, scale, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+    }
+
+    private static BufferedImage resize(BufferedImage src, double scale, Object interpolation) {
         int width = (int) Math.round(src.getWidth() * scale);
         int height = (int) Math.round(src.getHeight() * scale);
         BufferedImage out = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
-        // 브라우저 캔버스가 줄일 때 쓰는 방식(쌍선형)과 같게
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interpolation);
         g.drawImage(src, 0, 0, width, height, null);
         g.dispose();
         return out;
@@ -99,24 +102,45 @@ public final class PhotoQuality {
     static byte[] shrinkJpeg(byte[] image) {
         try {
             BufferedImage photo = ImageIO.read(new ByteArrayInputStream(image));
-            if (photo == null || scale(photo.getWidth(), photo.getHeight()) == 1.0) {
-                return image;
-            }
-            ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
-            ImageWriteParam param = writer.getDefaultWriteParam();
-            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-            param.setCompressionQuality(0.85f); // 화면이 줄일 때와 같은 품질
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
-                writer.setOutput(stream);
-                writer.write(null, new IIOImage(shrink(photo), null, null), param);
-            } finally {
-                writer.dispose();
-            }
-            return out.toByteArray();
+            return photo == null || scale(photo.getWidth(), photo.getHeight()) == 1.0 ? image : jpeg(shrink(photo));
         } catch (IOException e) {
             return image;
         }
+    }
+
+    /**
+     * 구글에 한 번 더 보낼 다른 크기의 사진(SecondReading). 1600px보다 크면 1600px로 줄이고, 작으면 2400px로 키운다.
+     * 자바가 열지 못하는 형식이면 null이고 한 번만 읽는다
+     */
+    static byte[] otherSize(byte[] image) {
+        try {
+            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(image));
+            if (photo == null) {
+                return null;
+            }
+            if (scale(photo.getWidth(), photo.getHeight()) < 1.0) {
+                return jpeg(shrink(photo));
+            }
+            double up = (double) LARGE_SIDE / Math.max(photo.getWidth(), photo.getHeight());
+            return jpeg(resize(photo, up, RenderingHints.VALUE_INTERPOLATION_BICUBIC));
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static byte[] jpeg(BufferedImage photo) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ImageWriteParam param = writer.getDefaultWriteParam();
+        param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+        param.setCompressionQuality(0.85f); // 화면이 줄일 때와 같은 품질
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(stream);
+            writer.write(null, new IIOImage(photo, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
     }
 
     /** 흑백 밝기(0~255). 흐림은 색이 아니라 밝기 경계로 판단하므로 색을 버린다. 비율은 OpenCV와 같은 0.299·0.587·0.114 */

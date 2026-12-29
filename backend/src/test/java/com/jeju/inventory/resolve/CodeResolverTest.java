@@ -321,6 +321,18 @@ class CodeResolverTest {
     }
 
     @Test
+    void 점도의_W를_0으로_읽은_엔진오일은_W_자리만_바꿔_등록된_이름과_같을_때만_고친다() {
+        CodeResolver r = new CodeResolver(new MasterSnapshot(master.allKinds(),
+                List.of(part(1, "A", OIL_FILTER, PartScope.ALL, null, null, null, Set.of())),
+                List.of(alias(1, "엔오 15W-40", OIL_FILTER, null, null, true)), List.of()));
+        assertThat(r.registeredName(out("엔오 150-40", D1_2017))).contains("엔오 15W-40");
+        // 다른 점도, 더 긴 숫자, 다른 품명은 고치지 않는다
+        for (String name : List.of("엔오 100-40", "엔오 150-30", "엔오 1150-40", "엔오 150-401", "부동액 150-40")) {
+            assertThat(r.registeredName(out(name, D1_2017))).as(name).isEmpty();
+        }
+    }
+
+    @Test
     void 등록된_품번_뒤에_붙은_수량만_나눈다() {
         assertThat(resolver.gluedQuantity("톱니 벨트 B791개"))
                 .contains(new CodeResolver.NameAndQuantity("톱니 벨트 B79", BigDecimal.ONE, "개"));

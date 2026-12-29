@@ -328,6 +328,9 @@ public class DocumentReadApplier {
             if (line.quantityGuessed()) {
                 item.markQuantityGuessed();
             }
+            if (line.firstName() != null) {
+                item.markFirstName(line.firstName());
+            }
             items.add(item);
         }
         doc.replaceItems(items);

@@ -7,6 +7,8 @@ import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.document.Direction;
 import com.jeju.inventory.document.HeaderMatcher;
 import com.jeju.inventory.master.Vehicle;
+import com.jeju.inventory.resolve.CodeResolver;
+import com.jeju.inventory.resolve.MasterSnapshotLoader;
 import com.jeju.inventory.setting.SettingKey;
 import com.jeju.inventory.setting.SettingService;
 import java.awt.image.BufferedImage;
@@ -36,6 +38,7 @@ import org.springframework.web.client.RestClient;
  * 출고 서류에 차량이 두 대 이상 적혀 있으면 품목마다 차량번호를 받아 차량마다 서류로 나누고(2026-12-21),
  * AI가 품목에 번호를 한 종류 이하로만 적었을 때만 ③ 뒤에 다시 찍게 한다. ④ 단가 칸 없이 금액만 적힌 줄은 금액÷수량(반올림)으로 단가를 채운다
  * (UnitPriceFromAmount, 2026-12-18). 구글이 실패하면(한도·인터넷·열쇠 문제) 판독 실패로 남겨 관리팀이 다시 판독한다.
+ * 출고는 등록되지 않은 품명이나 빈 수량이 남았을 때만 ⑤ 다른 크기로 한 번 더 읽어 그 칸만 채운다(SecondReading, 2026-12-29).
  * 구글 열쇠(GOOGLE_VISION_API_KEY)가 없으면 ②를 건너뛰고 예전처럼 AI가 사진을 직접 읽는다.
  * 판독 로그(ai_raw)에는 잰 숫자와 그때 기준, OCR 글자, AI 응답, 되돌린 칸을 함께 남긴다.
  */
@@ -49,6 +52,7 @@ public class OpenAiReadingEngine implements ReadingEngine {
     private final ObjectMapper objectMapper;
     private final GoogleVisionOcrClient googleOcr;
     private final HeaderMatcher headerMatcher;
+    private final MasterSnapshotLoader snapshotLoader;
 
     /** 판독 로그(ai_raw)의 "엔진"에 그대로 남는 이름이라 관리자가 알아보는 말로 둔다 */
     static final String GOOGLE = "구글 Vision";
@@ -124,8 +128,32 @@ public class OpenAiReadingEngine implements ReadingEngine {
             log.put("금액으로_계산한_단가", filled.changes());
         }
         result = filled.result();
+        if (ocrResult != null && direction == Direction.OUT) {
+            result = readAgain(image, ocrResult, result, log);
+        }
         return new ReadResult(result.docType(), result.vendor(), result.plate(), result.rawDate(), result.outcome(),
                 result.failReason(), result.lines(), toJson(log), null);
+    }
+
+    /**
+     * 못 읽은 칸이 남은 출고 사진을 다른 크기로 한 번 더 읽는다. 첫 번째 결과만으로도 서류는 만들 수 있으므로,
+     * 두 번째 읽기가 실패해도 판독 실패로 만들지 않고 이유만 로그에 남긴다.
+     */
+    private ReadResult readAgain(byte[] image, OcrResult first, ReadResult result, Map<String, Object> log) {
+        CodeResolver resolver = new CodeResolver(snapshotLoader.load());
+        byte[] other = SecondReading.needed(result, resolver::isRegisteredName) ? PhotoQuality.otherSize(image) : null;
+        if (other == null) {
+            return result;
+        }
+        try {
+            OcrResult second = googleOcr.read(other);
+            SecondReading.Applied applied = SecondReading.apply(result, first, second, resolver::isRegisteredName);
+            log.put("두_번째_읽기", Map.of("초", second.seconds(), "줄", second.lines(), "가져온_칸", applied.changes()));
+            return applied.result();
+        } catch (RuntimeException e) {
+            log.put("두_번째_읽기", Map.of("실패", String.valueOf(e.getMessage()), "처리", "첫 번째에 읽은 글자만 씀"));
+            return result;
+        }
     }
 
     /**
