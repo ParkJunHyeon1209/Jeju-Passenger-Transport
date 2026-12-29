@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
@@ -67,19 +68,21 @@ class SplitByVehicleTest extends ApiTest {
             {"차량번호":"3061","원문품명":"밧테리","수량":null},
             {"차량번호":"","원문품명":"그리스","수량":null},
             {"차량번호":"3013.","원문품명":"그리스","수량":null}]}""";
-    /** 작업 2장의 표: 적힌 번호 | 차량 | 품목(수량). 잘못 읽힌 에야드로이·파워워·밧테리는 등록된 이름으로 고친다(2026-12-29) */
+    /** 작업 2장의 표: 적힌 번호 | 차량 | 품목(수량). 품명은 읽은 글자 그대로 둔다 */
     private static final List<String> MEMO_EXPECTED = List.of(
             "3040 | 미확인 | 옆 싸이드 (시그널 등(1)",
-            "30% | 미확인 | 에어드라이ASSY(없음), 펩어 (쉐뜀)(없음)",
+            "30% | 미확인 | 에야드로이 assy(없음), 펩어 (쉐뜀)(없음)",
             "3225 | 미확인 | 후왕벨트(2)",
-            "3099 | 미확인 | 파워유(6), 전/M 쇼하(1), 전활대고무(2)",
-            "3061 | 미확인 | 밧데리(없음), 그리스(없음)",
+            "3099 | 미확인 | 파워워(6), 전/M 쇼하(1), 전활대고무(2)",
+            "3061 | 미확인 | 밧테리(없음), 그리스(없음)",
             "3013 | 미확인 | 그리스(없음)");
 
     @Autowired
     private GoogleVisionOcrClient googleOcr;
     private HttpServer fake;
     private final AtomicReference<String> ocrAnswer = new AtomicReference<>();
+    /** true면 추천 요청에 AI가 답하지 못한다 */
+    private final AtomicBoolean recommendFails = new AtomicBoolean();
     private final AtomicReference<String> aiContent = new AtomicReference<>();
     private final AtomicInteger aiReadCalls = new AtomicInteger();
 
@@ -98,6 +101,10 @@ class SplitByVehicleTest extends ApiTest {
             if (read) {
                 aiReadCalls.incrementAndGet();
             }
+            if (!read && recommendFails.get()) {
+                reply(ex, "오류");
+                return;
+            }
             reply(ex, json.writeValueAsString(Map.of("choices", List.of(Map.of("message",
                     Map.of("content", read ? aiContent.get() : "{\"추천\":[]}"))))));
         });
@@ -109,6 +116,7 @@ class SplitByVehicleTest extends ApiTest {
         googleOcr.useKeySource(() -> "test-google-key");
         ocrAnswer.set(ocr(MEMO_OCR));
         aiContent.set(MEMO_AI);
+        recommendFails.set(false);
     }
 
     @AfterEach
@@ -150,8 +158,8 @@ class SplitByVehicleTest extends ApiTest {
         assertThat(same.get(0).get("rawPlate").asText()).isEqualTo("30%");
         assertThat(same.get(0).get("vehicle").isNull()).isTrue();
         assertThat(same.get(0).get("status").asText()).isEqualTo("MECHANIC_PENDING");
-        assertThat(names(same.get(0).get("items"))).containsExactly("에어드라이ASSY", "펩어 (쉐뜀)");
-        assertThat(names(same.get(2).get("items"))).containsExactly("파워유", "전/M 쇼하", "전활대고무");
+        assertThat(names(same.get(0).get("items"))).containsExactly("에야드로이 assy", "펩어 (쉐뜀)");
+        assertThat(names(same.get(2).get("items"))).containsExactly("파워워", "전/M 쇼하", "전활대고무");
         // 정비원 내 등록 목록에도 6건
         assertThat(read(mech, "/api/documents/mine")).hasSize(6);
     }
@@ -185,10 +193,10 @@ class SplitByVehicleTest extends ApiTest {
 
         assertThat(rowsOfPhoto(id)).containsExactly(
                 "3040 | 미확인 | 옆 싸이드 (시그널 등(1)",
-                "(없음) | 미확인 | 에어드라이ASSY(없음), 펩어 (쉐뜀)(없음)",
+                "(없음) | 미확인 | 에야드로이 assy(없음), 펩어 (쉐뜀)(없음)",
                 "3225 | 미확인 | 후왕벨트(2)",
-                "3099 | 미확인 | 파워유(6), 전/M 쇼하(1), 전활대고무(2)",
-                "3061 | 미확인 | 밧데리(없음), 그리스(없음)",
+                "3099 | 미확인 | 파워워(6), 전/M 쇼하(1), 전활대고무(2)",
+                "3061 | 미확인 | 밧테리(없음), 그리스(없음)",
                 "3013 | 미확인 | 그리스(없음)");
         // OCR에 없는 번호라 비웠다는 사실이 판독 로그에 남는다
         assertThat(aiRaw(id).get("OCR로_맞춘_칸").toString()).contains("3097").contains("OCR에 없는 번호라 차량 미확인");
@@ -205,7 +213,7 @@ class SplitByVehicleTest extends ApiTest {
 
         assertThat(rowsOfPhoto(id)).containsExactly(
                 "3177 | 79아3177 | 와이퍼 고무(2)",
-                "3181 | 79아3181 | 밧데리(없음), 그리스(없음)",
+                "3181 | 79아3181 | 밧테리(없음), 그리스(없음)",
                 "3125 | 79아3125 | 후왕벨트(1), 전활대고무(2)");
     }
 
@@ -219,7 +227,7 @@ class SplitByVehicleTest extends ApiTest {
 
         assertThat(rowsOfPhoto(id)).containsExactly(
                 "77 | 미확인 | 와이퍼 고무(2)",
-                "81 | 미확인 | 밧데리(없음), 그리스(없음)",
+                "81 | 미확인 | 밧테리(없음), 그리스(없음)",
                 "25 | 미확인 | 후왕벨트(1), 전활대고무(2)");
     }
 
@@ -277,52 +285,99 @@ class SplitByVehicleTest extends ApiTest {
         assertThat(items.at("/1/part/code").asText()).isEqualTo("EXH-IC-001");
     }
 
-    /** 2026-12-29 staging에서 실제로 잘못 읽힌 품명. 정답표의 부품 코드로 연결돼야 한다 */
+    /** 2026-12-29 staging에서 실제로 잘못 읽힌 품명. 글자는 그대로 두고 정답표의 부품종류가 추천에 있어야 한다 */
     @Test
-    void 잘못_읽은_품명은_등록된_이름으로_고치고_읽은_글자와_확인_표시를_남긴다() throws Exception {
-        ocrAnswer.set(ocr("정비일지", "3186", "챙바", "1EA", "3174", "톱니 벨트 B791개", "3147", "AVFILTER", "1EA",
+    void 잘못_읽은_품명은_글자를_그대로_두고_비슷한_부품종류를_추천한다() throws Exception {
+        ocrAnswer.set(ocr("정비일지", "3186", "챙바", "1EA", "3174", "톱니 벨트 B791개", "3101", "훨씬서", "1EA",
                 "3116", "DPF 차입센서", "1EA", "하이드로카본 도징도를", "운반비", "1EA"));
         aiContent.set(header("") + line("3186", "챙바", 1, "EA") + "," + line("3174", "톱니 벨트 B791개", 0, "") + ","
-                + line("3147", "AVFILTER", 1, "EA") + "," + line("3116", "DPF 차입센서", 1, "EA") + ","
+                + line("3101", "훨씬서", 1, "EA") + "," + line("3116", "DPF 차입센서", 1, "EA") + ","
                 + line("", "하이드로카본 도징도를", 7, "") + "," + line("", "운반비", 1, "EA") + "]}");
         long id = registerPhoto(mechanic(), "OUT");
-        assertThat(rowsOfPhoto(id)).containsExactly("3186 | 79아3186 | 챔바(1)", "3174 | 79아3174 | 톱니 벨트 B79(1)",
-                "3147 | 79아3147 | A/FILTER(1)",
-                "3116 | 79아3116 | DPF 차압센서(1), 하이드로카본 도징노즐(7), 운반비(1)");
+        assertThat(rowsOfPhoto(id)).containsExactly("3186 | 79아3186 | 챙바(1)", "3174 | 79아3174 | 톱니 벨트 B79(1)",
+                "3101 | 79아3101 | 훨씬서(1)",
+                "3116 | 79아3116 | DPF 차입센서(1), 하이드로카본 도징도를(7), 운반비(1)");
         List<String> rows = new ArrayList<>();
-        for (String plate : List.of("3186", "3174", "3147", "3116")) {
+        for (String plate : List.of("3186", "3174", "3101", "3116")) {
             read(admin(), "/api/documents/" + docIdOf(id, plate)).get("items").forEach(i -> rows.add(
-                    i.get("readName").asText() + " " + i.at("/part/code").asText() + " " + checkCodes(i)));
+                    i.get("readName").asText() + " " + i.at("/part/code").asText() + " " + recommended(i) + " " + checkCodes(i)));
         }
         // 톱니벨트 B79의 별칭은 거래처(새한상사) 고정이라, 맞게 읽어도 출고에서는 관리팀이 부품을 고른다(정답표도 같음)
-        assertThat(rows).containsExactly("챙바 BRK-D1-002 [NAME_CHECK false]",
-                "톱니 벨트 B791개  [UNREGISTERED_NAME true, NAME_CHECK false]", "AVFILTER FLT-D3-002 [NAME_CHECK false]",
-                "DPF 차입센서 EXH-D2-011 [NAME_CHECK false]",
-                "하이드로카본 도징도를 EXH-D2-007 [QUANTITY_CHECK false, NAME_CHECK false]",
-                "null  [UNREGISTERED_NAME true]");
+        assertThat(rows).containsExactly("null  [브레이크 챔버] [UNREGISTERED_NAME true]",
+                "톱니 벨트 B791개  [] [UNREGISTERED_NAME true, NAME_CHECK false]",
+                "null  [ABS 센서] [UNREGISTERED_NAME true]", "null  [DPF 차압센서] [UNREGISTERED_NAME true]",
+                "null  [HC 도징노즐] [UNREGISTERED_NAME true, QUANTITY_CHECK false]",
+                "null  [] [UNREGISTERED_NAME true]");
+        // 화면에는 모두 AI 추천으로 나오므로 품명이 비슷해서 올린 추천은 판독 기록에 남는다
+        assertThat(jdbc.sql("SELECT ai_raw::text FROM reading_jobs WHERE document_id = :id AND kind = 'RECOMMEND'")
+                .param("id", docIdOf(id, "3116")).query(String.class).single())
+                .contains("비슷한_이름").contains("DPF 차압센서");
     }
 
     @Test
-    void 확인_표시만_있는_서류는_승인할_수_있고_수량을_저장하면_수량_확인이_사라진다() throws Exception {
-        ocrAnswer.set(ocr("정비일지", "3116", "하이드로카본 도징도를"));
-        aiContent.set(header("") + line("3116", "하이드로카본 도징도를", 1, "") + "]}");
+    void 추천을_승인하면_부품이_연결되고_다음부터는_같은_글자를_바로_연결한다() throws Exception {
+        // PRD: 손글씨가 "라이딩"으로 읽혀도 추천을 승인하면 별칭으로 학습된다
+        ocrAnswer.set(ocr("정비일지", "3116", "DPI 차입센서", "1EA"));
+        aiContent.set(header("") + line("3116", "DPI 차입센서", 1, "EA") + "]}");
         MockHttpSession mech = mechanic();
         long id = registerPhoto(mech, "OUT");
         call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
         MockHttpSession admin = admin();
         JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.get("canApprove").asBoolean()).isFalse();
+        call(post("/api/documents/" + id + "/items/" + doc.at("/items/0/id").asLong() + "/recommendation"), admin,
+                Map.of("version", doc.get("version").asLong(), "kindName", "DPF 차압센서"), 200);
+        doc = read(admin, "/api/documents/" + id);
+        assertThat(doc.at("/items/0/rawName").asText()).isEqualTo("DPI 차입센서");
+        assertThat(doc.at("/items/0/part/code").asText()).isEqualTo("EXH-D2-011");
+        assertThat(doc.get("canApprove").asBoolean()).isTrue();
+
+        JsonNode next = read(admin, "/api/documents/" + registerPhoto(mech, "OUT")).at("/items/0");
+        assertThat(next.at("/part/code").asText()).isEqualTo("EXH-D2-011");
+        assertThat(next.get("rawName").asText()).isEqualTo("DPI 차입센서");
+    }
+
+    @Test
+    void AI가_추천에_답하지_않아도_비슷한_부품종류는_추천한다() throws Exception {
+        recommendFails.set(true);
+        ocrAnswer.set(ocr("정비일지", "3116", "하이드로카본 도징도를", "1EA", "운반비", "1EA"));
+        aiContent.set(header("") + line("3116", "하이드로카본 도징도를", 1, "EA") + "," + line("3116", "운반비", 1, "EA") + "]}");
+        JsonNode items = read(admin(), "/api/documents/" + registerPhoto(mechanic(), "OUT")).get("items");
+        assertThat(recommended(items.get(0))).containsExactly("HC 도징노즐");
+        assertThat(items.at("/0/mappingMethod").asText()).isEqualTo("AI_RECOMMENDED");
+        assertThat(items.at("/1/mappingMethod").asText()).isEqualTo("UNREGISTERED");
+    }
+
+    @Test
+    void 확인_표시만_있는_서류는_승인할_수_있고_수량을_저장하면_수량_확인이_사라진다() throws Exception {
+        ocrAnswer.set(ocr("정비일지", "3116", "하이드로카본 도징노즐"));
+        aiContent.set(header("") + line("3116", "하이드로카본 도징노즐", 1, "") + "]}");
+        MockHttpSession mech = mechanic();
+        long id = registerPhoto(mech, "OUT");
+        call(post("/api/documents/mine/" + id + "/confirm"), mech, Map.of(), 200);
+        MockHttpSession admin = admin();
+        JsonNode doc = read(admin, "/api/documents/" + id);
+        assertThat(checkCodes(doc.at("/items/0"))).containsExactly("QUANTITY_CHECK false");
         assertThat(doc.get("canApprove").asBoolean()).isTrue();
         long item = doc.at("/items/0/id").asLong();
         call(put("/api/documents/" + id + "/items/" + item + "/values"), admin,
                 Map.of("version", doc.get("version").asLong(), "quantity", 1), 200);
-        assertThat(checkCodes(read(admin, "/api/documents/" + id).at("/items/0"))).containsExactly("NAME_CHECK false");
+        assertThat(checkCodes(read(admin, "/api/documents/" + id).at("/items/0"))).isEmpty();
     }
 
     @Test
-    void 입고는_OCR이_못_읽은_수량을_비우고_품명도_고치지_않는다() throws Exception {
+    void 입고는_OCR이_못_읽은_수량을_비우고_비슷한_부품종류도_추천하지_않는다() throws Exception {
         ocrAnswer.set(ocr("거래명세서", "챙바"));
         aiContent.set(header("").replace("정비일지", "거래명세서") + line("", "챙바", 1, "") + "]}");
-        assertThat(rowsOfPhoto(registerPhoto(mechanic(), "IN"))).containsExactly("(없음) | 미확인 | 챙바(없음)");
+        long id = registerPhoto(mechanic(), "IN");
+        assertThat(rowsOfPhoto(id)).containsExactly("(없음) | 미확인 | 챙바(없음)");
+        assertThat(recommended(read(admin(), "/api/documents/" + id).at("/items/0"))).isEmpty();
+    }
+
+    private static List<String> recommended(JsonNode item) {
+        List<String> names = new ArrayList<>();
+        item.get("recommendations").forEach(r -> names.add(r.get("name").asText()));
+        return names;
     }
 
     private static List<String> checkCodes(JsonNode item) {

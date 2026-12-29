@@ -25,7 +25,7 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 문서품목(한 줄). 원문품명·원문품번은 증빙이므로 사람이 고치지 않는다.
- * 출고 판독에서 서버가 등록된 이름으로 고쳤거나 다른 크기로 다시 읽은 글자를 쓴 품명만 예외이고, 그때는 처음 읽은 글자를 readName에 남긴다.
+ * 출고 판독에서 다른 크기로 다시 읽은 글자를 썼거나 붙은 수량을 뗀 품명만 예외이고, 그때는 처음 읽은 글자를 readName에 남긴다.
  */
 @Entity
 @Table(name = "document_items")
@@ -47,7 +47,7 @@ public class DocumentItem {
 
     private String rawName;
 
-    /** 사진에서 읽은 품명 글자 그대로(챙바). rawName을 등록된 이름(챔바)으로 고친 줄에만 있다 */
+    /** 처음 읽은 품명 글자 그대로(챙바). 다른 크기로 다시 읽은 글자(챔바)를 썼거나 수량을 뗀 줄에만 있다 */
     private String readName;
 
     private String rawPartNo;
@@ -141,28 +141,17 @@ public class DocumentItem {
         this.readName = firstName;
     }
 
-    /** 잘못 읽은 품명을 등록된 이름으로 고치고 읽은 글자를 남긴다 */
-    void correctName(String registeredName) {
-        keepReadName();
-        this.rawName = registeredName;
-    }
-
     /** 품명에 붙은 수량을 나눈다. 코드를 정하기 전에만 쓴다(단위 환산은 코드를 정할 때 한다) */
     void splitQuantity(String name, BigDecimal quantity, String unit) {
-        keepReadName();
+        if (readName == null) {
+            this.readName = rawName;
+        }
         this.rawName = name;
         this.quantity = quantity;
         this.quantityGuessed = false;
         if (rawUnit == null) {
             this.rawUnit = unit;
             this.unitKind = UnitKind.fromWritten(unit);
-        }
-    }
-
-    /** 두 번 고쳐도(수량을 떼고 이름도 고침) 처음 읽은 글자를 남긴다 */
-    private void keepReadName() {
-        if (readName == null) {
-            this.readName = rawName;
         }
     }
 

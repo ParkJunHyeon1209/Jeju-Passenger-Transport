@@ -3,6 +3,7 @@ package com.jeju.inventory.resolve;
 import com.jeju.inventory.common.Texts;
 import java.text.Normalizer;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,10 +45,11 @@ public final class MasterSnapshot {
     /** 오일 점도의 W를 0으로 읽은 글자(15W-40 → 150-40). 품번의 일부가 아니게 앞뒤로 숫자가 이어지지 않아야 한다 */
     private static final Pattern VISCOSITY = Pattern.compile("(?<![\\d-])(\\d{1,2})0-(\\d{2})(?![\\d-])");
 
-    /** 이만큼 비슷해야 같은 이름을 잘못 읽은 것으로 본다(챙바·챔바 0.8). 0.7이면 "와이퍼 모터"가 "와이퍼 고무"에 붙는다 */
-    private static final double SIMILAR_ENOUGH = 0.8;
-    /** 다른 부품의 이름보다 이만큼은 더 비슷해야 한다. 후황 벨트(소)·(대)처럼 한 글자만 다른 부품을 가른다 */
-    private static final double CLEARLY_CLOSER = 0.1;
+    /**
+     * 이만큼 비슷하면 관리팀에 추천한다. 실제 출고 사진에서 잘못 읽힌 이름 42가지로 쟀다(2026-12-29): 60%까지는 맞는 추천만
+     * 늘고(80% 18개 → 60% 28개), 50%로 낮추면 틀린 부품종류만 추천하는 줄이 1개에서 3개로 는다.
+     */
+    private static final double SIMILAR_ENOUGH = 0.6;
     private static final double ROUNDING = 1e-9;
 
     private final Map<Long, KindInfo> kinds;
@@ -170,7 +172,7 @@ public final class MasterSnapshot {
      * ("유니 펌프 핸들 M13" → "유니 펌프-핸들 M13", 2026-12-28). 이 거래처에 고정된 별칭이 있으면 그것만 본다.
      * 부품종류가 둘 이상 걸리면 연결하지 않고, 종류는 하나인데 고정코드가 서로 다르면 종류만 정해 관리팀이 코드를 고르게 한다.
      * 비슷한 글자(유사도)로는 찾지 않는다: 오일필터와 에어필터, 후황 벨트(소)와 (대)처럼 비슷한 다른 부품이 많다.
-     * 출고에서 잘못 읽은 품명은 조건을 걸어 따로 고친다({@link #findSimilarName}).
+     * 비슷한 이름은 자동으로 연결하지 않고 관리팀에 추천만 한다({@link #similarKinds}).
      */
     Optional<NameMatch> findByLooseName(String name, Long vendorId) {
         String loose = looseName(name);
@@ -196,53 +198,45 @@ public final class MasterSnapshot {
         return Optional.of(distinct.size() == 1 ? distinct.get(0) : new NameMatch(distinct.get(0).kindId(), null));
     }
 
-    private record Similar(String name, NameMatch match, double score) {
+    private record Similar(KindInfo kind, double score) {
     }
 
     /**
-     * 잘못 읽은 품명과 아주 비슷한 등록 이름 하나(챙바 → 챔바, 2026-12-29). 별칭과 부품종류명에서 찾는다.
-     * 가상 정비일지 60장의 등록되지 않은 이름 45개로 확인한 기준이다(다른 부품에 붙은 것 0개).
+     * 적힌 품명과 비슷한 이름을 가진 부품종류. 가장 비슷한 것부터(경우휠타 1차 → 연료필터(1차), 2026-12-29).
+     * 별칭과 부품종류명에서 찾고, 관리팀에 추천하는 데만 쓴다.
      * <ul>
      *   <li>적힌 숫자가 모두 같아야 한다. 1차·2차, 15W-40처럼 숫자는 한 글자만 달라도 다른 부품이다</li>
-     *   <li>충분히 비슷하고({@link #SIMILAR_ENOUGH}), 다른 부품의 이름보다 뚜렷하게 더 비슷해야 한다</li>
-     *   <li>특정 거래처에만 쓰는 별칭은 보지 않는다</li>
-     *   <li>숫자가 달라도 고치는 것은 점도 하나뿐이다. 150-40은 W 자리만 바꾸면 등록된 이름(엔오 15W-40)과 똑같을 때만
-     *       고친다. 메모를 다섯 크기로 읽혀도 모두 150-40으로 읽혔고, 150-40이라는 점도는 없다(2026-12-29)</li>
+     *   <li>특정 거래처에만 쓰는 별칭은 보지 않는다. 출고 서류에는 거래처가 없다</li>
+     *   <li>숫자가 달라도 추천하는 것은 점도 하나뿐이다. 150-40은 W 자리만 바꾸면 등록된 이름(엔오 15W-40)과 똑같을 때만
+     *       추천한다. 메모를 다섯 크기로 읽혀도 모두 150-40으로 읽혔고, 150-40이라는 점도는 없다(2026-12-29)</li>
      * </ul>
      */
-    Optional<String> findSimilarName(String rawName) {
+    List<KindInfo> similarKinds(String rawName) {
         String loose = looseName(rawName);
         if (loose.isEmpty()) {
-            return Optional.empty();
+            return List.of();
         }
         String viscosity = looseName(VISCOSITY.matcher(rawName).replaceAll("$1W-$2"));
-        if (!viscosity.equals(loose)) {
-            Optional<String> oil = aliases.stream().filter(a -> a.active() && a.fixedVendorId() == null)
-                    .map(AliasInfo::text).filter(t -> looseName(t).equals(viscosity)).findFirst();
-            if (oil.isPresent()) {
-                return oil;
-            }
-        }
         String jamo = Jamo.split(loose);
         String digits = digitsOf(loose);
-        List<Similar> found = Stream.concat(
-                        aliases.stream().filter(a -> a.active() && a.fixedVendorId() == null)
-                                .map(a -> similar(a.text(), toMatch(a), jamo, digits)),
-                        kinds.values().stream().map(k -> similar(k.name(), new NameMatch(k.id(), null), jamo, digits)))
-                .filter(Objects::nonNull)
-                .sorted(Comparator.comparingDouble(Similar::score).reversed().thenComparing(Similar::name)).toList();
-        if (found.isEmpty() || found.get(0).score() < SIMILAR_ENOUGH - ROUNDING) {
-            return Optional.empty();
-        }
-        Similar best = found.get(0);
-        double other = found.stream().filter(s -> !s.match().equals(best.match())).mapToDouble(Similar::score)
-                .findFirst().orElse(0);
-        return best.score() - other >= CLEARLY_CLOSER - ROUNDING ? Optional.of(best.name()) : Optional.empty();
+        Map<KindInfo, Double> best = new HashMap<>();
+        Stream.concat(
+                        aliases.stream().filter(a -> a.active() && a.fixedVendorId() == null && kinds.containsKey(a.kindId()))
+                                .map(a -> new Similar(kinds.get(a.kindId()), score(a.text(), jamo, digits, viscosity))),
+                        kinds.values().stream().map(k -> new Similar(k, score(k.name(), jamo, digits, viscosity))))
+                .filter(s -> s.score() >= SIMILAR_ENOUGH - ROUNDING)
+                .forEach(s -> best.merge(s.kind(), s.score(), Math::max));
+        return best.entrySet().stream()
+                .sorted(Map.Entry.<KindInfo, Double>comparingByValue().reversed().thenComparing(e -> e.getKey().name()))
+                .map(Map.Entry::getKey).toList();
     }
 
-    private static Similar similar(String name, NameMatch match, String jamo, String digits) {
+    private static double score(String name, String jamo, String digits, String viscosity) {
         String loose = looseName(name);
-        return digitsOf(loose).equals(digits) ? new Similar(name, match, Jamo.similarity(jamo, Jamo.split(loose))) : null;
+        if (loose.equals(viscosity)) {
+            return 1;
+        }
+        return digitsOf(loose).equals(digits) ? Jamo.similarity(jamo, Jamo.split(loose)) : 0;
     }
 
     /** 적힌 숫자만 차례로(B79 1개 → "79 1"). 이어진 숫자와 떨어진 숫자를 구별한다 */

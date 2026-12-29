@@ -290,45 +290,53 @@ class CodeResolverTest {
     }
 
     @Test
-    void 출고에서_아주_비슷하게_잘못_읽은_품명은_등록된_이름으로_고친다() {
-        assertThat(resolver.registeredName(out("에어 필다", D1_2017))).contains("에어 필타");
-        assertThat(resolver.registeredName(out("와이퍼 고우", D1_2017))).contains("와이퍼 고무");
-        // 차량을 모르면 고치고 차량 미확인으로 남는다
-        assertThat(resolver.registeredName(out("와이퍼 고우", null))).contains("와이퍼 고무");
-        // 이미 찾은 이름, 입고, 비슷하지 않은 이름, 이 차량에 없는 부품은 그대로 둔다
-        assertThat(resolver.registeredName(out("와이퍼 고무", D1_2017))).isEmpty();
-        assertThat(resolver.registeredName(in("와이퍼 고우", null, null))).isEmpty();
-        assertThat(resolver.registeredName(out("와이퍼 모터", D1_2017))).isEmpty();
-        assertThat(resolver.registeredName(out("에어 필다", E1_2024))).isEmpty();
+    void 출고에서_잘못_읽은_품명은_비슷한_이름의_부품종류를_추천만_한다() {
+        assertThat(resolver.similarKinds(out("와이퍼 고우", D1_2017))).containsExactly("와이퍼 블레이드");
+        // 60% 이상이면 비슷한 것부터 모두 올린다
+        assertThat(resolver.similarKinds(out("에어 필다", D1_2017))).startsWith("에어필터");
+        // 차량을 모르면 추천하고, 이 차량에 맞는 부품이 없는 종류는 추천하지 않는다(전기버스에 에어필터)
+        assertThat(resolver.similarKinds(out("와이퍼 고우", null))).containsExactly("와이퍼 블레이드");
+        assertThat(resolver.similarKinds(out("에어 필다", E1_2024))).isEmpty();
+        // 입고와 비슷하지 않은 이름은 추천하지 않는다
+        assertThat(resolver.similarKinds(in("와이퍼 고우", null, null))).isEmpty();
+        assertThat(resolver.similarKinds(out("운반비", D1_2017))).isEmpty();
+        // 추천할 뿐 자동으로 연결하지 않는다
+        assertThat(resolver.resolve(out("와이퍼 고우", D1_2017)).method()).isEqualTo(MappingMethod.UNREGISTERED);
     }
 
     @Test
-    void 숫자가_다르거나_다른_부품과_비슷하면_품명을_고치지_않는다() {
+    void 숫자가_다르거나_60퍼센트보다_덜_비슷한_이름은_추천하지_않는다() {
         CodeResolver r = new CodeResolver(new MasterSnapshot(master.allKinds(),
                 List.of(part(1, "A", OIL_FILTER, PartScope.ALL, null, null, null, Set.of()),
-                        part(2, "B", AIR_FILTER, PartScope.ALL, null, null, null, Set.of())),
+                        part(2, "B", AIR_FILTER, PartScope.ALL, null, null, null, Set.of()),
+                        part(3, "C", WIPER, PartScope.ALL, null, null, null, Set.of())),
                 List.of(alias(1, "연료휠타 1차", OIL_FILTER, null, null, true),
                         alias(2, "후황 벨트(소)", OIL_FILTER, null, null, true),
                         alias(3, "후황 벨트(대)", AIR_FILTER, null, null, true),
                         alias(4, "클러치 삼발이", AIR_FILTER, null, HALLA, true),
-                        alias(5, "정차벨 스위치", AIR_FILTER, null, null, false)), List.of()));
-        assertThat(r.registeredName(out("연료휠다 1차", D1_2017))).contains("연료휠타 1차");
-        assertThat(r.registeredName(out("연료휠타 2차", D1_2017))).isEmpty();
-        assertThat(r.registeredName(out("후황 벨트(초)", D1_2017))).isEmpty();
-        // 거래처 고정 별칭과 해제된 별칭으로는 고치지 않는다
-        assertThat(r.registeredName(out("클러치 삼발미", D1_2017))).isEmpty();
-        assertThat(r.registeredName(out("정차벨 스위지", D1_2017))).isEmpty();
+                        alias(5, "정차벨 스위치", AIR_FILTER, null, null, false),
+                        alias(6, "휠센서", WIPER, null, null, true)), List.of()));
+        assertThat(r.similarKinds(out("연료휠다 1차", D1_2017))).containsExactly("오일필터");
+        assertThat(r.similarKinds(out("연료휠타 2차", D1_2017))).isEmpty();
+        // 비슷한 부품종류가 둘이면 둘 다 올려 관리팀이 고른다
+        assertThat(r.similarKinds(out("후황 벨트(초)", D1_2017))).containsExactlyInAnyOrder("오일필터", "에어필터");
+        // 2026-12-29 staging: 훨씬서는 휠센서와 62.5%라 추천하고, 55.6%인 "휠고무"는 추천하지 않는다
+        assertThat(r.similarKinds(out("훨씬서", D1_2017))).containsExactly("와이퍼 블레이드");
+        assertThat(r.similarKinds(out("휠고무", D1_2017))).isEmpty();
+        // 거래처 고정 별칭과 해제된 별칭은 보지 않는다
+        assertThat(r.similarKinds(out("클러치 삼발미", D1_2017))).isEmpty();
+        assertThat(r.similarKinds(out("정차벨 스위지", D1_2017))).isEmpty();
     }
 
     @Test
-    void 점도의_W를_0으로_읽은_엔진오일은_W_자리만_바꿔_등록된_이름과_같을_때만_고친다() {
+    void 점도의_W를_0으로_읽은_엔진오일은_W_자리만_바꿔_등록된_이름과_같을_때만_추천한다() {
         CodeResolver r = new CodeResolver(new MasterSnapshot(master.allKinds(),
                 List.of(part(1, "A", OIL_FILTER, PartScope.ALL, null, null, null, Set.of())),
                 List.of(alias(1, "엔오 15W-40", OIL_FILTER, null, null, true)), List.of()));
-        assertThat(r.registeredName(out("엔오 150-40", D1_2017))).contains("엔오 15W-40");
-        // 다른 점도, 더 긴 숫자, 다른 품명은 고치지 않는다
+        assertThat(r.similarKinds(out("엔오 150-40", D1_2017))).containsExactly("오일필터");
+        // 다른 점도, 더 긴 숫자, 다른 품명은 추천하지 않는다
         for (String name : List.of("엔오 100-40", "엔오 150-30", "엔오 1150-40", "엔오 150-401", "부동액 150-40")) {
-            assertThat(r.registeredName(out(name, D1_2017))).as(name).isEmpty();
+            assertThat(r.similarKinds(out(name, D1_2017))).as(name).isEmpty();
         }
     }
 
