@@ -8,7 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("app")
 public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed, Photo photo, Ai ai,
-                            GoogleVision googleVision, Reading reading) {
+                            GoogleVision googleVision, Reading reading, Setting setting) {
 
     /**
      * devLoginEnabled: 가상 계정에 개발용 비밀번호를 넣을지(로컬 개발 전용). 비밀번호는 운영처럼 꼭 넣어야 한다.
@@ -39,6 +39,14 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     public record GoogleVision(String apiKey) {
     }
 
-    public record Reading(boolean schedulerEnabled, long pollIntervalMs, int concurrency) {
+    /**
+     * defaultMode: 판독 모드를 따로 정하지 않았을 때 쓰는 값. 실제 서버(prod)는 AI, 개발·시험은 SIMULATION(PRD).
+     * 실제 서버가 시뮬레이션으로 시작하면 올린 서류와 상관없는 가짜 품목이 들어가기 때문에 나눈다.
+     */
+    public record Reading(boolean schedulerEnabled, long pollIntervalMs, int concurrency, String defaultMode) {
+    }
+
+    /** showAll: 운영 설정 화면에 개발자용 값(SettingKey.developerOnly)까지 보일지. 평소에는 끄고 개발자가 필요할 때만 켠다. */
+    public record Setting(boolean showAll) {
     }
 }

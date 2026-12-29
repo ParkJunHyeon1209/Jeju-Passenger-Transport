@@ -1,5 +1,8 @@
 package com.jeju.inventory.setting;
 
+import java.util.EnumSet;
+import java.util.Set;
+
 /**
  * 코드 밖에서 바꿀 수 있는 업무 기준값(PRD 8장 설정 가능성, A-15).
  * 값은 settings 테이블에 두고, 비어 있으면 여기의 기본값을 쓴다("프롬프트는 settings에 두고 비면 코드 기본값").
@@ -31,8 +34,10 @@ public enum SettingKey {
     VAT_INCLUDED_DOC_NAMES("reading.vat_included_doc_names", "영수증", Type.LIST, Group.READING,
             "부가세가 이미 들어 있는 서류 이름. 판독한 문서종류에 이 이름이 들어 있으면 적힌 금액에 부가세를 더하지 않음(쉼표로 구분). "
                     + "바꾸면 지난 결산 금액도 새 기준으로 계산됨"),
+    // 여기 SIMULATION은 개발·시험용. 실제 서버의 기본값은 AI다(application-prod.yml의 app.reading.default-mode)
     READING_MODE("reading.mode", "SIMULATION", Type.MODE, Group.READING,
-            "판독 모드: AI 또는 SIMULATION. 시뮬레이션이면 사진 대신 아래 시뮬레이션 판독결과를 씀. 개발·시험 환경 기본값은 SIMULATION"),
+            "판독 모드: AI 또는 SIMULATION. 실제로 쓰는 서버는 AI로 둠. "
+                    + "SIMULATION이면 사진을 읽지 않고 정해 둔 시험용 결과를 씀(개발·시험 환경 기본값)"),
     SIMULATION_RESULT_IN("reading.simulation_result_in",
             "{\"문서종류\":\"거래명세서\",\"거래처\":\"제주새한상사\",\"일자\":\"2026-11-20\",\"차량번호\":null,\"작업자\":null,"
                     + "\"판독상태\":\"성공\",\"품목\":[{\"원문품명\":\"챔버 FR 에어로시티\",\"품번\":null,\"수량\":4,\"단가\":48000},"
@@ -179,6 +184,34 @@ public enum SettingKey {
 
     public enum Type { INT, TIME, DATE, LIST, MODE, JSON, URL, STRING, TEXT }
 
+    /**
+     * 운영 설정 화면에서 빼 둔 값. 넘겨받은 관리자가 바꿀 일이 없거나, 잘못 바꾸면 판독·결산·로그인에 문제가 생긴다.
+     * 값은 지금까지처럼 쓰이고 화면에서만 빠진다. 개발자는 APP_SETTINGS_SHOW_ALL=true 로 켜면 다시 볼 수 있다.
+     * AI 주소·모델·프롬프트와 판독 모드도 뺀다(2026-12-30 결정). 비개발자가 고칠 수 없는 값이라 PRD A-15 문장을 여기에 맞춰 고친다.
+     */
+    private static final Set<SettingKey> DEVELOPER_ONLY = EnumSet.of(
+            // 읽는 코드가 없어 바꿔도 아무것도 달라지지 않는다
+            STOCK_OPENING_BASE_DATE,
+            // 판독 모드가 SIMULATION일 때만 쓰는 시험용 결과
+            SIMULATION_RESULT_IN, SIMULATION_RESULT_OUT,
+            // 서버를 처음 배포할 때 한 번만 쓴다
+            LOGIN_TEMP_PASSWORD_HOURS,
+            // 사진 시험으로 정한 숫자. 올리면 읽히던 사진까지 다시 찍게 된다
+            PHOTO_BLUR_MIN, PHOTO_DARK_MIN, PHOTO_MIN_LONG_SIDE, OCR_MIN_CONFIDENCE,
+            // AI·구글을 부르는 방식. 줄이면 답이 잘리거나 판독이 실패한다
+            AI_READ_MAX_TOKENS, AI_RECOMMEND_MAX_TOKENS, AI_TIMEOUT_SECONDS, AI_RETRY_COUNT,
+            OCR_TIMEOUT_SECONDS, OCR_GOOGLE_URL,
+            // AI 연결과 지시문. 바꾸면 판독이 멈추거나, 시험용 가짜 결과가 실제 서류로 들어간다
+            READING_MODE, AI_BASE_URL, AI_MODEL, AI_READ_PROMPT, AI_OCR_READ_PROMPT, AI_RECOMMEND_PROMPT,
+            // 바꾸면 지난 결산 금액까지 새 기준으로 다시 계산된다
+            VAT_INCLUDED_DOC_NAMES,
+            // 크게 올리면 비밀번호를 계속 넣어 보는 것을 막지 못한다
+            LOGIN_MAX_FAILURES,
+            // 접속기록은 1년보다 짧게 둘 수 없고, AI 응답 원문은 개발자만 본다. 줄 수는 5,000줄이면 넉넉하다
+            LOGIN_HISTORY_DAYS, READING_LOG_DAYS, IMPORT_MAX_ROWS,
+            // 정비원 화면의 다시 찍기 안내 문장. 화면이 문장의 핵심어로 이유를 짐작하므로(retake.ts) 고치면 이유 표시가 틀어질 수 있다
+            RETAKE_BLURRY, RETAKE_DARK, RETAKE_SMALL, RETAKE_UNREADABLE, RETAKE_SEVERAL_VEHICLES);
+
     private final String key;
     private final String defaultValue;
     private final Type type;
@@ -211,6 +244,11 @@ public enum SettingKey {
 
     public String description() {
         return description;
+    }
+
+    /** 운영 설정 화면에서 빼 둔 값인지 */
+    public boolean developerOnly() {
+        return DEVELOPER_ONLY.contains(this);
     }
 
     public static SettingKey fromKey(String key) {

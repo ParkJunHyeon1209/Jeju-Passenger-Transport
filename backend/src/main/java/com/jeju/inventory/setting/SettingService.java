@@ -6,6 +6,7 @@ import com.jeju.inventory.audit.AuditService;
 import com.jeju.inventory.audit.AuditTarget;
 import com.jeju.inventory.auth.LoginUser;
 import com.jeju.inventory.common.ApiException;
+import com.jeju.inventory.common.AppProperties;
 import com.jeju.inventory.common.Texts;
 import com.jeju.inventory.reading.ReadMode;
 import java.time.Clock;
@@ -36,13 +37,14 @@ public class SettingService implements ApplicationRunner {
     private final AuditService audit;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final AppProperties properties;
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         for (SettingKey key : SettingKey.values()) {
             if (!repository.existsById(key.key())) {
-                repository.save(new Setting(key.key(), key.defaultValue(), key.description(), Instant.now(clock)));
+                repository.save(new Setting(key.key(), defaultValue(key), key.description(), Instant.now(clock)));
             }
         }
     }
@@ -52,7 +54,12 @@ public class SettingService implements ApplicationRunner {
         return repository.findById(key.key())
                 .map(Setting::getValue)
                 .filter(v -> !Texts.isBlank(v))
-                .orElse(key.defaultValue());
+                .orElseGet(() -> defaultValue(key));
+    }
+
+    /** 판독 모드만 서버 종류(실제 서버·개발)에 따라 기본값이 다르다. 이미 저장된 값은 건드리지 않는다. */
+    private String defaultValue(SettingKey key) {
+        return key == SettingKey.READING_MODE ? properties.reading().defaultMode() : key.defaultValue();
     }
 
     public int getInt(SettingKey key) {
@@ -84,14 +91,19 @@ public class SettingService implements ApplicationRunner {
                               SettingKey.Group group, String description, Long updatedBy, Instant updatedAt) {
     }
 
+    /** 화면에 보일 목록. 개발자용 값은 뺀다. 바꾸기(update)는 막지 않는다(개발용 scripts/ai-setup.sh가 AI 연결을 넣는다). */
     @Transactional(readOnly = true)
     public List<SettingView> list() {
-        return Arrays.stream(SettingKey.values()).map(key -> {
-            Setting s = repository.findById(key.key()).orElse(null);
-            return new SettingView(key.key(), s == null ? key.defaultValue() : s.getValue(), key.defaultValue(),
-                    key.type(), key.group(), key.description(),
-                    s == null ? null : s.getUpdatedBy(), s == null ? null : s.getUpdatedAt());
-        }).toList();
+        return Arrays.stream(SettingKey.values())
+                .filter(key -> properties.setting().showAll() || !key.developerOnly())
+                .map(this::view).toList();
+    }
+
+    private SettingView view(SettingKey key) {
+        Setting s = repository.findById(key.key()).orElse(null);
+        return new SettingView(key.key(), s == null ? defaultValue(key) : s.getValue(), defaultValue(key),
+                key.type(), key.group(), key.description(),
+                s == null ? null : s.getUpdatedBy(), s == null ? null : s.getUpdatedAt());
     }
 
     /** 변경은 수정이력으로 남긴다(A-15). 그때 값이 남으므로 예전 판단 근거를 나중에도 볼 수 있다. */
@@ -104,7 +116,7 @@ public class SettingService implements ApplicationRunner {
         String normalized = value == null ? "" : value.trim();
         validate(key, normalized);
         Setting setting = repository.findById(key.key())
-                .orElseGet(() -> repository.save(new Setting(key.key(), key.defaultValue(), key.description(),
+                .orElseGet(() -> repository.save(new Setting(key.key(), defaultValue(key), key.description(),
                         Instant.now(clock))));
         String before = setting.getValue();
         setting.change(normalized, user.id(), Instant.now(clock));
@@ -112,7 +124,7 @@ public class SettingService implements ApplicationRunner {
                 .label(key.key())
                 .field(key.key(), before, normalized)
                 .by(user.id()).saveIfChanged();
-        return list().stream().filter(v -> v.key().equals(key.key())).findFirst().orElseThrow();
+        return view(key);
     }
 
     /** 너무 작으면 서비스를 쓸 수 없게 되는 값의 아래쪽 한계. 0이면 한 번만 틀려도 잠기거나 바로 로그아웃된다. */

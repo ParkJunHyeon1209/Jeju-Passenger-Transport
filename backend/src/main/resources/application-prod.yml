@@ -17,3 +17,5 @@ app:
     documents: false
   photo:
     store: ${APP_PHOTO_STORE:azure}
+  reading:
+    default-mode: AI      # 새 서버도 처음부터 사진을 실제로 읽는다. 시뮬레이션의 가짜 품목이 들어가지 않게

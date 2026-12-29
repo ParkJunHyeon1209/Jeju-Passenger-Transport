@@ -400,7 +400,7 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 
 | 구분 | 내용 |
 |---|---|
-| 화면 | `/admin/settings` (서버 관리자만. 관리팀에게도 메뉴는 보이고, 마우스를 올리면 '권한 없음'으로 바뀌며 누르거나 주소로 들어오면 토스트로 알림). 하위 메뉴: 계정 관리(계정 상태, 추가·수정·삭제, 잠금 해제, 다시 사용, 서버 관리자 넘기기), 운영 설정. 운영 설정은 왼쪽에서 분류(검토·재고 기준, 근무조·마감, 서류 판독, 사진·재촬영, 로그인·보관, AI 연결)를 고르면 오른쪽에 그 분류만 보이고, 검색할 수 있음. JSON·프롬프트처럼 긴 값은 접어 둠 |
+| 화면 | `/admin/settings` (서버 관리자만. 관리팀에게도 메뉴는 보이고, 마우스를 올리면 '권한 없음'으로 바뀌며 누르거나 주소로 들어오면 토스트로 알림). 하위 메뉴: 계정 관리(계정 상태, 추가·수정·삭제, 잠금 해제, 다시 사용, 서버 관리자 넘기기), 운영 설정. 운영 설정은 왼쪽에서 분류(검토·재고 기준, 근무조·마감, 서류 판독, 로그인·보관)를 고르면 오른쪽에 그 분류만 보이고, 검색할 수 있음. JSON·프롬프트처럼 긴 값은 접어 둠. 관리자가 바꿀 11개만 보이고 나머지 30개는 보이지 않음([부록 A](#부록-a-설정값)) |
 | 입력 | `PUT /settings/{key} {value}` |
 | 처리 | 형식 검사(INT·TIME·DATE·LIST·MODE·JSON·URL), 최소값 검사(아래). 빈 값이면 코드 기본값 사용. 변경은 수정이력(전/후 값) |
 | 최소값 | 잠금 기준·임시 비밀번호 시간·확인 기한·판독로그 보관·가져오기 줄 수·AI 타임아웃·토큰 ≥ 1, 자동 로그아웃 ≥ 5분, 접속기록 보관 ≥ 365일 |
@@ -837,6 +837,17 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 
 `settings` 표에 두고 서버 관리자가 설정 화면에서 바꾼다. 비어 있으면 기본값.
 
+아래 30개는 넘겨받은 관리자가 바꿀 일이 없거나 잘못 바꾸면 위험해 화면에서 뺐다. 값은 그대로 쓰인다. 개발자는 서버 환경변수 `APP_SETTINGS_SHOW_ALL=true`로 다시 볼 수 있고, `PUT /settings/{key}`로는 그대로 바꿀 수 있다(`scripts/ai-setup.sh`).
+
+- 읽는 코드가 없음: `stock.opening_base_date`
+- 시험·첫 배포용: `reading.simulation_result_in` · `_out`, `login.temp_password_hours`
+- 사진 기준: `photo.blur_min`, `photo.dark_min`, `photo.min_long_side`, `ocr.min_confidence_percent`
+- AI·구글 호출 방식: `ai.read_max_tokens`, `ai.recommend_max_tokens`, `ai.timeout_seconds`, `ai.retry_count`, `ocr.timeout_seconds`, `ocr.google_url`
+- AI 연결·지시문: `reading.mode`, `ai.base_url`, `ai.model`, `ai.read_prompt`, `ai.ocr_read_prompt`, `ai.recommend_prompt`
+- 바꾸면 지난 결산도 바뀜: `reading.vat_included_doc_names`
+- 로그인 보안·보관·파일 크기: `login.max_failures`, `login.history_days`, `reading.log_days`, `import.max_rows`
+- 정비원 화면의 다시 찍기 안내 문장: `retake.*` 5개
+
 | 키 | 기본값 | 쓰는 곳 |
 |---|---|---|
 | `price.tolerance_percent` | 11 | 단가 오차 기준(%) |
@@ -850,7 +861,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `reading.in_doc_names` | 거래명세서,거래명세표,영수증 | 입고 서류 이름(구분 오류 판정) |
 | `reading.out_doc_names` | 정비일지 | 출고 서류 이름 |
 | `reading.vat_included_doc_names` | 영수증 | 부가세가 이미 들어 있는 서류 이름(결산 금액). 거래처가 부가세 포함(`vendors.vat_included`)이면 서류 이름과 상관없이 포함으로 봄. 바꾸면 지난 결산도 새 기준으로 계산됨 |
-| `reading.mode` | SIMULATION | `AI` / `SIMULATION` |
+| `reading.mode` | 실제 서버 AI, 개발·시험 SIMULATION | `AI` / `SIMULATION`. 기본값은 `app.reading.default-mode`(실제 서버는 `application-prod.yml`) |
 | `reading.simulation_result_in` · `_out` | 예시 JSON | 시뮬레이션 판독 결과 |
 | `login.max_failures` | 5 | 잠금 기준(회) |
 | `login.temp_password_hours` | 72 | 첫 서버 관리자의 임시 비밀번호 유효(시간) |
@@ -866,7 +877,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `ai.retry_count` | 1 | 재시도 횟수 |
 | `ai.read_prompt` · `ai.recommend_prompt` | 코드 기본 문구 | 판독·추천 규칙(사람 이름은 읽지 않음) |
 
-환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
+환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `APP_SETTINGS_SHOW_ALL`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
 
 ## 부록 B. 수정이력 종류
 
