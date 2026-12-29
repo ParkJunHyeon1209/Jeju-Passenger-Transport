@@ -252,6 +252,21 @@ export const stockAdjustments: {
 export const partByCode = (code: string) => parts.find((p) => p.partCode === code)
 export const partById = (id: number) => parts.find((p) => p.partId === id)
 
+/** 부품군(백엔드 part_groups의 처음 값). code는 표준코드의 앞 세 글자 */
+export const partGroups = [
+  ['BRK', '브레이크'],
+  ['DRV', '동력전달'],
+  ['OIL', '오일·윤활'],
+  ['FLT', '필터'],
+  ['ENG', '엔진'],
+  ['EXH', '배기·후처리'],
+  ['SUS', '현가·조향'],
+  ['ELC', '전기·등화'],
+  ['EVP', '전기버스 전용'],
+  ['AIR', '공압·에어'],
+  ['BDY', '차체·기타'],
+].map(([code, name], i) => ({ id: i + 1, code, name }))
+
 /** 부품종류 목록(백엔드 part_kinds). 부품에 쓰인 종류 + 별칭에만 있는 종류 */
 export const partKinds: { id: number; name: string; partGroup: string }[] = []
 export const kindId = (name: string) => {

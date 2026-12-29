@@ -170,6 +170,17 @@ public class MasterAdminController {
         return service.setVehicleTypeActive(me, id, body.active());
     }
 
+    // 부품군
+
+    public record PartGroupRequest(String code, String name) {
+    }
+
+    @PostMapping("/part-groups")
+    public MasterViews.PartGroupView createPartGroup(@AuthenticationPrincipal LoginUser me,
+                                                     @RequestBody PartGroupRequest body) {
+        return service.createPartGroup(me, body.code(), body.name());
+    }
+
     // 부품종류
 
     public record PartKindRequest(String name, String partGroup) {

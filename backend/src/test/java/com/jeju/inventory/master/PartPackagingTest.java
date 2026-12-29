@@ -121,7 +121,8 @@ class PartPackagingTest extends ApiTest {
     private JsonNode create(MockHttpSession admin, String code, String name, String unit, Map<String, Object> packaging,
                             int status) throws Exception {
         Map<String, Object> body = new HashMap<>(Map.of("code", code, "name", name, "unit", unit, "scope", "ALL",
-                "partKindId", jdbc.sql("SELECT MIN(id) FROM part_kinds").query(Long.class).single()));
+                "partKindId", jdbc.sql("SELECT MIN(k.id) FROM part_kinds k JOIN part_groups g ON g.name = k.part_group WHERE g.code = ?")
+                        .param(code.substring(0, 3)).query(Long.class).single()));
         body.put("packaging", packaging);
         return call(post("/api/master/parts"), admin, body, status);
     }

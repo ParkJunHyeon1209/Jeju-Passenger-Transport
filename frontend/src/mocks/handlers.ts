@@ -37,6 +37,7 @@ import {
   partFitsVehicle,
   masterAuditLogs,
   partApplications,
+  partGroups,
   partKinds,
   partNumbers,
   partPurchases,
@@ -1689,6 +1690,16 @@ export const handlers = [
       return fail(400, 'TYPES_REQUIRED', '적용 차종을 하나 이상 고르세요.')
     if (body.scope === 'TYPE_YEAR' && (!body.vehicleTypeIds?.length || (body.yearFrom == null && body.yearTo == null)))
       return fail(400, 'TYPE_YEAR_REQUIRED', '적용 차종과 연식(시작 또는 끝)을 입력하세요.')
+    const [groupCode, useCode] = code.split('-')
+    if (partGroups.find((g) => g.name === kind.partGroup)?.code !== groupCode)
+      return fail(400, 'CODE_GROUP_MISMATCH', '표준코드의 앞 세 글자가 부품종류와 맞지 않습니다.')
+    const uses =
+      body.scope === 'ALL'
+        ? ['ALL']
+        : body.scope === 'POWERTRAIN'
+          ? [body.powertrain === 'DIESEL' ? 'IC' : 'EV']
+          : vehicleTypes.filter((t) => body.vehicleTypeIds.includes(t.id)).map((t) => t.code)
+    if (!uses.includes(useCode)) return fail(400, 'CODE_USE_MISMATCH', '표준코드의 가운데 칸이 적용범위와 맞지 않습니다.')
     const opening = body.openingStock ?? 0
     const safety = body.safetyStock ?? 0
     const partId = Math.max(0, ...parts.map((p) => p.partId)) + 1
@@ -1713,12 +1724,30 @@ export const handlers = [
     return HttpResponse.json({ id: partId, code })
   }),
 
+  http.post(`${API}/master/part-groups`, async ({ request }) => {
+    await delay(300)
+    const body = (await request.json()) as { code: string; name: string }
+    const code = body.code?.trim()
+    const name = body.name?.trim()
+    if (!code || !name) return fail(400, 'GROUP_REQUIRED', '부품군 이름과 영문 코드를 모두 입력하세요.')
+    if (!/^[A-Z]{3}$/.test(code)) return fail(400, 'INVALID_GROUP_CODE', '부품군 코드는 영문 대문자 3글자입니다(예: BRK).')
+    const byCode = partGroups.find((g) => g.code === code)
+    if (byCode) return fail(409, 'GROUP_EXISTS', `${code}는 이미 '${byCode.name}' 부품군이 쓰는 코드입니다.`)
+    const byName = partGroups.find((g) => g.name.replace(/\s+/g, '') === name.replace(/\s+/g, ''))
+    if (byName) return fail(409, 'GROUP_EXISTS', `이미 있는 부품군입니다: ${byName.code} ${byName.name}`)
+    const group = { id: Math.max(0, ...partGroups.map((g) => g.id)) + 1, code, name }
+    partGroups.push(group)
+    return HttpResponse.json(group)
+  }),
+
   http.post(`${API}/master/part-kinds`, async ({ request }) => {
     await delay(300)
     const body = (await request.json()) as { name: string; partGroup: string }
     const name = body.name?.trim()
     const partGroup = body.partGroup?.trim()
     if (!name || !partGroup) return fail(400, 'KIND_REQUIRED', '부품종류 이름과 부품군을 입력하세요.')
+    if (!partGroups.some((g) => g.name === partGroup))
+      return fail(400, 'GROUP_NOT_FOUND', '등록되지 않은 부품군입니다. 부품군을 먼저 추가해 주세요.')
     if (partKinds.some((k) => k.name === name)) return fail(409, 'KIND_EXISTS', '이미 있는 부품종류입니다.')
     const kind = { id: Math.max(0, ...partKinds.map((k) => k.id)) + 1, name, partGroup }
     partKinds.push(kind)
@@ -2024,6 +2053,7 @@ export const handlers = [
       }),
     ),
   ),
+  http.get(`${API}/master/part-groups`, () => HttpResponse.json(partGroups)),
   http.get(`${API}/master/part-kinds`, () =>
     HttpResponse.json(
       partKinds.map((k) => ({

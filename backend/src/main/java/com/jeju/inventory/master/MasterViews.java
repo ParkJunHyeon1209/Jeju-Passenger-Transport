@@ -45,6 +45,13 @@ public final class MasterViews {
         }
     }
 
+    public record PartGroupView(Long id, String code, String name) {
+
+        static PartGroupView of(PartGroup g) {
+            return new PartGroupView(g.getId(), g.getCode(), g.getName());
+        }
+    }
+
     public record PartKindView(Long id, String name, String partGroup, long codeCount) {
     }
 

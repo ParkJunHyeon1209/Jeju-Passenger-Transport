@@ -633,6 +633,13 @@ export interface VendorView {
   aliases: { id: number; alias: string }[]
 }
 
+/** 부품군. code는 표준코드의 앞 세 글자(예: BRK) */
+export interface PartGroupView {
+  id: number
+  code: string
+  name: string
+}
+
 export interface PartKindView {
   id: number
   name: string

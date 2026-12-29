@@ -44,10 +44,12 @@ public class MasterAdminService {
     /** 묶음 하나에 든 개수·양의 최댓값. 잘못 적은 큰 수를 막는다 */
     private static final BigDecimal PACKAGING_MAX = BigDecimal.valueOf(100_000);
     private static final Pattern TYPE_CODE = Pattern.compile("^[A-Z0-9]{2,3}$");
+    private static final Pattern GROUP_CODE = Pattern.compile("^[A-Z]{3}$");
     private static final Pattern CODE = Pattern.compile("^[A-Z]{3}-[A-Z0-9]{2,3}-\\d{3}$");
 
     private final AliasRepository aliasRepository;
     private final PartKindRepository partKindRepository;
+    private final PartGroupRepository partGroupRepository;
     private final PartRepository partRepository;
     private final VendorRepository vendorRepository;
     private final VendorAliasRepository vendorAliasRepository;
@@ -163,6 +165,7 @@ public class MasterAdminService {
         PartKind kind = kind(in.partKindId());
         Set<VehicleType> types = vehicleTypes(in.vehicleTypeIds());
         checkApplication(in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(), types);
+        checkCodeMatches(code, kind, in.scope(), in.powertrain(), types);
         Part part = new Part(code, in.name().trim(), kind, in.scope(), in.powertrain(), in.yearFrom(), in.yearTo(),
                 in.unit().trim(), orZero(in.safetyStock()), orZero(in.openingStock()), in.lastPrice());
         if (in.packaging() != null) {
@@ -574,6 +577,36 @@ public class MasterAdminService {
         return MasterViews.VehicleTypeView.of(t);
     }
 
+    // ───────────── 부품군 ─────────────
+
+    /** 새 부품군. code는 표준코드의 앞 세 글자가 된다. 이름과 코드 모두 겹칠 수 없다(이름은 띄어쓰기만 달라도 같은 것으로 본다). */
+    @Transactional
+    public MasterViews.PartGroupView createPartGroup(LoginUser me, String code, String name) {
+        String c = Texts.trimToNull(code);
+        String n = Texts.trimToNull(name);
+        if (n == null || c == null) {
+            throw ApiException.badRequest("GROUP_REQUIRED", "부품군 이름과 영문 코드를 모두 입력하세요.");
+        }
+        if (!GROUP_CODE.matcher(c).matches()) {
+            throw ApiException.badRequest("INVALID_GROUP_CODE", "부품군 코드는 영문 대문자 3글자입니다(예: BRK).");
+        }
+        if (n.length() > 50) {
+            throw ApiException.badRequest("INVALID_INPUT", "부품군 이름은 50자까지 입력하세요.");
+        }
+        for (PartGroup g : partGroupRepository.findAll()) {
+            if (g.getCode().equals(c)) {
+                throw ApiException.conflict("GROUP_EXISTS", c + "는 이미 '" + g.getName() + "' 부품군이 쓰는 코드입니다.");
+            }
+            if (g.getName().replaceAll("\\s+", "").equalsIgnoreCase(n.replaceAll("\\s+", ""))) {
+                throw ApiException.conflict("GROUP_EXISTS", "이미 있는 부품군입니다: " + g.getCode() + " " + g.getName());
+            }
+        }
+        PartGroup g = partGroupRepository.save(new PartGroup(c, n));
+        audit.entry(AuditAction.MASTER_CREATE, AuditTarget.PART_GROUP, g.getId()).label(g.getName())
+                .detail(Map.of("코드", g.getCode())).by(me.id()).save();
+        return MasterViews.PartGroupView.of(g);
+    }
+
     // ───────────── 부품종류 ─────────────
 
     /** 새 부품종류. 기존 기록 정리(A-09)에서도 쓴다. */
@@ -602,6 +635,9 @@ public class MasterAdminService {
     private void checkPartKind(Long id, String name, String partGroup) {
         if (Texts.isBlank(name) || Texts.isBlank(partGroup)) {
             throw ApiException.badRequest("KIND_REQUIRED", "부품종류 이름과 부품군을 입력하세요.");
+        }
+        if (!partGroupRepository.existsByName(partGroup.trim())) {
+            throw ApiException.badRequest("GROUP_NOT_FOUND", "등록되지 않은 부품군입니다. 부품군을 먼저 추가해 주세요.");
         }
         partKindRepository.findByName(name.trim()).filter(k -> !k.getId().equals(id)).ifPresent(k -> {
             throw ApiException.conflict("KIND_EXISTS", "이미 있는 부품종류입니다.");
@@ -739,6 +775,30 @@ public class MasterAdminService {
     private static void checkFixedPart(PartKind kind, Part fixedPart) {
         if (fixedPart != null && !Objects.equals(fixedPart.getPartKind().getId(), kind.getId())) {
             throw ApiException.badRequest("KIND_MISMATCH", "고정코드가 다른 부품종류의 표준코드입니다. 부품종류와 고정코드를 맞춰 주세요.");
+        }
+    }
+
+    /**
+     * 새 표준코드의 앞 두 칸이 부품종류의 부품군·적용범위와 맞는지. 코드는 만든 뒤 바꿀 수 없어 만들 때 막는다(화면과 파일 가져오기 모두).
+     * 콜론 앞에 적은 열 이름을 가져오기 창이 틀린 칸으로 표시한다.
+     */
+    private void checkCodeMatches(String code, PartKind kind, PartScope scope, Powertrain powertrain, Set<VehicleType> types) {
+        String group = partGroupRepository.findByName(kind.getPartGroup())
+                .orElseThrow(() -> ApiException.badRequest("GROUP_NOT_FOUND", "부품종류의 부품군 '" + kind.getPartGroup()
+                        + "'이(가) 등록되어 있지 않습니다. 부품군을 먼저 추가해 주세요.")).getCode();
+        String[] cells = code.split("-");
+        if (!cells[0].equals(group)) {
+            throw ApiException.badRequest("CODE_GROUP_MISMATCH", "표준코드의 앞 세 글자가 부품종류와 맞지 않습니다: '"
+                    + kind.getName() + "'은(는) " + group + "(으)로 시작해야 합니다.");
+        }
+        List<String> uses = switch (scope) {
+            case ALL -> List.of("ALL");
+            case POWERTRAIN -> List.of(powertrain == Powertrain.DIESEL ? "IC" : "EV");
+            case TYPE, TYPE_YEAR -> types.stream().map(VehicleType::getCode).sorted().toList();
+        };
+        if (!uses.contains(cells[1])) {
+            throw ApiException.badRequest("CODE_USE_MISMATCH", "표준코드의 가운데 칸이 적용범위와 맞지 않습니다: "
+                    + String.join(", ", uses) + (uses.size() > 1 ? " 중 하나여야 합니다." : "이어야 합니다."));
         }
     }
 

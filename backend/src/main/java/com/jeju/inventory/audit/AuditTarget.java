@@ -13,6 +13,7 @@ public enum AuditTarget implements LabeledCode {
     VEHICLE_TYPE("차종"),
     VENDOR("거래처"),
     PART_KIND("부품종류"),
+    PART_GROUP("부품군"),
     SYNONYM("줄임말"),
     CANDIDATE("기존 기록"),
     FILE("파일"),

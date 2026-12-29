@@ -1,11 +1,15 @@
 import styled from '@emotion/styled'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ApiError } from '@/api/client'
 import type { MasterCsvType } from '@/api/dto'
 import {
-  fetchNextPartCode,
   useCreateMasterMutation,
+  useCreatePartGroupMutation,
   useCreatePartKindMutation,
   useCreateVehicleTypeMutation,
+  useNextPartCodeQuery,
+  useRefreshNextPartCode,
+  usePartGroupsQuery,
   usePartKindsQuery,
   usePartsQuery,
   useSetMasterActiveMutation,
@@ -26,7 +30,8 @@ import { ItemName } from '@/components/ui/ItemName'
 import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { StatusIcon } from '@/components/ui/StatusIcon'
 import { toast } from '@/components/ui/Toast'
-import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
+import { applyCodeUse, byTypeCode, codeUseOf, COMMON_USES } from '@/lib/partCode'
+import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft, type ApplicationDraft } from '@/lib/partApplication'
 import { buildPackaging, samePackaging, stockUnitOf, toPackagingDraft, type PackagingDraft } from '@/lib/partPackaging'
 import {
   Field,
@@ -703,15 +708,6 @@ export function MasterDeleteDialog({ target, onClose }: { target: MasterTarget; 
 
 /* ---------- 추가 ---------- */
 
-const CodeRow = styled.div`
-  display: flex;
-  gap: 8px;
-
-  > input {
-    flex: 1;
-  }
-`
-
 /** 추가 창에 미리 채울 값(문서 검토에서는 서류 표기, 차량 관리에서는 보던 차종) */
 export interface MasterCreateInitial {
   /** 거래처명·부품 품명 */
@@ -745,6 +741,7 @@ export function MasterCreateDialog({
   onClose: () => void
 }) {
   const create = useCreateMasterMutation()
+  const refreshNextCode = useRefreshNextPartCode()
   const formId = `master-create-${type}`
 
   const submit = (body: MasterCreate | string) => {
@@ -764,7 +761,13 @@ export function MasterCreateDialog({
         if (created?.id != null) onCreated?.(created.id)
         onClose()
       },
-      onError: (e) => toast(errorMessage(e), 'danger'),
+      onError: (e) => {
+        if (body.type === 'parts' && e instanceof ApiError && e.code === 'CODE_EXISTS') {
+          // 창을 연 사이 다른 사람이 같은 번호를 씀. 칸의 번호를 새로 받고, 바뀐 번호를 보고 다시 누르게 함
+          refreshNextCode()
+          toast(`${body.code}은(는) 방금 다른 사람이 추가했습니다. 번호를 새로 받았으니 확인하고 ‘추가’를 다시 눌러 주세요.`, 'danger')
+        } else toast(errorMessage(e), 'danger')
+      },
     })
   }
 
@@ -856,6 +859,115 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
   )
 }
 
+/** 부품군 목록에서 '목록에 없는 부품군 추가'를 나타내는 값(실제 이름은 비어 있지 않음) */
+const ADD_GROUP = ' '
+
+/** 부품군 고르기. 값은 부품군 이름이고, 목록 맨 위 항목으로 새 부품군 추가 창을 엶 */
+function PartGroupDropdown({
+  value,
+  codeOnly,
+  locked,
+  onChange,
+  onAdd,
+}: {
+  value: string
+  /** 고른 뒤 칸에는 영문 코드만 보임(표준코드의 앞 칸). 목록에는 이름도 함께 나옴 */
+  codeOnly?: boolean
+  /** 부품종류가 정한 부품군이라 바꿀 수 없음 */
+  locked?: boolean
+  onChange: (name: string) => void
+  onAdd: () => void
+}) {
+  const groups = usePartGroupsQuery()
+  return (
+    <Dropdown
+      block
+      value={value}
+      aria-label="부품군"
+      placeholder="부품군 선택"
+      renderValue={codeOnly ? groups.data?.find((g) => g.name === value)?.code : undefined}
+      disabled={!groups.data || locked}
+      options={[
+        {
+          value: ADD_GROUP,
+          label: (
+            <AddOption>
+              <Icon name="plus" size={16} />
+              목록에 없는 부품군 추가
+            </AddOption>
+          ),
+        },
+        ...(groups.data ?? []).map((g) => ({ value: g.name, label: `${g.code} ${g.name}` })),
+      ]}
+      onChange={(name) => (name === ADD_GROUP ? onAdd() : onChange(name))}
+    />
+  )
+}
+
+/** 부품군 추가. 영문 3글자는 표준코드의 앞 칸이 되므로 이름과 함께 받음 */
+function PartGroupCreateDialog({ onCreated, onClose }: { onCreated: (name: string) => void; onClose: () => void }) {
+  const create = useCreatePartGroupMutation()
+  const nameRef = useRef<HTMLInputElement>(null)
+  // autoFocus는 Dialog가 창으로 옮기는 포커스에 덮이므로 그 뒤에 옮김
+  useEffect(() => nameRef.current?.focus(), [])
+  const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+
+  const add = () => {
+    if (create.isPending) return
+    if (!name.trim()) return toast('부품군 이름을 입력해 주세요.', 'danger')
+    if (!/^[A-Z]{3}$/.test(code)) return toast('영문 코드는 대문자 3글자로 입력해 주세요(예: BRK).', 'danger')
+    create.mutate(
+      { code, name: name.trim() },
+      {
+        onSuccess: (created) => {
+          toast(`부품군 ‘${created.code} ${created.name}’을(를) 추가했습니다.`, 'success')
+          onCreated(created.name)
+          onClose()
+        },
+        onError: (e) => toast(errorMessage(e), 'danger'),
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      open
+      title="부품군 추가"
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+          <Button variant="primary" type="submit" form="part-group-create" loading={create.isPending}>
+            추가
+          </Button>
+        </>
+      }
+    >
+      <Form id="part-group-create" onSubmit={prevent(add)}>
+        <Grid2>
+          <Field label="부품군 이름">
+            <Input ref={nameRef} value={name} maxLength={50} onChange={(e) => setName(e.target.value)} placeholder="예: 브레이크" required />
+          </Field>
+          <Field label="영문 코드 (3글자)">
+            <Input
+              className="code"
+              value={code}
+              maxLength={3}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              placeholder="예: BRK"
+              required
+            />
+          </Field>
+        </Grid2>
+        <Hint>영문 코드는 표준코드의 앞 세 글자가 됩니다. 추가한 뒤에는 화면에서 바꾸거나 지울 수 없습니다.</Hint>
+      </Form>
+    </Dialog>
+  )
+}
+
 /** 없는 부품종류를 새로 추가하기 전 확인 창. 서버가 부품군을 함께 받으므로 여기서 고름 */
 function PartKindCreateDialog({
   name,
@@ -867,8 +979,8 @@ function PartKindCreateDialog({
   onClose: () => void
 }) {
   const create = useCreatePartKindMutation()
-  const groups = [...new Set((usePartKindsQuery().data ?? []).map((k) => k.partGroup))].filter(Boolean)
   const [group, setGroup] = useState('')
+  const [addingGroup, setAddingGroup] = useState(false)
 
   const add = () =>
     create.mutate(
@@ -897,15 +1009,9 @@ function PartKindCreateDialog({
         추가하면 바로 등록되어 부품을 저장하지 않아도 남고, 화면에서 지울 수 없습니다. 같은 뜻의 종류가 이미 있는지 먼저 확인해 주세요.
       </p>
       <Field label="부품군">
-        <Dropdown
-          block
-          value={group}
-          aria-label="부품군"
-          placeholder="부품군 선택"
-          options={groups.map((g) => ({ value: g, label: g }))}
-          onChange={setGroup}
-        />
+        <PartGroupDropdown value={group} onChange={setGroup} onAdd={() => setAddingGroup(true)} />
       </Field>
+      {addingGroup && <PartGroupCreateDialog onCreated={setGroup} onClose={() => setAddingGroup(false)} />}
     </ConfirmDialog>
   )
 }
@@ -914,8 +1020,11 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [kind, setKind] = useState(initial?.partKindId ?? 0)
   /** 새로 추가할지 확인 중인 부품종류 이름 */
   const [newKind, setNewKind] = useState<string | null>(null)
-  const [code, setCode] = useState('')
-  const [suggesting, setSuggesting] = useState(false)
+  /** 부품종류를 고르기 전에 표준코드 앞 칸에서 고른 부품군 이름 */
+  const [pickedGroup, setPickedGroup] = useState('')
+  const [addingGroup, setAddingGroup] = useState(false)
+  /** 쓰는 차나 적용범위를 직접 정했는지. 부품종류도 고르지 않았으면 가운데 칸을 비워 둠 */
+  const [usePicked, setUsePicked] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [unit, setUnit] = useState('EA')
   const [packaging, setPackaging] = useState(() => toPackagingDraft())
@@ -923,36 +1032,43 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
   const [safety, setSafety] = useState('0')
   const [price, setPrice] = useState('')
   const [numbers, setNumbers] = useState<PartNumberDraft[]>([])
+  /** 쓰는 차를 고르지 않아 모든 차량용으로 저장해도 되는지 확인 중인 부품 */
+  const [confirming, setConfirming] = useState<MasterCreate | null>(null)
   /** 열려 있는 품번 입력 창 */
   const [numberForm, setNumberForm] = useState<{ target?: PartNumberDraft } | null>(null)
 
-  /** 적은 앞부분(예: BRK-D1)에 이어질 빈 번호 채우기 */
-  const suggest = () => {
-    const prefix = code.trim().split('-').slice(0, 2).join('-')
-    setSuggesting(true)
-    fetchNextPartCode(prefix)
-      .then(setCode)
-      .catch((e) => toast(errorMessage(e), 'danger'))
-      .finally(() => setSuggesting(false))
+  const kindGroup = (usePartKindsQuery().data ?? []).find((k) => k.id === kind)?.partGroup ?? ''
+  // 코드는 저장한 뒤 바꿀 수 없으므로, 부품종류를 고르면 앞 칸은 항상 그 종류의 부품군
+  const group = kind ? kindGroup : pickedGroup
+  const groupCode = (usePartGroupsQuery().data ?? []).find((g) => g.name === group)?.code
+  const types = useVehicleTypesQuery().data ?? []
+  // 가운데 칸은 따로 저장하지 않고 적용 조건에서 정하므로, 코드와 적용 조건이 어긋나지 않음
+  const useCode = usePicked || kind ? codeUseOf(application, types) : ''
+  const next = useNextPartCodeQuery(groupCode && useCode ? `${groupCode}-${useCode}` : null)
+  const code = next.isFetching ? undefined : next.data
+  const changeApplication = (value: ApplicationDraft) => {
+    setApplication(value)
+    setUsePicked(true)
   }
 
   const build = (): MasterCreate | string => {
-    const c = code.trim()
-    if (!/^[A-Z]{3}-[A-Z0-9]{2,3}-\d{3}$/.test(c)) return '표준코드 형식은 부품군-적용-번호입니다(예: BRK-D1-007).'
     if (!name.trim()) return '표준품명을 입력해 주세요.'
     if (!kind) return '부품종류를 골라 주세요.'
+    if (!groupCode) return `부품군 ‘${group}’이(가) 등록되어 있지 않습니다. 앞 칸의 ‘목록에 없는 부품군 추가’에서 먼저 추가해 주세요.`
     if (!stockUnitOf(packaging, unit)) return '단위를 입력해 주세요.'
     const packed = buildPackaging(packaging)
     if (typeof packed === 'string') return packed
     const applied = buildApplication(application)
     if (typeof applied === 'string') return applied
+    if (next.isError) return errorMessage(next.error)
+    if (!code) return '다음 번호를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.'
     const safetyStock = toNumber(safety)
     const lastPrice = toOptional(price)
     if (!(safetyStock >= 0)) return '안전재고는 0 이상 숫자로 입력해 주세요.'
     if (lastPrice != null && !(lastPrice >= 0)) return '기준단가는 0 이상 숫자로 입력해 주세요.'
     return {
       type: 'parts',
-      code: c,
+      code,
       name: name.trim(),
       partKindId: kind,
       ...applied,
@@ -964,24 +1080,51 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
     }
   }
 
+  const submit = () => {
+    const body = build()
+    if (typeof body === 'string' || usePicked) onSubmit(body)
+    else setConfirming(body)
+  }
+
   return (
     <>
-      <Form id={id} onSubmit={prevent(() => onSubmit(build()))}>
-        <Field label="표준코드">
-          <CodeRow>
-            <Input
-              className="code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="예: BRK-D1-007"
-              required
+      <Form id={id} onSubmit={prevent(submit)}>
+        <div role="group" aria-label="표준코드">
+          <Label as="div">표준코드</Label>
+          <Grid3>
+            <PartGroupDropdown codeOnly locked={!!groupCode && !!kind} value={group} onChange={setPickedGroup} onAdd={() => setAddingGroup(true)} />
+            <Dropdown
+              block
+              // 저절로 채운 ALL은 아직 고른 값이 아니므로, ALL을 직접 고르는 것도 고른 것으로 받음
+              value={usePicked ? useCode : ''}
+              aria-label="쓰는 차"
+              placeholder="쓰는 차 선택"
+              renderValue={useCode || undefined}
+              options={[
+                ...COMMON_USES,
+                ...types
+                  .filter((t) => t.active || t.code === useCode)
+                  .sort(byTypeCode)
+                  .map((t) => ({ code: t.code, label: t.name })),
+              ].map((u) => ({ value: u.code, label: `${u.code} ${u.label}` }))}
+              onChange={(value) => changeApplication(applyCodeUse(application, value, types))}
             />
-            <Button type="button" onClick={suggest} loading={suggesting} disabled={!code.trim()}>
-              다음 번호
-            </Button>
-          </CodeRow>
-        </Field>
-        <Hint>앞부분(예: BRK-D1)만 적고 ‘다음 번호’를 누르면 비어 있는 다음 번호를 채웁니다.</Hint>
+            <FixedInput className="code" readOnly aria-label="번호" value={code?.split('-')[2] ?? ''} placeholder="번호 자동" />
+          </Grid3>
+        </div>
+        <Hint>
+          {code ? (
+            <>
+              저장할 표준코드: <b className="code">{code}</b>
+            </>
+          ) : next.isError ? (
+            errorMessage(next.error)
+          ) : (
+            '부품종류를 고르면 저절로 채워집니다. 특정 차에만 쓰면 가운데 칸을 바꿔 주세요.'
+          )}
+          <br />
+          여러 차종에 쓰면 아래 적용 차종에서 더 고르세요. 코드에는 맨 앞 차종이 들어갑니다.
+        </Hint>
         <Field label="표준품명">
           <Input value={name} onChange={(e) => setName(e.target.value)} required />
         </Field>
@@ -996,7 +1139,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         </Grid3>
         <PartPackagingFields value={packaging} onChange={setPackaging} />
         <PartNumberDraftTable value={numbers} onChange={setNumbers} onOpen={(target) => setNumberForm({ target })} />
-        <PartApplicationFields value={application} onChange={setApplication} />
+        <PartApplicationFields value={application} onChange={changeApplication} />
         <Field label="기준단가 (선택)">
           <Input type="number" min={0} inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} />
         </Field>
@@ -1011,6 +1154,22 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
       )}
       {newKind != null && (
         <PartKindCreateDialog name={newKind} onCreated={setKind} onClose={() => setNewKind(null)} />
+      )}
+      {addingGroup && <PartGroupCreateDialog onCreated={setPickedGroup} onClose={() => setAddingGroup(false)} />}
+      {confirming && (
+        <ConfirmDialog
+          open
+          title="모든 차량에 쓰는 부품인가요?"
+          confirmLabel="모든 차량용으로 추가"
+          onConfirm={() => {
+            setUsePicked(true)
+            setConfirming(null)
+            onSubmit(confirming)
+          }}
+          onClose={() => setConfirming(null)}
+        >
+          쓰는 차를 고르지 않아 <b className="code">{code}</b>(으)로 저장합니다. 표준코드는 저장한 뒤 바꿀 수 없습니다. 특정 차에만 쓰면 닫고 표준코드의 가운데 칸을 바꿔 주세요.
+        </ConfirmDialog>
       )}
     </>
   )
