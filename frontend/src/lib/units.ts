@@ -67,6 +67,12 @@ export function lineAmount({ quantity, unitPrice }: Values, factor = 1) {
 /** 낱개라는 뜻으로 적는 단위 글자(백엔드 UnitKind.EA_WORDS) */
 const EA_WORDS = ['ea', '개', '낱개', 'pcs', 'pc']
 
+/** 재고 수량. 오일류처럼 낱개로 세지 않는 부품만 단위를 붙임: "590 L", 낱개는 "12" */
+export const stockQuantityText = (value: number, unit: string) => {
+  const word = unit.trim()
+  return !word || EA_WORDS.includes(word.toLowerCase()) ? formatNumber(value) : `${formatNumber(value)} ${word}`
+}
+
 /** SET 줄의 단위 이름. 서류에 적힌 글자(세트, BOX 등)를 쓰고, 없거나 낱개로 적힌 것을 SET로 고쳤으면 SET */
 const setWord = (rawUnit: string | null) => {
   const word = rawUnit?.trim()

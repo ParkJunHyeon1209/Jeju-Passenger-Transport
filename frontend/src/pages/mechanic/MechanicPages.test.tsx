@@ -40,6 +40,25 @@ describe('부족 재고', () => {
     ;[...negative, ...shortage].forEach((s, i) => expect(shown[i]).toHaveTextContent(s.code))
   })
 
+  it('오일류는 현재고·안전재고에 단위를 붙이고, 낱개 부품은 숫자만 보여 준다', async () => {
+    const [oil, part] = (await (await fetch('/api/stock/alerts')).json()) as object[]
+    server.use(
+      http.get('/api/stock/alerts', () =>
+        HttpResponse.json([
+          { ...oil, unit: 'L', onHand: 590, safetyStock: 600, status: 'SHORTAGE' },
+          { ...part, unit: 'EA', onHand: 12, safetyStock: 31, status: 'SHORTAGE' },
+        ]),
+      ),
+    )
+    await openPage('/mechanic/stock', MECHANIC)
+    const [oilRow, partRow] = await rows()
+    expect(within(oilRow).getByText('590 L')).toBeInTheDocument()
+    expect(within(oilRow).getByText('600 L')).toBeInTheDocument()
+    expect(within(partRow).getByText('12')).toBeInTheDocument()
+    await userEvent.click(oilRow)
+    expect(await screen.findByText('현재고 590 L · 안전재고 600 L')).toBeInTheDocument()
+  })
+
   it('마지막 입고 거래처를 보여 주고, 누르면 거래처별 마지막 입고와 품번이 나온다', async () => {
     const full = '에어스프링 일렉시티Ⅱ EV·뉴 E-화이버드 EV'
     const [first, second] = (await (await fetch('/api/stock/alerts')).json()) as { partId: number; code: string }[]
