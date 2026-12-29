@@ -1,6 +1,7 @@
 package com.jeju.inventory.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -160,6 +161,12 @@ class SettlementVatTest extends ApiTest {
         assertThat(number(vendors.getRow(1), 3)).isEqualTo(vat);
         assertThat(number(vendors.getRow(1), 4)).isEqualTo(total);
         Sheet parts = book.getSheet("코드별");
+        assertThat(parts.getRow(0).getCell(4).getStringCellValue()).isEqualTo("기간 시작 재고");
+        assertThat(parts.getRow(0).getCell(8).getStringCellValue()).isEqualTo("기간 끝 재고");
+        for (int i = 1; i <= parts.getLastRowNum(); i++) { // 시작 + 입고 - 출고 + 조정 = 끝
+            Row r = parts.getRow(i);
+            assertThat(number(r, 4) + number(r, 5) - number(r, 6) + number(r, 7)).isCloseTo(number(r, 8), within(0.001));
+        }
         assertThat(parts.getRow(0).getCell(9).getStringCellValue()).isEqualTo("입고금액(부가세 별도)");
         assertThat(parts.getRow(0).getCell(10).getStringCellValue()).isEqualTo("부가세(10%)");
         assertThat(parts.getRow(0).getCell(11).getStringCellValue()).isEqualTo("입고금액(부가세 포함)");

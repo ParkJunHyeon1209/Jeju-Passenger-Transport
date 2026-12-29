@@ -731,7 +731,7 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
                         <tr>
                           <th scope="col">품명 / 표준코드</th>
                           <th scope="col" className="num">
-                            시작
+                            기간 시작 재고
                           </th>
                           <th scope="col" className="num">
                             입고
@@ -745,7 +745,7 @@ function SummaryTab({ data, periodKey }: { data: SettlementData; periodKey: stri
                             </th>
                           )}
                           <th scope="col" className="num">
-                            끝
+                            기간 끝 재고
                           </th>
                           <th scope="col" className="num">
                             입고 금액
