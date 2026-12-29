@@ -59,6 +59,8 @@ npm start          # 개발 DB + 백엔드(8080) + 화면(5173)
 | [docs/architecture.md](docs/architecture.md) | 코드 구조와 지킬 원칙 |
 | [docs/local-dev.md](docs/local-dev.md) | 로컬 실행, 설정값, AI 판독 켜기 |
 | [docs/decisions.md](docs/decisions.md) | 정한 것, 아직 정할 것, 남은 일 |
+| [docs/테이블정의서.xlsx](docs/테이블정의서.xlsx) | DB 테이블과 칼럼의 뜻 |
+| [docs/인수인계/](docs/인수인계/) | 역할별 매뉴얼(정비원·관리팀·서버 관리자, Word) |
 
 ## 일정
 
