@@ -4,7 +4,6 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
@@ -22,7 +21,6 @@ import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import javax.imageio.ImageIO;
 
 /**
  * 입고 서류의 품번·품명·거래처·일자 칸만 원본 사진에서 잘라 다시 읽는다(2026-12-29).
@@ -41,6 +39,12 @@ final class CellReading {
     private static final int AGREE = 3;
     /** 처음 읽은 글자와 이만큼은 비슷해야 같은 칸을 읽은 것으로 본다. 옆 칸을 잘못 잘랐을 때를 막는다 */
     private static final double SAME_CELL = 0.5;
+    /** 처음에 칸의 앞이나 뒤만 읽힌 것으로 보는 비슷한 정도 */
+    private static final double PART_OF_CELL = 0.7;
+    /** 품명이 같은 세로줄에서 시작한다고 보는 차이(글자 높이의 몇 배) */
+    private static final double SAME_START = 0.5;
+    /** 상자가 그 서류 품명들의 보통 높이보다 이만큼 높으면 두 줄이 묶인 것으로 본다 */
+    private static final double TWO_ROWS = 1.4;
     /** 글자 높이(px)와 밝기 펴기 */
     private static final List<Look> LOOKS = List.of(new Look(70, false), new Look(110, false), new Look(160, false),
             new Look(110, true), new Look(160, true));
@@ -49,6 +53,8 @@ final class CellReading {
             "(?<![0-9A-Z])(?:H\\s*)?(\\d{5})[\\s-]*([0-9A-Z]{5}|[0-9A-Z]{4}|[A-Z]\\d{2,3})(?![0-9A-Z])");
     private static final Pattern LEADING_DATE = Pattern.compile("^\\W*\\d{1,2}\\s*[/.]\\s*\\d{1,2}(?=[\\s가-힣A-Z|])");
     private static final Pattern LEADING_PART_NO = Pattern.compile("^[\\d/ ]{0,3}\\d{5}-?[0-9A-Z]{4,5}[\\s/|]+");
+    /** 닫는 괄호 뒤에 홀로 남은 볼펜 체크: "[유니.BHD] V", "[유니.BHD]U" */
+    private static final Pattern TRAILING_CHECK = Pattern.compile("(?<=[\\])])\\s*[VUvu√✓✔][\\s|\\]I1]*$");
     /** 품명 왼쪽에 이어진 글자로 보지 않는 것: 순번 · 일자 · 차종(7NO) */
     private static final Pattern NOT_NAME = Pattern.compile("[\\d/.,\\-|]*[A-Z]{0,2}");
 
@@ -67,7 +73,7 @@ final class CellReading {
     private record Slot(Cell cell, double top, double bottom) {
     }
 
-    private record Sheet(byte[] png, BufferedImage image, List<Slot> slots, double scale) {
+    private record Sheet(byte[] jpeg, BufferedImage image, List<Slot> slots, double scale) {
     }
 
     private record Box(OcrResult.Word word, double x1, double y1, double x2, double y2) {
@@ -91,14 +97,17 @@ final class CellReading {
         if (cells.isEmpty()) {
             return new Applied(r, Map.of());
         }
+        // 기울기를 펴는 계산이 오래 걸려, 칸마다 한 번만 자르고 크기·밝기만 바꾼다
+        Map<Cell, BufferedImage> cut = new HashMap<>();
+        cells.forEach(c -> cut.put(c, flat(original, c)));
         List<Sheet> sheets = new ArrayList<>();
         for (Look look : LOOKS) {
             // 품번과 품명은 칸 너비가 많이 달라 따로 모은다
             cells.stream().collect(Collectors.groupingBy(c -> c.kind() == Kind.PART_NO)).values()
-                    .forEach(group -> sheets.add(sheet(original, group, look)));
+                    .forEach(group -> sheets.add(sheet(cut, group, look)));
         }
         List<CompletableFuture<OcrResult>> answers = sheets.stream()
-                .map(s -> CompletableFuture.supplyAsync(() -> ocr.apply(s.png()))).toList();
+                .map(s -> CompletableFuture.supplyAsync(() -> ocr.apply(s.jpeg()))).toList();
         Map<Cell, List<String>> read = new HashMap<>();
         Map<Cell, List<Double>> shapes = new HashMap<>();
         for (int i = 0; i < sheets.size(); i++) {
@@ -194,29 +203,56 @@ final class CellReading {
 
     // ───────────── 여러 번 읽은 글자 합치기 ─────────────
 
-    /** 띄어쓰기를 빼고 세 번 이상 같으면 그 글자. 띄어쓰기는 칸마다 달라 가장 먼저 그렇게 읽은 것을 쓴다 */
+    /**
+     * 띄어쓰기와 문장 기호를 빼고 세 번 이상 같으면 그 글자(기호 차이는 같은 값, 2026-12-29 확인).
+     * 띄어쓰기·기호는 읽을 때마다 달라 가장 여러 번 나온 모양을 쓴다
+     */
     static String text(String before, List<String> texts) {
-        String agreed = agreed(texts.stream().map(OcrTextGuard::squash).toList());
-        if (before == null || agreed == null || agreed.equals(OcrTextGuard.squash(before))
-                || OcrTextGuard.similarity(OcrTextGuard.squash(before), agreed) < SAME_CELL) {
+        String agreed = agreed(texts.stream().map(CellReading::noSymbols).toList());
+        String first = before == null ? "" : noSymbols(before);
+        // 처음 글자에서 앞이나 뒤만 빠진 것은 칸이 덜 잘린 것이다("제일모터스" → "제일모터")
+        boolean shorter = agreed != null && agreed.length() < first.length()
+                && (first.startsWith(agreed) || first.endsWith(agreed));
+        if (before == null || agreed == null || shorter || !sameCell(first, agreed)) {
             return before;
         }
-        return texts.stream().filter(t -> OcrTextGuard.squash(t).equals(agreed)).findFirst().orElse(before).strip();
+        List<String> same = texts.stream().filter(t -> noSymbols(t).equals(agreed)).map(String::strip).toList();
+        Map<String, Long> shapes = same.stream().collect(Collectors.groupingBy(OcrTextGuard::squash, Collectors.counting()));
+        String often = same.stream().max(Comparator.comparingLong(t -> shapes.get(OcrTextGuard.squash(t)))).orElse(before);
+        return OcrTextGuard.squash(often).equals(OcrTextGuard.squash(before)) ? before : often;
+    }
+
+    /** 숫자 사이의 점은 남긴다(22.5와 225는 다른 부품) */
+    private static String noSymbols(String text) {
+        return text.toUpperCase(Locale.ROOT).replaceAll("(?<=\\d)\\s*\\.\\s*(?=\\d)", "\u0000")
+                .replaceAll("[^\\p{L}\\p{N}\\u0000]", "");
+    }
+
+    /** 처음 글자와 비슷하거나, 처음에 앞이나 뒤만 읽힌 것("K110114" ← "에어드라이 ASM → K110114")이면 같은 칸 */
+    private static boolean sameCell(String before, String agreed) {
+        int n = before.length();
+        return OcrTextGuard.similarity(before, agreed) >= SAME_CELL || n >= 3 && n < agreed.length()
+                && Math.max(OcrTextGuard.similarity(before, agreed.substring(0, n)),
+                        OcrTextGuard.similarity(before, agreed.substring(agreed.length() - n))) >= PART_OF_CELL;
     }
 
     static String partNo(String before, int rowNo, List<String> texts, List<Double> shapes,
                          Predicate<String> registered) {
         String now = compact(before);
+        // 품번에는 글자 O가 없다. 0으로 보면 등록된 품번일 때만 0으로 적는다(25653-8KOOO)
+        if (now.contains("O") && registered.test(now.replace('O', '0'))) {
+            now = now.replace('O', '0');
+        }
         String agreed = agreed(texts.stream().map(t -> partNoIn(t, rowNo, registered)).toList());
         String next = now;
         if (before != null && agreed != null && OcrTextGuard.similarity(now, agreed) >= SAME_CELL
-                && !losesD(now, agreed)) {
+                && !losesD(now, agreed) && (registered.test(agreed) || !registered.test(now))) {
             next = agreed;
         }
         if (next.length() == 10 && next.charAt(6) == '0' && LetterShape.isD(shapes)) {
             next = next.substring(0, 6) + 'D' + next.substring(7);
         }
-        return next.equals(now) ? before : next.substring(0, 5) + "-" + next.substring(5);
+        return next.equals(compact(before)) ? before : next.substring(0, 5) + "-" + next.substring(5);
     }
 
     /** 다른 글자는 같고 D만 0으로 바뀌는지 */
@@ -255,7 +291,8 @@ final class CellReading {
         String t = text.replaceAll("[✔✓√]", "").strip();
         t = LEADING_DATE.matcher(t).replaceFirst("");
         t = LEADING_PART_NO.matcher(t).replaceFirst("");
-        return t.strip().replaceAll("^[^\\p{L}\\p{N}(\\[]+|\\s*[|ㅣ]+\\s*$", "");
+        t = t.strip().replaceAll("^[^\\p{L}\\p{N}(\\[]+|\\s*[|ㅣ]+\\s*$", "");
+        return TRAILING_CHECK.matcher(t).replaceFirst("");
     }
 
     private static String compact(String partNo) {
@@ -297,7 +334,35 @@ final class CellReading {
                 found.add(new Found(kind, 0, own));
             }
         }
-        return found.stream().map(f -> cell(f, words, taken, pageAngle, k)).toList();
+        Double column = nameColumn(found, pageAngle);
+        double height = median(found.stream().filter(f -> f.kind() == Kind.NAME)
+                .map(f -> median(f.words().stream().map(w -> turned(w, pageAngle).height()).toList())).toList());
+        return found.stream().map(f -> {
+            if (f.kind() != Kind.NAME) {
+                return cell(f, words, taken, pageAngle, k, null, null, height);
+            }
+            OcrResult.Word sameRow = found.stream().filter(p -> p.kind() == Kind.PART_NO && p.row() == f.row())
+                    .map(p -> p.words().get(0)).findFirst().orElse(null);
+            return cell(f, words, taken, pageAngle, k, column, sameRow, height);
+        }).toList();
+    }
+
+    /**
+     * 품명 칸이 시작하는 세로줄. 인쇄된 명세서는 품명이 모두 같은 자리에서 시작한다(2026-12-29).
+     * AI가 "에어드라이 ASM -> K110114"에서 K110114만 찾아도 앞부분까지 자르고, 칸 앞의 볼펜 체크(V로 읽힘)는 빼기 위해서다.
+     *
+     * @return 셋 이상이면서 열에 여섯 넘게 같은 자리에서 시작할 때만. 줄이 맞지 않는 손글씨는 null(찾은 글자 둘레만 자름)
+     */
+    private static Double nameColumn(List<Found> found, double pageAngle) {
+        List<Box> starts = found.stream().filter(f -> f.kind() == Kind.NAME)
+                .map(f -> turned(f.words().get(0), pageAngle)).toList();
+        if (starts.size() < 3) {
+            return null;
+        }
+        double left = median(starts.stream().map(Box::x1).toList());
+        double near = median(starts.stream().map(Box::height).toList()) * SAME_START;
+        long same = starts.stream().filter(b -> Math.abs(b.x1() - left) <= near).count();
+        return same >= 3 && same >= starts.size() * 0.6 ? left : null;
     }
 
     private record Found(Kind kind, int row, List<OcrResult.Word> words) {
@@ -332,7 +397,8 @@ final class CellReading {
         return s == null ? "" : s.toUpperCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
     }
 
-    private static Cell cell(Found f, List<OcrResult.Word> words, Set<OcrResult.Word> taken, double pageAngle, double k) {
+    private static Cell cell(Found f, List<OcrResult.Word> words, Set<OcrResult.Word> taken, double pageAngle, double k,
+                             Double column, OcrResult.Word sameRow, double nameHeight) {
         OcrResult.Word a = f.words().get(0);
         OcrResult.Word b = f.words().get(f.words().size() - 1);
         List<Double> near = words.stream().filter(w -> w.length() > 2 * w.height()
@@ -346,7 +412,15 @@ final class CellReading {
         List<Box> own = f.words().stream().map(w -> turned(w, turn)).toList();
         double y1 = own.stream().mapToDouble(Box::y1).min().orElse(0), y2 = own.stream().mapToDouble(Box::y2).max().orElse(0);
         double x1 = own.stream().mapToDouble(Box::x1).min().orElse(0), x2 = own.stream().mapToDouble(Box::x2).max().orElse(0);
-        double h = median(own.stream().map(Box::height).toList()), mid = (y1 + y2) / 2;
+        double tall = median(own.stream().map(Box::height).toList());
+        boolean twoRows = sameRow != null && tall > nameHeight * TWO_ROWS;
+        if (twoRows) {
+            // 구글이 위아래 두 줄을 한 상자로 묶었다. 그대로 자르면 두 품명이 섞이므로 같은 줄 품번의 높이에 맞춘다
+            Box partNo = turned(sameRow, turn);
+            y1 = partNo.y1();
+            y2 = partNo.y2();
+        }
+        double h = twoRows ? y2 - y1 : tall, mid = (y1 + y2) / 2;
         double pad = h * 0.2;
         if (f.kind() == Kind.NAME) {
             List<Box> row = words.stream().filter(w -> !f.words().contains(w) && !taken.contains(w)).map(w -> turned(w, turn))
@@ -362,7 +436,10 @@ final class CellReading {
                 }
                 x2 = Math.max(x2, n.x2());
             }
-            for (Box n : row.stream().sorted(Comparator.comparingDouble(Box::x2).reversed()).toList()) {
+            if (column != null) {
+                x1 -= turned(a, pageAngle).x1() - column; // 품명 세로줄에 맞춘다
+            }
+            for (Box n : column != null ? List.<Box>of() : row.stream().sorted(Comparator.comparingDouble(Box::x2).reversed()).toList()) {
                 if (n.x2() > x1 + h * 0.3) {
                     continue;
                 }
@@ -396,9 +473,9 @@ final class CellReading {
 
     // ───────────── 칸을 잘라 한 장에 모으기 ─────────────
 
-    private static Sheet sheet(BufferedImage photo, List<Cell> cells, Look look) {
+    private static Sheet sheet(Map<Cell, BufferedImage> flat, List<Cell> cells, Look look) {
         int h = look.height(), gap = (int) (h * 0.8);
-        List<BufferedImage> cut = cells.stream().map(c -> cut(photo, c, look)).toList();
+        List<BufferedImage> cut = cells.stream().map(c -> sized(flat.get(c), look)).toList();
         int width = cut.stream().mapToInt(BufferedImage::getWidth).max().orElse(1) + 2 * gap;
         BufferedImage page = new BufferedImage(width, gap + cells.size() * (h + gap), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = page.createGraphics();
@@ -410,17 +487,18 @@ final class CellReading {
             slots.add(new Slot(cells.get(i), y - gap / 2.0, y + h + gap / 2.0));
         }
         g.dispose();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] jpeg;
         try {
-            ImageIO.write(page, "png", out);
+            // PNG로 보내면 한 장에 4~13MB라 느리다. 읽힌 글자는 거의 같고 크기는 1/5이다(2026-12-29, 20장 비교)
+            jpeg = PhotoQuality.jpeg(page, 0.9f);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return new Sheet(out.toByteArray(), page, slots, PhotoQuality.scale(page.getWidth(), page.getHeight()));
+        return new Sheet(jpeg, page, slots, PhotoQuality.scale(page.getWidth(), page.getHeight()));
     }
 
-    /** 기울기를 편 칸 하나를 정한 글자 높이로 */
-    private static BufferedImage cut(BufferedImage photo, Cell c, Look look) {
+    /** 원본에서 기울기를 펴서 자른 칸 하나(품번은 왼쪽 표 선을 뺀 것) */
+    private static BufferedImage flat(BufferedImage photo, Cell c) {
         int w = Math.max(1, (int) Math.ceil(c.x2() - c.x1())), h = Math.max(1, (int) Math.ceil(c.y2() - c.y1()));
         BufferedImage flat = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = flat.createGraphics();
@@ -432,11 +510,16 @@ final class CellReading {
         g.drawImage(photo, 0, 0, null);
         g.dispose();
         int left = c.kind() == Kind.PART_NO ? tableLine(flat) : 0;
-        int width = Math.max(1, (int) ((w - left) * (double) look.height() / h));
+        return left == 0 ? flat : flat.getSubimage(left, 0, w - left, h);
+    }
+
+    /** 정한 글자 높이로 키우거나 줄인 칸 */
+    private static BufferedImage sized(BufferedImage flat, Look look) {
+        int width = Math.max(1, (int) (flat.getWidth() * (double) look.height() / flat.getHeight()));
         BufferedImage out = new BufferedImage(width, look.height(), BufferedImage.TYPE_INT_RGB);
-        g = out.createGraphics();
+        Graphics2D g = out.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-        g.drawImage(flat, 0, 0, width, look.height(), left, 0, w, h, null);
+        g.drawImage(flat, 0, 0, width, look.height(), null);
         g.dispose();
         return look.gray() ? stretch(out) : out;
     }

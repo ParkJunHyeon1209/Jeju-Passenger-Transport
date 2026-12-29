@@ -129,10 +129,14 @@ public final class PhotoQuality {
     }
 
     private static byte[] jpeg(BufferedImage photo) throws IOException {
+        return jpeg(photo, 0.85f); // 화면이 줄일 때와 같은 품질
+    }
+
+    static byte[] jpeg(BufferedImage photo, float quality) throws IOException {
         ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
         ImageWriteParam param = writer.getDefaultWriteParam();
         param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-        param.setCompressionQuality(0.85f); // 화면이 줄일 때와 같은 품질
+        param.setCompressionQuality(quality);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
             writer.setOutput(stream);
