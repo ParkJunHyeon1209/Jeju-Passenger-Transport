@@ -21,6 +21,11 @@ describe('대시보드', () => {
     expect(screen.getByRole('link', { name: /마감하지 않은 근무조.*2 ?건/ })).toBeInTheDocument()
   })
 
+  it('오늘 처리할 일 합계에는 마감하지 않은 근무조를 넣지 않는다', async () => {
+    await openPage('/admin', ADMIN)
+    expect(await screen.findByRole('heading', { name: /오늘 처리할 일 ?6 ?건/ })).toBeInTheDocument()
+  })
+
   it('음수 재고를 부족 재고보다 먼저 보여 준다', async () => {
     await openPage('/admin', ADMIN)
     const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
