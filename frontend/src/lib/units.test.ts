@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { convertValues, lineAmount, quantityText, unitPriceText } from './units'
+import { convertValues, lineAmount, quantityText, stockQuantityText, unitPriceText } from './units'
 
 const set = { rawUnit: 'SET', unit: 'SET', unitsPerSet: 10, stockUnit: null, unitFactor: 10 } as const
 const oil = { rawUnit: '드럼', unit: 'CONTAINER', unitsPerSet: null, stockUnit: 'L', unitFactor: 200 } as const
+
+describe('stockQuantityText', () => {
+  it('오일류는 재고 단위를 붙이고, 낱개로 세는 부품은 숫자만 보여 준다', () => {
+    expect(stockQuantityText(1590.5, 'L')).toBe('1,590.5 L')
+    expect(stockQuantityText(-3, 'KG')).toBe('-3 KG')
+    expect(stockQuantityText(12, 'EA')).toBe('12')
+    expect(stockQuantityText(12, '개')).toBe('12')
+  })
+})
 
 describe('convertValues', () => {
   it('SET로 바꾸면 수량은 곱하고 단가는 나누며, 되돌리면 적힌 값이 된다', () => {

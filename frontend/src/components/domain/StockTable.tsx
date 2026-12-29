@@ -7,6 +7,7 @@ import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/States'
 import { ClickableRow, Table, TableWrap } from '@/components/ui/Table'
 import { formatNumber } from '@/lib/format'
+import { stockQuantityText } from '@/lib/units'
 import type { StockItem } from '@/types/domain'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { Move } from './Move'
@@ -158,7 +159,7 @@ interface StockTableProps {
   onSelect?: (row: StockItem) => void
   /** 줄을 눌러 그 아래에 최근 입출고를 하위 줄로 펼침(detailed에서만). onSelect보다 먼저 */
   expandable?: boolean
-  /** 단위 열. 대시보드처럼 좁은 곳에서는 뺌 */
+  /** 단위 열. 대시보드처럼 좁은 곳에서는 빼고, 오일류만 숫자 뒤에 단위를 붙임 */
   showUnit?: boolean
   /** 부품종류 열. 이미 종류로 묶인 곳(부품종류 탭)에서는 뺌 */
   showKind?: boolean
@@ -233,6 +234,7 @@ export function StockTable({
   }
 
   const canExpand = expandable && detailed
+  const quantity = (value: number, unit: string) => (showUnit ? formatNumber(value) : stockQuantityText(value, unit))
   /** 현재고 뒤에 오는 열 수: 안전재고·(부족 수량)·부품종류·(단위)·표준코드 */
   const trailing = 2 + (showKind ? 1 : 0) + (showGap ? 1 : 0) + (showUnit ? 1 : 0)
 
@@ -307,7 +309,7 @@ export function StockTable({
                         </>
                       )}
                       <td className="num">
-                        {s.onHand < 0 ? <Neg $vivid={detailed}>{formatNumber(s.onHand)}</Neg> : <b>{formatNumber(s.onHand)}</b>}
+                        {s.onHand < 0 ? <Neg $vivid={detailed}>{quantity(s.onHand, s.unit)}</Neg> : <b>{quantity(s.onHand, s.unit)}</b>}
                         {canAdjust && (
                           <AdjustButton
                             type="button"
@@ -323,8 +325,8 @@ export function StockTable({
                           </AdjustButton>
                         )}
                       </td>
-                      <td className="num muted">{formatNumber(s.safetyStock)}</td>
-                      {showGap && <td className="num">{formatNumber(Math.max(0, s.safetyStock - s.onHand))}</td>}
+                      <td className="num muted">{quantity(s.safetyStock, s.unit)}</td>
+                      {showGap && <td className="num">{quantity(Math.max(0, s.safetyStock - s.onHand), s.unit)}</td>}
                       {detailed && showKind && <td className="col-wide">{s.partKind}</td>}
                       {showUnit && <td className="muted col-wide">{s.unit}</td>}
                       {detailed && <td className="code col-wide">{s.partCode}</td>}

@@ -1,6 +1,7 @@
-import { ADMIN, button, click, currentUrl, dialog, openPage, SERVER_ADMIN } from '@/test/app'
+import { ADMIN, button, click, currentUrl, dialog, openPage, server, SERVER_ADMIN } from '@/test/app'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { formatWon, toYmd } from '@/lib/format'
 import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
@@ -24,6 +25,21 @@ describe('대시보드', () => {
     await openPage('/admin', ADMIN)
     const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
     expect(within(table).getAllByRole('row')[1]).toHaveTextContent('음수')
+  })
+
+  it('재고 부족·음수 품목에서 오일류는 수량에 단위를 붙인다', async () => {
+    const dashboard = (await (await fetch('/api/report/dashboard')).json()) as { stockAlerts: object[] }
+    server.use(
+      http.get('/api/report/dashboard', () =>
+        HttpResponse.json({
+          ...dashboard,
+          stockAlerts: [{ ...dashboard.stockAlerts[0], unit: 'L', onHand: 590, safetyStock: 600, status: 'SHORTAGE' }],
+        }),
+      ),
+    )
+    await openPage('/admin', ADMIN)
+    const table = await screen.findByRole('table', { name: '재고 부족·음수 품목' })
+    for (const text of ['590 L', '600 L', '10 L']) expect(within(table).getByText(text)).toBeInTheDocument()
   })
 
   it('재고 부족·음수 품목의 전체 단추는 재고 현황의 부족·음수 필터를 건다', async () => {

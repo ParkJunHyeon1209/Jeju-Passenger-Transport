@@ -10,8 +10,9 @@ import { Paginated } from '@/components/ui/Pagination'
 import { EmptyState, ErrorState, Loading } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { formatNumber, formatTime, formatWon } from '@/lib/format'
+import { formatTime, formatWon } from '@/lib/format'
 import { shortenItemName } from '@/lib/itemName'
+import { stockQuantityText } from '@/lib/units'
 import type { StockItem } from '@/types/domain'
 import { MobileLead, MobileTitle, Panel, Stack } from './mobileUi'
 
@@ -146,6 +147,10 @@ const Compact = styled(Table)`
     background: transparent;
   }
 
+  .num {
+    white-space: nowrap;
+  }
+
   .neg {
     color: ${({ theme }) => theme.status.danger.fg};
     font-weight: 700;
@@ -168,8 +173,8 @@ function StockRow({ stock: s, onOpen }: { stock: StockItem; onOpen: () => void }
           </small>
         </Name>
       </td>
-      <td className={`num${s.onHand < 0 ? ' neg' : ''}`}>{formatNumber(s.onHand)}</td>
-      <td className="num muted">{formatNumber(s.safetyStock)}</td>
+      <td className={`num${s.onHand < 0 ? ' neg' : ''}`}>{stockQuantityText(s.onHand, s.unit)}</td>
+      <td className="num muted">{stockQuantityText(s.safetyStock, s.unit)}</td>
       <td>
         <StockStatusBadge status={s.status} />
       </td>
@@ -195,7 +200,7 @@ function StockDetailDialog({ stock: s, onClose }: { stock: StockItem; onClose: (
         <code>{s.partCode}</code>
         <StockStatusBadge status={s.status} />
         <span>
-          현재고 {formatNumber(s.onHand)} · 안전재고 {formatNumber(s.safetyStock)}
+          현재고 {stockQuantityText(s.onHand, s.unit)} · 안전재고 {stockQuantityText(s.safetyStock, s.unit)}
         </span>
       </Summary>
       {isPending ? (
