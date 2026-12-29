@@ -1,5 +1,9 @@
 import styled from "@emotion/styled";
-import { useAliasesQuery, useSynonymsQuery } from "@/api/queries";
+import {
+  useAliasesQuery,
+  usePartNumbersQuery,
+  useSynonymsQuery,
+} from "@/api/queries";
 import { Dropdown, type DropdownOption } from "@/components/ui/Dropdown";
 import { ItemName } from "@/components/ui/ItemName";
 import { squash, suggestPartKinds } from "@/lib/partKindSearch";
@@ -30,6 +34,14 @@ const PartLabel = styled.span`
   }
 `;
 
+/** 목록에서 품명·코드 아래에 작게 보이는 품번 */
+const OptionNumbers = styled.small`
+  display: block;
+  ${({ theme }) => theme.typography.caption}
+  font-weight: 400;
+  color: ${({ theme }) => theme.colors.textBody};
+`;
+
 interface PartCellProps {
   item: DocumentItem;
   draft: Draft | undefined;
@@ -43,9 +55,10 @@ interface PartCellProps {
 }
 
 /**
- * 연결된 부품 칸. 펼친 목록 맨 위에서 부품·부품종류를 검색할 수 있음. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
+ * 연결된 부품 칸. 펼친 목록 맨 위에서 부품·품번·부품종류를 검색할 수 있음. 후보 코드, AI 추천 부품종류, 부품종류 바꾸기를 한 목록에서 고름.
  * 모두 저장 전 값으로만 바뀌고 [저장]을 눌러야 반영됨. 부품종류를 바꾸면
  * 그 종류의 표준코드를 기준 정보에서 후보로 보여 줌.
+ * 서류의 품번과 견줘 고를 수 있게 부품마다 등록된 품번을 함께 보여 줌.
  */
 export function PartCell({
   item,
@@ -60,6 +73,7 @@ export function PartCell({
 }: PartCellProps) {
   const { data: aliases = [] } = useAliasesQuery();
   const { data: synonyms = [] } = useSynonymsQuery();
+  const { data: partNumbers } = usePartNumbersQuery();
   const mark = (fit: boolean | null) => (fit === null ? "" : fit ? "✓ " : "✗ ");
   const kind = draft?.kind;
   // 부품종류를 바꿨으면 원래 코드·후보는 버리고 그 종류의 코드를 후보로
@@ -82,31 +96,43 @@ export function PartCell({
     candidates.find((c) => c.partId === partId) ??
     parts.find((p) => p.id === partId);
 
-  const options: DropdownOption<string>[] = [
-    ...candidates.map((c) => ({
-      value: `p:${c.partId}`,
-      text: `${c.name} ${c.code}`,
+  /** 부품 한 줄. 거래처 전용 품번은 거래처 이름을 붙임 */
+  const partOption = (
+    id: number,
+    part: { name: string; code: string },
+    fit: boolean | null,
+  ): DropdownOption<string> => {
+    const numbers = partNumbers?.filter((n) => n.partId === id);
+    return {
+      value: `p:${id}`,
+      text: [part.name, part.code, ...(numbers ?? []).map((n) => n.partNo)].join(" "),
       label: (
         <>
-          {mark(c.fitsVehicle)}
-          <ItemName name={c.name} /> <code>{c.code}</code>
+          {mark(fit)}
+          <ItemName name={part.name} /> <code>{part.code}</code>
+          {numbers && (
+            <OptionNumbers>
+              {numbers.length > 0
+                ? `품번 ${numbers
+                    .map((n) =>
+                      n.vendorName ? `${n.partNo} (${n.vendorName})` : n.partNo,
+                    )
+                    .join(", ")}`
+                : "등록된 품번 없음"}
+            </OptionNumbers>
+          )}
         </>
       ),
-    })),
+    };
+  };
+
+  const options: DropdownOption<string>[] = [
+    ...candidates.map((c) => partOption(c.partId, c, c.fitsVehicle)),
     // 후보 밖에서 고른 코드(품번 일치·직접 찾기)
-    ...(current && !candidates.some((c) => c.partId === partId)
-      ? [
-          {
-            value: `p:${partId}`,
-            text: `${current.name} ${current.code}`,
-            label: (
-              <>
-                {partId != null && mark(fits(partId, null))}
-                <ItemName name={current.name} /> <code>{current.code}</code>
-              </>
-            ),
-          },
-        ]
+    ...(partId != null &&
+    current &&
+    !candidates.some((c) => c.partId === partId)
+      ? [partOption(partId, current, fits(partId, null))]
       : []),
     ...item.recommendations
       .filter((name) => name !== kindName)
@@ -124,7 +150,7 @@ export function PartCell({
       })),
   ];
 
-  /** 적은 글이 품명·코드에 든 부품과, 이름·별칭·유사어로 찾은 부품종류 */
+  /** 적은 글이 품명·코드·품번에 든 부품과, 이름·별칭·유사어로 찾은 부품종류 */
   const search = (text: string) => {
     const query = squash(text);
     const found = suggestPartKinds(text, kinds, aliases, synonyms);
@@ -209,7 +235,7 @@ export function PartCell({
       value={partId != null ? `p:${partId}` : ""}
       options={options}
       search={search}
-      searchPlaceholder="부품·부품종류 검색 (예: 쇼바)"
+      searchPlaceholder="부품·품번·부품종류 검색 (예: 쇼바)"
       renderValue={label}
       invalid={Boolean(item.issue) && !isDirty(item, draft)}
       disabled={disabled}
