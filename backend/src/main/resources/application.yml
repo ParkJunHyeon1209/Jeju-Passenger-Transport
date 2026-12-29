@@ -81,6 +81,10 @@ app:
     scheduler-enabled: ${APP_READING_SCHEDULER_ENABLED:true}
     poll-interval-ms: 2000
     concurrency: 2
+    default-mode: SIMULATION     # 판독 모드 기본값. 실제 서버는 application-prod.yml에서 AI로 바꾼다
+  setting:
+    # 운영 설정 화면에 개발자용 값(사진 기준·호출 제한 등)까지 보이기. 넘긴 서버에서는 끈 채로 둔다
+    show-all: ${APP_SETTINGS_SHOW_ALL:false}
 
 logging:
   level:
