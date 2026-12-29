@@ -1,6 +1,7 @@
 import styled from '@emotion/styled'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { usePartKindsQuery, useVehicleTypesQuery } from '@/api/queries'
+import { PartKindSelect } from '@/components/domain/PartKindSelect'
 import { Button } from '@/components/ui/Button'
 import { Dropdown } from '@/components/ui/Dropdown'
 import { CheckInput, Input, Label } from '@/components/ui/Field'
@@ -118,9 +119,18 @@ function VehicleTypeCell({ cells, onChange, ...props }: CellProps) {
   )
 }
 
-function PartKindCell(props: CellProps) {
+function PartKindCell({ column, cells, label, invalid, disabled, onChange }: CellProps) {
   const kinds = usePartKindsQuery().data ?? []
-  return <ChoiceCell {...props} options={kinds.map((k) => ({ value: k.name, label: k.name }))} />
+  return (
+    <PartKindSelect
+      value={kinds.find((k) => k.name === cells[column])?.id ?? 0}
+      unknownText={cells[column]}
+      aria-label={label}
+      invalid={invalid}
+      disabled={disabled}
+      onChange={(kind) => onChange({ [column]: kind?.name ?? '' })}
+    />
+  )
 }
 
 const same = (values: string[]) => values.map((value) => ({ value, label: value }))

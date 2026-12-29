@@ -3,9 +3,9 @@ import { usePartKindsQuery, usePartsQuery } from "@/api/queries";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Checkbox, CheckInput, Input, Label } from "@/components/ui/Field";
-import { Dropdown } from "@/components/ui/Dropdown";
 import { ItemName } from "@/components/ui/ItemName";
 import { MasterCreateDialog } from "@/components/domain/MasterEditDialog";
+import { PartKindSelect } from "@/components/domain/PartKindSelect";
 import type { DocumentDetail } from "@/types/domain";
 import type { NewLine } from "./drafts";
 import { Choice, Choices, Row2, Section, SectionHead } from "./styles";
@@ -133,18 +133,13 @@ export function AddLineDialog({
               ` 출고 차량: ${doc.plateNo ?? "미확인"}${doc.vehicleLabel ? ` · ${doc.vehicleLabel}` : ""}`}
           </p>
           <Row2>
-            <Dropdown
-              value={kindName}
-              onChange={(name) => {
-                setKindName(name);
+            <PartKindSelect
+              value={kinds?.find((k) => k.name === kindName)?.id ?? 0}
+              onChange={(kind) => {
+                setKindName(kind?.name ?? "");
                 setPartId(null);
               }}
-              aria-label="부품종류"
-              block
-              options={[
-                { value: "", label: "부품종류 전체" },
-                ...(kinds ?? []).map((k) => ({ value: k.name, label: k.name })),
-              ]}
+              placeholder="부품종류 전체 (검색 예: 쇼바)"
             />
             <Input
               type="search"

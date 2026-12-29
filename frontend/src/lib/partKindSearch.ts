@@ -23,7 +23,7 @@ const applySynonyms = (text: string, synonyms: Synonym[]) =>
  */
 export function suggestPartKinds(
   text: string,
-  kinds: PartKind[],
+  kinds: Pick<PartKind, 'id' | 'name'>[],
   aliases: Alias[],
   synonyms: Synonym[],
 ): KindSuggestion[] {

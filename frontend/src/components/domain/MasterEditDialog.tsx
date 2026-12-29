@@ -3,14 +3,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { MasterCsvType } from '@/api/dto'
 import {
   fetchNextPartCode,
-  useAliasesQuery,
   useCreateMasterMutation,
   useCreatePartKindMutation,
   useCreateVehicleTypeMutation,
   usePartKindsQuery,
   usePartsQuery,
   useSetMasterActiveMutation,
-  useSynonymsQuery,
   useUpdateMasterMutation,
   useVehicleTypesQuery,
   useVendorsQuery,
@@ -25,12 +23,10 @@ import { Dropdown } from '@/components/ui/Dropdown'
 import { Input, Label, Textarea } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { ItemName } from '@/components/ui/ItemName'
-import { SearchSelect } from '@/components/ui/SearchSelect'
 import { ErrorState, errorMessage, Loading } from '@/components/ui/States'
 import { StatusIcon } from '@/components/ui/StatusIcon'
 import { toast } from '@/components/ui/Toast'
 import { buildApplication, maxYear, sameApplication, selectableTypes, toApplicationDraft } from '@/lib/partApplication'
-import { squash, suggestPartKinds } from '@/lib/partKindSearch'
 import { buildPackaging, samePackaging, stockUnitOf, toPackagingDraft, type PackagingDraft } from '@/lib/partPackaging'
 import {
   Field,
@@ -44,6 +40,7 @@ import {
   PartUnitField,
   ReadOnly,
 } from './masterFormParts'
+import { PartKindSelect } from './PartKindSelect'
 import {
   PartNumberDialogs,
   PartNumberDraftDialog,
@@ -192,14 +189,10 @@ function AliasForm({ id, row, onSubmit }: FormProps<Alias>) {
         서류 표기<b>{row.alias}</b>
       </ReadOnly>
       <Field label="부품종류">
-        <Dropdown
-          block
+        <PartKindSelect
           value={kind}
-          aria-label="부품종류"
-          disabled={kinds.isPending}
-          options={(kinds.data ?? []).map((k) => ({ value: k.id, label: k.name }))}
-          onChange={(v) => {
-            setKindId(v)
+          onChange={(k) => {
+            setKindId(k?.id ?? 0)
             setPartId(0)
           }}
         />
@@ -824,15 +817,10 @@ function AliasCreateForm({ id, onSubmit }: CreateFormProps) {
         <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 앞패드" required autoFocus />
       </Field>
       <Field label="부품종류">
-        <Dropdown
-          block
+        <PartKindSelect
           value={kind}
-          aria-label="부품종류"
-          placeholder="부품종류 선택"
-          disabled={kinds.isPending}
-          options={(kinds.data ?? []).map((k) => ({ value: k.id, label: k.name }))}
-          onChange={(v) => {
-            setKind(v)
+          onChange={(k) => {
+            setKind(k?.id ?? 0)
             setPart(0)
           }}
         />
@@ -923,10 +911,6 @@ function PartKindCreateDialog({
 }
 
 function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
-  const kinds = usePartKindsQuery()
-  // 별칭·유사어로도 부품종류를 찾게 함
-  const aliases = useAliasesQuery()
-  const synonyms = useSynonymsQuery()
   const [kind, setKind] = useState(initial?.partKindId ?? 0)
   /** 새로 추가할지 확인 중인 부품종류 이름 */
   const [newKind, setNewKind] = useState<string | null>(null)
@@ -1003,19 +987,7 @@ function PartCreateForm({ id, initial, onSubmit }: CreateFormProps) {
         </Field>
         <Grid3>
           <Field label="부품종류">
-            <SearchSelect
-              value={kind}
-              selectedText={kinds.data?.find((k) => k.id === kind)?.name ?? ''}
-              aria-label="부품종류"
-              placeholder="검색 (예: 쇼바)"
-              disabled={kinds.isPending}
-              search={(text) => suggestPartKinds(text, kinds.data ?? [], aliases.data ?? [], synonyms.data ?? [])}
-              onChange={(v) => setKind(v ?? 0)}
-              createLabel={(text) =>
-                kinds.data?.some((k) => squash(k.name) === squash(text)) ? null : `‘${text}’ 새 부품종류로 추가`
-              }
-              onCreate={setNewKind}
-            />
+            <PartKindSelect value={kind} onChange={(k) => setKind(k?.id ?? 0)} onCreate={setNewKind} />
           </Field>
           <PartUnitField value={unit} packaging={packaging} onChange={setUnit} />
           <Field label="안전재고">
