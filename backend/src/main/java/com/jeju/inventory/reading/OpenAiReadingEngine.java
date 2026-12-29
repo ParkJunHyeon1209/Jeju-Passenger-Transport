@@ -98,7 +98,8 @@ public class OpenAiReadingEngine implements ReadingEngine {
         log.put("AI응답", content);
         ReadResult result = parser.parseRead(content);
         if (ocrResult != null) {
-            OcrTextGuard.Guarded guarded = OcrTextGuard.apply(result, ocrResult.lines());
+            OcrTextGuard.Guarded guarded = OcrTextGuard.apply(result, ocrResult.lines(),
+                    direction == Direction.OUT);
             if (!guarded.changes().isEmpty()) {
                 log.put("OCR로_맞춘_칸", guarded.changes());
             }

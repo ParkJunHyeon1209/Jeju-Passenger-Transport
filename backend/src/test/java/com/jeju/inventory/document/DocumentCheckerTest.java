@@ -54,6 +54,8 @@ class DocumentCheckerTest {
         assertThat(CheckCode.DATE_CHECK.blocking()).isFalse();
         assertThat(CheckCode.YEAR_FILLED.blocking()).isFalse();
         assertThat(CheckCode.PLATE_LAST_DIGITS.blocking()).isFalse();
+        assertThat(CheckCode.QUANTITY_CHECK.blocking()).isFalse();
+        assertThat(CheckCode.NAME_CHECK.blocking()).isFalse();
         assertThat(CheckCode.MECHANIC_UNCONFIRMED.blocking()).isFalse();
     }
 }

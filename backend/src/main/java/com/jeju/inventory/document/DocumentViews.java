@@ -122,6 +122,7 @@ public final class DocumentViews {
      * @param unitFactor       적힌 수량에 곱해 둔 수(SET당 개수 또는 용기당 용량, 안 바꿨으면 1). 수량 ÷ 이 값이 서류에 적힌
      *                         수량이다(수량 200, unitFactor 200, rawUnit 드럼 → 서류에는 1드럼)
      * @param stockUnit        용량 환산 부품의 재고 단위(L·KG). 수량은 이 단위다. 용량 환산 부품이 아니면 null
+     * @param readName         사진에서 읽은 품명 글자 그대로. 서버가 rawName을 등록된 이름이나 수량을 뗀 이름으로 고친 줄에만 있다
      */
     public record AdminItemView(Long id, String itemNo, int lineNo, String rawName, String rawPartNo,
                                 IdName kind, PartRef part, MappingMethod mappingMethod, String mappingLabel,
@@ -130,7 +131,7 @@ public final class DocumentViews {
                                 ReferencePriceQuery.Source referenceSource, BigDecimal priceDiffPercent,
                                 List<CheckView> checks, List<Candidate> candidates, String rawUnit,
                                 UnitKind unit, Integer unitsPerSet, List<UnitKind> unitChoices, BigDecimal unitFactor,
-                                UnitKind stockUnit) {
+                                UnitKind stockUnit, String readName) {
     }
 
     /** 판단 근거: 그때 적용한 기준값과 계산에 쓴 날짜. */

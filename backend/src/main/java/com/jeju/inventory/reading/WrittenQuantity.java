@@ -78,6 +78,20 @@ final class WrittenQuantity {
         return ok;
     }
 
+    /** 표 선에 걸친 1로 시작하는 숫자(11개)와 같은 수량인지. 선까지 숫자로 읽은 값일 수 있어 AI 값으로도 쓰지 않는다 */
+    static boolean onTableLine(BigDecimal quantity, List<OcrResult.Line> ocrLines) {
+        for (OcrResult.Line ocr : ocrLines) {
+            Matcher m = NUMBER.matcher(ocr.text() == null || !ocr.lineInNumber() ? "" : ocr.text());
+            while (m.find()) {
+                if (m.group(1).startsWith("1")
+                        && new BigDecimal(m.group(1).replace(",", "")).compareTo(quantity) == 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     private static boolean take(List<Written> left, BigDecimal quantity, Predicate<OcrResult.Line> where) {
         for (Written w : left) {
             if (w.value().compareTo(quantity) == 0 && where.test(w.line())) {

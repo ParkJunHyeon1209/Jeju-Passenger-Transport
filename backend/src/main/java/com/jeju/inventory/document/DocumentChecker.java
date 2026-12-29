@@ -133,6 +133,12 @@ public final class DocumentChecker {
         }
         if (item.getQuantity() == null || item.getQuantity().signum() <= 0) {
             codes.add(CheckCode.QUANTITY_MISSING);
+        } else if (item.isQuantityGuessed()) {
+            codes.add(CheckCode.QUANTITY_CHECK);
+        }
+        // 관리팀이 부품을 직접 골랐으면 이미 확인한 줄이다
+        if (item.getReadName() != null && method != MappingMethod.MANAGER_SELECTED) {
+            codes.add(CheckCode.NAME_CHECK);
         }
         // SET인지 낱개인지(DB v4.2), 통인지 L인지(DB v4.3)에 따라 재고가 달라지므로 모르면 승인을 막는다
         if (item.unitCheckRequired()) {

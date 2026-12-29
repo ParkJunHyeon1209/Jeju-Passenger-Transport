@@ -23,8 +23,9 @@ public final class MasterSnapshot {
     public record KindInfo(long id, String name) {
     }
 
+    /** @param text 등록한 글자 그대로(경유휠타 1차완품). 잘못 읽은 품명을 이 이름으로 고칠 때 쓴다 */
     public record AliasInfo(long id, String normalized, long kindId, Long fixedPartId, Long fixedVendorId,
-                            boolean active) {
+                            boolean active, String text) {
     }
 
     public record PartNumberInfo(String normalized, long partId, Long vendorId) {
@@ -39,6 +40,12 @@ public final class MasterSnapshot {
      */
     private static final Pattern NAME_SYMBOLS = Pattern.compile(
             "(?<![\\d[^\\p{L}\\p{N}]])[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]++(?!\\d)");
+
+    /** 이만큼 비슷해야 같은 이름을 잘못 읽은 것으로 본다(챙바·챔바 0.8). 0.7이면 "와이퍼 모터"가 "와이퍼 고무"에 붙는다 */
+    private static final double SIMILAR_ENOUGH = 0.8;
+    /** 다른 부품의 이름보다 이만큼은 더 비슷해야 한다. 후황 벨트(소)·(대)처럼 한 글자만 다른 부품을 가른다 */
+    private static final double CLEARLY_CLOSER = 0.1;
+    private static final double ROUNDING = 1e-9;
 
     private final Map<Long, KindInfo> kinds;
     private final Map<Long, PartInfo> parts;
@@ -160,6 +167,7 @@ public final class MasterSnapshot {
      * ("유니 펌프 핸들 M13" → "유니 펌프-핸들 M13", 2026-12-28). 이 거래처에 고정된 별칭이 있으면 그것만 본다.
      * 부품종류가 둘 이상 걸리면 연결하지 않고, 종류는 하나인데 고정코드가 서로 다르면 종류만 정해 관리팀이 코드를 고르게 한다.
      * 비슷한 글자(유사도)로는 찾지 않는다: 오일필터와 에어필터, 후황 벨트(소)와 (대)처럼 비슷한 다른 부품이 많다.
+     * 출고에서 잘못 읽은 품명은 조건을 걸어 따로 고친다({@link #findSimilarName}).
      */
     Optional<NameMatch> findByLooseName(String name, Long vendorId) {
         String loose = looseName(name);
@@ -183,6 +191,55 @@ public final class MasterSnapshot {
         }
         List<NameMatch> distinct = hits.stream().distinct().toList();
         return Optional.of(distinct.size() == 1 ? distinct.get(0) : new NameMatch(distinct.get(0).kindId(), null));
+    }
+
+    private record Similar(String name, NameMatch match, double score) {
+    }
+
+    /**
+     * 잘못 읽은 품명과 아주 비슷한 등록 이름 하나(챙바 → 챔바, 2026-12-29). 별칭과 부품종류명에서 찾는다.
+     * 가상 정비일지 60장의 등록되지 않은 이름 45개로 확인한 기준이다(다른 부품에 붙은 것 0개).
+     * <ul>
+     *   <li>적힌 숫자가 모두 같아야 한다. 1차·2차, 15W-40처럼 숫자는 한 글자만 달라도 다른 부품이다</li>
+     *   <li>충분히 비슷하고({@link #SIMILAR_ENOUGH}), 다른 부품의 이름보다 뚜렷하게 더 비슷해야 한다</li>
+     *   <li>특정 거래처에만 쓰는 별칭은 보지 않는다</li>
+     * </ul>
+     */
+    Optional<String> findSimilarName(String rawName) {
+        String loose = looseName(rawName);
+        if (loose.isEmpty()) {
+            return Optional.empty();
+        }
+        String jamo = Jamo.split(loose);
+        String digits = digitsOf(loose);
+        List<Similar> found = Stream.concat(
+                        aliases.stream().filter(a -> a.active() && a.fixedVendorId() == null)
+                                .map(a -> similar(a.text(), toMatch(a), jamo, digits)),
+                        kinds.values().stream().map(k -> similar(k.name(), new NameMatch(k.id(), null), jamo, digits)))
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparingDouble(Similar::score).reversed().thenComparing(Similar::name)).toList();
+        if (found.isEmpty() || found.get(0).score() < SIMILAR_ENOUGH - ROUNDING) {
+            return Optional.empty();
+        }
+        Similar best = found.get(0);
+        double other = found.stream().filter(s -> !s.match().equals(best.match())).mapToDouble(Similar::score)
+                .findFirst().orElse(0);
+        return best.score() - other >= CLEARLY_CLOSER - ROUNDING ? Optional.of(best.name()) : Optional.empty();
+    }
+
+    private static Similar similar(String name, NameMatch match, String jamo, String digits) {
+        String loose = looseName(name);
+        return digitsOf(loose).equals(digits) ? new Similar(name, match, Jamo.similarity(jamo, Jamo.split(loose))) : null;
+    }
+
+    /** 적힌 숫자만 차례로(B79 1개 → "79 1"). 이어진 숫자와 떨어진 숫자를 구별한다 */
+    private static String digitsOf(String text) {
+        return text.replaceAll("\\D+", " ").strip();
+    }
+
+    /** 등록된 품번인지(모든 거래처에 쓰는 품번만, 글자 그대로) */
+    boolean isPartNo(String normalized) {
+        return partNumbers.stream().anyMatch(pn -> pn.vendorId() == null && pn.normalized().equals(normalized));
     }
 
     private NameMatch toMatch(AliasInfo alias) {

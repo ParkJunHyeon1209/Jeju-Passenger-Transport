@@ -38,6 +38,15 @@ public final class OcrTextGuard {
     }
 
     public static Guarded apply(ReadResult r, List<OcrResult.Line> ocrLines) {
+        return apply(r, ocrLines, false);
+    }
+
+    /**
+     * @param keepGuessedQuantity OCR이 못 읽은 수량을 비우지 않고 AI가 읽은 값에 확인 표시를 붙여 둔다(출고, 2026-12-29).
+     *                            QA 결과서의 출고 39줄에서 AI 수량은 36줄이 맞았는데, 모두 비우니 맞던 수량까지 사라졌다.
+     *                            표 선에 걸린 숫자는 틀린 적이 있어(1개 → 11개) 그대로 비운다. 입고는 금액이 걸려 있어 쓰지 않는다
+     */
+    static Guarded apply(ReadResult r, List<OcrResult.Line> ocrLines, boolean keepGuessedQuantity) {
         List<String> texts = ocrLines.stream().map(OcrResult.Line::text).filter(t -> t != null && !t.isBlank())
                 .toList();
         String allText = squash(String.join("", texts)).replace(",", "");
@@ -59,10 +68,12 @@ public final class OcrTextGuard {
             Fixed name = fixText(at + "품명", line.rawName(), texts, pieces, changes);
             String rawName = name.value() == null ? line.rawName() : name.value();
             Fixed partNo = fixText(at + "품번", line.rawPartNo(), texts, pieces, changes);
-            BigDecimal quantity = quantityWritten ? line.quantity() : null;
+            boolean guessed = !quantityWritten && keepGuessedQuantity
+                    && !WrittenQuantity.onTableLine(line.quantity(), ocrLines);
+            BigDecimal quantity = quantityWritten || guessed ? line.quantity() : null;
             if (!quantityWritten) {
                 changes.add(Map.of("칸", at + "수량", "AI", line.quantity().stripTrailingZeros().toPlainString(),
-                        "처리", "OCR에 따로 적힌 수량이 없어 비움"));
+                        "처리", guessed ? "OCR에 따로 적힌 수량이 없어 AI 값에 확인 표시" : "OCR에 따로 적힌 수량이 없어 비움"));
             }
             BigDecimal unitPrice = checkNumber(at + "단가", line.unitPrice(), allText, changes);
             // 금액은 단가를 계산하는 데 쓰이므로 수량·단가처럼 OCR에 있는 숫자만 믿는다(2026-12-18)
@@ -74,7 +85,7 @@ public final class OcrTextGuard {
                     || !Objects.equals(rawPlate, line.rawPlate());
             // 번호가 적혀 있었다는 사실(newVehicle)은 그대로 둔다: 믿을 수 없는 번호여도 윗줄 차량에 붙이지 않고 새 "차량 미확인" 서류로
             lines.add(new ReadResult.Line(rawName, partNo.value(), quantity, unitPrice, amount, rawPlate,
-                    line.newVehicle(), rawUnit));
+                    line.newVehicle(), rawUnit, guessed));
         }
 
         ReadResult.Outcome outcome = r.outcome();

@@ -101,6 +101,23 @@ class OcrTextGuardTest {
                 line("B/PAD FR", null, 1, null), line("구동모터 미미", null, 1, null))).containsExactly(null, 1);
     }
 
+    @Test
+    void 출고는_OCR이_못_읽은_수량을_AI_값과_확인_표시로_두고_표_선에_걸친_숫자만_비운다() {
+        ReadResult ai = result(null, line("서머스타트", null, 11, null), line("물펌프", null, 1, null),
+                line("제네레다 벨트", null, 1, null));
+        List<OcrResult.Line> ocr = List.of(new OcrResult.Line("11개", 0.95, List.of(643, 350, 737, 409), true),
+                box("3/81 서머스타트", 67, 344, 545, 416), box("물펌프", 311, 426, 525, 485), box("IEA", 666, 427, 746, 472),
+                box("제네레다 벨트", 253, 569, 579, 632));
+        OcrTextGuard.Guarded g = OcrTextGuard.apply(ai, ocr, true);
+        assertThat(g.result().lines()).extracting(l -> l.quantity() == null ? null : l.quantity().intValue())
+                .containsExactly(null, 1, 1);
+        assertThat(g.result().lines()).extracting(ReadResult.Line::quantityGuessed).containsExactly(false, false, true);
+        assertThat(g.changes().toString()).contains("1줄 수량", "없어 비움", "3줄 수량", "AI 값에 확인 표시");
+        assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.PARTIAL);
+        // 입고는 그대로 비운다
+        assertThat(OcrTextGuard.apply(ai, ocr).result().lines().get(2).quantity()).isNull();
+    }
+
     private static List<Integer> quantities(List<OcrResult.Line> ocr, ReadResult.Line... lines) {
         return OcrTextGuard.apply(result(null, lines), ocr).result().lines().stream()
                 .map(l -> l.quantity() == null ? null : l.quantity().intValue()).toList();

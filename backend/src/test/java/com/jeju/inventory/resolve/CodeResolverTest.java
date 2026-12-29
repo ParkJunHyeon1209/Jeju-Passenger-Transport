@@ -8,6 +8,7 @@ import com.jeju.inventory.master.Powertrain;
 import com.jeju.inventory.resolve.MasterSnapshot.AliasInfo;
 import com.jeju.inventory.resolve.MasterSnapshot.KindInfo;
 import com.jeju.inventory.resolve.MasterSnapshot.PartNumberInfo;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -288,6 +289,46 @@ class CodeResolverTest {
                 .isEqualTo(new ResolveResult(MappingMethod.NO_TYPE_CODE, PAD_FR, null));
     }
 
+    @Test
+    void 출고에서_아주_비슷하게_잘못_읽은_품명은_등록된_이름으로_고친다() {
+        assertThat(resolver.registeredName(out("에어 필다", D1_2017))).contains("에어 필타");
+        assertThat(resolver.registeredName(out("와이퍼 고우", D1_2017))).contains("와이퍼 고무");
+        // 차량을 모르면 고치고 차량 미확인으로 남는다
+        assertThat(resolver.registeredName(out("와이퍼 고우", null))).contains("와이퍼 고무");
+        // 이미 찾은 이름, 입고, 비슷하지 않은 이름, 이 차량에 없는 부품은 그대로 둔다
+        assertThat(resolver.registeredName(out("와이퍼 고무", D1_2017))).isEmpty();
+        assertThat(resolver.registeredName(in("와이퍼 고우", null, null))).isEmpty();
+        assertThat(resolver.registeredName(out("와이퍼 모터", D1_2017))).isEmpty();
+        assertThat(resolver.registeredName(out("에어 필다", E1_2024))).isEmpty();
+    }
+
+    @Test
+    void 숫자가_다르거나_다른_부품과_비슷하면_품명을_고치지_않는다() {
+        CodeResolver r = new CodeResolver(new MasterSnapshot(master.allKinds(),
+                List.of(part(1, "A", OIL_FILTER, PartScope.ALL, null, null, null, Set.of()),
+                        part(2, "B", AIR_FILTER, PartScope.ALL, null, null, null, Set.of())),
+                List.of(alias(1, "연료휠타 1차", OIL_FILTER, null, null, true),
+                        alias(2, "후황 벨트(소)", OIL_FILTER, null, null, true),
+                        alias(3, "후황 벨트(대)", AIR_FILTER, null, null, true),
+                        alias(4, "클러치 삼발이", AIR_FILTER, null, HALLA, true),
+                        alias(5, "정차벨 스위치", AIR_FILTER, null, null, false)), List.of()));
+        assertThat(r.registeredName(out("연료휠다 1차", D1_2017))).contains("연료휠타 1차");
+        assertThat(r.registeredName(out("연료휠타 2차", D1_2017))).isEmpty();
+        assertThat(r.registeredName(out("후황 벨트(초)", D1_2017))).isEmpty();
+        // 거래처 고정 별칭과 해제된 별칭으로는 고치지 않는다
+        assertThat(r.registeredName(out("클러치 삼발미", D1_2017))).isEmpty();
+        assertThat(r.registeredName(out("정차벨 스위지", D1_2017))).isEmpty();
+    }
+
+    @Test
+    void 등록된_품번_뒤에_붙은_수량만_나눈다() {
+        assertThat(resolver.gluedQuantity("톱니 벨트 B791개"))
+                .contains(new CodeResolver.NameAndQuantity("톱니 벨트 B79", BigDecimal.ONE, "개"));
+        for (String name : List.of("톱니 벨트 B79개", "톱니 벨트 B811개", "톱니 벨트 B790개", "톱니 벨트 B79", "데루등 1개")) {
+            assertThat(resolver.gluedQuantity(name)).as(name).isEmpty();
+        }
+    }
+
     private static ResolveInput in(String name, String partNo, Long vendorId) {
         return new ResolveInput(Direction.IN, name, partNo, vendorId, null);
     }
@@ -304,6 +345,6 @@ class CodeResolverTest {
     private static AliasInfo alias(long id, String text, long kindId, Long fixedPart, Long fixedVendor,
                                    boolean active) {
         return new AliasInfo(id, com.jeju.inventory.common.Texts.normalize(text), kindId, fixedPart, fixedVendor,
-                active);
+                active, text);
     }
 }
