@@ -118,6 +118,43 @@ class OcrTextGuardTest {
         assertThat(OcrTextGuard.apply(ai, ocr).result().lines().get(2).quantity()).isNull();
     }
 
+    /** 2026-12-29 staging 정비일지 11/21에서 구글이 읽은 글자와 위치 그대로 */
+    @Test
+    void 출고는_수량_칸에_빗금만_있으면_1로_보고_확인_표시를_붙인다() {
+        OcrResult.Line name = box("경우휠타 1차 단품", 304, 370, 610, 411);
+        OcrResult.Line stroke = box("/", 663, 375, 701, 413);
+        List<OcrResult.Line> title = List.of(box("품명", 445, 291, 475, 301), box("수량", 672, 295, 702, 305),
+                box("비고", 880, 297, 914, 311));
+        for (Integer ai : new Integer[]{null, 0}) {
+            OcrTextGuard.Guarded g = OcrTextGuard.apply(
+                    result(null, line("경우휠타 1차 단품", null, ai, null)), join(title, name, stroke), true);
+            assertThat(g.result().lines().get(0).quantity()).isEqualByComparingTo("1");
+            assertThat(g.result().lines().get(0).quantityGuessed()).isTrue();
+            assertThat(g.result().outcome()).isEqualTo(ReadResult.Outcome.SUCCESS);
+            assertThat(g.changes().toString()).contains("1줄 수량", "1로 보고 확인 표시");
+        }
+
+        // 그대로 빈칸: 입고, 비고 칸의 /, 다른 줄의 /, 윗줄과 같다는 //, 칸 제목이 없는 메모
+        ReadResult empty = result(null, line("경우휠타 1차 단품", null, null, null));
+        assertThat(OcrTextGuard.apply(empty, join(title, name, stroke)).result().lines().get(0).quantity()).isNull();
+        assertThat(slashQuantity(empty, join(title, name, box("/", 880, 375, 914, 413)))).isNull();
+        assertThat(slashQuantity(empty, join(title, name, box("/", 663, 428, 701, 461)))).isNull();
+        assertThat(slashQuantity(empty, join(title, name, box("//", 663, 375, 701, 413)))).isNull();
+        assertThat(slashQuantity(empty, List.of(name, stroke))).isNull();
+        // 같은 품명이 두 번 적히면 어느 줄의 /인지 알 수 없다
+        assertThat(slashQuantity(empty, join(title, name, stroke, box("경우휠타 1차 단품", 304, 420, 610, 458)))).isNull();
+    }
+
+    private static BigDecimal slashQuantity(ReadResult ai, List<OcrResult.Line> ocr) {
+        return OcrTextGuard.apply(ai, ocr, true).result().lines().get(0).quantity();
+    }
+
+    private static List<OcrResult.Line> join(List<OcrResult.Line> title, OcrResult.Line... more) {
+        List<OcrResult.Line> all = new java.util.ArrayList<>(title);
+        all.addAll(List.of(more));
+        return all;
+    }
+
     private static List<Integer> quantities(List<OcrResult.Line> ocr, ReadResult.Line... lines) {
         return OcrTextGuard.apply(result(null, lines), ocr).result().lines().stream()
                 .map(l -> l.quantity() == null ? null : l.quantity().intValue()).toList();

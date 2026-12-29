@@ -3,6 +3,14 @@ package com.jeju.inventory.reading;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageOutputStream;
 
 /**
  * 사진 상태 판정. 판독(OCR·VLM)에 보내기 전에 사진이 읽을 만한지 숫자로 잰다: 흐림(선명도), 어두움(밝기), 작은 사진(긴 변).
@@ -63,8 +71,7 @@ public final class PhotoQuality {
 
     /** 긴 변을 1600px로 줄인다. 이보다 작은 사진은 키우지 않는다(키우면 흐려지고 정비원 화면과도 달라짐) */
     static BufferedImage shrink(BufferedImage src) {
-        // (double)이 없으면 정수 나눗셈이라 1600/1806 = 0이 되어 사진이 사라진다
-        double scale = Math.min(1.0, (double) MAX_SIDE / Math.max(src.getWidth(), src.getHeight()));
+        double scale = scale(src.getWidth(), src.getHeight());
         if (scale == 1.0) {
             return src;
         }
@@ -77,6 +84,39 @@ public final class PhotoQuality {
         g.drawImage(src, 0, 0, width, height, null);
         g.dispose();
         return out;
+    }
+
+    /** 긴 변을 1600px로 맞추는 비율. 이미 작으면 1 */
+    static double scale(int width, int height) {
+        // (double)이 없으면 정수 나눗셈이라 1600/1806 = 0이 되어 사진이 사라진다
+        return Math.min(1.0, (double) MAX_SIDE / Math.max(1, Math.max(width, height)));
+    }
+
+    /**
+     * AI에 보낼 사진. 출고 사진은 글자를 읽는 구글에만 크게(긴 변 2400px) 보내고, 칸만 나누는 AI에는 전처럼 1600px로 줄여 보낸다
+     * (2026-12-29). 줄일 필요가 없거나 자바가 열지 못하는 형식이면 받은 사진 그대로 돌려준다
+     */
+    static byte[] shrinkJpeg(byte[] image) {
+        try {
+            BufferedImage photo = ImageIO.read(new ByteArrayInputStream(image));
+            if (photo == null || scale(photo.getWidth(), photo.getHeight()) == 1.0) {
+                return image;
+            }
+            ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(0.85f); // 화면이 줄일 때와 같은 품질
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+                writer.setOutput(stream);
+                writer.write(null, new IIOImage(shrink(photo), null, null), param);
+            } finally {
+                writer.dispose();
+            }
+            return out.toByteArray();
+        } catch (IOException e) {
+            return image;
+        }
     }
 
     /** 흑백 밝기(0~255). 흐림은 색이 아니라 밝기 경계로 판단하므로 색을 버린다. 비율은 OpenCV와 같은 0.299·0.587·0.114 */

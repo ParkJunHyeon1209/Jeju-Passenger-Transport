@@ -63,7 +63,7 @@ final class WrittenQuantity {
                 (name, number) -> sameRow(name.box(), number.box()));
         for (BiPredicate<OcrResult.Line, OcrResult.Line> rule : near) {
             for (int i = 0; i < lines.size(); i++) {
-                List<OcrResult.Line> names = nameLines(lines.get(i), ocrLines);
+                List<OcrResult.Line> names = nameLines(lines.get(i).rawName(), ocrLines);
                 if (!ok.get(i)) {
                     ok.set(i, take(left, lines.get(i).quantity(),
                             number -> names.stream().anyMatch(name -> rule.test(name, number))));
@@ -92,6 +92,37 @@ final class WrittenQuantity {
         return false;
     }
 
+    /**
+     * AI가 수량을 못 찾은 줄의 수량 칸에 / 하나만 읽혔는지. 세로로 그은 1을 구글이 /로 읽은 것이다.
+     * 2026-12-29 staging 정비일지 11/21 "경유휠타 1차완품"은 구글이 /를 읽었는데 AI가 수량을 비워 빈칸이 됐다.
+     * 비고 칸의 표시를 수량으로 가져오지 않도록 "수량" 제목 아래에 있을 때만 본다. 칸이 없는 메모와, 같은 품명이 두 번 적혀
+     * 어느 줄인지 모르는 때는 쓰지 않는다
+     */
+    static boolean loneStroke(String rawName, List<OcrResult.Line> ocrLines) {
+        List<OcrResult.Line> names = nameLines(rawName, ocrLines);
+        if (names.size() != 1) {
+            return false;
+        }
+        List<Integer> name = names.get(0).box();
+        return ocrLines.stream().anyMatch(o -> o.text() != null && "/".equals(o.text().strip())
+                && o.box().get(0) >= name.get(2) && sameRow(name, o.box()) && underQuantityTitle(o.box(), ocrLines));
+    }
+
+    /** 표 제목(품명·수량·비고) 가운데 "수량"이 가장 가까운지 */
+    private static boolean underQuantityTitle(List<Integer> box, List<OcrResult.Line> ocrLines) {
+        String nearest = null;
+        int distance = Integer.MAX_VALUE;
+        for (OcrResult.Line ocr : ocrLines) {
+            String title = ocr.text() == null ? "" : OcrTextGuard.squash(ocr.text());
+            int gap = Math.abs(ocr.box().get(0) + ocr.box().get(2) - box.get(0) - box.get(2));
+            if (List.of("품명", "수량", "비고").contains(title) && gap < distance) {
+                nearest = title;
+                distance = gap;
+            }
+        }
+        return "수량".equals(nearest);
+    }
+
     private static boolean take(List<Written> left, BigDecimal quantity, Predicate<OcrResult.Line> where) {
         for (Written w : left) {
             if (w.value().compareTo(quantity) == 0 && where.test(w.line())) {
@@ -102,11 +133,11 @@ final class WrittenQuantity {
         return false;
     }
 
-    private static List<OcrResult.Line> nameLines(ReadResult.Line line, List<OcrResult.Line> ocrLines) {
-        if (line.rawName() == null || line.rawName().isBlank()) {
+    private static List<OcrResult.Line> nameLines(String rawName, List<OcrResult.Line> ocrLines) {
+        if (rawName == null || rawName.isBlank()) {
             return List.of();
         }
-        String name = OcrTextGuard.squash(line.rawName());
+        String name = OcrTextGuard.squash(rawName);
         return ocrLines.stream().filter(o -> o.text() != null && OcrTextGuard.squash(o.text()).contains(name)).toList();
     }
 

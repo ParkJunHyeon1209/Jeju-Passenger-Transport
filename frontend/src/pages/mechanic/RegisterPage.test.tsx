@@ -2,6 +2,7 @@ import { click, currentUrl, MECHANIC, openPage, seedDoc, server } from '@/test/a
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { resizeImage } from '@/lib/image'
 import { docs } from '@/mocks/data/db'
 
 // jsdom은 사진을 그리지 못해 줄이는 일만 대신함
@@ -31,6 +32,16 @@ it('사진을 찍어야 등록할 수 있고, 등록하면 판독 화면으로 �
   expect(docs).toHaveLength(before + 1)
   expect(docs.at(-1)).toMatchObject({ direction: 'OUT', status: 'MECHANIC_PENDING', registeredById: 1 })
   await waitFor(() => expect(currentUrl()).toBe(`/mechanic/documents/${docs.at(-1)!.id}`))
+})
+
+it.each([
+  ['OUT', 2400],
+  ['IN', 1600],
+])('%s 사진은 긴 변 %ipx로 줄인다', async (direction, maxSide) => {
+  await openPage(`/mechanic/register/${direction}`, MECHANIC)
+  await takePhoto()
+  expect(await screen.findByText(`긴 변 ${maxSide}px로 줄여서 올립니다`)).toBeInTheDocument()
+  expect(vi.mocked(resizeImage)).toHaveBeenLastCalledWith(expect.any(File), maxSide)
 })
 
 it('다시 찍기로 등록하면 원래 문서에 이어진다', async () => {

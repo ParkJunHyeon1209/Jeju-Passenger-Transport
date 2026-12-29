@@ -111,7 +111,7 @@ public class GoogleVisionOcrClient {
     private static double[][] grayOf(byte[] image) {
         try {
             BufferedImage photo = ImageIO.read(new ByteArrayInputStream(image));
-            return photo == null ? null : PhotoQuality.gray(photo);
+            return photo == null ? null : PhotoQuality.gray(PhotoQuality.shrink(photo));
         } catch (Exception e) {
             return null;
         }
@@ -139,8 +139,9 @@ public class GoogleVisionOcrClient {
         List<Map<String, Object>> tableLines = new ArrayList<>();
         JsonNode pages = response.path("fullTextAnnotation").path("pages");
         for (JsonNode page : pages) {
-            boolean samePhoto = gray != null && gray.length == page.path("height").asInt(0)
-                    && gray[0].length == page.path("width").asInt(0);
+            double scale = scale(page);
+            boolean samePhoto = gray != null && gray.length == Math.round(page.path("height").asInt(0) * scale)
+                    && gray[0].length == Math.round(page.path("width").asInt(0) * scale);
             for (JsonNode block : page.path("blocks")) {
                 for (JsonNode para : block.path("paragraphs")) {
                     LineBuilder line = new LineBuilder();
@@ -150,7 +151,7 @@ public class GoogleVisionOcrClient {
                         boolean afterUnsure = false;
                         for (JsonNode sym : word.path("symbols")) {
                             String brk = sym.path("property").path("detectedBreak").path("type").asText("");
-                            TableLine.Verdict verdict = samePhoto ? tableLine(sym, gray, tableLines)
+                            TableLine.Verdict verdict = samePhoto ? tableLine(sym, gray, scale, tableLines)
                                     : TableLine.Verdict.NO;
                             String text = sym.path("text").asText("");
                             line.lineInNumber |= afterUnsure && !text.isEmpty() && Character.isDigit(text.charAt(0));
@@ -168,7 +169,7 @@ public class GoogleVisionOcrClient {
                         }
                         if (written) {
                             line.addWord(word.path("confidence").asDouble(0),
-                                    box(word.path("boundingBox").path("vertices")));
+                                    box(word.path("boundingBox").path("vertices"), scale));
                         }
                         if (endLine) {
                             line.closeInto(lines);
@@ -183,16 +184,18 @@ public class GoogleVisionOcrClient {
                 .thenComparingInt(l -> l.box().get(0)));
         double avg = lines.stream().mapToDouble(OcrResult.Line::score).average().orElse(0);
         JsonNode first = pages.path(0);
-        return new OcrResult(seconds, List.of(first.path("width").asInt(0), first.path("height").asInt(0)),
+        return new OcrResult(seconds, List.of((int) Math.round(first.path("width").asInt(0) * scale(first)),
+                (int) Math.round(first.path("height").asInt(0) * scale(first))),
                 Math.round(avg * 1000) / 1000.0, lines, tableLines);
     }
 
     /** 표의 세로선을 읽은 1인지. 표 선에 걸친 1은 빼지 않았어도 위치를 남겨 왜 그대로인지 보이게 한다 */
-    private static TableLine.Verdict tableLine(JsonNode sym, double[][] gray, List<Map<String, Object>> tableLines) {
+    private static TableLine.Verdict tableLine(JsonNode sym, double[][] gray, double scale,
+                                               List<Map<String, Object>> tableLines) {
         if (!"1".equals(sym.path("text").asText(""))) {
             return TableLine.Verdict.NO;
         }
-        int[] box = box(sym.path("boundingBox").path("vertices"));
+        int[] box = box(sym.path("boundingBox").path("vertices"), scale);
         TableLine.Verdict verdict = TableLine.judge(gray, box);
         if (verdict != TableLine.Verdict.NO) {
             tableLines.add(Map.of("위치", List.of(box[0], box[1], box[2], box[3]), "처리",
@@ -201,11 +204,19 @@ public class GoogleVisionOcrClient {
         return verdict;
     }
 
+    /**
+     * 위치를 긴 변 1600px 기준으로 맞추는 비율. 출고 사진은 구글에 2400px로 보내지만(2026-12-29), 표 선·같은 줄을 보는 규칙과
+     * AI가 받는 사진은 1600px 기준이라 여기서 한 번만 맞춘다
+     */
+    private static double scale(JsonNode page) {
+        return PhotoQuality.scale(page.path("width").asInt(0), page.path("height").asInt(0));
+    }
+
     /** 구글은 0인 좌표를 빼고 보낸다(예: {"y": 10}이면 x=0). [x1, y1, x2, y2] */
-    private static int[] box(JsonNode vertices) {
+    private static int[] box(JsonNode vertices, double scale) {
         int x1 = Integer.MAX_VALUE, y1 = Integer.MAX_VALUE, x2 = 0, y2 = 0;
         for (JsonNode v : vertices) {
-            int x = v.path("x").asInt(0), y = v.path("y").asInt(0);
+            int x = (int) Math.round(v.path("x").asInt(0) * scale), y = (int) Math.round(v.path("y").asInt(0) * scale);
             x1 = Math.min(x1, x);
             y1 = Math.min(y1, y);
             x2 = Math.max(x2, x);
