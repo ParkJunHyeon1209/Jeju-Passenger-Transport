@@ -95,7 +95,7 @@ class SettingVisibilityTest extends ApiTest {
 
     private SettingService service(SettingRepository settings, String defaultMode, boolean showAll) {
         return new SettingService(settings, audit, json, clock, new AppProperties(null, null, null, null, null, null,
-                new AppProperties.Reading(false, 2000, 2, defaultMode), new AppProperties.Setting(showAll)));
+                new AppProperties.Reading(false, 2000, 2, defaultMode), new AppProperties.Setting(showAll), null));
     }
 
     private static String defaultMode(String file) throws Exception {

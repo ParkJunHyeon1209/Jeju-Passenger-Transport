@@ -42,10 +42,12 @@
 | `APP_DEV_PASSWORD` | 없음 | 가상 계정이 함께 쓰는 개발용 비밀번호(`postgres.env`에 자동으로 만들어짐). 위 값이 `true`일 때만 씀 |
 | `APP_SEED_ENABLED` | `false` | 빈 DB에 초기 데이터 넣기(`postgres.env`가 켬) |
 | `APP_BOOTSTRAP_ADMIN_EMAIL` · `_PASSWORD` | 없음 | 관리팀이 한 명도 없을 때 첫 계정 만들기(첫 배포 때만, 첫 로그인 뒤 지움) |
+| `APP_ADMIN_RECOVERY_HASH` · `_AT` | 없음 | 서버 관리자가 잠기거나 비밀번호를 잊었을 때 로그인 되살리기(실제 서버용, 2시간만 유효) |
 | `APP_PHOTO_STORE` | `local`(운영 `azure`) | 사진 저장 위치 |
 | `APP_PHOTO_DIR` | `./data/photos` | `local`일 때 사진 폴더 |
 | `APP_PHOTO_AZURE_CONNECTION_STRING` · `_CONTAINER` | 없음 · `photos` | `azure`일 때 Blob 접속 정보 |
 | `APP_AI_API_KEY` | 없음 | AI 판독 키(`ai.env`, `scripts/ai-setup.sh`가 넣음) |
+| `APP_AI_BASE_URL` · `APP_AI_MODEL` | 없음 | AI 주소와 모델. 넣으면 운영 설정 값보다 먼저 씀(실제 서버용, 개발에서는 비워 둠) |
 | `GOOGLE_VISION_API_KEY` | 없음 | 출고 서류를 읽는 구글 Vision 키(`ai.env`). 없으면 출고도 OCR 서버로 읽음 |
 | `APP_READING_SCHEDULER_ENABLED` | `true` | 판독 작업·자동 넘김 |
 | `PORT` | `8080` | |

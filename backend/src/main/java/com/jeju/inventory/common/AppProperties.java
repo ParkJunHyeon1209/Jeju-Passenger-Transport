@@ -8,7 +8,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("app")
 public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed, Photo photo, Ai ai,
-                            GoogleVision googleVision, Reading reading, Setting setting) {
+                            GoogleVision googleVision, Reading reading, Setting setting,
+                            AdminRecovery adminRecovery) {
 
     /**
      * devLoginEnabled: 가상 계정에 개발용 비밀번호를 넣을지(로컬 개발 전용). 비밀번호는 운영처럼 꼭 넣어야 한다.
@@ -32,7 +33,18 @@ public record AppProperties(Auth auth, BootstrapAdmin bootstrapAdmin, Seed seed,
     public record Photo(String store, String dir, String azureConnectionString, String azureContainer) {
     }
 
-    public record Ai(String apiKey) {
+    /**
+     * baseUrl·model: 넣으면 설정 테이블의 AI 주소·모델보다 먼저 쓴다. 넘긴 서버에서는 키·주소·모델을 Azure 한곳에 두어야
+     * 서버 도우미가 실제로 쓰는 값을 그대로 시험하고 바꿀 수 있다. 비워 두면(개발) 설정 테이블 값을 쓴다.
+     */
+    public record Ai(String apiKey, String baseUrl, String model) {
+    }
+
+    /**
+     * 서버 관리자 로그인 되살리기(서버 도우미가 넣는다). 비밀번호 원문은 받지 않고 되돌릴 수 없게 바꾼 값(hash)만 받는다.
+     * requestedAt: 도우미가 요청한 시각(ISO-8601, UTC). 지난 요청이 서버를 다시 켤 때마다 되풀이되지 않게 한다.
+     */
+    public record AdminRecovery(String hash, String requestedAt) {
     }
 
     /** 입고·출고 서류를 읽는 구글 Vision 열쇠(출고 2026-12-18, 입고 2026-12-21). 비어 있으면 OCR 없이 AI가 사진만 보고 읽는다 */

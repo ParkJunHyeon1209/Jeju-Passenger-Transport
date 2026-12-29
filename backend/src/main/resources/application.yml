@@ -64,6 +64,10 @@ app:
     email: ${APP_BOOTSTRAP_ADMIN_EMAIL:}
     name: ${APP_BOOTSTRAP_ADMIN_NAME:관리자}
     password: ${APP_BOOTSTRAP_ADMIN_PASSWORD:}
+  # 서버 관리자가 잠기거나 비밀번호를 잊었을 때 서버 도우미가 넣는 값. 요청한 지 2시간이 지나면 쓰지 않는다
+  admin-recovery:
+    hash: ${APP_ADMIN_RECOVERY_HASH:}
+    requested-at: ${APP_ADMIN_RECOVERY_AT:}
   seed:
     enabled: ${APP_SEED_ENABLED:false}
     documents: ${APP_SEED_DOCUMENTS:false}   # 가상 입출고 기록을 넣고 끝내기. npm run db:sample 이 켠다
@@ -74,6 +78,9 @@ app:
     azure-container: ${APP_PHOTO_AZURE_CONTAINER:photos}
   ai:
     api-key: ${APP_AI_API_KEY:}
+    # 넣으면 운영 설정의 AI 주소·모델보다 먼저 쓴다. 실제 서버에서는 키와 함께 Azure에 둔다(서버 도우미가 바꾼다)
+    base-url: ${APP_AI_BASE_URL:}
+    model: ${APP_AI_MODEL:}
   google-vision:
     api-key: ${GOOGLE_VISION_API_KEY:}   # 입고·출고 서류 OCR(구글 Vision). ai.env에 함께 적는다
   reading:

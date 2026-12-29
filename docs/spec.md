@@ -175,7 +175,7 @@
 | 출력 | `{next, user}`. `next` = `DONE` / `PASSWORD_CHANGE` |
 | 순서 | 모두 `login → DONE` · 배포할 때 만든 첫 서버 관리자만 `login(임시) → PASSWORD_CHANGE → DONE` |
 | 예외 | 비밀번호 빈칸·이메일 형식 `400 INVALID_INPUT`, 없는 이메일·사용 중지·비밀번호 없음·비밀번호 틀림은 모두 같은 `401 LOGIN_FAILED`(등록된 이메일인지 알 수 없게. 이유는 접속기록에만 남김), 임시 비밀번호 72시간 경과 `401 TEMP_PASSWORD_EXPIRED`, 잠김 `423 ACCOUNT_LOCKED`, 중간 단계 10분 경과 `401 LOGIN_STEP_EXPIRED` |
-| 복구 | 서버 관리자가 [설정] → 사용자 → 수정에서 새 비밀번호를 정하면 잠금도 풀림. 서버 관리자 본인이 잠기거나 잊으면 화면으로는 풀 수 없어 DB에서 풀어야 함 |
+| 복구 | 서버 관리자가 [설정] → 사용자 → 수정에서 새 비밀번호를 정하면 잠금도 풀림. 서버 관리자 본인이 잠기거나 잊으면 화면으로는 풀 수 없어, 서버 환경변수 `APP_ADMIN_RECOVERY_HASH`·`APP_ADMIN_RECOVERY_AT`를 넣고 서버를 다시 켜면 잠금이 풀리고 임시 비밀번호로 들어옴(첫 로그인 때 새 비밀번호) |
 | 완료 기준 | 모두 이메일과 비밀번호만으로 들어온다 / 5회 틀리면 시간이 지나도 서버 관리자가 풀어야 들어온다 / 비밀번호 원문이 DB와 응답 어디에도 남지 않는다 |
 
 #### 비밀번호 규칙
@@ -395,6 +395,8 @@ AI 판독이 사진 품질(흐림·잘림·서류 아님 등) 때문에 다시 �
 | 접속기록 | — | 최근 것부터. 1년(최소 365일) 보관 | |
 
 첫 관리팀: 관리팀이 한 명도 없을 때 `APP_BOOTSTRAP_ADMIN_EMAIL`·`_PASSWORD`로 생성(본인이 비밀번호를 바꾼 뒤에는 재시작해도 덮어쓰지 않음).
+
+서버 관리자 로그인 되살리기: `APP_ADMIN_RECOVERY_HASH`는 임시 비밀번호를 PBKDF2(SHA-256, 31만 번, 소금 16바이트, 결과 32바이트)로 바꾼 `{pbkdf2}`+base64 값이고 원문은 받지 않음. `APP_ADMIN_RECOVERY_AT`(요청한 시각, UTC ISO-8601)에서 2시간이 지났거나, 그 뒤에 본인이 비밀번호를 정했거나, 사용 중인 서버 관리자가 한 명이 아니면 아무것도 하지 않음. 수정이력에 '비밀번호 변경'(작업: 서버 도우미로 로그인 되살리기)으로 남음.
 
 ### F-18 설정
 
@@ -793,7 +795,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | S10 | 확인 항목 판정 | 막음/경고 구분, 단가 오차는 기준 **초과**만, 직전단가 없으면 판단 안 함 | `DocumentCheckerTest` |
 | S10-1 | 서류 일자 | 연도 없는 일자는 연도 보완 경고, 30일보다 오래되면 일자 확인 경고도, 없는 날짜는 빈칸, 적힌 글자는 남음 | `WrittenDateTest`, `OcrTextGuardTest`, `RetakeAndOcrReadingTest` |
 | S11 | 근무조 계산 | 주간은 04:30 전, 야간은 14:00 전 등록이 전날, 기한은 다음 날 07:00 | `ShiftCalculatorTest` |
-| S12 | 로그인·잠금 | F-01 완료 기준 | `LoginTest`, `SessionAndRoleTest` |
+| S12 | 로그인·잠금 | F-01 완료 기준 | `LoginTest`, `SessionAndRoleTest`, `AdminRecoveryTest` |
 | S13 | CSV 왕복·오류 시 전체 미반영·수식 차단 | F-15 완료 기준 | `MasterAndFileTest` |
 | S14 | 결산 엑셀 | 시트 7개, 화면 숫자와 같음 | `MasterAndFileTest.결산_엑셀은_…` |
 | S15 | 보관 기간 | 1년 지난 접속기록·판독 원문만 삭제, 보관 기간 365일 미만 설정 불가 | `SessionAndRoleTest` |
@@ -877,7 +879,7 @@ DB 뷰 `stock_view`가 매번 계산한다. 재고 숫자는 저장하지 않는
 | `ai.retry_count` | 1 | 재시도 횟수 |
 | `ai.read_prompt` · `ai.recommend_prompt` | 코드 기본 문구 | 판독·추천 규칙(사람 이름은 읽지 않음) |
 
-환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`, `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `APP_SETTINGS_SHOW_ALL`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
+환경변수(비밀값·배포): `DB_URL`·`DB_USERNAME`·`DB_PASSWORD`, `APP_AI_API_KEY`·`APP_AI_BASE_URL`·`APP_AI_MODEL`, `APP_PHOTO_STORE`·`APP_PHOTO_DIR`·`APP_PHOTO_AZURE_*`, `APP_BOOTSTRAP_ADMIN_*`, `APP_ADMIN_RECOVERY_*`, `APP_DEV_LOGIN_ENABLED`·`APP_DEV_PASSWORD`(개발 전용), `APP_SEED_ENABLED`, `APP_READING_SCHEDULER_ENABLED`, `APP_SETTINGS_SHOW_ALL`, `PORT`. 자세한 설명은 [local-dev.md](local-dev.md).
 
 ## 부록 B. 수정이력 종류
 
