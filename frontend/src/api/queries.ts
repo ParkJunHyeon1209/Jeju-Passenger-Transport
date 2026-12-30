@@ -1248,7 +1248,7 @@ const badFile = (code: string, message: string) => new ApiError(400, { code, mes
 /** 부품종류·차종 파일 확인과 추가. 서버의 파일 가져오기와 같은 모양으로 돌려줌 */
 async function importCodes(type: CodeImportType, file: File, apply: boolean, onProgress?: (done: number) => void): Promise<ImportResult> {
   const table = await readTable(file).catch(() => null)
-  if (!table) throw badFile('FILE_READ', '파일을 읽지 못했습니다. 첫 시트에 내용이 있는 .xlsx나 CSV 파일인지 확인해 주세요.')
+  if (!table) throw badFile('FILE_READ', '파일을 읽지 못했습니다. 내용이 있는 .xlsx나 CSV 파일인지 확인해 주세요.')
   const match = guessColumns(CODE_COLUMNS[type], table.columns)
   const missing = CODE_REQUIRED[type].filter((c) => match[c] < 0)
   if (missing.length) throw badFile('COLUMNS_MISSING', `열이 빠졌습니다: ${missing.join(', ')}`)

@@ -31,6 +31,7 @@ import { readTable } from '@/lib/tableFile'
 import type { StockItem } from '@/types/domain'
 import { AdjustQty } from './Move'
 import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
+import { SHEET_HINT, SheetNote, useSheetPick } from './SheetPick'
 import { ColumnList, Notice, Picker, Section, TemplateRow } from './importParts'
 
 const ReasonError = styled.div`
@@ -105,17 +106,27 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
     fix.load(null)
   }
 
-  const choose = async (next: File | undefined) => {
+  const sheet = useSheetPick((columns) => {
+    const match = guessStockColumns(columns)
+    return STOCK_REQUIRED.every((c) => match[c] >= 0)
+  })
+
+  const choose = async (picked: File | undefined) => {
     // 같은 파일을 고쳐서 다시 골라도 change가 일어나게 비움
     if (input.current) input.current.value = ''
-    if (!next) return
+    const next = picked && (await sheet.pick(picked))
+    if (next) await read(next)
+  }
+
+  const read = async (next: File) => {
+    reset()
     setFile(next)
     const table = await readTable(next).catch(() => null)
     const match = table && guessStockColumns(table.columns)
     try {
       const result = await previewer.mutateAsync(next)
-      const read = table && match && !usesFormatted(table, match) && toFixRows(table, match)
-      fix.load(read && sameStockRows(read, result) ? read : null)
+      const lines = table && match && !usesFormatted(table, match) && toFixRows(table, match)
+      fix.load(lines && sameStockRows(lines, result) ? lines : null)
       setPreview(result)
       setView(result.errors > 0 ? 'ERROR' : 'CHANGE')
       setReasons(
@@ -224,6 +235,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
           <Notice $tone="danger">
             {file?.name}의 열 이름이 기본 양식과 다릅니다. 양식의 각 열에 파일의 어느 열을 넣을지 골라 주세요. 사유는 비워 두고 다음 화면에서 적어도 됩니다.
           </Notice>
+          <SheetNote sheet={sheet} disabled={busy} onPick={read} />
           <MatchColumns
             columns={STOCK_COLUMNS}
             table={unmatched.table}
@@ -266,11 +278,11 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
               onChange={(e) => choose(e.target.files?.[0])}
               aria-label="재고 파일 고르기"
             />
-            <Button icon="file" loading={previewer.isPending} onClick={() => input.current?.click()}>
+            <Button icon="file" loading={previewer.isPending || sheet.reading} onClick={() => input.current?.click()}>
               파일 고르기
             </Button>
             <span>
-              {previewer.isPending ? `${file?.name} 확인 중…` : '고르면 반영 전에 달라질 품목을 먼저 보여 줍니다.'}
+              {previewer.isPending ? `${file?.name} 확인 중…` : `고르면 반영 전에 달라질 품목을 먼저 보여 줍니다. ${SHEET_HINT}`}
             </span>
           </Picker>
         </>
@@ -279,7 +291,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
       {preview && (
         <Section>
           <p>
-            <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다.
+            <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다. <SheetNote sheet={sheet} disabled={busy} onPick={read} />
           </p>
           <div style={{ marginBottom: 12 }}>
             <Tabs<View>
@@ -534,6 +546,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
           )}
         </Section>
       )}
+      {sheet.dialog}
     </Dialog>
   )
 }

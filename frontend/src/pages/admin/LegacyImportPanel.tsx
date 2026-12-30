@@ -12,6 +12,7 @@ import {
 } from '@/api/queries'
 import { EditButton, ErrorText, FixEditor } from '@/components/domain/ImportFix'
 import { PartKindSelect } from '@/components/domain/PartKindSelect'
+import { SHEET_HINT, SheetNote, useSheetPick } from '@/components/domain/SheetPick'
 import { SynonymsDialog } from '@/components/domain/SynonymsDialog'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
@@ -34,6 +35,8 @@ import type { StatusTone } from '@/styles/theme'
 
 const STATUSES: CandidateStatus[] = ['PENDING', 'REGISTERED', 'EXCLUDED']
 const STATUS_LABEL: Record<CandidateStatus, string> = { PENDING: '처리 전', REGISTERED: '등록함', EXCLUDED: '제외함' }
+
+const NAME_COLUMNS = ['품명', '품목', '부품명', '자재명', '내역']
 
 /** 열 이름으로 품명·품번 열을 짐작 */
 const guess = (columns: string[], words: string[]) => columns.find((c) => words.some((w) => c.includes(w))) ?? ''
@@ -356,9 +359,15 @@ function UploadCard() {
     setEditing(null)
   }
 
+  const sheet = useSheetPick((columns) => guess(columns, NAME_COLUMNS) !== '')
+
   const pick = async (picked: File | undefined) => {
     if (input.current) input.current.value = ''
-    if (!picked) return
+    const next = picked && (await sheet.pick(picked))
+    if (next) await read(next)
+  }
+
+  const read = async (picked: File) => {
     setResult(null)
     setError(null)
     setPreview(null)
@@ -366,12 +375,12 @@ function UploadCard() {
     setEdits(new Map())
     setEditing(null)
     setFile(picked)
-    const read = await readTable(picked).catch(() => null)
+    const lines = await readTable(picked).catch(() => null)
     try {
       const p = await previewing.mutateAsync(picked)
-      setTable(read && sameLedger(read, p) ? read : null)
+      setTable(lines && sameLedger(lines, p) ? lines : null)
       setPreview(p)
-      setNameColumn(guess(p.columns, ['품명', '품목', '부품명', '자재명', '내역']) || p.columns[0] || '')
+      setNameColumn(guess(p.columns, NAME_COLUMNS) || p.columns[0] || '')
       setPartNoColumn(guess(p.columns, ['품번', '부품번호', '자재번호', '규격']))
     } catch (e) {
       setFile(null)
@@ -433,18 +442,20 @@ function UploadCard() {
           onChange={(e) => pick(e.target.files?.[0])}
         />
         <Picker>
-          <Button icon="file" loading={previewing.isPending} onClick={() => input.current?.click()}>
+          <Button icon="file" loading={previewing.isPending || sheet.reading} onClick={() => input.current?.click()}>
             {file ? '다른 파일 고르기' : '파일 고르기'}
           </Button>
           {file && preview ? (
             <span>
-              <b>{preview.fileName}</b> · {formatNumber(preview.rowCount)}줄 · 열 {preview.columns.length}개
+              <b>{preview.fileName}</b> · {formatNumber(preview.rowCount)}줄 · 열 {preview.columns.length}개{sheet.name != null && ' · '}
+              <SheetNote sheet={sheet} disabled={previewing.isPending || create.isPending} onPick={read} />
             </span>
           ) : (
-            <span>이미 연결되는 표기(별칭·부품종류 이름·표준품명)와 전에 올린 표기는 빼고 후보를 만듭니다.</span>
+            <span>이미 연결되는 표기(별칭·부품종류 이름·표준품명)와 전에 올린 표기는 빼고 후보를 만듭니다. {SHEET_HINT}</span>
           )}
         </Picker>
 
+        {sheet.dialog}
         {error && <Notice $tone="danger">{error}</Notice>}
 
         {preview && (
