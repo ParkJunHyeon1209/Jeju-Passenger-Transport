@@ -122,10 +122,12 @@ const TitleRow = styled.div`
   gap: 12px;
 `
 
+/** 누르는 높이는 48px, 글자 자리는 제목 첫 줄에 맞춤 */
 const PhotoLink = styled.button`
   flex: none;
-  margin-top: 6px;
-  padding: 0;
+  min-height: 48px;
+  margin: -8px -8px 0 0;
+  padding: 0 8px;
   border: none;
   background: none;
   font: inherit;
@@ -309,7 +311,6 @@ const SlideCount = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
   ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textBody};
 
@@ -322,7 +323,6 @@ const Dots = styled.div`
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2px;
 `
 
 /** 누르는 범위는 넉넉히, 보이는 점은 작게. 확인한 차량은 초록 */
@@ -330,8 +330,8 @@ const Dot = styled.button<{ $active: boolean; $checked: boolean }>`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 32px;
   padding: 0;
   border: none;
   background: none;

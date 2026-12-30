@@ -315,7 +315,7 @@ const REASON_HINT: Record<string, string> = {
   QUANTITY_MISSING:
     "수량 누락이 가장 많습니다. 서류 사진을 보고 수량을 넣어 주세요.",
   VEHICLE_UNKNOWN:
-    "차량 미확인이 가장 많습니다. 문서 수정에서 차량을 정해 주세요.",
+    "차량 미확인이 가장 많습니다. 문서의 ‘기본 정보 수정’에서 차량을 정해 주세요.",
   CANDIDATE_REQUIRED:
     "후보 선택이 가장 많이 필요합니다. 후보 중 맞는 표준코드를 골라 주세요.",
   NO_TYPE_CODE:

@@ -13,11 +13,11 @@ const List = styled.div`
   overflow-x: auto;
 `
 
-const Tab = styled.button<{ $active: boolean }>`
+const Tab = styled.button<{ $active: boolean; $touch: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: ${({ $touch }) => ($touch ? '48px' : '34px')};
   padding: 0 14px;
   border: none;
   border-radius: ${({ theme }) => theme.radius.sm};
@@ -46,9 +46,11 @@ interface TabsProps<T extends string> {
   value: T
   onChange: (value: T) => void
   label: string
+  /** 정비원 휴대폰 화면: 장갑 낀 손으로 누르기 쉽게 높이 48px */
+  touch?: boolean
 }
 
-export function Tabs<T extends string>({ items, value, onChange, label }: TabsProps<T>) {
+export function Tabs<T extends string>({ items, value, onChange, label, touch = false }: TabsProps<T>) {
   return (
     <List role="tablist" aria-label={label}>
       {items.map((item) => (
@@ -57,6 +59,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: TabsPr
           role="tab"
           aria-selected={item.value === value}
           $active={item.value === value}
+          $touch={touch}
           onClick={() => onChange(item.value)}
         >
           {item.label}

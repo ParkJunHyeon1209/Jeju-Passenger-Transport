@@ -369,7 +369,8 @@ function MechanicList({ period, today, onChange }: DocumentsTabProps) {
                     </thead>
                     <tbody>
                       {rows.map((m) => {
-                        const c = countDocs(data.filter((d) => d.registeredBy === m.name))
+                        // 이름이 같은 정비원이 있을 수 있어 이름이 아니라 id로 셈
+                        const c = countDocs(data.filter((d) => d.registeredById === m.id))
                         return (
                           <ClickableRow
                             key={m.id}

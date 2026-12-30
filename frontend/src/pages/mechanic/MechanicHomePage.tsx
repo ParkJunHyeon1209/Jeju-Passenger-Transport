@@ -56,8 +56,9 @@ const HeadSide = styled.div`
 
   > a {
     display: inline-flex;
-    padding: 4px;
-    margin-right: -4px;
+    /* 화살표 자리는 그대로 두고 누르는 범위만 48px로 */
+    padding: 14px;
+    margin: -10px -14px -10px -10px;
     color: ${({ theme }) => theme.colors.text};
   }
 `
@@ -65,6 +66,12 @@ const HeadSide = styled.div`
 /** 오른쪽 위 글자 링크(표로 보기) */
 const HeadLink = styled(Link)`
   && {
+    /* 글자 자리는 그대로 두고 누르는 범위만 48px로 */
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    margin: -14px -8px;
+    padding: 0 8px;
     ${({ theme }) => theme.typography.bodyStrong}
     color: ${({ theme }) => theme.colors.text};
   }
