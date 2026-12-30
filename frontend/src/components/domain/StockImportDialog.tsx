@@ -20,6 +20,7 @@ import {
   restoreLineNos,
   sameStockRows,
   STOCK_COLUMNS,
+  STOCK_REQUIRED,
   toFixedFile,
   toFixRows,
   usesFormatted,
@@ -30,7 +31,7 @@ import { readTable } from '@/lib/tableFile'
 import type { StockItem } from '@/types/domain'
 import { AdjustQty } from './Move'
 import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
-import { Columns, Notice, Picker, Section, TemplateRow } from './importParts'
+import { ColumnList, Notice, Picker, Section, TemplateRow } from './importParts'
 
 const ReasonError = styled.div`
   margin-top: 4px;
@@ -227,7 +228,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
             columns={STOCK_COLUMNS}
             table={unmatched.table}
             match={unmatched.match}
-            required={['표준코드', '수량']}
+            required={STOCK_REQUIRED}
             onChange={(match) => fix.setUnmatched({ ...unmatched, match })}
           />
         </Section>
@@ -240,11 +241,10 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
               엑셀(.xlsx, .xls)이나 CSV 파일의 수량으로 현재고를 맞춥니다. 첫 줄에 아래 열 이름이 있어야 하고, 파일에 없는
               품목은 그대로 둡니다.
             </p>
-            <Columns>
-              <code>표준코드</code>
-              <code>수량 또는 현재고</code>
-              <code>사유(파일에 없으면 다음 화면에서 입력)</code>
-            </Columns>
+            <ColumnList
+              columns={['표준코드', '수량 또는 현재고', '사유(파일에 없으면 다음 화면에서 입력)']}
+              required={['표준코드', '수량 또는 현재고']}
+            />
             <TemplateRow>
               <p>지금 재고를 내려받아 ‘현재고’를 실제 수량으로 고친 뒤 올리면 편합니다.</p>
               <Button
@@ -308,6 +308,7 @@ export function StockImportDialog({ stocks, onClose }: { stocks: StockItem[]; on
             <FixEditor
               key={editing.lineNo}
               columns={STOCK_COLUMNS}
+              required={STOCK_REQUIRED}
               row={editing}
               error={errors.find((r) => r.lineNo === editing.lineNo)?.error ?? undefined}
               busy={busy}

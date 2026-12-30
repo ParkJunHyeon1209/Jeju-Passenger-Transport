@@ -13,18 +13,52 @@ export const Section = styled.section`
   }
 `
 
-export const Columns = styled.div`
+const Columns = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 
-  code {
+  > span {
     padding: 2px 8px;
     border-radius: 6px;
     background: ${({ theme }) => theme.colors.surface};
     ${({ theme }) => theme.typography.bodySub}
   }
 `
+
+const Mark = styled.b`
+  margin-left: 4px;
+  color: ${({ theme }) => theme.status.danger.fg};
+`
+
+/** 꼭 적어야 하는 열 이름 옆의 빨간 별표. 화면 낭독기는 ‘필수’로 읽음 */
+export const RequiredMark = () => (
+  <>
+    <Mark aria-hidden="true">*</Mark>
+    <span className="sr-only">필수</span>
+  </>
+)
+
+const Legend = styled.small`
+  align-self: center;
+  ${({ theme }) => theme.typography.bodySub}
+  color: ${({ theme }) => theme.colors.textMuted};
+`
+
+/** 양식의 열 이름. 꼭 적어야 하는 열에 별표를 붙임. note는 별표 설명 뒤에 덧붙일 말 */
+export const ColumnList = ({ columns, required, note }: { columns: string[]; required: string[]; note?: string }) => (
+  <Columns>
+    {columns.map((c) => (
+      <span key={c}>
+        {c}
+        {required.includes(c) && <RequiredMark />}
+      </span>
+    ))}
+    <Legend>
+      <Mark aria-hidden="true">*</Mark> 꼭 적어야 하는 열{note && ` (${note})`}
+    </Legend>
+  </Columns>
+)
 
 /** 안내 글과 양식 내려받기 버튼을 한 줄에, 세로 가운데로 */
 export const TemplateRow = styled.div`

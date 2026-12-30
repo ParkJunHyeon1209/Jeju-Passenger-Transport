@@ -1,6 +1,6 @@
 import styled from '@emotion/styled'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { usePartKindsQuery, useVehicleTypesQuery } from '@/api/queries'
+import { usePartGroupsQuery, usePartKindsQuery, useVehicleTypesQuery } from '@/api/queries'
 import { PartKindSelect } from '@/components/domain/PartKindSelect'
 import { Button } from '@/components/ui/Button'
 import { Dropdown } from '@/components/ui/Dropdown'
@@ -10,6 +10,7 @@ import { formatNumber } from '@/lib/format'
 import { errorColumns, type ColumnMatch, type FixRow } from '@/lib/importFix'
 import type { TableFile } from '@/lib/tableFile'
 import { PART_SCOPE_LABEL, POWERTRAIN_LABEL } from '@/types/domain'
+import { RequiredMark } from './importParts'
 
 /* 파일로 가져오기·불러오기에서 오류를 기본 양식에 맞춰 고치는 부분 */
 
@@ -71,6 +72,8 @@ interface CellProps {
   disabled: boolean
   /** 적을 때 보여 줄 제안(datalist id) */
   list?: string
+  /** 등록된 것 중에 고르지 않고 직접 적음(새로 추가하는 이름·코드) */
+  typed?: boolean
   onChange: (changed: CellValues) => void
 }
 
@@ -133,6 +136,11 @@ function PartKindCell({ column, cells, label, invalid, disabled, onChange }: Cel
   )
 }
 
+function PartGroupCell(props: CellProps) {
+  const groups = usePartGroupsQuery().data ?? []
+  return <ChoiceCell {...props} options={groups.map((g) => ({ value: g.name, label: `${g.code} ${g.name}` }))} />
+}
+
 const same = (values: string[]) => values.map((value) => ({ value, label: value }))
 const ACTIVE = same(['사용', '중지'])
 const SCOPES = same(Object.values(PART_SCOPE_LABEL))
@@ -140,13 +148,15 @@ const POWERTRAINS = [{ value: '', label: '비움' }, ...same(Object.values(POWER
 
 /** 정해진 값만 받는 칸은 고르게 하고, 나머지는 직접 적음 */
 function FixCell(props: CellProps) {
-  const { column, cells, label, invalid, disabled, list, onChange } = props
-  switch (column) {
+  const { column, cells, label, invalid, disabled, list, typed, onChange } = props
+  switch (typed ? '' : column) {
     case '차종코드':
     case '차종':
       return <VehicleTypeCell {...props} />
     case '부품종류':
       return <PartKindCell {...props} />
+    case '부품군':
+      return <PartGroupCell {...props} />
     case '적용범위':
       return <ChoiceCell {...props} options={SCOPES} />
     case '동력원':
@@ -177,12 +187,16 @@ interface FixEditorProps {
   busy?: boolean
   /** 직접 적는 열에 보여 줄 제안 */
   suggestions?: Record<string, { value: string; label: string }[]>
+  /** 고르지 않고 직접 적는 열 */
+  typed?: string[]
+  /** 꼭 적어야 하는 열 */
+  required?: string[]
   onSave: (cells: CellValues) => void
   onCancel: () => void
 }
 
 /** 한 줄을 기본 양식의 칸으로 고치는 창. 줄마다 key를 다르게 줘야 함 */
-export function FixEditor({ columns, row, error, busy = false, suggestions = {}, onSave, onCancel }: FixEditorProps) {
+export function FixEditor({ columns, row, error, busy = false, suggestions = {}, typed = [], required = [], onSave, onCancel }: FixEditorProps) {
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
   const [cells, setCells] = useState(row.cells)
@@ -212,7 +226,10 @@ export function FixEditor({ columns, row, error, busy = false, suggestions = {},
         <Cells>
           {columns.map((c) => (
             <Label key={c} as="div" data-bad={bad.includes(c) || undefined}>
-              {c}
+              <span>
+                {c}
+                {required.includes(c) && <RequiredMark />}
+              </span>
               <FixCell
                 column={c}
                 cells={cells}
@@ -220,6 +237,7 @@ export function FixEditor({ columns, row, error, busy = false, suggestions = {},
                 invalid={bad.includes(c)}
                 disabled={busy}
                 list={suggestions[c] && `${id}-${c}`}
+                typed={typed.includes(c)}
                 onChange={(changed) => setCells((all) => ({ ...all, ...changed }))}
               />
             </Label>
@@ -321,8 +339,8 @@ interface MatchColumnsProps {
   columns: string[]
   table: TableFile
   match: ColumnMatch
-  /** 꼭 골라야 하는 열. 주면 열마다 필수·선택을 표시함 */
-  required?: string[]
+  /** 꼭 적어야 하는 열 */
+  required: string[]
   onChange: (match: ColumnMatch) => void
 }
 
@@ -347,8 +365,7 @@ export function MatchColumns({ columns, table, match, required, onChange }: Matc
           {columns.map((column) => (
             <tr key={column}>
               <td>
-                {column}
-                {required && (required.includes(column) ? ' (필수)' : ' (선택)')}
+                {column} {required.includes(column) && <RequiredMark />}
               </td>
               <td>
                 <Dropdown

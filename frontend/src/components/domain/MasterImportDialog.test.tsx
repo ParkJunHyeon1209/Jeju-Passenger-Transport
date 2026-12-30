@@ -1,7 +1,8 @@
 import * as db from '@/mocks/data/db'
-import { click, dialog, openPage, SERVER_ADMIN } from '@/test/app'
+import { click, dialog, openPage, server, SERVER_ADMIN } from '@/test/app'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { expect, it } from 'vitest'
 
 async function upload(text: string) {
@@ -85,4 +86,51 @@ it('차종코드 칸은 코드만, 차종 칸은 이름만 보이고 서로 채�
 
   await pick('2번 줄 차종', b.name)
   expect(code.textContent).toBe(b.code)
+})
+
+/** 부품·차량 창에서 부품종류·차종을 골라 파일을 올림 */
+async function uploadCodes(tab: 'parts' | 'vehicles', from: string, label: string, text: string) {
+  await openPage(`/admin/db?tab=${tab}`, SERVER_ADMIN)
+  await click('파일로 가져오기')
+  await userEvent.click((await dialog(`${from} 파일로 가져오기`)).getByRole('button', { name: label }))
+  const box = await dialog(`${label} 파일로 가져오기`)
+  await userEvent.upload(box.getByLabelText(`${label} 파일 고르기`), new File([text], '목록.csv', { type: 'text/csv' }))
+  return box
+}
+
+it('부품종류를 파일로 추가한다. 이미 있는 것은 그대로 두고 오류 줄은 창에서 고친다', async () => {
+  const [group] = db.partGroups
+  const before = db.partKinds.length
+  const old = db.partKinds[0]
+  const box = await uploadCodes('parts', '부품', '부품종류', `부품종류,부품군\n${old.name},${old.partGroup}\n새 종류A,${group.code}\n새 종류B,없는군\n`)
+  await userEvent.click(await box.findByRole('button', { name: '4번 줄 고치기' }))
+  // 새로 추가하는 이름이라 등록된 것 중에 고르지 않고 직접 적음
+  expect(box.getByRole('textbox', { name: '4번 줄 부품종류' })).toHaveValue('새 종류B')
+  await pick('4번 줄 부품군', `${group.code} ${group.name}`)
+  await userEvent.click(box.getByRole('button', { name: '고친 내용 저장' }))
+  await userEvent.click(await box.findByRole('button', { name: '2건 반영' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(db.partKinds.slice(before)).toMatchObject([
+    { name: '새 종류A', partGroup: group.name },
+    { name: '새 종류B', partGroup: group.name },
+  ])
+})
+
+it('차종을 넣다가 멈추면 몇 건 넣었는지 알리고, 다시 누르면 남은 것만 넣는다', async () => {
+  const box = await uploadCodes('vehicles', '차량', '차종', '차종 코드,차종 이름,동력원,제조사,구분 (참고)\nZ1,시험차1,디젤,현대,대형\nZ2,시험차2,전기,,\n')
+  const apply = await box.findByRole('button', { name: '2건 반영' })
+  let calls = 0
+  server.use(
+    http.post('/api/master/vehicle-types', () => {
+      if (++calls < 2) return undefined
+      return HttpResponse.json({ code: 'ERROR', message: '서버 오류입니다.' }, { status: 500 })
+    }),
+  )
+  await userEvent.click(apply)
+  expect(await screen.findByText(/2건 중 1건을 넣고 멈췄습니다/)).toBeInTheDocument()
+  const again = await box.findByRole('button', { name: '1건 반영' })
+  server.resetHandlers()
+  await userEvent.click(again)
+  await waitFor(() => expect(db.vehicleTypes.at(-1)).toMatchObject({ code: 'Z2', powertrain: 'ELECTRIC', maker: null }))
+  expect(db.vehicleTypes.at(-2)).toMatchObject({ code: 'Z1', maker: '현대', segment: '대형' })
 })

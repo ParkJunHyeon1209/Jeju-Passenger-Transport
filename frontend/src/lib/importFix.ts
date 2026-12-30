@@ -12,13 +12,16 @@ const squash = (text: string) => text.replace(/\s+/g, '')
 /** 양식의 열마다 파일의 몇 번째 열을 쓸지. 없으면 -1 */
 export type ColumnMatch = Record<string, number>
 
+/** 이름은 달라도 같은 뜻으로 보는 열 */
+const COLUMN_ALIASES: Record<string, string[]> = { 차급: ['구분', '구분(참고)'] }
+
 /** 이름이 같은 열을 짝지음. ‘차량 번호’, ‘차종명’처럼 띄어쓰기나 끝의 ‘명·이름’만 다른 것도 같은 열로 봄 */
 export function guessColumns(template: string[], columns: string[]): ColumnMatch {
   const names = columns.map(squash)
   return Object.fromEntries(
     template.map((column) => {
       const same = names.lastIndexOf(column)
-      return [column, same >= 0 ? same : names.findIndex((n) => n === `${column}명` || n === `${column}이름`)]
+      return [column, same >= 0 ? same : names.findIndex((n) => [`${column}명`, `${column}이름`, ...(COLUMN_ALIASES[column] ?? [])].includes(n))]
     }),
   )
 }
@@ -79,6 +82,7 @@ export function errorColumns(template: string[], error: string): string[] {
 
 /** 서버로 보내는 재고 양식. ‘현재고’ 열로 올려도 ‘수량’으로 읽음 */
 export const STOCK_COLUMNS = ['표준코드', '수량', '사유']
+export const STOCK_REQUIRED = ['표준코드', '수량']
 
 /** 서버처럼 ‘수량’을 먼저, 없으면 ‘현재고’를 씀. 같은 이름이 둘이면 앞의 열 */
 export function guessStockColumns(columns: string[]): ColumnMatch {

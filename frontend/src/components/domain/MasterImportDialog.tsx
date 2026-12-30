@@ -1,18 +1,26 @@
 import styled from '@emotion/styled'
 import { useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
-import type { ImportAction, ImportResult, MasterCsvType } from '@/api/dto'
-import { downloadMasterCsv, MASTER_CSV_COLUMNS, useMasterImportMutation } from '@/api/queries'
+import type { ImportAction, ImportResult } from '@/api/dto'
+import {
+  downloadImportTemplate,
+  isCodeImport,
+  MASTER_CSV_COLUMNS,
+  useMasterImportMutation,
+  type MasterImportType,
+} from '@/api/queries'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { CheckInput } from '@/components/ui/Field'
 import { ItemName } from '@/components/ui/ItemName'
 import { Paginated } from '@/components/ui/Pagination'
+import { Segmented } from '@/components/ui/Segmented'
 import { errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
 import { useImportFix, type CheckRows } from '@/hooks/useImportFix'
+import { CODE_COLUMNS, CODE_REQUIRED } from '@/lib/codeImport'
 import {
   guessColumns,
   restoreLineNos,
@@ -23,22 +31,49 @@ import {
 } from '@/lib/importFix'
 import { readTable } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
-import { Columns, Notice, Picker, Section, Summary, TemplateRow } from './importParts'
+import { ColumnList, Notice, Picker, Section, Summary, TemplateRow } from './importParts'
 import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
 
-const MASTER_LABEL: Record<MasterCsvType, string> = {
+const MASTER_LABEL: Record<MasterImportType, string> = {
   aliases: '별칭',
   parts: '부품',
+  'part-kinds': '부품종류',
   vehicles: '차량',
+  'vehicle-types': '차종',
   vendors: '거래처',
 }
 
 /** 첫 열(이 값이 같으면 기존 항목을 고침) 설명 */
-const KEY_HINT: Record<MasterCsvType, string> = {
+const KEY_HINT: Record<MasterImportType, string> = {
   aliases: '별칭(+고정거래처)',
   parts: '표준코드',
+  'part-kinds': '부품종류',
   vehicles: '차량번호',
+  'vehicle-types': '차종코드',
   vendors: '거래처명',
+}
+
+/**
+ * 한 창에서 함께 고르는 것. 부품 파일에는 부품종류가, 차량 파일에는 차종이 먼저 등록되어 있어야 해서
+ * 같은 창에서 바로 넣을 수 있게 함
+ */
+const CHOICES: Partial<Record<MasterImportType, MasterImportType[]>> = {
+  parts: ['parts', 'part-kinds'],
+  vehicles: ['vehicles', 'vehicle-types'],
+}
+const FIRST_HINT: Partial<Record<MasterImportType, string>> = {
+  parts: '부품종류가 먼저 등록되어 있어야 합니다. 처음 넣을 때는 위에서 ‘부품종류’를 골라 그 파일부터 올려 주세요. 특정 차종에만 쓰는 부품은 차종도 먼저 있어야 합니다.',
+  vehicles: '차종이 먼저 등록되어 있어야 합니다. 처음 넣을 때는 위에서 ‘차종’을 골라 그 파일부터 올려 주세요.',
+}
+
+/** 비우면 오류가 나는 열. 백엔드 MasterCsvService·화면의 codeImport와 맞춤 */
+const REQUIRED: Record<MasterImportType, string[]> = {
+  aliases: ['별칭', '부품종류'],
+  parts: ['표준코드', '품명', '부품종류', '적용범위', '단위'],
+  'part-kinds': CODE_REQUIRED['part-kinds'],
+  vehicles: ['차량번호', '차종코드', '차종', '연식'],
+  'vehicle-types': CODE_REQUIRED['vehicle-types'],
+  vendors: ['거래처명'],
 }
 
 const ACTION: Record<ImportAction, { label: string; tone: StatusTone }> = {
@@ -55,8 +90,19 @@ const Changes = styled.ul`
 `
 
 interface Props {
-  type: MasterCsvType
+  type: MasterImportType
   onClose: () => void
+}
+
+/** 가져올 것을 바꾸면 고르던 파일을 비우고 새로 시작함 */
+export function MasterImportDialog({ type, onClose }: Props) {
+  const [picked, setPicked] = useState(type)
+  return <ImportDialog key={picked} type={picked} choices={CHOICES[type]} onPick={setPicked} onClose={onClose} />
+}
+
+interface DialogProps extends Props {
+  choices?: MasterImportType[]
+  onPick: (type: MasterImportType) => void
 }
 
 /**
@@ -64,16 +110,20 @@ interface Props {
  * 오류 줄이 없을 때만 ‘반영’할 수 있음. 첫 열이 같은 항목은 고치고, 없으면 추가함.
  * 오류 줄은 목록 맨 위에 모으고, 골라서 빼거나 하나씩 고치면 바로 다시 확인함.
  * 열 이름이 양식과 다르면 먼저 열을 맞춤.
+ * 부품종류·차종은 없는 것만 추가하고, 이미 있는 것은 그대로 둠.
  */
-export function MasterImportDialog({ type, onClose }: Props) {
+function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
   const label = MASTER_LABEL[type]
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ImportResult | null>(null)
   const [downloading, setDownloading] = useState(false)
+  /** 부품종류·차종을 한 줄씩 넣는 동안 넣은 수 */
+  const [done, setDone] = useState<number | null>(null)
   const importer = useMasterImportMutation(type)
 
-  const template = MASTER_CSV_COLUMNS[type]
+  const createOnly = isCodeImport(type)
+  const template = createOnly ? CODE_COLUMNS[type] : MASTER_CSV_COLUMNS[type]
 
   /** 고친 줄을 기본 양식의 파일로 만들어 다시 확인. 실패하면 그대로 둠 */
   const checkRows: CheckRows = async (sent) => {
@@ -118,23 +168,33 @@ export function MasterImportDialog({ type, onClose }: Props) {
   const apply = async () => {
     if (!file || !preview) return
     try {
-      const result = await importer.mutateAsync({ file, apply: true })
+      const result = await importer.mutateAsync({ file, apply: true, onProgress: setDone })
       if (!result.applied) {
         setPreview(rows ? restoreLineNos(result, rows, preview.fileName) : result)
         toast('오류 줄이 있어 반영하지 않았습니다. 고친 뒤 다시 확인해 주세요.', 'danger')
         return
       }
-      toast(`${label} ${result.created}건 추가, ${result.updated}건 변경했습니다.`, 'success')
+      toast(
+        createOnly ? `${label} ${result.created}건을 추가했습니다.` : `${label} ${result.created}건 추가, ${result.updated}건 변경했습니다.`,
+        'success',
+      )
       onClose()
     } catch (e) {
       toast(errorMessage(e), 'danger')
+      // 넣다가 멈췄으면 남은 것만 보이게 다시 확인함
+      if (createOnly) {
+        const left = await importer.mutateAsync({ file, apply: false }).catch(() => null)
+        if (left) setPreview(rows ? restoreLineNos(left, rows, preview.fileName) : left)
+      }
+    } finally {
+      setDone(null)
     }
   }
 
   const downloadTemplate = async () => {
     setDownloading(true)
     try {
-      await downloadMasterCsv(type, label)
+      await downloadImportTemplate(type, label)
     } catch (e) {
       toast(errorMessage(e), 'danger')
     } finally {
@@ -180,6 +240,10 @@ export function MasterImportDialog({ type, onClose }: Props) {
             >
               이 양식으로 확인
             </Button>
+          ) : done != null ? (
+            <Button variant="primary" disabled aria-busy>
+              {`${changed}건 중 ${done}건 반영`}
+            </Button>
           ) : (
             <Button
               variant="primary"
@@ -194,17 +258,41 @@ export function MasterImportDialog({ type, onClose }: Props) {
         </>
       }
     >
-      <Section>
-        <p>
-          엑셀(.xlsx, .xls)이나 CSV 파일의 첫 줄에 아래 열 이름이 있어야 합니다. <b>{KEY_HINT[type]}</b>이(가) 이미 있으면
-          그 항목을 고치고, 없으면 새로 추가합니다. 지우지는 않습니다(‘사용’ 열에 ‘중지’로 적으면 사용 중지).
-          {type === 'vehicles' && ' 차종코드와 차종은 둘 중 하나만 적어도 됩니다.'}
-        </p>
-        <Columns>
-          {template.map((c) => (
-            <code key={c}>{c}</code>
+      {choices && !preview && !unmatched && (
+        <Segmented role="group" aria-label="가져올 것" style={{ marginBottom: 12 }}>
+          {choices.map((c) => (
+            <button key={c} type="button" aria-pressed={c === type} disabled={importer.isPending} onClick={() => onPick(c)}>
+              {MASTER_LABEL[c]}
+            </button>
           ))}
-        </Columns>
+        </Segmented>
+      )}
+      <Section>
+        {FIRST_HINT[type] && !preview && !unmatched && <Notice $tone="info">{FIRST_HINT[type]}</Notice>}
+        {createOnly ? (
+          <p>
+            엑셀(.xlsx)이나 CSV 파일의 첫 줄에 아래 열 이름이 있어야 합니다. 없는 <b>{KEY_HINT[type]}</b>만 새로 추가하고, 이미
+            있는 것은 고치지 않습니다.
+            {type === 'part-kinds'
+              ? ' 추가한 부품종류는 화면에서 지울 수 없으니 미리보기를 꼭 확인해 주세요.'
+              : ' 제조사와 차급은 비워 두어도 됩니다. 차종코드와 동력원은 추가한 뒤 바꿀 수 없습니다.'}
+          </p>
+        ) : (
+          <p>
+            엑셀(.xlsx, .xls)이나 CSV 파일의 첫 줄에 아래 열 이름이 있어야 합니다. <b>{KEY_HINT[type]}</b>이(가) 이미 있으면
+            그 항목을 고치고, 없으면 새로 추가합니다. 지우지는 않습니다(‘사용’ 열에 ‘중지’로 적으면 사용 중지).
+          </p>
+        )}
+        <ColumnList
+          columns={template}
+          required={REQUIRED[type]}
+          note={type === 'vehicles' ? '차종코드와 차종은 하나만 적어도 됨' : undefined}
+        />
+        {type === 'parts' && (
+          <p style={{ margin: '8px 0 0' }}>
+            적용범위가 ‘동력원’이면 동력원, ‘차종’이면 적용차종, ‘차종+연식’이면 적용차종과 연식(시작·끝 중 하나)도 꼭 적어야 합니다.
+          </p>
+        )}
         <TemplateRow>
           <p>지금 목록을 내려받아 줄을 더하거나 고친 뒤 올리면 편합니다.</p>
           <Button size="sm" variant="ghost" icon="download" loading={downloading} onClick={downloadTemplate}>
@@ -218,7 +306,7 @@ export function MasterImportDialog({ type, onClose }: Props) {
           <input
             ref={input}
             type="file"
-            accept=".csv,.xlsx,.xls"
+            accept={createOnly ? '.csv,.xlsx' : '.csv,.xlsx,.xls'}
             hidden
             onChange={(e) => choose(e.target.files?.[0])}
             aria-label={`${label} 파일 고르기`}
@@ -239,6 +327,7 @@ export function MasterImportDialog({ type, onClose }: Props) {
             columns={template}
             table={unmatched.table}
             match={unmatched.match}
+            required={REQUIRED[type]}
             onChange={(match) => fix.setUnmatched({ ...unmatched, match })}
           />
         </Section>
@@ -277,6 +366,8 @@ export function MasterImportDialog({ type, onClose }: Props) {
               row={editing}
               error={errorRows.find((r) => r.lineNo === editing.lineNo)?.error ?? undefined}
               busy={importer.isPending}
+              required={REQUIRED[type]}
+              typed={createOnly ? template.filter((c) => c !== '부품군' && c !== '동력원') : undefined}
               onSave={fix.save}
               onCancel={fix.cancel}
             />
