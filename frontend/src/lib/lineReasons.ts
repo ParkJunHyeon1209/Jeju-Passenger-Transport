@@ -106,7 +106,7 @@ export function reasonsOf(item: DocumentItem, doc: DocumentDetail): Reason[] {
     case 'VEHICLE_UNKNOWN':
       out.push({
         tone: 'bad',
-        text: '차량을 확인하지 못해 차종에 맞는 코드를 고를 수 없어요. 먼저 ‘문서 수정’에서 차량을 정해 주세요.',
+        text: '차량을 확인하지 못해 차종에 맞는 코드를 고를 수 없어요. 먼저 ‘기본 정보 수정’에서 차량을 정해 주세요.',
       })
       break
     case 'NO_TYPE_CODE':

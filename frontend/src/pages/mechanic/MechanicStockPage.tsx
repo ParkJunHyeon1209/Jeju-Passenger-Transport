@@ -25,6 +25,10 @@ const Head = styled.div`
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
+
+  > button {
+    height: 48px;
+  }
 `
 
 const Name = styled.div`
@@ -275,13 +279,14 @@ export function MechanicStockPage() {
           <MobileTitle>부족·음수 재고</MobileTitle>
           <MobileLead>{dataUpdatedAt ? `${formatTime(dataUpdatedAt)} 기준 · 1분마다 갱신` : '조회 전용'}</MobileLead>
         </div>
-        <Button size="sm" icon="refresh" onClick={() => refetch()} disabled={isFetching} aria-label="새로고침">
+        <Button icon="refresh" onClick={() => refetch()} disabled={isFetching} aria-label="새로고침">
           새로고침
         </Button>
       </Head>
 
       <Tabs
         label="재고 상태"
+        touch
         value={filter}
         onChange={setFilter}
         items={[

@@ -82,10 +82,15 @@ export const RowText = styled.div`
   }
 `
 
+/** 누르는 높이는 48px, 늘어난 만큼 바깥 여백을 줄여 보이는 자리는 그대로 */
 export const BackLink = styled(Link)`
   display: inline-flex;
   align-items: center;
+  align-self: flex-start;
   gap: 2px;
+  min-height: 48px;
+  margin: -13px 0;
+  padding-right: 16px;
   ${({ theme }) => theme.typography.body}
   color: ${({ theme }) => theme.colors.textBody};
 `

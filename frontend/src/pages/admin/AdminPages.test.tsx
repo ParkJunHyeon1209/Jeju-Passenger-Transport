@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { formatWon, toYmd } from '@/lib/format'
 import { NO_PERMISSION_MESSAGE } from '@/lib/noPermission'
-import { docs, partByCode, settings, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
+import { docs, partByCode, settings, users, vehicles, vehicleTypes, vendors } from '@/mocks/data/db'
 
 /**
  * 본문의 돌아가기 링크. 주소가 먼저 바뀌고 화면은 조금 뒤에 그려지므로, 메뉴·탭의 같은 이름 링크를 거르지 말고
@@ -109,6 +109,27 @@ it('정비원별 기록은 고른 기간에 등록한 문서만 보여 주고 �
   expect(within(table).getAllByRole('row')).toHaveLength(expected.length + 1)
   expect(screen.getByLabelText('시작일')).toHaveValue(day)
   expect(screen.getByLabelText('종료일')).toHaveValue(day)
+})
+
+it('이름이 같은 정비원이 있어도 정비원별 기록의 건수를 합치지 않는다', async () => {
+  const [first, second] = users.filter((u) => u.role === 'MECHANIC')
+  const name = second.name
+  second.name = first.name
+  try {
+    await openPage('/admin/mechanics?tab=documents', ADMIN)
+    const table = within(await screen.findByRole('table', { name: '정비원 목록' }))
+    const from = (screen.getByLabelText('시작일') as HTMLInputElement).value
+    const count = (id: number) =>
+      docs.filter((d) => d.registeredById === id && toYmd(new Date(d.registeredAt)) >= from).length
+    const rows = table.getAllByRole('row', { name: new RegExp(first.name) })
+    expect(rows.map((r) => r.querySelector('td.num b')!.textContent)).toEqual([
+      `${count(first.id)}건`,
+      `${count(second.id)}건`,
+    ])
+    expect(count(first.id)).not.toBe(count(second.id))
+  } finally {
+    second.name = name
+  }
 })
 
 it.each([

@@ -52,6 +52,9 @@ const Who = styled.div`
   ${({ theme }) => theme.typography.bodySub}
 
   button {
+    width: 48px;
+    height: 48px;
+    padding: 0;
     color: rgba(255, 255, 255, 0.85);
   }
 
@@ -127,7 +130,7 @@ export function MechanicLayout() {
             <span>
               {user?.name} · {shift ? SHIFT_LABEL[shift.shiftType] : ''}
             </span>
-            <Button size="sm" variant="ghost" onClick={signOut} aria-label="로그아웃">
+            <Button variant="ghost" onClick={signOut} aria-label="로그아웃">
               <Icon name="logout" size={18} />
             </Button>
           </Who>
