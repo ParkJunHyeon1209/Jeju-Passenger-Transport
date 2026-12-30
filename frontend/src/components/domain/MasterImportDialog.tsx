@@ -33,6 +33,7 @@ import {
 import { findMissing, type Missing } from '@/lib/importMissing'
 import { readTable } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
+import { SHEET_HINT, SheetNote, useSheetPick } from './SheetPick'
 import { ColumnList, Notice, Picker, Section, Summary, TemplateRow } from './importParts'
 import { EditButton, ErrorText, FixEditor, MatchColumns, RemoveBar, SelectAll } from './ImportFix'
 
@@ -223,16 +224,29 @@ function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, on
   const fix = useImportFix(checkRows)
   const { rows, unmatched, editing } = fix
 
-  const choose = async (next: File | undefined) => {
-    if (!next) return
+  // 차량은 차종코드와 차종 중 하나만 있어도 됨
+  const needed = REQUIRED[type].filter((c) => type !== 'vehicles' || c !== '차종')
+  const sheet = useSheetPick((columns) => {
+    const match = guessColumns(template, columns)
+    return needed.every((c) => match[c] >= 0 || (type === 'vehicles' && c === '차종코드' && match.차종 >= 0))
+  })
+
+  const choose = async (picked: File | undefined) => {
+    // 같은 파일을 다시 골라도 change가 일어나게 비움
+    if (input.current) input.current.value = ''
+    const next = picked && (await sheet.pick(picked))
+    if (next) await read(next)
+  }
+
+  const read = async (next: File) => {
     reset()
     setFile(next)
     const table = await readTable(next).catch(() => null)
     const match = table && guessColumns(template, table.columns)
     try {
       const result = await importer.mutateAsync({ file: next, apply: false })
-      const read = table && match && !usesFormatted(table, match) && toFixRows(table, match)
-      fix.load(read && sameRows(read, result, template[0]) ? read : null)
+      const lines = table && match && !usesFormatted(table, match) && toFixRows(table, match)
+      fix.load(lines && sameRows(lines, result, template[0]) ? lines : null)
       setPreview(result)
     } catch (e) {
       if (table && match && e instanceof ApiError && e.code === 'COLUMNS_MISSING') return fix.setUnmatched({ table, match })
@@ -409,10 +423,10 @@ function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, on
             onChange={(e) => choose(e.target.files?.[0])}
             aria-label={`${label} 파일 고르기`}
           />
-          <Button icon="file" loading={importer.isPending} onClick={() => input.current?.click()}>
+          <Button icon="file" loading={importer.isPending || sheet.reading} onClick={() => input.current?.click()}>
             파일 고르기
           </Button>
-          <span>{importer.isPending ? `${file?.name} 확인 중…` : '고르면 반영 전에 바뀔 내용을 먼저 보여 줍니다.'}</span>
+          <span>{importer.isPending ? `${file?.name} 확인 중…` : `고르면 반영 전에 바뀔 내용을 먼저 보여 줍니다. ${SHEET_HINT}`}</span>
         </Picker>
       )}
 
@@ -421,6 +435,7 @@ function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, on
           <Notice $tone="danger">
             {file?.name}의 열 이름이 기본 양식과 다릅니다. 양식의 각 열에 파일의 어느 열을 넣을지 골라 주세요.
           </Notice>
+          <SheetNote sheet={sheet} disabled={importer.isPending} onPick={read} />
           <MatchColumns
             columns={template}
             table={unmatched.table}
@@ -434,7 +449,7 @@ function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, on
       {preview && (
         <Section>
           <p>
-            <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다.
+            <b>{preview.fileName}</b> 미리보기 · 아직 반영하지 않았습니다. <SheetNote sheet={sheet} disabled={importer.isPending} onPick={read} />
           </p>
           <Summary aria-label="미리보기 요약" aria-live="polite">
             추가 <b>{preview.created}</b>
@@ -581,6 +596,7 @@ function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, on
           {preview.same > 0 && <p style={{ marginTop: 8 }}>바뀌지 않는 {preview.same}줄은 목록에서 뺐습니다.</p>}
         </Section>
       )}
+      {sheet.dialog}
     </Dialog>
   )
 }

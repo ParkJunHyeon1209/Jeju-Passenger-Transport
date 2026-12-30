@@ -1,32 +1,6 @@
 import { expect, it } from 'vitest'
-import { parseCsv, readTable, toCsv } from './tableFile'
-
-/** [값, 자리] 목록으로 zip의 머리 부분을 만듦 */
-function header(size: number, u32: [number, number][], u16: [number, number][]) {
-  const view = new DataView(new ArrayBuffer(size))
-  for (const [value, at] of u32) view.setUint32(at, value, true)
-  for (const [value, at] of u16) view.setUint16(at, value, true)
-  return new Uint8Array(view.buffer)
-}
-
-/** 시험용 .xlsx: 파일 몇 개를 압축해 묶음 */
-async function zip(files: Record<string, string>) {
-  const parts: Uint8Array<ArrayBuffer>[] = []
-  const index: Uint8Array<ArrayBuffer>[] = []
-  let at = 0
-  for (const [path, text] of Object.entries(files)) {
-    const name = new TextEncoder().encode(path)
-    const deflate = new CompressionStream('deflate-raw')
-    const writer = deflate.writable.getWriter()
-    void writer.write(new TextEncoder().encode(text))
-    void writer.close()
-    const data = new Uint8Array(await new Response(deflate.readable).arrayBuffer())
-    parts.push(header(30, [[0x04034b50, 0]], [[8, 8], [name.length, 26]]), name, data)
-    index.push(header(46, [[0x02014b50, 0], [data.length, 20], [at, 42]], [[8, 10], [name.length, 28]]), name)
-    at += 30 + name.length + data.length
-  }
-  return [...parts, ...index, header(22, [[0x06054b50, 0], [at, 16]], [[Object.keys(files).length, 10]])]
-}
+import { workbook, zip } from '@/test/xlsx'
+import { keepSheet, listSheets, parseCsv, readTable, toCsv } from './tableFile'
 
 it('CSV를 읽고 다시 만들면 값이 그대로다', () => {
   const rows = [['가,나', '줄\n바꿈', '"따옴표"'], ['=1+1', '-3', '']]
@@ -73,4 +47,23 @@ it('날짜나 앞자리 0처럼 서식으로 모양이 바뀐 숫자 열을 알�
 it('예전 엑셀(.xls)은 읽지 않고, 깨진 .xlsx는 오류를 낸다', async () => {
   expect(await readTable(new File(['x'], 'a.xls'))).toBeNull()
   await expect(readTable(new File(['x'], 'a.xlsx'))).rejects.toThrow()
+})
+
+it('내용이 있는 시트를 알리고, 고른 시트만 남긴 파일을 만든다', async () => {
+  const file = await workbook('a.xlsx', [
+    ['안내', [['순서'], ['1']]],
+    ['빈 시트', [['']]],
+    ['숨김', [['비밀'], ['1']], 'hidden'],
+    ['차종', [['차종코드', '차종'], ['D1', '가'], ['D2', '나']]],
+  ])
+  expect(await listSheets(file)).toEqual([
+    { index: 0, name: '안내', columns: ['순서'], rowCount: 1 },
+    { index: 3, name: '차종', columns: ['차종코드', '차종'], rowCount: 2 },
+  ])
+
+  const only = await keepSheet(file, 3)
+  expect(only.name).toBe('a.xlsx')
+  expect(await readTable(only)).toEqual({ columns: ['차종코드', '차종'], rows: [['D1', '가'], ['D2', '나']] })
+  expect(await listSheets(only)).toHaveLength(1)
+  expect(await listSheets(new File(['a'], 'a.csv'))).toEqual([])
 })

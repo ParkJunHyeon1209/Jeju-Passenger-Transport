@@ -4,6 +4,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, it } from 'vitest'
+import { workbook } from '@/test/xlsx'
 
 async function upload(text: string) {
   await openPage('/admin/db?tab=vehicles', SERVER_ADMIN)
@@ -157,4 +158,35 @@ it('부품종류가 없어서 난 오류면 먼저 넣게 안내하고, 넣은 �
   box = await dialog('별칭 파일로 가져오기')
   expect(await box.findByRole('button', { name: '2건 반영' })).toBeEnabled()
   expect(box.queryByText(/아직 등록되지 않은/)).not.toBeInTheDocument()
+})
+
+it('엑셀에 시트가 여러 개면 읽을 시트를 고르고, 다른 시트로 바꿀 수 있다', async () => {
+  const [group] = db.partGroups
+  await openPage('/admin/db?tab=parts', SERVER_ADMIN)
+  await click('파일로 가져오기')
+  await click('부품종류')
+  const box = await dialog('부품종류 파일로 가져오기')
+  const file = await workbook('목록.xlsx', [
+    ['안내', [['순서'], ['1']]],
+    ['부품종류', [['부품종류', '부품군'], ['시트 종류A', group.name]]],
+  ])
+  await userEvent.upload(box.getByLabelText('부품종류 파일 고르기'), file)
+
+  let sheets = await dialog('읽을 시트 고르기')
+  expect(sheets.getByRole('button', { name: /^부품종류 1줄/ })).toHaveTextContent('양식과 맞음')
+  expect(sheets.getByRole('button', { name: /^안내 1줄/ })).not.toHaveTextContent('양식과 맞음')
+  await userEvent.click(sheets.getByRole('button', { name: /^안내/ }))
+  expect(await box.findByText(/열 이름이 기본 양식과 다릅니다/)).toBeInTheDocument()
+
+  await userEvent.click(box.getByRole('button', { name: '다른 시트 고르기' }))
+  sheets = await dialog('읽을 시트 고르기')
+  await userEvent.click(sheets.getByRole('button', { name: /^부품종류/ }))
+  expect(await box.findByRole('button', { name: '1건 반영' })).toBeEnabled()
+  expect(box.getByText(/‘부품종류’ 시트/)).toBeInTheDocument()
+
+  // 닫으면 보던 미리보기를 그대로 둠
+  await userEvent.click(box.getByRole('button', { name: '다른 시트 고르기' }))
+  sheets = await dialog('읽을 시트 고르기')
+  await userEvent.click(sheets.getByRole('button', { name: '닫기' }))
+  expect(box.getByRole('button', { name: '1건 반영' })).toBeEnabled()
 })
