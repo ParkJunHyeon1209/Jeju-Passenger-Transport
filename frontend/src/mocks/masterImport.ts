@@ -138,7 +138,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
       // 목업은 차종코드와 차종 이름이 같음. 둘 중 하나만 적어도 됨
       const typeCode = c['차종코드'] ?? required(c, '차종')
       if (!vehicles.some((v) => v.vehicleType === typeCode))
-        throw new RowError(`등록되지 않은 차종코드입니다: ${typeCode}`)
+        throw new RowError(`등록되지 않은 차종코드 "${typeCode}"입니다. 이름을 확인하고, 새 차종이면 차종을 먼저 추가해 주세요.`)
       const year = whole(c, '연식', true)!
       const found = vehicles.find((v) => v.plateNo === plate)
       if (found) {
@@ -193,7 +193,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
       const name = required(c, '품명')
       const kind = required(c, '부품종류')
       if (!partKinds.some((k) => k.name === kind))
-        throw new RowError(`등록되지 않은 부품종류입니다: ${kind}`)
+        throw new RowError(`등록되지 않은 부품종류 "${kind}"입니다. 이름을 확인해 주세요.`)
       const unit = c['단위'] || '개'
       const safety = whole(c, '안전재고', false) ?? 0
       const opening = whole(c, '기초재고', false) ?? 0
@@ -248,7 +248,7 @@ function planRow(type: MasterCsvType, c: Cells, pending: Pending): Planned {
     case 'aliases': {
       const text = required(c, '별칭')
       const kind = required(c, '부품종류')
-      if (!partKinds.some((k) => k.name === kind)) throw new RowError(`등록되지 않은 부품종류입니다: ${kind}`)
+      if (!partKinds.some((k) => k.name === kind)) throw new RowError(`등록되지 않은 부품종류 "${kind}"입니다. 이름을 확인해 주세요.`)
       const fixedCode = c['고정코드']?.toUpperCase() || null
       if (fixedCode && !partByCode(fixedCode) && !pending.partCodes.has(fixedCode))
         throw new RowError(`등록되지 않은 표준코드입니다: ${fixedCode}`)
