@@ -1,5 +1,5 @@
 import styled from '@emotion/styled'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/api/client'
 import type { ImportAction, ImportResult } from '@/api/dto'
 import {
@@ -7,6 +7,7 @@ import {
   isCodeImport,
   MASTER_CSV_COLUMNS,
   useMasterImportMutation,
+  useVehicleTypesQuery,
   type MasterImportType,
 } from '@/api/queries'
 import { Badge } from '@/components/ui/Badge'
@@ -20,7 +21,7 @@ import { errorMessage } from '@/components/ui/States'
 import { Table, TableWrap } from '@/components/ui/Table'
 import { toast } from '@/components/ui/Toast'
 import { useImportFix, type CheckRows } from '@/hooks/useImportFix'
-import { CODE_COLUMNS, CODE_REQUIRED } from '@/lib/codeImport'
+import { CODE_COLUMNS, CODE_REQUIRED, type CodeImportType } from '@/lib/codeImport'
 import {
   guessColumns,
   restoreLineNos,
@@ -29,6 +30,7 @@ import {
   toFixRows,
   usesFormatted,
 } from '@/lib/importFix'
+import { findMissing, type Missing } from '@/lib/importMissing'
 import { readTable } from '@/lib/tableFile'
 import type { StatusTone } from '@/styles/theme'
 import { ColumnList, Notice, Picker, Section, Summary, TemplateRow } from './importParts'
@@ -89,6 +91,55 @@ const Changes = styled.ul`
   ${({ theme }) => theme.typography.bodySub}
 `
 
+/** 안내에 이름을 보여 줄 개수 */
+const NAMES_SHOWN = 5
+
+const MissingList = styled.ul`
+  margin: 4px 0;
+  padding-left: 18px;
+`
+
+const MissingActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+`
+
+interface MissingNoticeProps {
+  missing: Missing[]
+  /** 이 창에서 줄을 고칠 수 있는 파일인지 */
+  fixable: boolean
+  disabled: boolean
+  onAdd: (type: CodeImportType) => void
+}
+
+/** 파일은 맞는데 부품종류·차종이 아직 없어서 난 오류. 무엇을 먼저 넣을지 알리고 바로 넣으러 가게 함 */
+function MissingNotice({ missing, fixable, disabled, onAdd }: MissingNoticeProps) {
+  const subject = missing.length > 1 ? '부품종류와 차종이' : missing[0].type === 'part-kinds' ? '부품종류가' : '차종이'
+  return (
+    <Notice as="div" $tone="info">
+      <b>아직 등록되지 않은 {subject} 있습니다. 오류 줄을 빼지 말고 먼저 등록해 주세요.</b>
+      <MissingList>
+        {missing.map(({ type, names }) => (
+          <li key={type}>
+            {MASTER_LABEL[type]} {names.length}개: {names.slice(0, NAMES_SHOWN).join(', ')}
+            {names.length > NAMES_SHOWN && ` 외 ${names.length - NAMES_SHOWN}개`}
+          </li>
+        ))}
+      </MissingList>
+      등록하고 나면 이 파일을 저절로 다시 확인합니다. 이름을 잘못 적은 줄이면 {fixable ? '‘고치기’로 고쳐 주세요.' : '파일에서 고쳐 다시 올려 주세요.'}
+      <MissingActions>
+        {missing.map(({ type }, i) => (
+          <Button key={type} size="sm" variant={i === 0 ? 'primary' : 'secondary'} disabled={disabled} onClick={() => onAdd(type)}>
+            {MASTER_LABEL[type]} 먼저 넣기
+          </Button>
+        ))}
+      </MissingActions>
+    </Notice>
+  )
+}
+
 interface Props {
   type: MasterImportType
   onClose: () => void
@@ -97,12 +148,37 @@ interface Props {
 /** 가져올 것을 바꾸면 고르던 파일을 비우고 새로 시작함 */
 export function MasterImportDialog({ type, onClose }: Props) {
   const [picked, setPicked] = useState(type)
-  return <ImportDialog key={picked} type={picked} choices={CHOICES[type]} onPick={setPicked} onClose={onClose} />
+  /** 부품종류·차종을 먼저 넣으러 가면서 두고 온 파일. 다 넣으면 돌아가 다시 확인함 */
+  const [waiting, setWaiting] = useState<{ type: MasterImportType; file: File } | null>(null)
+  const back = waiting && picked !== waiting.type ? waiting : null
+  return (
+    <ImportDialog
+      key={picked}
+      type={picked}
+      choices={back ? undefined : CHOICES[type]}
+      initialFile={waiting?.type === picked ? waiting.file : undefined}
+      back={back && { label: back.file.name, go: () => setPicked(back.type) }}
+      onPick={(next) => {
+        setWaiting(null)
+        setPicked(next)
+      }}
+      onAddFirst={(next, file) => {
+        setWaiting({ type: picked, file })
+        setPicked(next)
+      }}
+      onClose={onClose}
+    />
+  )
 }
 
 interface DialogProps extends Props {
   choices?: MasterImportType[]
   onPick: (type: MasterImportType) => void
+  /** 열자마자 확인할 파일 */
+  initialFile?: File
+  /** 먼저 넣으러 온 창이면 돌아갈 파일 */
+  back: { label: string; go: () => void } | null
+  onAddFirst: (type: CodeImportType, file: File) => void
 }
 
 /**
@@ -112,7 +188,7 @@ interface DialogProps extends Props {
  * 열 이름이 양식과 다르면 먼저 열을 맞춤.
  * 부품종류·차종은 없는 것만 추가하고, 이미 있는 것은 그대로 둠.
  */
-function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
+function ImportDialog({ type, choices, onPick, initialFile, back, onAddFirst, onClose }: DialogProps) {
   const label = MASTER_LABEL[type]
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -165,6 +241,13 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
     }
   }
 
+  const resumed = useRef(false)
+  useEffect(() => {
+    if (resumed.current || !initialFile) return
+    resumed.current = true
+    void choose(initialFile)
+  })
+
   const apply = async () => {
     if (!file || !preview) return
     try {
@@ -178,7 +261,8 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
         createOnly ? `${label} ${result.created}건을 추가했습니다.` : `${label} ${result.created}건 추가, ${result.updated}건 변경했습니다.`,
         'success',
       )
-      onClose()
+      if (back) back.go()
+      else onClose()
     } catch (e) {
       toast(errorMessage(e), 'danger')
       // 넣다가 멈췄으면 남은 것만 보이게 다시 확인함
@@ -209,6 +293,10 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
     if (input.current) input.current.value = ''
   }
 
+  const vehicleTypes = useVehicleTypesQuery().data
+  const { missing, others } = findMissing(preview?.rows ?? [], rows, vehicleTypes)
+  const onlyMissing = missing.length > 0 && others === 0
+
   const changed = preview ? preview.created + preview.updated : 0
   const errorRows = preview?.rows.filter((r) => r.error) ?? []
   // 오류 줄은 줄 번호와 상관없이 맨 위에 모음
@@ -226,6 +314,11 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
           <Button variant="ghost" onClick={onClose}>
             닫기
           </Button>
+          {back && (
+            <Button variant="secondary" disabled={importer.isPending} onClick={back.go}>
+              원래 파일로 돌아가기
+            </Button>
+          )}
           {(preview || unmatched) && (
             <Button variant="secondary" onClick={reset}>
               다른 파일 고르기
@@ -268,6 +361,11 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
         </Segmented>
       )}
       <Section>
+        {back && (
+          <Notice $tone="info">
+            <b>{back.label}</b>에 필요한 {label} 파일을 골라 주세요. 반영하면 원래 파일로 돌아가 다시 확인합니다.
+          </Notice>
+        )}
         {FIRST_HINT[type] && !preview && !unmatched && <Notice $tone="info">{FIRST_HINT[type]}</Notice>}
         {createOnly ? (
           <p>
@@ -347,9 +445,17 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
             <span aria-hidden="true">·</span>
             오류 <b className={preview.errors ? 'bad' : undefined}>{preview.errors}</b>
           </Summary>
-          {preview.errors > 0 ? (
+          {missing.length > 0 && file && (
+            <MissingNotice
+              missing={missing}
+              fixable={rows != null}
+              disabled={importer.isPending || editing != null}
+              onAdd={(next) => onAddFirst(next, file)}
+            />
+          )}
+          {onlyMissing ? null : preview.errors > 0 ? (
             <Notice $tone="danger">
-              오류 줄이 {preview.errors}개 있어 반영할 수 없습니다.{' '}
+              {missing.length > 0 ? `그 밖의 오류 줄이 ${others}개 있습니다.` : `오류 줄이 ${preview.errors}개 있어 반영할 수 없습니다.`}{' '}
               {rows
                 ? '맨 위에 모은 오류 줄을 선택해 빼거나 ‘고치기’로 하나씩 고쳐 주세요. 올린 파일은 바뀌지 않습니다.'
                 : `파일을 고친 뒤 ‘다른 파일 고르기’로 다시 올려 주세요.${
@@ -380,7 +486,8 @@ function ImportDialog({ type, choices, onPick, onClose }: DialogProps) {
               onRemove={shownRows.length > 0 ? () => fix.remove(picked) : undefined}
               onRestore={fix.restore}
             >
-              {errorRows.length > 0 && (
+              {/* 등록만 하면 풀리는 오류뿐이면 줄을 빼 버리지 않게 숨김 */}
+              {errorRows.length > 0 && !onlyMissing && (
                 <Button
                   size="sm"
                   variant="ghost"

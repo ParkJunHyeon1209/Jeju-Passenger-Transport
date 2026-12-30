@@ -134,3 +134,27 @@ it('차종을 넣다가 멈추면 몇 건 넣었는지 알리고, 다시 누르�
   await waitFor(() => expect(db.vehicleTypes.at(-1)).toMatchObject({ code: 'Z2', powertrain: 'ELECTRIC', maker: null }))
   expect(db.vehicleTypes.at(-2)).toMatchObject({ code: 'Z1', maker: '현대', segment: '대형' })
 })
+
+it('부품종류가 없어서 난 오류면 먼저 넣게 안내하고, 넣은 뒤 원래 파일로 돌아가 다시 확인한다', async () => {
+  const [group] = db.partGroups
+  await openPage('/admin/db?tab=aliases', SERVER_ADMIN)
+  await click('파일로 가져오기')
+  let box = await dialog('별칭 파일로 가져오기')
+  await userEvent.upload(
+    box.getByLabelText('별칭 파일 고르기'),
+    new File(['별칭,부품종류,고정코드,고정거래처,사용\n새표기1,새 종류A,,,사용\n새표기2,새 종류A,,,사용\n'], '별칭.csv', { type: 'text/csv' }),
+  )
+  expect(await box.findByText(/아직 등록되지 않은 부품종류가 있습니다/)).toBeInTheDocument()
+  expect(box.getByText('부품종류 1개: 새 종류A')).toBeInTheDocument()
+  expect(box.queryByText(/반영할 수 없습니다/)).not.toBeInTheDocument()
+  expect(box.queryByRole('button', { name: '오류 줄 모두 선택' })).not.toBeInTheDocument()
+
+  await userEvent.click(box.getByRole('button', { name: '부품종류 먼저 넣기' }))
+  box = await dialog('부품종류 파일로 가져오기')
+  await userEvent.upload(box.getByLabelText('부품종류 파일 고르기'), new File([`부품종류,부품군\n새 종류A,${group.name}\n`], '종류.csv', { type: 'text/csv' }))
+  await userEvent.click(await box.findByRole('button', { name: '1건 반영' }))
+
+  box = await dialog('별칭 파일로 가져오기')
+  expect(await box.findByRole('button', { name: '2건 반영' })).toBeEnabled()
+  expect(box.queryByText(/아직 등록되지 않은/)).not.toBeInTheDocument()
+})
