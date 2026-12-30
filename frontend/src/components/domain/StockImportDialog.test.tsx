@@ -56,9 +56,9 @@ it('열 이름이 양식과 다르면 열을 맞춘 뒤 확인한다', async () 
   const box = await upload(`코드,실사 수량\n${a.partCode},${a.onHand + 1}\n`)
   const confirm = await box.findByRole('button', { name: '이 양식으로 확인' })
   expect(confirm).toBeDisabled()
-  expect(box.getByText('표준코드 (필수)')).toBeInTheDocument()
-  expect(box.getByText('수량 (필수)')).toBeInTheDocument()
-  expect(box.getByText('사유 (선택)')).toBeInTheDocument()
+  expect(box.getByRole('cell', { name: '표준코드 필수' })).toBeInTheDocument()
+  expect(box.getByRole('cell', { name: '수량 필수' })).toBeInTheDocument()
+  expect(box.getByRole('cell', { name: '사유' })).toBeInTheDocument()
   for (const [name, option] of [
     ['표준코드에 넣을 열', '코드'],
     ['수량에 넣을 열', '실사 수량'],

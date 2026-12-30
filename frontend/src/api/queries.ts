@@ -9,7 +9,6 @@ import type {
   DocStatus,
   PartApplication,
   PartNumber,
-  Powertrain,
   Role,
   ShiftType,
   Synonym,
@@ -18,7 +17,22 @@ import type {
 } from '@/types/domain'
 import { ALL_DOC_STATUSES } from '@/types/domain'
 import type { Packaging } from '@/lib/partPackaging'
+import {
+  checkPartKinds,
+  checkVehicleTypes,
+  CODE_COLUMNS,
+  CODE_REQUIRED,
+  kindRows,
+  typeRows,
+  type CodeCheck,
+  type CodeImportType,
+  type PartKindCreate,
+  type VehicleTypeCreate,
+} from '@/lib/codeImport'
 import { toYmd } from '@/lib/format'
+import { guessColumns, toFixRows } from '@/lib/importFix'
+import { saveCsv } from '@/lib/stock'
+import { readTable, toCsv } from '@/lib/tableFile'
 import { api, ApiError, download } from './client'
 import {
   toAlias,
@@ -1061,14 +1075,6 @@ export function useCreateMasterMutation() {
   })
 }
 
-/** 새 차종. code는 영문 대문자·숫자 2~3자리이고, code와 동력원은 만든 뒤 바꿀 수 없음 */
-export interface VehicleTypeCreate {
-  code: string
-  name: string
-  powertrain: Powertrain
-  maker: string | null
-}
-
 /** 부품군 추가. 추가한 부품군을 바로 고를 수 있게 목록을 다시 받은 뒤 끝남. 백엔드 POST /master/part-groups */
 export function useCreatePartGroupMutation() {
   const client = useQueryClient()
@@ -1082,7 +1088,7 @@ export function useCreatePartGroupMutation() {
 export function useCreatePartKindMutation() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (body: { name: string; partGroup: string }) => api.post<PartKindView>('/master/part-kinds', body),
+    mutationFn: (body: PartKindCreate) => api.post<PartKindView>('/master/part-kinds', body),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.master('part-kinds') }),
   })
 }
@@ -1223,20 +1229,76 @@ export const downloadSettlementExcel = (from: string, to: string) =>
 export const downloadMasterCsv = (type: MasterCsvType, label: string) =>
   download(`/master/csv/${type}`, `${label}_${toYmd(new Date())}.csv`)
 
+/** 파일로 가져올 수 있는 것. 부품종류·차종은 서버에 파일 API가 없어 화면이 읽어 한 줄씩 추가함 */
+export type MasterImportType = MasterCsvType | CodeImportType
+export const isCodeImport = (type: MasterImportType): type is CodeImportType => type in CODE_COLUMNS
+
+/** 지금 등록된 목록을 가져오기 양식으로 내려받음 */
+export async function downloadImportTemplate(type: MasterImportType, label: string) {
+  if (!isCodeImport(type)) return downloadMasterCsv(type, label)
+  const rows =
+    type === 'part-kinds'
+      ? kindRows(await api.get<PartKindView[]>('/master/part-kinds'))
+      : typeRows(await api.get<VehicleTypeView[]>('/master/vehicle-types'))
+  saveCsv(`${label}_${toYmd(new Date())}.csv`, `\uFEFF${toCsv(CODE_COLUMNS[type], rows)}`)
+}
+
+const badFile = (code: string, message: string) => new ApiError(400, { code, message })
+
+/** 부품종류·차종 파일 확인과 추가. 서버의 파일 가져오기와 같은 모양으로 돌려줌 */
+async function importCodes(type: CodeImportType, file: File, apply: boolean, onProgress?: (done: number) => void): Promise<ImportResult> {
+  const table = await readTable(file).catch(() => null)
+  if (!table) throw badFile('FILE_READ', '파일을 읽지 못했습니다. 첫 시트에 내용이 있는 .xlsx나 CSV 파일인지 확인해 주세요.')
+  const match = guessColumns(CODE_COLUMNS[type], table.columns)
+  const missing = CODE_REQUIRED[type].filter((c) => match[c] < 0)
+  if (missing.length) throw badFile('COLUMNS_MISSING', `열이 빠졌습니다: ${missing.join(', ')}`)
+  const rows = toFixRows(table, match).map((r) => r.cells)
+
+  // 그사이 다른 사람이 추가했을 수 있어 늘 새로 받아 견줌
+  if (type === 'part-kinds') {
+    const [kinds, groups] = await Promise.all([
+      api.get<PartKindView[]>('/master/part-kinds'),
+      api.get<PartGroupView[]>('/master/part-groups'),
+    ])
+    return addCodes(checkPartKinds(file.name, rows, kinds, groups), '/master/part-kinds', apply, onProgress)
+  }
+  const types = await api.get<VehicleTypeView[]>('/master/vehicle-types')
+  return addCodes(checkVehicleTypes(file.name, rows, types), '/master/vehicle-types', apply, onProgress)
+}
+
+async function addCodes<Body>({ result, creates }: CodeCheck<Body>, path: string, apply: boolean, onProgress?: (done: number) => void) {
+  if (!apply || result.errors > 0) return result
+  for (const [done, { body }] of creates.entries()) {
+    onProgress?.(done)
+    try {
+      await api.post(path, body)
+    } catch (e) {
+      const reason = e instanceof ApiError ? e.message : '서버에 연결하지 못했습니다.'
+      throw new ApiError(e instanceof ApiError ? e.status : 0, {
+        code: 'IMPORT_STOPPED',
+        message: `${creates.length}건 중 ${done}건을 넣고 멈췄습니다. ${reason} 다시 ‘반영’을 누르면 남은 것만 넣습니다.`,
+      })
+    }
+  }
+  return { ...result, applied: true }
+}
+
 /**
  * 엑셀·CSV로 기준 정보 추가·변경. apply=false면 미리보기만(DB 그대로).
  * 반영은 오류 줄이 하나도 없을 때만 되고, 첫 열(차량번호·거래처명·표준코드·별칭)이 같으면 기존 항목을 고침.
  */
-export const useMasterImportMutation = (type: MasterCsvType) => {
+export const useMasterImportMutation = (type: MasterImportType) => {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, apply }: { file: File; apply: boolean }) => {
+    mutationFn: ({ file, apply, onProgress }: { file: File; apply: boolean; onProgress?: (done: number) => void }) => {
+      if (isCodeImport(type)) return importCodes(type, file, apply, onProgress)
       const form = new FormData()
       form.append('file', file)
       return api.post<ImportResult>(`/master/csv/${type}${apply ? '' : '/preview'}`, form)
     },
-    onSuccess: (result) => {
-      if (!result.applied) return
+    // 부품종류·차종은 넣다가 멈춰도 그때까지 넣은 것이 남으므로 실패해도 다시 받음
+    onSettled: (_result, _error, { apply }) => {
+      if (!apply) return
       client.invalidateQueries({ queryKey: ['master'] })
       client.invalidateQueries({ queryKey: ['stocks'] })
     },

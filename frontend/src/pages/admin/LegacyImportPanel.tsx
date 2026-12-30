@@ -485,6 +485,7 @@ function UploadCard() {
                   <FixEditor
                     key={editing.lineNo}
                     columns={LEDGER_COLUMNS}
+                    required={['품명']}
                     row={editing}
                     error={ledgerError(editing.cells.품명) ?? undefined}
                     busy={create.isPending}
